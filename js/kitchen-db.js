@@ -1,15 +1,15 @@
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs } from './db.js?v=559';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord } from './db.js?v=560';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=559';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=559';
-import { logAuditEvent } from './audit.js?v=559';
-import { markMetaDeleted } from './sync/id-map.js?v=559';
+} from './validators.js?v=560';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=560';
+import { logAuditEvent } from './audit.js?v=560';
+import { markMetaDeleted } from './sync/id-map.js?v=560';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=559';
+} from './sync/recipe-catalog-repair.js?v=560';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -3778,16 +3778,17 @@ export function buildProductProfileCompleteness({
 export async function getProductDetail(productId) {
   const pid = sanitizeProductId(productId);
   if (!pid) throw new ValidationError('מוצר לא תקין');
-  const product = await db.products.get(pid);
+  const product = await lookupRecord(db.products, pid);
   if (!product) throw new ValidationError('מוצר לא נמצא');
+  const resolvedId = product.id;
 
   const [totals, linkedRecipes, bakingLink, profiles, category, computedAllergens] = await Promise.all([
-    computeProductCompositionCostTotals(pid),
-    getRecipesForProduct(pid),
-    getProductBakingProfileLink(pid),
+    computeProductCompositionCostTotals(resolvedId),
+    getRecipesForProduct(resolvedId),
+    getProductBakingProfileLink(resolvedId),
     getBakingProfiles(),
-    db.categories.get(product.categoryId),
-    computeProductAllergensFromComposition(pid),
+    lookupRecord(db.categories, product.categoryId),
+    computeProductAllergensFromComposition(resolvedId),
   ]);
   const profileMap = new Map(profiles.map((p) => [p.id, p]));
 
@@ -3807,7 +3808,7 @@ export async function getProductDetail(productId) {
   if (rawMaterialsCostSource === 'recipes') {
     const stored = sanitizeMoney(product.rawMaterialsCost);
     if (stored !== recommendedCost) {
-      await db.products.update(pid, { rawMaterialsCost: recommendedCost });
+      await db.products.update(resolvedId, { rawMaterialsCost: recommendedCost });
       product.rawMaterialsCost = recommendedCost;
     }
   }
@@ -3820,7 +3821,7 @@ export async function getProductDetail(productId) {
     const prev = sanitizeProductAllergenIds(product.allergens).join(',');
     const next = allergenIds.join(',');
     if (prev !== next) {
-      await db.products.update(pid, { allergens: allergenIds, allergensMode: 'auto' });
+      await db.products.update(resolvedId, { allergens: allergenIds, allergensMode: 'auto' });
       product.allergens = allergenIds;
       product.allergensMode = 'auto';
     }

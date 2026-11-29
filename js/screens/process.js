@@ -29,15 +29,16 @@ import {
   ensureRunCleaningChecks, setRunCleaningChecked, addRunCleaningTaskFromFlow,
   getLinkedProductsForFlow, getCandidateProductsForFlow, setFlowProductLinks,
   productsForFlowRun, categoryIdsForFlowRun, categoriesForFlowLayout, relatedSizeCategories,
+  productsMatchingFlowName,
   ensureProductWasteCategory, isProductWasteCategory, isWasteProductionEntry,
   getFlowAliasLookup, canonicalFlowIdForRun, flowIdsForCanonical, uniqueHistoryFlowOptions,
   uniqueFlowsByName,
-  idsEqual, findLayoutCategory, findLayoutGroup,
+  idsEqual, mapGetById, findLayoutCategory, findLayoutGroup,
   getSetting,
-} from '../db.js?v=559';
+} from '../db.js?v=560';
 
 function wirePortionIngredientsButtons(root, { onSaved } = {}) {
-  import('../portion-ingredients.js?v=559').then(({ bindPortionIngredientsButtons }) => {
+  import('../portion-ingredients.js?v=560').then(({ bindPortionIngredientsButtons }) => {
     bindPortionIngredientsButtons(root, { onSaved });
   }).catch((err) => {
     console.warn('portion-ingredients load failed', err);
@@ -80,7 +81,7 @@ async function offerInventoryIssueForPortion(run, entry, {
       previewProductionStockIssue,
       issueStockFromProduction,
       formatProductionIssueConfirm,
-    } = await import('../inventory-db.js?v=559');
+    } = await import('../inventory-db.js?v=560');
     const preview = await previewProductionStockIssue({
       portionPresetId: entry.presetId || null,
       recipeId: entry.sourceRecipeId || null,
@@ -121,7 +122,7 @@ async function offerInventoryIssueForPortion(run, entry, {
 async function reverseInventoryIssueForPortion(run, entry) {
   if (!entry?.inventoryIssued || !entry.inventoryIssueLines?.length) return;
   try {
-    const { reverseStockIssueLines } = await import('../inventory-db.js?v=559');
+    const { reverseStockIssueLines } = await import('../inventory-db.js?v=560');
     await reverseStockIssueLines(entry.inventoryIssueLines, {
       reasonLabel: `ביטול ניפוק · אצווה ${batchLabelForRun(run)} · ${entry.name || 'מנה'}`,
     });
@@ -147,7 +148,7 @@ async function resyncInventoryIssueForPortion(run, entry, {
     const {
       previewProductionStockIssue,
       issueStockFromProduction,
-    } = await import('../inventory-db.js?v=559');
+    } = await import('../inventory-db.js?v=560');
     const preview = await previewProductionStockIssue({
       portionPresetId: entry.presetId || null,
       recipeId: entry.sourceRecipeId || null,
@@ -176,19 +177,19 @@ async function resyncInventoryIssueForPortion(run, entry, {
     showToast(err.message || 'שגיאה בעדכון ניפוק');
   }
 }
-import { todayISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=559';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=559';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=559';
-import { productNameKey } from '../validators.js?v=559';
-import { metricsProductionValueBreakdown } from '../calc.js?v=559';
-import { openModal, closeModal } from '../modal.js?v=559';
-import { requestAutoBackupNow } from '../backup-service.js?v=559';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=559';
-import { bindFlowChecklistDragLists } from '../product-drag.js?v=559';
-import { materialMatchesSearch } from '../kitchen-db.js?v=559';
-import { getCurrentUserRole } from '../auth.js?v=559';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=559';
-import { isProcessFlow, isProcessRun } from '../process-materials-math.js?v=559';
+import { todayISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=560';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=560';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=560';
+import { productNameKey } from '../validators.js?v=560';
+import { metricsProductionValueBreakdown } from '../calc.js?v=560';
+import { openModal, closeModal } from '../modal.js?v=560';
+import { requestAutoBackupNow } from '../backup-service.js?v=560';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=560';
+import { bindFlowChecklistDragLists } from '../product-drag.js?v=560';
+import { materialMatchesSearch } from '../kitchen-db.js?v=560';
+import { getCurrentUserRole } from '../auth.js?v=560';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=560';
+import { isProcessFlow, isProcessRun } from '../process-materials-math.js?v=560';
 import {
   bindMaterialModeTabs,
   bindMaterialsWorkspace,
@@ -197,7 +198,7 @@ import {
   materialModeTabsHTML,
   renderMaterialsWorkspaceHTML,
   renderProcessSlotHTML,
-} from './process-materials-ui.js?v=559';
+} from './process-materials-ui.js?v=560';
 
 const FLOW_STEP_PORTIONS_ICON = `<span class="flow-step-portions-icon" aria-hidden="true"><svg class="flow-step-portions-scale" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h14"/><path d="M7 18l1.5-7h7L17 18"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg><span class="flow-step-portions-plus">+</span></span>`;
 
@@ -267,7 +268,16 @@ function bindRunCollapse(container, runId) {
 
 function parseIdList(str) {
   try {
-    return JSON.parse(str || '[]').map(Number).filter(Boolean);
+    const raw = JSON.parse(str || '[]');
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((id) => id != null && id !== '')
+      .map((id) => {
+        const n = Number(id);
+        if (Number.isFinite(n) && n > 0 && String(n) === String(id).trim()) return n;
+        return String(id);
+      })
+      .filter((id) => id !== 'NaN');
   } catch {
     return [];
   }
@@ -1164,6 +1174,7 @@ async function filterProductsForRun(run, products, categories) {
     : null;
   const relatedSizeProducts = relatedSizeCategories(categories, flowCat)
     .flatMap((cat) => products.filter((p) => idsEqual(p.categoryId, cat.id)));
+  const relatedNameProducts = productsMatchingFlowName(products, flow);
   if (run.productId) {
     const one = categoryProducts.filter((p) => idsEqual(p.id, run.productId));
     if (one.length) categoryProducts = one;
@@ -1177,7 +1188,9 @@ async function filterProductsForRun(run, products, categories) {
       .map((row) => row.product)
       .filter(Boolean);
   }
-  return productsForFlowRun({ linkedProducts, categoryProducts, relatedSizeProducts, wasteProducts })
+  return productsForFlowRun({
+    linkedProducts, categoryProducts, relatedSizeProducts, relatedNameProducts, wasteProducts,
+  })
     .sort((a, b) => a.name.localeCompare(b.name, 'he') || a.id - b.id);
 }
 
@@ -1257,11 +1270,11 @@ function stepProductionPanelHTML({
   }
 
   const formProduct = multiProducts
-    ? productMap.get(Number(selectedFormProduct || formProducts[0]?.id))
+    ? mapGetById(productMap, selectedFormProduct || formProducts[0]?.id)
     : singleProduct;
   const qtyIsKg = productRecordUsesKg(formProduct);
   const wasteDefault = isProductWasteCategory(scopedCategories.find((c) => String(c.id) === String(selectedCategory)))
-    || isProductWasteCategory(scopedCategories.find((c) => Number(c.id) === Number(formProduct?.categoryId)));
+    || isProductWasteCategory(scopedCategories.find((c) => idsEqual(c.id, formProduct?.categoryId)));
 
   const listFilterHTML = multiProducts ? `
     <div class="form-group" style="margin-bottom:8px">
@@ -1320,7 +1333,7 @@ function stepProductionPanelHTML({
     ? '<p class="form-hint" style="margin:8px 0 0">אין רישומים עדיין</p>'
     : entries.map((e) => {
       const p = productMap.get(e.productId);
-      const waste = isWasteProductionEntry(e, p, scopedCategories.find((c) => Number(c.id) === Number(p?.categoryId)));
+      const waste = isWasteProductionEntry(e, p, scopedCategories.find((c) => idsEqual(c.id, p?.categoryId)));
       return `<div class="list-item flow-production-entry${waste ? ' flow-production-entry--waste' : ''}" data-entry-id="${e.id}">
         <div class="list-item-info">
           <div class="list-item-name">${waste ? '<span class="flow-waste-badge">פחת</span> ' : ''}${escapeHtml(p?.name || '—')}</div>
@@ -1741,7 +1754,7 @@ function metricsProductionRows(metrics, productMap) {
     .filter(([, qty]) => qty > 0)
     .map(([pid, qty]) => ({
       productId: Number(pid),
-      product: productMap.get(Number(pid)),
+      product: mapGetById(productMap, pid),
       qty,
     }))
     .sort((a, b) => (a.product?.name || '').localeCompare(b.product?.name || '', 'he')
@@ -1799,7 +1812,7 @@ function formatRunEntriesSummary(entries, productMap) {
   if (!entries?.length) return '';
   const byProduct = new Map();
   for (const e of entries) {
-    if (isWasteProductionEntry(e, productMap?.get?.(Number(e.productId)) || productMap?.get?.(e.productId))) continue;
+    if (isWasteProductionEntry(e, mapGetById(productMap, e.productId))) continue;
     const pid = e.productId;
     byProduct.set(pid, (byProduct.get(pid) || 0) + (Number(e.quantity) || 0));
   }
@@ -2084,8 +2097,8 @@ async function openRunPortionsWeightModal(run) {
   let portionSections = '<p class="form-hint">אין מנות מתועדות</p>';
 
   try {
-    const { getRecipe } = await import('../kitchen-db.js?v=559');
-    const { db } = await import('../db.js?v=559');
+    const { getRecipe } = await import('../kitchen-db.js?v=560');
+    const { db } = await import('../db.js?v=560');
     const blocks = [];
 
     for (const row of rows) {
@@ -2226,7 +2239,12 @@ function bindRunMetricsDetailClicks(container, run, { productMap, catMap } = {})
       else if (kind === 'waste') {
         const entries = await getRunProductionEntries(run.id);
         const cats = await getCategories();
-        openRunWasteDetailModal(run, entries, productMap || new Map(), new Map(cats.map((c) => [Number(c.id), c])));
+        const wasteCats = new Map();
+        for (const c of cats) {
+          wasteCats.set(c.id, c);
+          wasteCats.set(String(c.id), c);
+        }
+        openRunWasteDetailModal(run, entries, productMap || new Map(), wasteCats);
       }
     });
   });
@@ -2741,7 +2759,7 @@ function renderRunStepPortionsListHTML(run) {
 function collectRunWasteRows(entries, productMap, categoryMap) {
   const rows = [];
   for (const e of entries || []) {
-    const product = productMap?.get?.(Number(e.productId));
+    const product = mapGetById(productMap, e.productId);
     const category = product && categoryMap
       ? categoryMap.get(Number(product.categoryId))
       : null;
@@ -3050,7 +3068,7 @@ async function renderRunView(container, runId, ctx) {
   let kitchenMaterials = [];
   let kitchenSuppliers = [];
   try {
-    const kitchen = await import('../kitchen-db.js?v=559');
+    const kitchen = await import('../kitchen-db.js?v=560');
     [kitchenMaterials, kitchenSuppliers] = await Promise.all([
       kitchen.getRawMaterials(),
       kitchen.getSuppliers(),
@@ -3140,7 +3158,11 @@ async function renderRunView(container, runId, ctx) {
   const runDurationLabel = runDurMs != null
     ? `${formatDuration(runDurMs)}${run.status === 'active' ? ' (בתהליך)' : ''}`
     : '—';
-  const categoryById = new Map(categories.map((c) => [Number(c.id), c]));
+  const categoryById = new Map();
+  for (const c of categories) {
+    categoryById.set(c.id, c);
+    categoryById.set(String(c.id), c);
+  }
   const runMetrics = computeRunMetrics(run, runEntries, { productMap, categoryMap: categoryById });
 
   container.innerHTML = `
@@ -3238,14 +3260,14 @@ async function renderRunView(container, runId, ctx) {
   })()}
 
     ${isProcessRun(run) ? '' : (() => {
-    const wasteRows = collectRunWasteRows(runEntries, productMap, new Map(categories.map((c) => [Number(c.id), c])));
+    const wasteRows = collectRunWasteRows(runEntries, productMap, categoryById);
     const wasteTotal = wasteRows.reduce((s, r) => s + r.quantity, 0);
     const wasteBadge = wasteTotal > 0 ? ` (−${formatDecimal(wasteTotal)})` : '';
     return renderCollapsibleRunCard(
       run.id,
       'waste',
       `🔻 פחת מוצר${wasteBadge}`,
-      renderRunWasteSectionHTML(runEntries, productMap, new Map(categories.map((c) => [Number(c.id), c]))),
+      renderRunWasteSectionHTML(runEntries, productMap, categoryById),
       {
         defaultOpen: wasteTotal > 0,
         className: 'flow-run-collapse--waste',
@@ -3994,7 +4016,7 @@ function syncFlowProdQtyField(panel, productMap) {
   const qtyInput = panel.querySelector('.flow-prod-qty');
   const qtyLabel = panel.querySelector('.flow-prod-qty-label');
   if (!productInput || !qtyInput || !qtyLabel) return;
-  const p = productMap.get(Number(productInput.value));
+  const p = mapGetById(productMap, productInput.value);
   const isKg = productRecordUsesKg(p);
   qtyLabel.textContent = isKg ? 'משקל (ק"ג)' : "כמות (יח')";
   qtyInput.min = isKg ? '0.001' : '1';
@@ -4007,9 +4029,9 @@ function syncFlowProdWasteField(panel, productMap, categories = []) {
   if (!wasteInput) return;
   const productInput = panel.querySelector('.flow-prod-product');
   const catSelect = panel.querySelector('.flow-prod-category');
-  const p = productMap?.get?.(Number(productInput?.value));
+  const p = mapGetById(productMap, productInput?.value);
   const catId = catSelect?.value || p?.categoryId;
-  const cat = (categories || []).find((c) => Number(c.id) === Number(catId));
+  const cat = (categories || []).find((c) => idsEqual(c.id, catId));
   if (isProductWasteCategory(cat) || isProductWasteCategory(p)) wasteInput.checked = true;
 }
 
@@ -4232,7 +4254,7 @@ async function renderManageView(container, ctx) {
   const { layout, groups } = ctx;
 
   const groupCategories = groupId
-    ? layout.allCategories.filter((c) => Number(c.groupId) === Number(groupId))
+    ? layout.allCategories.filter((c) => idsEqual(c.groupId, groupId))
     : layout.allCategories;
 
   const isGroupTarget = manageTarget === 'group';
@@ -4966,7 +4988,7 @@ async function openDuplicateFlowModal(container, ctx, sourceFlow, stepCount = 0)
   const { layout, groups } = ctx;
   const defaultGroupId = activeGroupIdFromFlow(sourceFlow) || '';
   const groupCategories = defaultGroupId
-    ? layout.allCategories.filter((c) => Number(c.groupId) === Number(defaultGroupId))
+    ? layout.allCategories.filter((c) => idsEqual(c.groupId, defaultGroupId))
     : layout.allCategories;
   const defaultTarget = sourceFlow.targetType === 'category' ? 'category' : 'group';
 
@@ -5013,7 +5035,7 @@ async function openDuplicateFlowModal(container, ctx, sourceFlow, stepCount = 0)
   document.getElementById('dup-target-group')?.addEventListener('change', (e) => {
     const gid = e.target.value;
     const cats = gid
-      ? layout.allCategories.filter((c) => Number(c.groupId) === Number(gid))
+      ? layout.allCategories.filter((c) => idsEqual(c.groupId, gid))
       : [];
     const sel = document.getElementById('dup-target-category');
     if (sel) {
@@ -5087,7 +5109,7 @@ async function renderStartView(container, ctx) {
   }
 
   let filteredProducts = groupId
-    ? products.filter((p) => groupCategories.some((c) => c.id === p.categoryId))
+    ? products.filter((p) => groupCategories.some((c) => idsEqual(c.id, p.categoryId)))
     : products;
 
   let selectedFlowId = container.dataset.selectedFlowId || '';
@@ -5099,7 +5121,7 @@ async function renderStartView(container, ctx) {
     : null;
 
   if (scopeType === 'product') {
-    const prod = productId ? products.find((p) => p.id === Number(productId)) : null;
+    const prod = productId ? products.find((p) => idsEqual(p.id, productId)) : null;
     if (prod) {
       scopeMode = 'product';
     }
@@ -5118,7 +5140,7 @@ async function renderStartView(container, ctx) {
       selectedFlowOverview,
     });
   } else if (scopeType === 'product') {
-    const prod = productId ? products.find((p) => p.id === Number(productId)) : null;
+    const prod = productId ? products.find((p) => idsEqual(p.id, productId)) : null;
     if (prod && groupId) {
       const resolved = await resolveFlows({
         categoryId: prod.categoryId,
@@ -5135,7 +5157,7 @@ async function renderStartView(container, ctx) {
   }
 
   const flowCategoryId = scopeType === 'product' && productId
-    ? products.find((p) => p.id === Number(productId))?.categoryId
+    ? products.find((p) => idsEqual(p.id, productId))?.categoryId
     : (scopeMode === 'category' && selectedCategories.length === 1 ? selectedCategories[0] : null);
 
   const selectedFlow = selectedFlowOverview
@@ -5408,10 +5430,10 @@ async function renderStartView(container, ctx) {
     } else {
       batchNumber = document.getElementById('batch-number')?.value.trim() || '';
     }
-    const flowId = startFlowId ? Number(startFlowId) : null;
+    const flowId = startFlowId || null;
     if (!flowId) return showToast('בחר תזרים מהרשימה');
 
-    const flowMeta = allFlowsOverview.find((f) => f.id === flowId);
+    const flowMeta = allFlowsOverview.find((f) => idsEqual(f.id, flowId));
     if (!startGroupId && flowMeta) {
       startGroupId = String(flowMeta.groupId || flowMeta.categoryGroupId || '');
       if (!startCategories.length && flowMeta.categoryId) {
@@ -5420,11 +5442,11 @@ async function renderStartView(container, ctx) {
     }
     if (startScopeType !== 'product') {
       const groupCategoriesForStart = startGroupId
-        ? layout.allCategories.filter((c) => Number(c.groupId) === Number(startGroupId))
+        ? layout.allCategories.filter((c) => idsEqual(c.groupId, startGroupId))
         : [];
       if (startCategories.length) {
         const allSelected = groupCategoriesForStart.length > 0
-          && groupCategoriesForStart.every((c) => startCategories.includes(c.id));
+          && groupCategoriesForStart.every((c) => startCategories.some((id) => idsEqual(id, c.id)));
         if (allSelected) startScopeMode = 'group';
         else if (startCategories.length === 1) startScopeMode = 'category';
         else startScopeMode = 'categories';
@@ -5436,36 +5458,35 @@ async function renderStartView(container, ctx) {
     const payload = {
       date: startDate,
       batchNumber,
-      categoryGroupId: startGroupId ? Number(startGroupId) : null,
+      categoryGroupId: startGroupId || null,
       flowId,
       scopeMode: startScopeMode,
     };
 
     if (startScopeType === 'product') {
-      const pid = Number(startProductId);
-      const prod = products.find((p) => p.id === pid);
+      const prod = products.find((p) => idsEqual(p.id, startProductId));
       if (!prod) return showToast('בחר מוצר');
-      payload.productId = pid;
+      payload.productId = prod.id;
       payload.scopeMode = 'product';
       if (!startGroupId && prod.categoryId) {
-        const cat = layout.allCategories.find((c) => c.id === prod.categoryId);
+        const cat = layout.allCategories.find((c) => idsEqual(c.id, prod.categoryId));
         if (cat?.groupId) payload.categoryGroupId = cat.groupId;
       }
     } else if (startScopeMode === 'group') {
       if (!startGroupId) return showToast('בחר קטגוריה כללית');
       payload.scopeMode = 'group';
-      payload.categoryGroupId = Number(startGroupId);
+      payload.categoryGroupId = startGroupId;
     } else if (startScopeMode === 'category') {
       if (startCategories.length !== 1) return showToast('בחר קטגוריה אחת');
       payload.categoryId = startCategories[0];
       payload.scopeMode = 'category';
-      if (startGroupId) payload.categoryGroupId = Number(startGroupId);
+      if (startGroupId) payload.categoryGroupId = startGroupId;
     } else if (startScopeMode === 'categories') {
       if (startCategories.length < 2) return showToast('בחר לפחות שתי קטגוריות, או סמן הכל');
       if (!startGroupId) return showToast('בחר קטגוריה כללית');
       payload.categoryIds = startCategories;
       payload.scopeMode = 'categories';
-      payload.categoryGroupId = Number(startGroupId);
+      payload.categoryGroupId = startGroupId;
     } else if (!startCategories.length) {
       return showToast('בחר לפחות קטגוריה אחת');
     } else {
@@ -5509,7 +5530,7 @@ export async function renderProcess(container) {
   const ctx = { layout, groups, products, catMap, productMap, groupMap };
 
   if (view === 'run' && container.dataset.runId) {
-    return renderRunView(container, Number(container.dataset.runId), ctx);
+    return renderRunView(container, container.dataset.runId, ctx);
   }
   if (view === 'manage') {
     return renderManageView(container, ctx);

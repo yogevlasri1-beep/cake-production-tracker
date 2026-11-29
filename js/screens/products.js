@@ -7,7 +7,7 @@ import {
   getProductsWithEntryStats, mergeSelectedProducts,
   getLinkedFlowsForProduct, getCandidateFlowsForProduct, setProductFlowLinks,
   getPortionPresetsForProduct,
-} from '../db.js?v=559';
+} from '../db.js?v=560';
 import {
   getProductDetail,
   buildProductProfileCompleteness,
@@ -33,12 +33,12 @@ import {
   getPackagingMaterials, syncProductPackagingToMaterial, computePackagingCostPerProduct,
   getPackagingKindLabel, getSuppliers,
   portionMaterialDefaultWeightGrams,
-} from '../kitchen-db.js?v=559';
-import { formatMoney, showToast, escapeHtml, productUnitLabel, productPriceUnitLabel, formatDecimal } from '../utils.js?v=559';
-import { openModal, closeModal } from '../modal.js?v=559';
-import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=559';
-import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=559';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=559';
+} from '../kitchen-db.js?v=560';
+import { formatMoney, showToast, escapeHtml, productUnitLabel, productPriceUnitLabel, formatDecimal } from '../utils.js?v=560';
+import { openModal, closeModal } from '../modal.js?v=560';
+import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=560';
+import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=560';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=560';
 
 const EXPANDED_CATS_KEY = 'yitzurExpandedCategories';
 const EXPANDED_GROUPS_KEY = 'yitzurExpandedCategoryGroups';
@@ -68,22 +68,24 @@ function renderProductsModeTabs(mode) {
     </div>`;
 }
 
-function loadExpandedCategories() {
+function parseStoredIds(raw) {
   try {
-    return new Set(JSON.parse(sessionStorage.getItem(EXPANDED_CATS_KEY) || '[]').map(Number));
+    const list = JSON.parse(raw || '[]');
+    if (!Array.isArray(list)) return new Set();
+    return new Set(list.map((id) => String(id)).filter((id) => id && id !== 'NaN'));
   } catch {
     return new Set();
   }
 }
 
+function loadExpandedCategories() {
+  return parseStoredIds(sessionStorage.getItem(EXPANDED_CATS_KEY));
+}
+
 let expandedCategories = loadExpandedCategories();
 
 function loadExpandedGroups() {
-  try {
-    return new Set(JSON.parse(sessionStorage.getItem(EXPANDED_GROUPS_KEY) || '[]').map(Number));
-  } catch {
-    return new Set();
-  }
+  return parseStoredIds(sessionStorage.getItem(EXPANDED_GROUPS_KEY));
 }
 
 let expandedGroups = loadExpandedGroups();
@@ -93,9 +95,9 @@ function saveExpandedGroups() {
 }
 
 function toggleGroupCard(card) {
-  const id = Number(card.dataset.groupId);
+  const id = String(card.dataset.groupId || '');
   if (card.classList.toggle('is-expanded')) {
-    expandedGroups.add(id);
+    if (id) expandedGroups.add(id);
   } else {
     expandedGroups.delete(id);
   }
@@ -116,21 +118,22 @@ function collapseAllProductsCatalog() {
 }
 
 function expandAllProductsCatalog(layout) {
-  expandedGroups = new Set((layout?.groups || []).map((g) => g.id));
-  expandedCategories = new Set((layout?.allCategories || []).map((c) => c.id));
+  expandedGroups = new Set((layout?.groups || []).map((g) => String(g.id)));
+  expandedCategories = new Set((layout?.allCategories || []).map((c) => String(c.id)));
   saveExpandedCategories();
   saveExpandedGroups();
 }
 
 function expandCategory(categoryId) {
-  expandedCategories.add(Number(categoryId));
+  if (categoryId == null || categoryId === '') return;
+  expandedCategories.add(String(categoryId));
   saveExpandedCategories();
 }
 
 function toggleCategoryCard(card) {
-  const id = Number(card.dataset.categoryId);
+  const id = String(card.dataset.categoryId || '');
   if (card.classList.toggle('is-expanded')) {
-    expandedCategories.add(id);
+    if (id) expandedCategories.add(id);
   } else {
     expandedCategories.delete(id);
   }
@@ -271,7 +274,7 @@ function renderProductItem(p, index, mode = 'build') {
 
 function renderCategoryCard(cat, catIndex, mode = 'build') {
   const uniform = categoryUniformPricing(cat.products);
-  const isExpanded = expandedCategories.has(cat.id);
+  const isExpanded = expandedCategories.has(String(cat.id));
   const priceBadge = uniform != null
     ? `<span class="category-price-badge">${formatMoney(uniform.price)}/${uniformPriceUnitLabel(uniform.priceUnit)}</span>`
     : '';
@@ -357,7 +360,7 @@ function renderCategoryCard(cat, catIndex, mode = 'build') {
 
 function renderGroupCard(group, groupIndex, categories, mode = 'build') {
   const totalProducts = categories.reduce((s, c) => s + c.products.length, 0);
-  const isExpanded = expandedGroups.has(group.id);
+  const isExpanded = expandedGroups.has(String(group.id));
   const browseClass = mode === 'browse' ? ' category-group-card--browse' : '';
 
   if (mode === 'browse') {
@@ -466,7 +469,11 @@ export async function renderProducts(container) {
   const sheetsHTML = isBuild ? await renderSheetsStatusHTML() : '';
   // Always reconcile stored product costs with live composition so the list
   // matches the numbers shown inside the product profile.
-  await syncAllProductsCostFromRecipes();
+  try {
+    await syncAllProductsCostFromRecipes();
+  } catch (err) {
+    console.warn('product cost sync', err);
+  }
   const layout = await getProductsCatalogLayout();
   const totalProducts = (layout.allCategories || []).reduce((s, c) => s + (c.products?.length || 0), 0);
 
@@ -606,14 +613,14 @@ export async function renderProducts(container) {
 
   container.querySelectorAll('.delete-cat').forEach((btn) => {
     btn.addEventListener('click', () => confirmDeleteCategory(container, {
-      id: Number(btn.dataset.id),
+      id: btn.dataset.id,
       name: btn.dataset.name,
       productCount: Number(btn.dataset.count),
     }));
   });
 
   document.getElementById('open-backup-screen')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=559');
+    const { navigate } = await import('../app.js?v=560');
     navigate('backup');
   });
 
@@ -718,7 +725,7 @@ export async function renderProducts(container) {
 
   container.querySelectorAll('.delete-group').forEach((btn) => {
     btn.addEventListener('click', () => confirmDeleteGroup(container, {
-      id: Number(btn.dataset.id),
+      id: btn.dataset.id,
       name: btn.dataset.name,
       categoryCount: Number(btn.dataset.count),
     }));
@@ -726,7 +733,7 @@ export async function renderProducts(container) {
 
   container.querySelectorAll('.cat-unit-price-btn').forEach((btn) => {
     btn.addEventListener('click', () => showCategoryPriceModal(container, {
-      id: Number(btn.dataset.id),
+      id: btn.dataset.id,
       name: btn.dataset.name,
       productCount: Number(btn.dataset.count),
       currentPrice: btn.dataset.price,
@@ -777,7 +784,7 @@ export async function renderProducts(container) {
 
   container.querySelectorAll('.add-product').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const categoryId = Number(btn.dataset.cat);
+      const categoryId = btn.dataset.cat;
       expandCategory(categoryId);
       showProductForm(container, { categoryId, categoryName: btn.dataset.catname });
     });
@@ -786,7 +793,7 @@ export async function renderProducts(container) {
   container.querySelectorAll('.edit-product').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      const p = await getProduct(Number(btn.dataset.id));
+      const p = await getProduct(btn.dataset.id);
       if (p) showProductForm(container, { ...p });
     });
   });
@@ -794,7 +801,7 @@ export async function renderProducts(container) {
   container.querySelectorAll('.toggle-product').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
       e.stopPropagation();
-      await toggleProductActive(Number(btn.dataset.id));
+      await toggleProductActive(btn.dataset.id);
       showToast('עודכן');
       renderProducts(container);
     });
@@ -933,7 +940,13 @@ function buildLinkedCompositionCandidates({
 }
 
 function bindProductDetailOpen(container) {
-  const openById = (id) => openProductDetailModal(container, Number(id));
+  const openById = async (id) => {
+    try {
+      await openProductDetailModal(container, id);
+    } catch (err) {
+      showToast(err.message || 'לא ניתן לפתוח את המוצר');
+    }
+  };
   container.querySelectorAll('.product-list-item--clickable').forEach((row) => {
     row.addEventListener('click', (e) => {
       if (e.target.closest('.edit-product, .toggle-product, .product-drag-handle')) return;
@@ -1776,8 +1789,8 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     const id = Number(recipeId);
     if (!id) return;
     try {
-      const { requestOpenRecipe } = await import('./recipes.js?v=559');
-      const { navigateToWorkspace } = await import('../app.js?v=559');
+      const { requestOpenRecipe } = await import('./recipes.js?v=560');
+      const { navigateToWorkspace } = await import('../app.js?v=560');
       requestOpenRecipe(id);
       closeModal();
       await navigateToWorkspace('recipes', 'recipes');
@@ -1796,7 +1809,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-share-baking')?.addEventListener('click', async () => {
     try {
-      const { shareBakingForProduct } = await import('./recipes.js?v=559');
+      const { shareBakingForProduct } = await import('./recipes.js?v=560');
       const method = await shareBakingForProduct(productId);
       if (method === 'cancelled') return;
       if (method === 'share') showToast('נפתח Share — אפשר לשלוח או להדפיס');
@@ -1818,7 +1831,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-allergens-recompute')?.addEventListener('click', async () => {
     try {
-      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=559');
+      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=560');
       const computed = await computeProductAllergensFromComposition(productId);
       const ids = new Set(sanitizeProductAllergenIds(computed.allergenIds));
       document.querySelectorAll('.product-allergen-cb').forEach((cb) => {
@@ -1838,7 +1851,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     let allergens = [...document.querySelectorAll('.product-allergen-cb:checked')].map((cb) => cb.value);
     try {
       if (mode === 'auto') {
-        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=559');
+        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=560');
         const computed = await computeProductAllergensFromComposition(productId);
         allergens = sanitizeProductAllergenIds(computed.allergenIds);
       } else {

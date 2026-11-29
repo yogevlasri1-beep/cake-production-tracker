@@ -82,8 +82,19 @@ export function productNameKey(raw) {
   return s ? s.toLocaleLowerCase('he') : '';
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** מזהה מוצר / קטגוריה / תזרים — מספר מקומי או UUID מהענן */
 export function sanitizeProductId(raw) {
-  const n = Number(raw);
+  if (raw == null || raw === '') return null;
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw <= 0 || !Number.isInteger(raw)) return null;
+    return raw;
+  }
+  const s = String(raw).trim();
+  if (!s) return null;
+  if (UUID_RE.test(s)) return s;
+  const n = Number(s);
   if (!Number.isFinite(n) || n <= 0 || !Number.isInteger(n)) return null;
   return n;
 }
