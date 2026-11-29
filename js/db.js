@@ -10,12 +10,12 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=559';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=559';
-import { defaultColorForIndex } from './chart.js?v=559';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=559';
-import { isProcessBatchCode } from './process-materials-math.js?v=559';
-import { logAuditEvent } from './audit.js?v=559';
+} from './validators.js?v=560';
+import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=560';
+import { defaultColorForIndex } from './chart.js?v=560';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=560';
+import { isProcessBatchCode } from './process-materials-math.js?v=560';
+import { logAuditEvent } from './audit.js?v=560';
 
 export { ValidationError };
 
@@ -3622,7 +3622,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=559');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=560');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3965,7 +3965,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=559');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=560');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -4008,9 +4008,14 @@ export async function updateCategoryGroup(id, { name, color } = {}) {
 }
 
 export async function deleteCategoryGroup(id) {
-  const gid = Number(id);
+  const group = await lookupRecord(db.categoryGroups, id);
+  if (!group) return;
+  const gid = group.id;
   await db.transaction('rw', db.categoryGroups, db.categories, async () => {
-    await db.categories.where('groupId').equals(gid).modify({ groupId: null });
+    const current = await db.categories.toArray();
+    for (const cat of current) {
+      if (idsEqual(cat.groupId, gid)) await db.categories.update(cat.id, { groupId: null });
+    }
     await db.categoryGroups.delete(gid);
   });
 }
@@ -4096,7 +4101,7 @@ export async function updateCategory(id, { name, color, groupId, isProductWaste 
 }
 
 export async function getProduct(id) {
-  return db.products.get(id);
+  return lookupRecord(db.products, id);
 }
 
 export async function deleteCategory(id, { cascade = false } = {}) {
@@ -5205,8 +5210,9 @@ export async function moveProductInCategory(productId, direction) {
 }
 
 export async function toggleProductActive(id) {
-  const p = await db.products.get(id);
-  return db.products.update(id, { active: !p.active });
+  const p = await lookupRecord(db.products, id);
+  if (!p) return;
+  return db.products.update(p.id, { active: !p.active });
 }
 
 export function isProductWasteCategory(cat) {
@@ -6932,7 +6938,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=559');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=560');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
@@ -6958,9 +6964,19 @@ export async function getFlow(flowId) {
 }
 
 export async function getFlowStepsForFlow(flowId) {
-  const fid = sanitizeProductId(flowId);
-  if (!fid) return [];
-  const steps = await db.flowSteps.where('flowId').equals(fid).toArray();
+  const flow = await getFlow(flowId);
+  const fid = flow?.id ?? sanitizeProductId(flowId);
+  if (fid == null || fid === '') return [];
+  let steps = [];
+  try {
+    steps = await db.flowSteps.where('flowId').equals(fid).toArray();
+  } catch {
+    steps = [];
+  }
+  if (!steps.length) {
+    const all = await db.flowSteps.toArray();
+    steps = all.filter((s) => idsEqual(s.flowId, fid) || idsEqual(s.flowId, flowId));
+  }
   return steps.sort(compareFlowSteps);
 }
 
@@ -8059,13 +8075,30 @@ export function findNextIncompleteStepIndex(steps, afterIndex = -1) {
   return -1;
 }
 
+async function categoriesInGroup(gid) {
+  if (gid == null || gid === '') return [];
+  try {
+    const direct = await db.categories.where('groupId').equals(gid).toArray();
+    if (direct.length) return direct;
+  } catch { /* UUID vs number index */ }
+  const n = Number(gid);
+  if (Number.isFinite(n) && n > 0) {
+    try {
+      const byNum = await db.categories.where('groupId').equals(n).toArray();
+      if (byNum.length) return byNum;
+    } catch { /* ignore */ }
+  }
+  const all = await db.categories.toArray();
+  return all.filter((c) => idsEqual(c.groupId, gid));
+}
+
 export async function startProductionRun({
   date, batchNumber, categoryId, categoryIds, productId, categoryGroupId,
   scopeMode, portionUnit, portionSize, portionCount, flowId,
 }) {
   const earlyFlowId = sanitizeProductId(flowId);
   if (earlyFlowId) {
-    const earlyFlow = await db.flows.get(earlyFlowId);
+    const earlyFlow = await lookupRecord(db.flows, earlyFlowId);
     if (earlyFlow?.flowKind === 'process') {
       throw new ValidationError('תזרים חומר גלם בתהליך מתחילים מהמתג «חומרים בתהליך»');
     }
@@ -8080,7 +8113,9 @@ export async function startProductionRun({
     batch = String(await resolveNextBatchNumber(runSettings.nextBatchNumber));
   }
 
-  const gid = categoryGroupId ? Number(categoryGroupId) : null;
+  const gid = categoryGroupId != null && categoryGroupId !== ''
+    ? sanitizeProductId(categoryGroupId)
+    : null;
   const pid = productId ? sanitizeProductId(productId) : null;
   let resolvedCategoryIds = [];
   let resolvedCategoryId = null;
@@ -8091,25 +8126,24 @@ export async function startProductionRun({
 
   if (scopeMode === 'product') {
     if (!pid) throw new ValidationError('בחר מוצר');
-    const product = await db.products.get(pid);
+    const product = await lookupRecord(db.products, pid);
     if (!product) throw new ValidationError('מוצר לא נמצא');
     resolvedCategoryId = product.categoryId;
     resolvedCategoryIds = [resolvedCategoryId];
     steps = await resolveFlowSteps({ categoryId: resolvedCategoryId, categoryGroupId: gid, flowId: resolvedFlowId });
   } else if (scopeMode === 'group') {
     if (!gid) throw new ValidationError('בחר קטגוריה כללית');
-    const cats = await db.categories.where('groupId').equals(gid).toArray();
+    const cats = await categoriesInGroup(gid);
     if (!cats.length) throw new ValidationError('אין קטגוריות בקבוצה');
     resolvedCategoryIds = cats.map((c) => c.id);
     resolvedCategoryId = resolvedCategoryIds[0];
     steps = await resolveFlowSteps({ categoryGroupId: gid, flowId: resolvedFlowId });
   } else if (scopeMode === 'categories') {
     if (!gid) throw new ValidationError('בחר קטגוריה כללית');
-    resolvedCategoryIds = (categoryIds || []).map(Number).filter(Boolean);
+    resolvedCategoryIds = catalogIds(categoryIds);
     if (!resolvedCategoryIds.length) throw new ValidationError('בחר לפחות קטגוריה אחת');
-    const groupCats = await db.categories.where('groupId').equals(gid).toArray();
-    const groupCatIds = new Set(groupCats.map((c) => c.id));
-    if (!resolvedCategoryIds.every((id) => groupCatIds.has(id))) {
+    const groupCats = await categoriesInGroup(gid);
+    if (!resolvedCategoryIds.every((id) => groupCats.some((c) => idsEqual(c.id, id)))) {
       throw new ValidationError('כל הקטגוריות חייבות להיות באותה קבוצה');
     }
     resolvedCategoryId = resolvedCategoryIds[0];
@@ -8136,7 +8170,7 @@ export async function startProductionRun({
     resolvedFlowId = sanitizeProductId(defaultFlow?.id);
     flowName = defaultFlow?.name || '';
   } else {
-    const flow = await db.flows.get(resolvedFlowId);
+    const flow = await lookupRecord(db.flows, resolvedFlowId);
     flowName = flow?.name || '';
   }
 
@@ -8331,9 +8365,9 @@ export function resolveProductionStepIndex(run, runEntries = []) {
 }
 
 export async function getProductionRun(runId, { normalize = true } = {}) {
-  const run = await db.productionRuns.get(runId);
+  const run = await lookupRecord(db.productionRuns, runId);
   if (!run) return null;
-  const steps = await db.runStepStates.where('runId').equals(runId).toArray();
+  const steps = await db.runStepStates.where('runId').equals(run.id).toArray();
   steps.sort((a, b) => a.stepIndex - b.stepIndex);
   const result = { ...run, steps };
   if (normalize) {
@@ -10231,8 +10265,72 @@ export function categoriesForFlowLayout(flow, layout) {
 }
 
 /** Keep one product per name — leftover re-seed copies with different ids otherwise appear twice in תיעוד ייצור. */
+export function idKey(id) {
+  if (id == null || id === '') return '';
+  return String(id);
+}
+
+export function mapGetById(map, id) {
+  if (!map || id == null || id === '') return undefined;
+  if (map.has(id)) return map.get(id);
+  const key = idKey(id);
+  if (key && map.has(key)) return map.get(key);
+  const n = Number(id);
+  if (Number.isFinite(n) && map.has(n)) return map.get(n);
+  for (const [k, v] of map) {
+    if (idsEqual(k, id)) return v;
+  }
+  return undefined;
+}
+
+export async function lookupRecord(table, id) {
+  if (!table || id == null || id === '') return undefined;
+  const sid = sanitizeProductId(id);
+  if (sid != null) {
+    try {
+      const direct = await table.get(sid);
+      if (direct) return direct;
+    } catch { /* invalid key type */ }
+  }
+  try {
+    const direct = await table.get(id);
+    if (direct) return direct;
+  } catch { /* invalid key type */ }
+  const n = Number(id);
+  if (Number.isFinite(n) && n > 0) {
+    try {
+      const byNum = await table.get(n);
+      if (byNum) return byNum;
+    } catch { /* invalid key type */ }
+  }
+  const all = await table.toArray();
+  return all.find((row) => idsEqual(row.id, id) || (sid != null && idsEqual(row.id, sid)));
+}
+
+/** שטרודל גבינה / שטורדל / תפוחים↔תפוח — מוצר ששייך לתזרים לפי שם. */
+export function productMatchesFlowName(productName, flowName) {
+  const normalize = (raw) => productNameKey(String(raw || '')
+    .replace(/שטורדל/gu, 'שטרודל')
+    .replace(/תפוחים/gu, 'תפוח'));
+  const productKey = normalize(productName);
+  const flowKey = normalize(flowName);
+  if (!productKey || !flowKey) return false;
+  if (productKey === flowKey || productKey.startsWith(`${flowKey} `)) return true;
+  const stripped = flowKey.replace(/ים$/u, '').trim();
+  if (stripped && stripped !== flowKey) {
+    if (productKey === stripped || productKey.startsWith(`${stripped} `)) return true;
+  }
+  return false;
+}
+
+export function productsMatchingFlowName(products = [], flow) {
+  const name = flow?.name;
+  if (!name) return [];
+  return (products || []).filter((product) => product && productMatchesFlowName(product.name, name));
+}
+
 export function uniqueProductsByName(products, { preferIds } = {}) {
-  const prefer = new Set((preferIds || []).map((id) => Number(id)).filter(Boolean));
+  const prefer = new Set((preferIds || []).map(idKey).filter(Boolean));
   const byKey = new Map();
   for (const product of products || []) {
     if (!product) continue;
@@ -10242,12 +10340,18 @@ export function uniqueProductsByName(products, { preferIds } = {}) {
       byKey.set(key, product);
       continue;
     }
-    const prevPreferred = prefer.has(Number(prev.id));
-    const nextPreferred = prefer.has(Number(product.id));
+    const prevPreferred = prefer.has(idKey(prev.id));
+    const nextPreferred = prefer.has(idKey(product.id));
     if (nextPreferred && !prevPreferred) {
       byKey.set(key, product);
-    } else if (nextPreferred === prevPreferred && Number(product.id) < Number(prev.id)) {
-      byKey.set(key, product);
+    } else if (nextPreferred === prevPreferred) {
+      const prevNum = Number(prev.id);
+      const nextNum = Number(product.id);
+      if (Number.isFinite(prevNum) && Number.isFinite(nextNum)) {
+        if (nextNum < prevNum) byKey.set(key, product);
+      } else if (idKey(product.id) < idKey(prev.id)) {
+        byKey.set(key, product);
+      }
     }
   }
   return [...byKey.values()];
@@ -10262,41 +10366,45 @@ export function idsEqual(a, b) {
 }
 
 /**
- * בתיעוד ייצור: אם שויכו מוצרים לתזרים — רק הם (ופחת).
- * בלי שיוך: לפי קטגוריות הריצה או התזרים. בלי קטגוריות — לא כל המוצרים.
+ * בתיעוד ייצור: אם שויכו מוצרים לתזרים — הם, פלוס אחים לפי שם (שטרודל גבינה אוכמניות 30)
+ * וגודל תואם (קראנץ גדול) ופחת. בלי שיוך: לפי קטגוריות הריצה או התזרים.
  */
 export function productsForFlowRun({
   linkedProducts = [],
   categoryProducts = [],
   relatedSizeProducts = [],
+  relatedNameProducts = [],
   wasteProducts = [],
 } = {}) {
   const linked = (linkedProducts || []).filter(Boolean);
   const related = (relatedSizeProducts || []).filter(Boolean);
+  const named = (relatedNameProducts || []).filter(Boolean);
   const hasId = (ids, product) => [...ids].some((id) => idsEqual(id, product?.id));
   if (linked.length) {
-    const ids = new Set(linked.map((p) => p.id).filter((id) => id != null && id !== ''));
-    const extra = [...related, ...(wasteProducts || [])]
+    const ids = [...linked.map((p) => p.id).filter((id) => id != null && id !== '')];
+    const extra = [...related, ...named, ...(wasteProducts || [])]
       .filter((p) => p && !hasId(ids, p));
-    return uniqueProductsByName([...linked, ...extra], { preferIds: [...ids] });
+    return uniqueProductsByName([...linked, ...extra], { preferIds: ids });
   }
-  const category = [...(categoryProducts || []), ...related].filter(Boolean);
+  const category = [...(categoryProducts || []), ...related, ...named].filter(Boolean);
   if (category.length) {
     return uniqueProductsByName(category);
   }
   return uniqueProductsByName((wasteProducts || []).filter(Boolean));
 }
 
-function numericIds(values) {
-  return [...new Set((values || []).map((id) => Number(id)).filter((n) => Number.isFinite(n) && n))];
+function catalogIds(values) {
+  return [...new Set((values || []).filter((id) => id != null && id !== ''))];
 }
 
 function idsExistInCategoriesOrProducts(ids, categories, products) {
   if (!ids.length) return false;
-  const catSet = new Set((categories || []).map((c) => Number(c.id)));
-  const prodSet = new Set((products || []).map((p) => Number(p.categoryId)));
-  if (!catSet.size && !prodSet.size) return true;
-  return ids.some((id) => catSet.has(id) || prodSet.has(id));
+  const catList = categories || [];
+  const prodList = products || [];
+  if (!catList.length && !prodList.length) return true;
+  return ids.some((id) =>
+    catList.some((c) => idsEqual(c.id, id))
+    || prodList.some((p) => idsEqual(p.categoryId, id)));
 }
 
 /** קטגוריות לתיעוד: קודם הריצה, אם הן ריקות או לא תואמות — הקטגוריה/קבוצה של התזרים. */
@@ -10322,14 +10430,14 @@ export function categoryIdsForFlowRun(run, flow, categories, products) {
   };
 
   const runIds = run?.categoryIds?.length
-    ? numericIds(run.categoryIds)
-    : numericIds(run?.categoryId ? [run.categoryId] : []);
+    ? catalogIds(run.categoryIds)
+    : catalogIds(run?.categoryId ? [run.categoryId] : []);
   if (idsExistInCategoriesOrProducts(runIds, categories, products)) return withRelatedSizes(runIds);
 
   const runGroup = fromGroup(run?.categoryGroupId);
   if (runGroup.length) return runGroup;
 
-  const flowIds = numericIds(flow?.categoryId ? [flow.categoryId] : []);
+  const flowIds = catalogIds(flow?.categoryId ? [flow.categoryId] : []);
   if (idsExistInCategoriesOrProducts(flowIds, categories, products)) return withRelatedSizes(flowIds);
 
   const groupIds = fromGroup(flow?.categoryGroupId || flow?.groupId);
@@ -10358,16 +10466,16 @@ export async function getFlowProductLinkRows(flowId) {
 export async function getLinkedFlowsForProduct(productId) {
   const links = await getProductFlowLinkRows(productId);
   if (!links.length) return [];
-  const flows = await Promise.all(links.map((l) => db.flows.get(Number(l.flowId))));
+  const allFlows = await db.flows.toArray();
   const seen = new Set();
   const out = [];
-  for (let i = 0; i < links.length; i++) {
-    const flow = flows[i];
+  for (const link of links) {
+    const flow = allFlows.find((f) => idsEqual(f.id, link.flowId));
     if (!flow) continue;
-    const fid = Number(flow.id);
-    if (seen.has(fid)) continue;
+    const fid = idKey(flow.id);
+    if (!fid || seen.has(fid)) continue;
     seen.add(fid);
-    out.push({ link: links[i], flow });
+    out.push({ link, flow });
   }
   return out;
 }
@@ -10381,8 +10489,8 @@ export async function getLinkedProductsForFlow(flowId) {
   for (const link of links) {
     const product = allProducts.find((p) => idsEqual(p.id, link.productId));
     if (!product) continue;
-    const pid = Number(product.id);
-    if (seen.has(pid)) continue;
+    const pid = idKey(product.id);
+    if (!pid || seen.has(pid)) continue;
     seen.add(pid);
     out.push({ link, product });
   }

@@ -8,7 +8,7 @@ function refreshOrderNumbers(list) {
 }
 
 function getOrderedIds(list) {
-  return [...list.querySelectorAll('.product-list-item')].map((el) => Number(el.dataset.productId));
+  return [...list.querySelectorAll('.product-list-item')].map((el) => el.dataset.productId);
 }
 
 function moveDraggedItem(list, dragged, clientY, itemSelector = '.product-list-item') {
@@ -376,7 +376,7 @@ function bindGenericDragList(list, {
   let drag = null;
 
   const getOrderedIds = () => [...list.querySelectorAll(itemSelector)].map(
-    (el) => Number(el.dataset[idAttr]),
+    (el) => el.dataset[idAttr],
   );
 
   const refreshOrderNumbers = () => {

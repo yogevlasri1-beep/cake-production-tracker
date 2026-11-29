@@ -1,7 +1,7 @@
-import { db } from './db.js?v=559';
-import { addRawMaterial, updateRawMaterial, setRawMaterialPrice } from './kitchen-db.js?v=559';
-import { planMaterialUpgrade, invoiceComparablePrices } from './invoice-match.js?v=559';
-import { todayISO } from './utils.js?v=559';
+import { db } from './db.js?v=560';
+import { addRawMaterial, updateRawMaterial, setRawMaterialPrice } from './kitchen-db.js?v=560';
+import { planMaterialUpgrade, invoiceComparablePrices } from './invoice-match.js?v=560';
+import { todayISO } from './utils.js?v=560';
 
 export async function listInvoiceScans({ supplierId = null } = {}) {
   const rows = await db.invoiceScans?.toArray?.() ?? [];
