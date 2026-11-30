@@ -5,12 +5,12 @@
  */
 import {
   test, testAsync, assertEqual, assertOk, flushTests,
-} from './runner.js?v=560';
+} from './runner.js?v=561';
 import {
   db, initDB, addCategory, addProduct, addProductionEntry,
   getAllFlowsOverview, getFlowsForCategory, getFlowAliasLookup,
   canonicalFlowIdForRun, flowIdsForCanonical, getProductsCatalogLayout,
-} from '../js/db.js?v=560';
+} from '../js/db.js?v=561';
 import {
   addSupplierCategory, addSupplier, addRawMaterial, updateRawMaterial, getRawMaterials,
   findRawMaterialsByBarcode, getMaterialBarcodes,
@@ -29,14 +29,15 @@ import {
   materialLastUpdatedAt,
   getMaterialsWithSameName, deleteRawMaterial, computePricePerKg, packageWeightGramsFromKg,
   assignMaterialToSupplier, findRawMaterialBySupplierAndName,
-} from '../js/kitchen-db.js?v=560';
-import { getMetaByLocal, upsertMeta } from '../js/sync/id-map.js?v=560';
-import { shouldApplyRemote } from '../js/sync/collections.js?v=560';
+  rememberMaterialAlias, importSupplierExcelEntries, importParsedRecipes,
+} from '../js/kitchen-db.js?v=561';
+import { getMetaByLocal, upsertMeta } from '../js/sync/id-map.js?v=561';
+import { shouldApplyRemote } from '../js/sync/collections.js?v=561';
 import {
   installLiveSyncMiddleware, findLocalByFingerprint, repairOrphanSupplierCategoryLinks,
   flushSyncQueue, pullAllCollections, saveLiveSyncSettings, getServerClockOffsetMs, noteServerClock,
-} from '../js/supabase-sync.js?v=560';
-import { addCategoryGroup } from '../js/db.js?v=560';
+} from '../js/supabase-sync.js?v=561';
+import { addCategoryGroup } from '../js/db.js?v=561';
 
 function wait(ms) {
   return new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -1338,7 +1339,7 @@ export async function runIntegrationTests() {
     const packId = await addSupplierCategory('אריזות', { isPackaging: true });
     await addRawMaterial({ supplierCategoryId: dryId, name: 'קמח לחם', unit: 'ק"ג', unitPrice: 10 });
     await addRawMaterial({ supplierCategoryId: packId, name: 'קרטון עוגה', unit: 'חבילה', unitPrice: 2 });
-    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=560');
+    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=561');
     const subtitle = document.createElement('p');
     subtitle.id = 'page-subtitle';
     document.body.appendChild(subtitle);
@@ -1382,8 +1383,8 @@ export async function runIntegrationTests() {
       unitPrice: 80,
       packageWeightGrams: 25000,
     });
-    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=560');
-    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=560');
+    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=561');
+    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=561');
     await setInvoiceAiKey('test-key');
     const originalFetch = window.fetch;
     const calls = [];
@@ -1478,6 +1479,67 @@ export async function runIntegrationTests() {
       host.remove();
       overlay.remove();
     }
+  });
+
+  await testAsync('קישור שם — כינוי לא משנה מחיר, וייבוא לא פותח כרטיס באיות אחר', async () => {
+    await wait(100);
+    await resetDatabase();
+    await initDB();
+    const catId = await addSupplierCategory('ייבוא כינוי');
+    const supA = await addSupplier({ categoryId: catId, name: 'ספק כינוי' });
+    const appleId = await addRawMaterial({
+      supplierCategoryId: catId, name: 'תפוח', unit: 'ק"ג', unitPrice: 8, supplierId: supA,
+    });
+    const remembered = await rememberMaterialAlias(appleId, 'תפוחים');
+    assertOk(remembered, 'הכינוי נשמר');
+    const before = await db.rawMaterials.get(appleId);
+    assertOk(getMaterialSynonyms(before).includes('תפוחים'));
+    assertEqual(before.unitPrice, 8);
+
+    const imported = await importParsedRecipes([{
+      title: 'עוגת בדיקת כינוי',
+      ingredients: [{ name: 'תפוחים', quantity: 1, unit: 'ק"ג', unitKind: 'kg' }],
+    }], {
+      addRawMaterials: true,
+      materialLinkChoices: [{ query: 'תפוחים', materialId: appleId, mode: 'link' }],
+    });
+    assertEqual(imported.rawMaterialsAdded, 0);
+    const recipeRows = await db.recipes.toArray();
+    const recipe = recipeRows.find((row) => row.name === 'עוגת בדיקת כינוי');
+    const ings = await db.recipeIngredients.where('recipeId').equals(recipe.id).toArray();
+    assertEqual(ings[0].name, 'תפוחים');
+    const mats = await getRawMaterials();
+    const resolved = resolveRecipeIngredientMaterial(ings[0], {
+      matById: new Map(mats.map((m) => [m.id, m])),
+      byNameKey: buildMaterialsByNameKey(mats),
+    });
+    assertEqual(resolved.mat?.id, appleId);
+    const afterLink = await db.rawMaterials.get(appleId);
+    assertEqual(afterLink.unitPrice, 8);
+    const namesAfterRecipe = (await getRawMaterials()).map((m) => normalizeMaterialKey(m.name));
+    assertOk(!namesAfterRecipe.includes('תפוחים'), 'לא נפתח כרטיס בשם מהמתכון');
+
+    const { stats } = await importSupplierExcelEntries([{
+      materialName: 'תפוחים',
+      supplierName: 'ספק כינוי',
+      price: 9,
+      unit: 'ק"ג',
+    }], { defaultCategoryId: catId });
+    assertEqual(stats.materialsAdded, 0);
+    const sameSupplier = await getRawMaterials();
+    assertEqual(sameSupplier.filter((m) => normalizeMaterialKey(m.name) === 'תפוח').length, 1);
+    assertEqual(sameSupplier.filter((m) => normalizeMaterialKey(m.name) === 'תפוחים').length, 0);
+
+    await addSupplier({ categoryId: catId, name: 'ספק שני' });
+    await importSupplierExcelEntries([{
+      materialName: 'תפוחים',
+      supplierName: 'ספק שני',
+      price: 10,
+      unit: 'ק"ג',
+    }], { defaultCategoryId: catId });
+    const both = await getRawMaterials();
+    assertEqual(both.filter((m) => normalizeMaterialKey(m.name) === 'תפוח').length, 2);
+    assertEqual(both.filter((m) => normalizeMaterialKey(m.name) === 'תפוחים').length, 0);
   });
 
 await flushTests();

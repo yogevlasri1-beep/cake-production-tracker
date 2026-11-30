@@ -1,8 +1,8 @@
 /**
  * חילוץ חשבונית: קודם API בשרת (Vercel), אחרת Gemini ישירות עם מפתח מקומי.
  */
-import { getSetting, setSetting } from './db.js?v=560';
-import { extractPackageKgFromName, guessPriceBasis } from './invoice-match.js?v=560';
+import { getSetting, setSetting } from './db.js?v=561';
+import { extractPackageKgFromName, guessPriceBasis, looseInvoiceName } from './invoice-match.js?v=561';
 
 export const INVOICE_AI_KEY_SETTING = 'invoiceAiKey';
 export const PARSE_INVOICE_PATH = '/api/parse-invoice';
@@ -270,11 +270,7 @@ async function parseViaServer(parts, catalog) {
   return normalizeParsedInvoice(data.invoice || data);
 }
 
-async function parseViaGemini(parts, catalog, apiKey, options = {}) {
-  const contents = [
-    { text: invoiceParsePrompt() },
-    { text: `קטלוג מקומי לעזרה בזיהוי (אל תמציא מזהים):\n${JSON.stringify(catalog).slice(0, 12000)}` },
-  ];
+function geminiInlineParts(parts) {
   const inline = [];
   for (const part of parts) {
     if (part.text) {
@@ -289,12 +285,24 @@ async function parseViaGemini(parts, catalog, apiKey, options = {}) {
     }
     inline.push({ inline_data: { mime_type: mimeType, data: base64 } });
   }
+  return inline;
+}
+
+async function parseDocumentViaGemini(parts, prompt, apiKey, options = {}) {
   const body = {
-    contents: [{ role: 'user', parts: [...contents, ...inline] }],
-    generationConfig: { responseMimeType: 'application/json' },
+    contents: [{ role: 'user', parts: [{ text: prompt }, ...geminiInlineParts(parts)] }],
+    generationConfig: { temperature: 0, responseMimeType: 'application/json' },
   };
   const parsed = await generateGeminiInvoiceJson(apiKey, body, options);
   return normalizeParsedInvoice(parsed);
+}
+
+async function parseViaGemini(parts, catalog, apiKey, options = {}) {
+  const prompt = `${invoiceParsePrompt()}
+
+קטלוג מקומי לעזרה בזיהוי (אל תמציא מזהים):
+${JSON.stringify(catalog).slice(0, 12000)}`;
+  return parseDocumentViaGemini(parts, prompt, apiKey, options);
 }
 
 export function catalogForAi({ suppliers = [], materials = [] } = {}) {
@@ -313,7 +321,7 @@ export function catalogForAi({ suppliers = [], materials = [] } = {}) {
   };
 }
 
-export async function parseInvoiceFiles(files, { suppliers = [], materials = [], onStatus } = {}) {
+async function filesToParts(files) {
   const list = [...(files || [])].filter(Boolean);
   if (!list.length) throw new Error('לא נבחר מסמך');
   const parts = [];
@@ -325,6 +333,11 @@ export async function parseInvoiceFiles(files, { suppliers = [], materials = [],
     }
     parts.push(await compressInvoiceFile(file));
   }
+  return parts;
+}
+
+export async function parseInvoiceFiles(files, { suppliers = [], materials = [], onStatus } = {}) {
+  const parts = await filesToParts(files);
   const catalog = catalogForAi({ suppliers, materials });
   let serverErr = null;
   try {
@@ -423,4 +436,167 @@ export async function parseInvoiceText(text, { suppliers = [], materials = [] } 
   const blob = new Blob([String(text || '')], { type: 'text/plain' });
   const file = new File([blob], 'invoice.txt', { type: 'text/plain' });
   return parseInvoiceFiles([file], { suppliers, materials });
+}
+
+export function priceListParsePrompt(nameHints = []) {
+  const hints = (nameHints || []).map((name) => String(name || '').trim()).filter(Boolean).slice(0, 200);
+  const hintBlock = hints.length
+    ? `\nשמות שכבר קיימים אצלנו, רק כדי לעזור לקרוא כתב לא ברור. אל תוסיף שורה שלא כתובה במחירון:\n${hints.join('\n')}`
+    : '';
+  return `אתה מפענח מחירון ספק מצולם למאפייה. זה לא חשבונית: אין כמויות שסופקו, יש מחירי קטלוג.
+חלץ JSON בלבד, בלי markdown.
+חשוב:
+- זהה את שם הספק מהכותרת או מהלוגו, אם הוא כתוב.
+- כל שורה שכתובה במחירון: שם החומר, מק״ט אם יש, משקל אריזה בק״ג אם כתוב, ומחיר.
+- priceBasis: per_kg אם המחיר לקילו, per_package אם מחיר לשק/קרטון/יחידה, per_unit אם מחיר ליחידה בודדת.
+- unitPrice הוא המחיר לפי priceBasis, לא סכום של עמודה אחרת.
+- אל תמציא שורות. אם לא בטוח — notes על השורה.
+מבנה:
+{
+  "supplierName": "",
+  "notes": "",
+  "lines": [
+    {
+      "name": "",
+      "sku": "",
+      "unit": "",
+      "packageWeightKg": null,
+      "unitPrice": 0,
+      "priceBasis": "per_kg",
+      "notes": ""
+    }
+  ]
+}${hintBlock}`;
+}
+
+export async function parsePriceListFiles(files, { materials = [], onStatus } = {}) {
+  const parts = await filesToParts(files);
+  const key = await getInvoiceAiKey();
+  if (!key) {
+    const err = new Error('חסר מפתח AI. הוסף מפתח Gemini במסך הסריקה.');
+    err.code = 'missing-key';
+    throw err;
+  }
+  const hints = (materials || []).map((m) => m?.name).filter(Boolean);
+  return parseDocumentViaGemini(parts, priceListParsePrompt(hints), key, { onStatus });
+}
+
+export function namesMissingExactMaterial(names, materials = []) {
+  const known = new Set();
+  for (const material of materials || []) {
+    const name = looseInvoiceName(material?.name);
+    if (name) known.add(name);
+    const synonyms = Array.isArray(material?.synonyms) ? material.synonyms : [];
+    for (const syn of synonyms) {
+      const key = looseInvoiceName(syn);
+      if (key) known.add(key);
+    }
+  }
+  const out = [];
+  const seen = new Set();
+  for (const name of names || []) {
+    const trimmed = String(name || '').trim();
+    const key = looseInvoiceName(trimmed);
+    if (!key || known.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+export function materialLinkPrompt(queries, materials = []) {
+  const catalog = (materials || []).map((material) => {
+    const synonyms = Array.isArray(material?.synonyms) ? material.synonyms.slice(0, 3).join('|') : '';
+    return `${material.id}\t${material.name || ''}\t${synonyms}\t${material.sku || ''}`;
+  }).join('\n');
+  const pending = (queries || []).map((name) => String(name || '').trim()).filter(Boolean).join('\n');
+  return `שמות חדשים של חומרי גלם במאפייה. לכל שם, אם הוא אותו חומר כמו כרטיס קיים, החזר קישור.
+החזר JSON בלבד: {"links":[{"query":"השם החדש","materialId":1,"reason":"למה זה אותו חומר"}]}
+רק אם אתה בטוח שזה אותו חומר גלם. אם לא בטוח — אל תכלול את השם.
+אל תאחד מוצרים שונים שחולקים מילה: סוכר מול אבקת סוכר, חלב מול חלב מרוכז, קמח מול קמח תופח, חמאה מול מרגרינה.
+אל תמציא materialId. materialId חייב להיות מהקטלוג, וה-query חייב להיות אחד השמות לבדיקה.
+
+שמות לבדיקה:
+${pending}
+
+קטלוג (id, שם, מילים נרדפות, מק״ט):
+${catalog}`;
+}
+
+export function parseMaterialLinkResponse(raw, allowedQueries, allowedIds) {
+  const text = typeof raw === 'string' ? raw : JSON.stringify(raw || {});
+  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const body = fence ? fence[1] : text;
+  const start = body.indexOf('{');
+  const end = body.lastIndexOf('}');
+  if (start < 0 || end <= start) return [];
+  let parsed;
+  try {
+    parsed = JSON.parse(body.slice(start, end + 1));
+  } catch {
+    return [];
+  }
+  const queryByLoose = new Map();
+  for (const query of allowedQueries || []) {
+    const key = looseInvoiceName(query);
+    if (key && !queryByLoose.has(key)) queryByLoose.set(key, String(query).trim());
+  }
+  const allowId = allowedIds ? new Set([...allowedIds].map((id) => Number(id))) : null;
+  const links = Array.isArray(parsed?.links) ? parsed.links : [];
+  const out = [];
+  const used = new Set();
+  for (const link of links) {
+    const key = looseInvoiceName(link?.query);
+    const id = Number(link?.materialId);
+    if (!key || used.has(key) || (queryByLoose.size && !queryByLoose.has(key))) continue;
+    if (!id || (allowId && !allowId.has(id))) continue;
+    used.add(key);
+    out.push({
+      query: queryByLoose.get(key) || String(link.query || '').trim(),
+      materialId: id,
+      reason: String(link?.reason || '').trim().slice(0, 180),
+    });
+  }
+  return out;
+}
+
+const MATERIAL_LINK_CATALOG = 120;
+
+export async function suggestExistingMaterialLinks(queries, materials, { apiKey, fetchImpl, onProgress } = {}) {
+  const pending = (queries || []).map((name) => String(name || '').trim()).filter(Boolean);
+  const catalog = (materials || []).filter((material) => material && material.id && material.name);
+  if (!pending.length || catalog.length < 1) return [];
+  if (!apiKey) throw new Error('חסר מפתח AI. הוסף מפתח Gemini במסך הסריקה.');
+  const chunks = [];
+  for (let i = 0; i < catalog.length; i += MATERIAL_LINK_CATALOG) {
+    chunks.push(catalog.slice(i, i + MATERIAL_LINK_CATALOG));
+  }
+  const votes = new Map();
+  for (let i = 0; i < chunks.length; i += 1) {
+    onProgress?.(i + 1, chunks.length);
+    const requestBody = {
+      contents: [{ role: 'user', parts: [{ text: materialLinkPrompt(pending, chunks[i]) }] }],
+      generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+    };
+    const data = await generateGeminiInvoiceJson(apiKey, requestBody, { fetchImpl });
+    const parsed = parseMaterialLinkResponse(
+      JSON.stringify(data || {}),
+      pending,
+      chunks[i].map((material) => material.id),
+    );
+    for (const link of parsed) {
+      const key = looseInvoiceName(link.query);
+      if (!key) continue;
+      if (!votes.has(key)) votes.set(key, { query: link.query, ids: new Map() });
+      const bucket = votes.get(key);
+      if (!bucket.ids.has(link.materialId)) bucket.ids.set(link.materialId, link.reason);
+    }
+  }
+  const links = [];
+  for (const bucket of votes.values()) {
+    if (bucket.ids.size !== 1) continue;
+    const [materialId, reason] = [...bucket.ids.entries()][0];
+    links.push({ query: bucket.query, materialId, reason });
+  }
+  return links;
 }

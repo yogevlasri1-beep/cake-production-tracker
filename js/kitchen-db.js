@@ -1,15 +1,15 @@
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord } from './db.js?v=560';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord } from './db.js?v=561';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=560';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=560';
-import { logAuditEvent } from './audit.js?v=560';
-import { markMetaDeleted } from './sync/id-map.js?v=560';
+} from './validators.js?v=561';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=561';
+import { logAuditEvent } from './audit.js?v=561';
+import { markMetaDeleted } from './sync/id-map.js?v=561';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=560';
+} from './sync/recipe-catalog-repair.js?v=561';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -2273,7 +2273,7 @@ export async function updateRecipeQuantitiesFromParsed(item) {
 
 export async function importParsedRecipes(parsedRecipes, {
   groupId, subCategoryId, addRawMaterials = true, skipDuplicates = true,
-  updateExistingQuantities = false,
+  updateExistingQuantities = false, materialLinkChoices = [],
 } = {}) {
   let materialsCategoryId = null;
   if (addRawMaterials) {
@@ -2347,14 +2347,28 @@ export async function importParsedRecipes(parsedRecipes, {
         const unitKind = ing.unitKind || normalizeRecipeUnitKind(ing.unit);
         let rawMaterialId = null;
         if (addRawMaterials && materialsCategoryId) {
-          const isNew = !materialNames.has(ing.name);
-          rawMaterialId = await ensureRawMaterialByName(ing.name, {
-            supplierCategoryId: materialsCategoryId,
-            unit: ing.unit || formatRecipeUnitKind(unitKind),
-          });
-          if (isNew && rawMaterialId) {
+          const choice = (materialLinkChoices || []).find((row) => (
+            normalizeMaterialKey(row?.query) === normalizeMaterialKey(ing.name)
+          ));
+          if (choice?.mode === 'skip') {
+            rawMaterialId = null;
+          } else if (choice?.mode === 'link' && choice.materialId) {
+            rawMaterialId = Number(choice.materialId);
+            await rememberMaterialAlias(rawMaterialId, ing.name);
             materialNames.add(ing.name);
-            rawMaterialsAdded += 1;
+          } else {
+            const knownIds = new Set(existingMaterials.map((m) => Number(m.id)));
+            rawMaterialId = await ensureRawMaterialByName(ing.name, {
+              supplierCategoryId: materialsCategoryId,
+              unit: ing.unit || formatRecipeUnitKind(unitKind),
+            });
+            if (rawMaterialId && !knownIds.has(Number(rawMaterialId)) && !materialNames.has(ing.name)) {
+              materialNames.add(ing.name);
+              existingMaterials.push({ id: rawMaterialId, name: ing.name });
+              rawMaterialsAdded += 1;
+            } else if (rawMaterialId) {
+              materialNames.add(ing.name);
+            }
           }
         }
         await addRecipeIngredient(recipeId, {
@@ -5263,6 +5277,20 @@ export function getMaterialSynonyms(material) {
   return sanitizeMaterialSynonyms(material?.synonyms);
 }
 
+/** שומר שם נוסף על כרטיס קיים. לא משנה מחיר, לא מוחק שורה, לא משנה את שם המתכון. */
+export async function rememberMaterialAlias(materialId, alias) {
+  const id = sanitizeProductId(materialId);
+  const name = sanitizeName(alias, 80);
+  if (!id || !name) return false;
+  const mat = await db.rawMaterials.get(id);
+  if (!mat) return false;
+  if (normalizeMaterialKey(mat.name) === normalizeMaterialKey(name)) return false;
+  const syn = getMaterialSynonyms(mat);
+  if (syn.some((s) => normalizeMaterialKey(s) === normalizeMaterialKey(name))) return false;
+  await updateRawMaterial(id, { synonyms: [...syn, name] });
+  return true;
+}
+
 /** חיפוש חומר גלם לפי שם, מילים נרדפות, ברקוד, מק״ט או שם ספק */
 export function materialMatchesSearch(material, query, { supplierName = '' } = {}) {
   const q = String(query || '').trim().toLocaleLowerCase('he');
@@ -5343,7 +5371,9 @@ export async function getCombinedPriceHistory(materialId) {
   rows.sort((a, b) => {
     const d = b.effectiveDate.localeCompare(a.effectiveDate);
     if (d !== 0) return d;
-    return (b.createdAt || '').localeCompare(a.createdAt || '');
+    const created = (b.createdAt || '').localeCompare(a.createdAt || '');
+    if (created !== 0) return created;
+    return (Number(b.id) || 0) - (Number(a.id) || 0);
   });
   return rows;
 }
@@ -6129,7 +6159,9 @@ export async function getPriceHistory(rawMaterialId) {
   rows.sort((a, b) => {
     const d = b.effectiveDate.localeCompare(a.effectiveDate);
     if (d !== 0) return d;
-    return (b.createdAt || '').localeCompare(a.createdAt || '');
+    const created = (b.createdAt || '').localeCompare(a.createdAt || '');
+    if (created !== 0) return created;
+    return (Number(b.id) || 0) - (Number(a.id) || 0);
   });
   return rows;
 }
@@ -6475,9 +6507,18 @@ export async function importSupplierExcelEntries(entries, { defaultCategoryId, f
   const patchedMaterialIds = new Set();
 
   for (const entry of entries) {
-    const materialName = sanitizeName(entry.materialName, 80);
+    let materialName = sanitizeName(entry.materialName, 80);
     const supplierName = sanitizeName(entry.supplierName, 60);
     if (!materialName || !supplierName) continue;
+    const aliasRows = await findRawMaterialsByAlias(materialName);
+    const nameKey = normalizeMaterialKey(materialName);
+    const namedRow = aliasRows.find((m) => normalizeMaterialKey(m.name) === nameKey);
+    if (!namedRow) {
+      const host = aliasRows.find((m) => (
+        getMaterialSynonyms(m).some((s) => normalizeMaterialKey(s) === nameKey)
+      ));
+      if (host?.name) materialName = host.name;
+    }
 
     let catId = defaultCatId;
     if (entry.categoryName) {
