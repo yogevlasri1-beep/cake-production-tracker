@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=563';
-import { getRecipes } from '../kitchen-db.js?v=563';
-import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=563';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=564';
+import { getRecipes } from '../kitchen-db.js?v=564';
+import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=564';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -25,9 +25,9 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=563';
-import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, processStepLabel, processStepLosesWeight } from '../process-materials-math.js?v=563';
-import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, workspaceCategoryId } from './process-flow-workspace.js?v=563';
+} from '../process-materials.js?v=564';
+import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, processStepLabel, processStepLosesWeight } from '../process-materials-math.js?v=564';
+import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, workspaceCategoryId } from './process-flow-workspace.js?v=564';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -122,7 +122,7 @@ export function bindMaterialsWorkspace(container, rerender) {
       const id = await createProcessFlow({
         name: typedName || (picked?.value ? picked.textContent.trim() : ''),
         recipeId: recipeSelect?.value,
-        categoryId: workspaceCategoryId(),
+        categoryGroupId: workspaceCategoryId(),
         shelfLifeDays: document.getElementById('pm-new-days')?.value,
         expectedYieldPct: document.getElementById('pm-new-yield')?.value,
       });
@@ -158,7 +158,7 @@ export function bindMaterialsWorkspace(container, rerender) {
       try {
         await updateProcessFlow(btn.dataset.flowId, {
           name: card.querySelector('.pm-edit-name')?.value,
-          categoryId: card.querySelector('.pm-edit-category')?.value,
+          categoryGroupId: card.querySelector('.pm-edit-category')?.value,
           recipeId: card.querySelector('.pm-edit-recipe')?.value,
           shelfLifeDays: card.querySelector('.pm-edit-days')?.value,
           expectedYieldPct: card.querySelector('.pm-edit-yield')?.value,

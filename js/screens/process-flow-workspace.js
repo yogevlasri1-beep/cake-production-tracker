@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=563';
-import { getRawMaterials, getRecipes } from '../kitchen-db.js?v=563';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=563';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=564';
+import { getRawMaterials, getRecipes } from '../kitchen-db.js?v=564';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=564';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -11,8 +11,8 @@ import {
   processRemainingKg,
   removeProcessMaterial,
   updateProcessStep,
-} from '../process-materials.js?v=563';
-import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=563';
+} from '../process-materials.js?v=564';
+import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=564';
 
 function materialModeTabsHTML() {
   return `
@@ -46,19 +46,15 @@ function moneyLabel(value) {
   return value != null && Number(value) > 0 ? formatMoney(value) : '—';
 }
 
-function categoryOptions(categories, groups, selected) {
-  const groupName = new Map((groups || []).map((group) => [Number(group.id), group.name]));
-  const buckets = new Map();
-  for (const category of categories || []) {
-    const key = category.groupId || 0;
-    if (!buckets.has(key)) buckets.set(key, []);
-    buckets.get(key).push(category);
-  }
-  const groupsHtml = [...buckets.entries()].map(([groupId, rows]) => `
-    <optgroup label="${escapeHtml(groupName.get(Number(groupId)) || 'קטגוריות')}">
-      ${rows.map((category) => `<option value="${category.id}"${Number(selected) === Number(category.id) ? ' selected' : ''}>${escapeHtml(category.name)}</option>`).join('')}
-    </optgroup>`).join('');
-  return `<option value="">בלי קטגוריה</option>${groupsHtml}`;
+function categoryOptions(groups, selected) {
+  const rows = [...(groups || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || String(a.name || '').localeCompare(String(b.name || ''), 'he'));
+  return `<option value="">בלי קטגוריה</option>${rows.map((group) => `<option value="${group.id}"${Number(selected) === Number(group.id) ? ' selected' : ''}>${escapeHtml(group.name)}</option>`).join('')}`;
+}
+
+function selectedGroupId(flow, categories) {
+  if (flow?.categoryGroupId) return flow.categoryGroupId;
+  const category = (categories || []).find((row) => Number(row.id) === Number(flow?.categoryId));
+  return category?.groupId || '';
 }
 
 function stepOptions(selected) {
@@ -73,16 +69,14 @@ function materialLabel(row) {
 }
 
 function groupFlows(flows, categories, groups) {
-  const cats = new Map((categories || []).map((category) => [Number(category.id), category]));
   const groupName = new Map((groups || []).map((group) => [Number(group.id), group.name]));
   const buckets = new Map();
   for (const flow of flows) {
-    const category = cats.get(Number(flow.categoryId));
-    const key = category ? String(category.id) : 'none';
+    const groupId = selectedGroupId(flow, categories);
+    const key = groupId ? String(groupId) : 'none';
     if (!buckets.has(key)) {
-      const group = category ? (groupName.get(Number(category.groupId)) || '') : '';
       buckets.set(key, {
-        label: category ? `${group ? `${group} · ` : ''}${category.name}` : 'בלי קטגוריה',
+        label: groupId ? (groupName.get(Number(groupId)) || 'קטגוריה') : 'בלי קטגוריה',
         flows: [],
       });
     }
@@ -91,9 +85,10 @@ function groupFlows(flows, categories, groups) {
   return [...buckets.values()].sort((a, b) => a.label.localeCompare(b.label, 'he'));
 }
 
-function historyTable(runs, categories, today) {
+function historyTable(runs, categories, groups, today) {
   if (!runs.length) return '<p class="form-hint">עדיין אין אצוות.</p>';
-  const catName = new Map((categories || []).map((category) => [Number(category.id), category.name]));
+  const groupName = new Map((groups || []).map((group) => [Number(group.id), group.name]));
+  const categoryGroup = new Map((categories || []).map((category) => [Number(category.id), category.groupId]));
   return `
     <div class="run-portions-summary-table-wrap">
       <table class="run-portions-summary-table">
@@ -110,7 +105,7 @@ function historyTable(runs, categories, today) {
               <tr class="pm-report-row" data-run-id="${run.id}" style="cursor:pointer">
                 <td>${escapeHtml(run.processBatchCode || run.batchNumber || '')}</td>
                 <td>${escapeHtml(run.flowName || '')}</td>
-                <td>${escapeHtml(catName.get(Number(run.categoryId)) || '—')}</td>
+                <td>${escapeHtml(groupName.get(Number(run.categoryGroupId || categoryGroup.get(Number(run.categoryId)))) || '—')}</td>
                 <td>${run.date ? formatDate(run.date) : '—'}</td>
                 <td>${escapeHtml(expiryLabel(run, today))}</td>
                 <td>${run.outputKg != null ? formatDecimal(run.outputKg) : '—'}</td>
@@ -160,8 +155,8 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, rawM
       <div class="pm-edit-panel hidden" id="pm-edit-${flow.id}">
         <div class="form-group">
           <label>קטגוריה</label>
-          <select class="pm-edit-category">${categoryOptions(categories, groups, flow.categoryId)}</select>
-          <p class="form-hint">אותן קטגוריות של המוצרים.</p>
+          <select class="pm-edit-category">${categoryOptions(groups, selectedGroupId(flow, categories))}</select>
+          <p class="form-hint">הקטגוריות הכלליות של המוצרים.</p>
         </div>
         <div class="form-group">
           <label>שם</label>
@@ -270,14 +265,14 @@ export async function renderProcessWorkspaceHTML() {
     ${mode === 'history' ? `
       <div class="card">
         <div class="card-title">כל האצוות</div>
-        ${historyTable(runs, categories, today)}
+        ${historyTable(runs, categories, groups, today)}
       </div>` : `
       <p class="form-hint">מתכון הוא התחלה, לא חובה. אפשר לבנות תזרים ולהוסיף אליו חומרים מהספק, או למשוך אצווה מתזרים חומר אחר.</p>
       <${flows.length ? 'details' : 'div'} class="card">
         <${flows.length ? 'summary' : 'div'} class="card-title">תזרים חדש</${flows.length ? 'summary' : 'div'}>
         <div class="form-group">
-          <label for="pm-new-category">קטגוריה</label>
-          <select id="pm-new-category">${categoryOptions(categories, groups, '')}</select>
+          <label for="pm-new-category">קטגוריה כללית</label>
+          <select id="pm-new-category">${categoryOptions(groups, '')}</select>
         </div>
         <div class="form-group">
           <label for="pm-new-recipe">מתכון</label>

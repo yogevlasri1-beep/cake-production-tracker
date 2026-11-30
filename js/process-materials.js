@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=563';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=563';
-import { todayISO } from './utils.js?v=563';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=564';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=564';
+import { todayISO } from './utils.js?v=564';
 import {
   getRecipe,
   getRecipes,
@@ -8,7 +8,7 @@ import {
   recipeTotalWeightGrams,
   scaleIngredientsToTargetGrams,
   computeRecipeMaterialsCostFiltered,
-} from './kitchen-db.js?v=563';
+} from './kitchen-db.js?v=564';
 import {
   addDaysToISO,
   expiryStatus,
@@ -32,7 +32,7 @@ import {
   processFlowConflictMessage,
   yieldOutsideBand,
   yieldPercent,
-} from './process-materials-math.js?v=563';
+} from './process-materials-math.js?v=564';
 
 export {
   expiryStatus,
@@ -55,15 +55,12 @@ export async function listProcessFlows() {
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name, 'he'));
 }
 
-async function categoryFields(categoryId) {
-  const cid = sanitizeProductId(categoryId);
-  if (!cid) return { categoryId: null, categoryGroupId: null };
-  const category = await db.categories.get(cid);
-  if (!category) throw new ValidationError('קטגוריה לא נמצאה');
-  return {
-    categoryId: cid,
-    categoryGroupId: category.groupId ? Number(category.groupId) : null,
-  };
+async function categoryFields(categoryGroupId) {
+  const gid = sanitizeProductId(categoryGroupId);
+  if (!gid) return { categoryId: null, categoryGroupId: null };
+  const group = await db.categoryGroups.get(gid);
+  if (!group) throw new ValidationError('קטגוריה לא נמצאה');
+  return { categoryId: null, categoryGroupId: gid };
 }
 
 function cleanMaterial(row) {
@@ -107,7 +104,7 @@ async function resolveRecipe(flow) {
 export async function createProcessFlow({
   name,
   recipeId = null,
-  categoryId = null,
+  categoryGroupId = null,
   shelfLifeDays = null,
   expectedYieldPct = null,
   linkedProductFlowIds = [],
@@ -122,7 +119,7 @@ export async function createProcessFlow({
   const days = Number(shelfLifeDays);
   const expected = Number(expectedYieldPct);
   const links = [...new Set((linkedProductFlowIds || []).map((id) => Number(id)).filter(Boolean))];
-  const category = await categoryFields(categoryId);
+  const category = await categoryFields(categoryGroupId);
   const recipe = recipeId ? await getRecipe(Number(recipeId)) : null;
   const materials = await materialsFromRecipe(recipe?.id);
   const flowId = await db.flows.add({
@@ -161,7 +158,7 @@ export async function updateProcessFlow(flowId, patch = {}) {
       next.materials = [...await materialsFromRecipe(recipe?.id), ...extras.map(cleanMaterial).filter(Boolean)];
     }
   }
-  if ('categoryId' in patch) Object.assign(next, await categoryFields(patch.categoryId));
+  if ('categoryGroupId' in patch) Object.assign(next, await categoryFields(patch.categoryGroupId));
   const conflict = processFlowConflict(await listProcessFlows(), {
     name: next.name || flow.name,
     recipeId: 'recipeId' in next ? next.recipeId : flow.recipeId,
