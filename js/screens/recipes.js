@@ -34,21 +34,22 @@ import {
   materialMatchesSearch, getMaterialSynonyms, getMaterialEffectivePricePerKg, isFreeMaterial,
   sanitizeProcessedPricePerKg,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=560';
-import { getProducts, getProductsCatalogLayout } from '../db.js?v=560';
-import { parseRecipesFromDocxFile, buildRecipeBookHtml, buildRecipeBookTocHTML, renderRecipeBookItemHTML } from '../recipe-import.js?v=560';
-import { renderRecipesMachines } from '../recipes-machines.js?v=560';
-import { renderRecipesPortions } from '../recipes-portions.js?v=560';
-import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=560';
-import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=560';
-import { escapeHtml, showToast, formatMoney } from '../utils.js?v=560';
-import { openModal, closeModal } from '../modal.js?v=560';
-import { getCurrentUserRole } from '../auth.js?v=560';
-import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=560';
+} from '../kitchen-db.js?v=561';
+import { askApprovedMaterialLinks, findAiMaterialLinkRows } from '../material-link-review.js?v=561';
+import { getProducts, getProductsCatalogLayout } from '../db.js?v=561';
+import { parseRecipesFromDocxFile, buildRecipeBookHtml, buildRecipeBookTocHTML, renderRecipeBookItemHTML } from '../recipe-import.js?v=561';
+import { renderRecipesMachines } from '../recipes-machines.js?v=561';
+import { renderRecipesPortions } from '../recipes-portions.js?v=561';
+import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=561';
+import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=561';
+import { escapeHtml, showToast, formatMoney } from '../utils.js?v=561';
+import { openModal, closeModal } from '../modal.js?v=561';
+import { getCurrentUserRole } from '../auth.js?v=561';
+import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=561';
 import {
   bindRecipeDragLists, bindCategoryDragList, bindCategoryGroupDragList,
-} from '../product-drag.js?v=560';
-import { defaultColorForIndex } from '../chart.js?v=560';
+} from '../product-drag.js?v=561';
+import { defaultColorForIndex } from '../chart.js?v=561';
 
 const EXPANDED_RECIPE_GROUPS_KEY = 'yitzurExpandedRecipeGroups';
 const EXPANDED_RECIPE_CATS_KEY = 'yitzurExpandedRecipeCategories';
@@ -2274,12 +2275,45 @@ function openImportPreview(container, parsed, { groups, subs }) {
           const subList = await getRecipeSubCategories(defaultGroupId);
           defaultSubId = subList[0]?.id;
         }
+        let materialLinkChoices = [];
+        if (addRawMaterials) {
+          const names = [];
+          for (const recipe of selected) {
+            for (const ing of recipe.ingredients || []) {
+              if (ing?.name) names.push(ing.name);
+            }
+          }
+          const materials = await getRawMaterials();
+          showToast('בודק אם שמות מהמתכון כבר במחסן...');
+          let found = { rows: [], missing: [], noKey: false };
+          try {
+            found = await findAiMaterialLinkRows(names, materials);
+          } catch (err) {
+            showToast(err?.message || 'בדיקת ה-AI נכשלה. הייבוא ימשיך בלי הצעות');
+          }
+          if (found.noKey && found.missing.length) {
+            showToast('אין מפתח AI. שמות חדשים ייפתחו כרגיל. המפתח נשמר במסך הסריקה.');
+          } else if (found.rows.length) {
+            closeModal();
+            const decisions = await askApprovedMaterialLinks({
+              title: 'שמות מהמתכון שנראים כמו חומר קיים',
+              intro: 'השם במתכון נשאר כמו בקובץ. קישור מחבר לכרטיס הקיים ושומר את השם כמילה נרדפת, בלי לשנות מחיר. «פתח כרטיס חדש» יוצר שורה במחסן. «דלג» שומר את השם במתכון בלי כרטיס.',
+              rows: found.rows,
+            });
+            if (!decisions) {
+              showToast('הייבוא בוטל');
+              return;
+            }
+            materialLinkChoices = decisions;
+          }
+        }
         const result = await importParsedRecipes(selected, {
           groupId: defaultGroupId,
           subCategoryId: defaultSubId,
           addRawMaterials,
           skipDuplicates: skipDupes,
           updateExistingQuantities: updateQty,
+          materialLinkChoices,
         });
         closeModal();
         const parts = [];
@@ -2639,9 +2673,9 @@ async function openIngredientMaterialInSuppliers(mat) {
     return;
   }
   try {
-    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=560');
+    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=561');
     requestOpenSupplierMaterial(mat.id);
-    const { navigateToWorkspace } = await import('../app.js?v=560');
+    const { navigateToWorkspace } = await import('../app.js?v=561');
     await navigateToWorkspace('suppliers', 'suppliers');
   } catch (err) {
     showToast(err.message || 'לא ניתן לפתוח בספקים');

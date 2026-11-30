@@ -164,6 +164,9 @@ export function scoreMaterialMatch(line, material) {
   return { score: 0, reason: '' };
 }
 
+/** מתחת לזה ההתאמה המקומית לא מספיק בטוחה — אפשר לשאול AI, והמשתמש מאשר */
+export const CONFIDENT_MATERIAL_MATCH_SCORE = 78;
+
 export function suggestMaterialMatches(line, materials = [], { limit = 5, minScore = 45 } = {}) {
   return (materials || [])
     .map((material) => {

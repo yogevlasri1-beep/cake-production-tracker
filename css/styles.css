@@ -14260,6 +14260,29 @@ html[lang="he"] .mat-active-toggle.is-on .mat-active-switch::after {
   flex-wrap: wrap;
 }
 
+.invoice-mode-switch {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.invoice-mode-switch .btn.active {
+  background: var(--accent, #0f766e);
+  color: #fff;
+}
+
+.ai-link-choice {
+  border: 1px solid var(--border, #e7e5e4);
+  border-radius: 12px;
+  padding: 10px;
+  margin: 0 0 10px;
+}
+
+.ai-link-choice legend {
+  font-weight: 700;
+  padding: 0 4px;
+}
+
 .invoice-file-btn {
   position: relative;
   overflow: hidden;
