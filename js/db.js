@@ -10,12 +10,12 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=561';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=561';
-import { defaultColorForIndex } from './chart.js?v=561';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=561';
-import { isProcessBatchCode } from './process-materials-math.js?v=561';
-import { logAuditEvent } from './audit.js?v=561';
+} from './validators.js?v=562';
+import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=562';
+import { defaultColorForIndex } from './chart.js?v=562';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=562';
+import { isProcessBatchCode } from './process-materials-math.js?v=562';
+import { logAuditEvent } from './audit.js?v=562';
 
 export { ValidationError };
 
@@ -3622,7 +3622,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=561');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=562');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3965,7 +3965,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=561');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=562');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -6829,7 +6829,7 @@ export async function getFlowsForCategory(categoryId) {
   const aliasIds = rowIdsWithSameName(categories, cid);
   const cat = categories.find((c) => Number(c.id) === Number(cid));
   const flows = allFlows
-    .filter((f) => aliasIds.has(Number(f.categoryId)))
+    .filter((f) => f.flowKind !== 'process' && aliasIds.has(Number(f.categoryId)))
     .map((f) => ({ ...f, targetLabel: cat?.name || f.targetLabel || '' }));
   return uniqueFlowsByName(flows).sort(compareFlows);
 }
@@ -6844,7 +6844,7 @@ export async function getFlowsForGroup(categoryGroupId) {
   const aliasIds = rowIdsWithSameName(groups, gid);
   const group = groups.find((g) => Number(g.id) === Number(gid));
   const flows = allFlows
-    .filter((f) => aliasIds.has(Number(f.categoryGroupId)))
+    .filter((f) => f.flowKind !== 'process' && aliasIds.has(Number(f.categoryGroupId)))
     .map((f) => ({ ...f, targetLabel: group?.name || f.targetLabel || '' }));
   return uniqueFlowsByName(flows).sort(compareFlows);
 }
@@ -6890,7 +6890,7 @@ function mapFlowsToCatalogLayout(flows = [], steps = [], categories = [], groups
   }
 
   const layout = buildProductsCatalogLayout(groups, categories, []);
-  const mapped = (flows || []).map((f) => {
+  const mapped = (flows || []).filter((f) => f.flowKind !== 'process').map((f) => {
     const isCategory = !!f.categoryId;
     const cat = isCategory ? (catMap.get(f.categoryId) || catMap.get(Number(f.categoryId)) || catMap.get(String(f.categoryId))) : null;
     const layoutCat = findLayoutCategory(layout, {
@@ -6938,7 +6938,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=561');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=562');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
