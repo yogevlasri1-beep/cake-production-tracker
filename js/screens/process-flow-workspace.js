@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=565';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=565';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=565';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=566';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=566';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=566';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -11,8 +11,8 @@ import {
   processRemainingKg,
   removeProcessMaterial,
   updateProcessStep,
-} from '../process-materials.js?v=565';
-import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=565';
+} from '../process-materials.js?v=566';
+import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=566';
 
 function materialModeTabsHTML() {
   return `
@@ -23,6 +23,24 @@ function materialModeTabsHTML() {
 }
 
 const SCREEN_KEY = 'yitzur-pm-screen';
+const EDIT_KEY = 'yitzur-pm-open-edit';
+
+function openEditId() {
+  try {
+    return sessionStorage.getItem(EDIT_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setOpenProcessEdit(flowId) {
+  try {
+    if (flowId) sessionStorage.setItem(EDIT_KEY, String(flowId));
+    else sessionStorage.removeItem(EDIT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
 
 function screenMode() {
   try {
@@ -143,6 +161,7 @@ function supplierCatalog(materials, suppliers) {
 }
 
 function flowCard(flow, { steps, productFlows, recipes, categories, groups, otherFlows, openRuns, average }) {
+  const editing = String(openEditId()) === String(flow.id);
   const stepLine = steps.length
     ? steps.map((step) => step.name).join(' → ')
     : 'עדיין אין שלבים';
@@ -174,7 +193,7 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
         <button type="button" class="btn btn-primary btn-sm pm-opening-save" data-flow-id="${flow.id}">שמור אצווה מהמקרר</button>
       </div>
       ${openRuns.length ? `<p class="form-hint">פתוח: ${openRuns.map((run) => `${escapeHtml(run.processBatchCode || run.batchNumber)} · ${processRemainingKg(run) == null ? 'בלי משקל יציאה' : `${formatDecimal(processRemainingKg(run))} ק״ג`}`).join(' · ')}</p>` : ''}
-      <div class="pm-edit-panel hidden" id="pm-edit-${flow.id}">
+      <div class="pm-edit-panel${editing ? '' : ' hidden'}" id="pm-edit-${flow.id}">
         <div class="form-group">
           <label>קטגוריה</label>
           <select class="pm-edit-category">${categoryOptions(groups, selectedGroupId(flow, categories))}</select>
@@ -351,6 +370,8 @@ export function bindProcessFlowBuilder(container, rerender) {
           processType: card?.querySelector('.pm-new-step-type')?.value,
         });
         showToast('השלב נוסף');
+        setOpenProcessEdit(btn.dataset.flowId);
+        try { sessionStorage.setItem('yitzur-pm-focus-step', '1'); } catch { /* ignore */ }
         rerender();
       } catch (err) {
         showToast(err.message || 'שגיאה');
@@ -479,12 +500,26 @@ export function bindProcessFlowBuilder(container, rerender) {
     btn.addEventListener('click', async () => {
       try {
         await removeProcessMaterial(btn.dataset.flowId, btn.dataset.materialId);
+        setOpenProcessEdit(btn.dataset.flowId);
         rerender();
       } catch (err) {
         showToast(err.message || 'שגיאה');
       }
     });
   });
+
+  const openId = openEditId();
+  if (openId) {
+    const card = document.querySelector(`[data-pm-flow="${openId}"]`);
+    const stepName = card?.querySelector('.pm-new-step-name');
+    (stepName || card)?.scrollIntoView({ block: 'center' });
+    let focusStep = false;
+    try {
+      focusStep = sessionStorage.getItem('yitzur-pm-focus-step') === '1';
+      sessionStorage.removeItem('yitzur-pm-focus-step');
+    } catch { /* ignore */ }
+    if (focusStep) stepName?.focus();
+  }
 }
 
 export function workspaceCategoryId() {

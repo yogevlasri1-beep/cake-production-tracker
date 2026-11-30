@@ -34,21 +34,21 @@ import {
   materialMatchesSearch, getMaterialSynonyms, getMaterialEffectivePricePerKg, isFreeMaterial,
   sanitizeProcessedPricePerKg,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=565';
-import { getProducts, getProductsCatalogLayout } from '../db.js?v=565';
-import { parseRecipesFromDocxFile, buildRecipeBookHtml, buildRecipeBookTocHTML, renderRecipeBookItemHTML } from '../recipe-import.js?v=565';
-import { renderRecipesMachines } from '../recipes-machines.js?v=565';
-import { renderRecipesPortions } from '../recipes-portions.js?v=565';
-import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=565';
-import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=565';
-import { escapeHtml, showToast, formatMoney } from '../utils.js?v=565';
-import { openModal, closeModal } from '../modal.js?v=565';
-import { getCurrentUserRole } from '../auth.js?v=565';
-import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=565';
+} from '../kitchen-db.js?v=566';
+import { getProducts, getProductsCatalogLayout } from '../db.js?v=566';
+import { parseRecipesFromDocxFile, buildRecipeBookHtml, buildRecipeBookTocHTML, renderRecipeBookItemHTML } from '../recipe-import.js?v=566';
+import { renderRecipesMachines } from '../recipes-machines.js?v=566';
+import { renderRecipesPortions } from '../recipes-portions.js?v=566';
+import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=566';
+import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=566';
+import { escapeHtml, showToast, formatMoney } from '../utils.js?v=566';
+import { openModal, closeModal } from '../modal.js?v=566';
+import { getCurrentUserRole } from '../auth.js?v=566';
+import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=566';
 import {
   bindRecipeDragLists, bindCategoryDragList, bindCategoryGroupDragList,
-} from '../product-drag.js?v=565';
-import { defaultColorForIndex } from '../chart.js?v=565';
+} from '../product-drag.js?v=566';
+import { defaultColorForIndex } from '../chart.js?v=566';
 
 const EXPANDED_RECIPE_GROUPS_KEY = 'yitzurExpandedRecipeGroups';
 const EXPANDED_RECIPE_CATS_KEY = 'yitzurExpandedRecipeCategories';
@@ -2639,9 +2639,9 @@ async function openIngredientMaterialInSuppliers(mat) {
     return;
   }
   try {
-    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=565');
+    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=566');
     requestOpenSupplierMaterial(mat.id);
-    const { navigateToWorkspace } = await import('../app.js?v=565');
+    const { navigateToWorkspace } = await import('../app.js?v=566');
     await navigateToWorkspace('suppliers', 'suppliers');
   } catch (err) {
     showToast(err.message || 'לא ניתן לפתוח בספקים');

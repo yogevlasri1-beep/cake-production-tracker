@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=565';
-import { getRecipes } from '../kitchen-db.js?v=565';
-import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=565';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=566';
+import { getRecipes } from '../kitchen-db.js?v=566';
+import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=566';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -25,9 +25,9 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=565';
-import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, processStepLabel, processStepLosesWeight } from '../process-materials-math.js?v=565';
-import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, workspaceCategoryId } from './process-flow-workspace.js?v=565';
+} from '../process-materials.js?v=566';
+import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, processStepLabel, processStepLosesWeight } from '../process-materials-math.js?v=566';
+import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=566';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -138,7 +138,9 @@ export function bindMaterialsWorkspace(container, rerender) {
 
   container.querySelectorAll('.pm-edit').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.getElementById(`pm-edit-${btn.dataset.flowId}`)?.classList.toggle('hidden');
+      const panel = document.getElementById(`pm-edit-${btn.dataset.flowId}`);
+      panel?.classList.toggle('hidden');
+      setOpenProcessEdit(panel && !panel.classList.contains('hidden') ? btn.dataset.flowId : '');
     });
   });
 
@@ -177,6 +179,7 @@ export function bindMaterialsWorkspace(container, rerender) {
       if (!confirm('למחוק את תזרים החומר? אצוות שכבר נוצרו נשארות במעקב.')) return;
       try {
         await deleteProcessFlow(btn.dataset.flowId);
+        setOpenProcessEdit('');
         showToast('התזרים נמחק');
         rerender();
       } catch (err) {
