@@ -1,7 +1,7 @@
 import {
   getPortionPresetIngredientsFormData,
   savePortionPresetIngredientSettings,
-} from './kitchen-db.js?v=564';
+} from './kitchen-db.js?v=565';
 import {
   saveRunPortionIngredientBatches,
   saveRunStepPortionIngredientBatches,
@@ -10,11 +10,11 @@ import {
   getStepPortionBatches,
   getSuggestedPackagingBatchNumbers,
   lookupPackagingBatchSuggestion,
-} from './db.js?v=564';
-import { escapeHtml, showToast, formatDecimal } from './utils.js?v=564';
-import { openModal, closeModal } from './modal.js?v=564';
-import { requestAutoBackupNow } from './backup-service.js?v=564';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from './lot-picker.js?v=564';
+} from './db.js?v=565';
+import { escapeHtml, showToast, formatDecimal } from './utils.js?v=565';
+import { openModal, closeModal } from './modal.js?v=565';
+import { requestAutoBackupNow } from './backup-service.js?v=565';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from './lot-picker.js?v=565';
 
 function supplierFieldHTML(row, index) {
   const { supplierOptions, rawMaterialId } = row;

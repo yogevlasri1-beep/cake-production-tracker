@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=564';
-import { getRecipes } from '../kitchen-db.js?v=564';
-import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=564';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=565';
+import { getRecipes } from '../kitchen-db.js?v=565';
+import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=565';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -25,9 +25,9 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=564';
-import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, processStepLabel, processStepLosesWeight } from '../process-materials-math.js?v=564';
-import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, workspaceCategoryId } from './process-flow-workspace.js?v=564';
+} from '../process-materials.js?v=565';
+import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, processStepLabel, processStepLosesWeight } from '../process-materials-math.js?v=565';
+import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, workspaceCategoryId } from './process-flow-workspace.js?v=565';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 

@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=564';
-import { getRawMaterials, getRecipes } from '../kitchen-db.js?v=564';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=564';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=565';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=565';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=565';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -11,8 +11,8 @@ import {
   processRemainingKg,
   removeProcessMaterial,
   updateProcessStep,
-} from '../process-materials.js?v=564';
-import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=564';
+} from '../process-materials.js?v=565';
+import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=565';
 
 function materialModeTabsHTML() {
   return `
@@ -120,7 +120,29 @@ function historyTable(runs, categories, groups, today) {
     <p class="form-hint">לחיצה על שורה פותחת את האצווה. אצווה שנגמרה לא מופיעה בבחירה בתזרים מוצר.</p>`;
 }
 
-function flowCard(flow, { steps, productFlows, recipes, categories, groups, rawMaterials, otherFlows, openRuns, average }) {
+export function supplierSearchHits(catalog, query) {
+  const text = String(query || '').trim();
+  if (!text) return [];
+  return (catalog || [])
+    .filter((material) => materialMatchesSearch(material, text, { supplierName: material.supplierName }))
+    .slice(0, 12);
+}
+
+function supplierCatalog(materials, suppliers) {
+  const names = new Map((suppliers || []).map((supplier) => [Number(supplier.id), supplier.name]));
+  return (materials || []).map((material) => ({
+    id: material.id,
+    name: material.name || '',
+    sku: material.sku || '',
+    notes: material.notes || '',
+    barcode: material.barcode || '',
+    barcodes: Array.isArray(material.barcodes) ? material.barcodes : [],
+    synonyms: Array.isArray(material.synonyms) ? material.synonyms : [],
+    supplierName: names.get(Number(material.supplierId)) || '',
+  }));
+}
+
+function flowCard(flow, { steps, productFlows, recipes, categories, groups, otherFlows, openRuns, average }) {
   const stepLine = steps.length
     ? steps.map((step) => step.name).join(' → ')
     : 'עדיין אין שלבים';
@@ -201,13 +223,10 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, rawM
             ${row.quantity ? ` · במתכון ${formatDecimal(row.quantity)} ${escapeHtml(row.unit || '')}` : ''}
             <button type="button" class="btn btn-danger btn-sm pm-remove-material" data-flow-id="${flow.id}" data-material-id="${escapeHtml(row.id)}">הסר</button>
           </p>`).join('') : '<p class="form-hint">אין עדיין פירוט. בחרו מתכון, או הוסיפו חומר מספק.</p>'}
-        <div class="form-group">
+        <div class="form-group pm-supplier-box">
           <label>חומר מהספק</label>
-          <select class="pm-supplier-pick">
-            <option value="">בחר חומר</option>
-            ${rawMaterials.map((row) => `<option value="${row.id}">${escapeHtml(row.name)}</option>`).join('')}
-          </select>
-          <button type="button" class="btn btn-secondary btn-sm pm-add-supplier" data-flow-id="${flow.id}">הוסף לתזרים</button>
+          <input type="search" class="pm-supplier-search" placeholder="רשמו שם, מק״ט או ספק" autocomplete="off" enterkeyhint="search">
+          <div class="pm-supplier-results"><p class="form-hint">רשמו כדי למצוא חומר, ואז לחצו עליו.</p></div>
         </div>
         <div class="form-group">
           <label>משיכה מתזרים חומר אחר</label>
@@ -237,14 +256,16 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, rawM
 }
 
 export async function renderProcessWorkspaceHTML() {
-  const [flows, runs, recipes, categories, groups, rawMaterials] = await Promise.all([
+  const [flows, runs, recipes, categories, groups, rawMaterials, suppliers] = await Promise.all([
     listProcessFlows(),
     listProcessRuns(),
     getRecipes(),
     getCategories(),
     getCategoryGroups(),
     getRawMaterials(),
+    getSuppliers(),
   ]);
+  const catalog = supplierCatalog(rawMaterials, suppliers);
   const overview = await getAllFlowsOverview();
   const productFlows = overview.filter((flow) => !isProcessFlow(flow));
   const today = todayISO();
@@ -267,6 +288,7 @@ export async function renderProcessWorkspaceHTML() {
         <div class="card-title">כל האצוות</div>
         ${historyTable(runs, categories, groups, today)}
       </div>` : `
+      <script type="application/json" id="pm-supplier-catalog">${JSON.stringify(catalog).replace(/</g, '\\u003c')}</script>
       <p class="form-hint">מתכון הוא התחלה, לא חובה. אפשר לבנות תזרים ולהוסיף אליו חומרים מהספק, או למשוך אצווה מתזרים חומר אחר.</p>
       <${flows.length ? 'details' : 'div'} class="card">
         <${flows.length ? 'summary' : 'div'} class="card-title">תזרים חדש</${flows.length ? 'summary' : 'div'}>
@@ -305,7 +327,6 @@ export async function renderProcessWorkspaceHTML() {
           recipes,
           categories,
           groups,
-          rawMaterials,
           otherFlows: flows.filter((item) => Number(item.id) !== Number(flow.id)),
           openRuns: runs.filter((run) => Number(run.flowId) === Number(flow.id) && !run.closedManually && (processRemainingKg(run) == null || processRemainingKg(run) > 0)),
           average: null,
@@ -375,20 +396,52 @@ export function bindProcessFlowBuilder(container, rerender) {
     });
   });
 
-  container.querySelectorAll('.pm-add-supplier').forEach((btn) => {
-    btn.addEventListener('click', async () => {
+  const readSupplierCatalog = () => {
+    try {
+      return JSON.parse(document.getElementById('pm-supplier-catalog')?.textContent || '[]');
+    } catch {
+      return [];
+    }
+  };
+
+  const showSupplierMatches = (box, query) => {
+    const results = box?.querySelector('.pm-supplier-results');
+    if (!results) return;
+    const text = String(query || '').trim();
+    if (!text) {
+      results.innerHTML = '<p class="form-hint">רשמו כדי למצוא חומר, ואז לחצו עליו.</p>';
+      return;
+    }
+    const matches = supplierSearchHits(readSupplierCatalog(), text);
+    if (!matches.length) {
+      results.innerHTML = '<p class="form-hint">אין חומר שמתאים למה שנרשם.</p>';
+      return;
+    }
+    results.innerHTML = matches.map((material) => `
+      <button type="button" class="btn btn-secondary btn-sm pm-supplier-hit" data-id="${material.id}" data-name="${escapeHtml(material.name)}" style="display:block;width:100%;margin-bottom:4px;text-align:right">
+        ${escapeHtml(material.name)}${material.supplierName ? ` · ${escapeHtml(material.supplierName)}` : ''}
+      </button>`).join('');
+  };
+
+  container.querySelectorAll('.pm-supplier-search').forEach((input) => {
+    input.addEventListener('input', () => showSupplierMatches(input.closest('.pm-supplier-box'), input.value));
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      input.closest('.pm-supplier-box')?.querySelector('.pm-supplier-hit')?.click();
+    });
+  });
+
+  container.querySelectorAll('.pm-supplier-box').forEach((box) => {
+    box.addEventListener('click', async (event) => {
+      const btn = event.target.closest('.pm-supplier-hit');
+      if (!btn || !box.contains(btn)) return;
       const card = btn.closest('[data-pm-flow]');
-      const select = card?.querySelector('.pm-supplier-pick');
-      const picked = select?.selectedOptions?.[0];
-      if (!picked?.value) {
-        showToast('בחר חומר מהספק');
-        return;
-      }
       try {
-        await addProcessMaterial(btn.dataset.flowId, {
+        await addProcessMaterial(card?.dataset.pmFlow, {
           kind: 'supplier',
-          name: picked.textContent.trim(),
-          rawMaterialId: picked.value,
+          name: btn.dataset.name,
+          rawMaterialId: btn.dataset.id,
         });
         showToast('החומר נוסף');
         rerender();
