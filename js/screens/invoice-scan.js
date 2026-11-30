@@ -2,16 +2,16 @@ import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight,
-} from '../kitchen-db.js?v=560';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=560';
-import { openModal, closeModal } from '../modal.js?v=560';
+} from '../kitchen-db.js?v=561';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=561';
+import { openModal, closeModal } from '../modal.js?v=561';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName,
-} from '../invoice-match.js?v=560';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=560';
-import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine } from '../invoice-scan-db.js?v=560';
-import { requestAutoBackupNow } from '../backup-service.js?v=560';
+} from '../invoice-match.js?v=561';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=561';
+import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine } from '../invoice-scan-db.js?v=561';
+import { requestAutoBackupNow } from '../backup-service.js?v=561';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -323,7 +323,7 @@ async function renderReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=560');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=561');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }

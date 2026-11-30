@@ -1,15 +1,15 @@
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord } from './db.js?v=560';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord } from './db.js?v=561';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=560';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=560';
-import { logAuditEvent } from './audit.js?v=560';
-import { markMetaDeleted } from './sync/id-map.js?v=560';
+} from './validators.js?v=561';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=561';
+import { logAuditEvent } from './audit.js?v=561';
+import { markMetaDeleted } from './sync/id-map.js?v=561';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=560';
+} from './sync/recipe-catalog-repair.js?v=561';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -1157,11 +1157,25 @@ export async function addSubRecipe(parentRecipeId, { name } = {}) {
   return recipeId;
 }
 
+function uniqueCatalogIds(values) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of values || []) {
+    const sid = sanitizeProductId(raw);
+    if (sid == null || sid === '') continue;
+    const key = String(sid);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(sid);
+  }
+  return out;
+}
+
 export async function getRecipeProductLinks(recipeId) {
   const rid = sanitizeProductId(recipeId);
   if (!rid) return [];
   const links = await db.recipeProductLinks.where('recipeId').equals(rid).toArray();
-  return [...new Set(links.map((l) => Number(l.productId)).filter(Boolean))];
+  return uniqueCatalogIds(links.map((l) => l.productId));
 }
 
 /** מוודא שיוך מתכון↔מוצר (בלי למחוק שיוכים קיימים) */
@@ -1481,7 +1495,7 @@ export async function repairSplitDoubledRecipeVersionIngredients() {
 }
 
 export async function getRecipe(id, { versionId = null, useDefaultVersion = true } = {}) {
-  const recipe = await db.recipes.get(Number(id));
+  const recipe = await lookupRecord(db.recipes, id);
   if (!recipe) return null;
 
   let versions = [];
@@ -1520,14 +1534,12 @@ export async function getRecipe(id, { versionId = null, useDefaultVersion = true
       ? db.productRecipeComponents.where('recipeId').equals(recipe.id).toArray()
       : Promise.resolve([]),
   ]);
-  const fromComposition = (compositionRows || [])
-    .map((c) => Number(c.productId))
-    .filter(Boolean);
-  const mergedProductIds = [...new Set([
-    ...linkedProductIds.map(Number).filter(Boolean),
-    ...(recipe.linkedProductId ? [Number(recipe.linkedProductId)] : []),
+  const fromComposition = (compositionRows || []).map((c) => c.productId);
+  const mergedProductIds = uniqueCatalogIds([
+    ...linkedProductIds,
+    ...(recipe.linkedProductId ? [recipe.linkedProductId] : []),
     ...fromComposition,
-  ].filter(Boolean))];
+  ]);
   return {
     ...recipe,
     ingredients,
@@ -1536,11 +1548,11 @@ export async function getRecipe(id, { versionId = null, useDefaultVersion = true
     activeVersion,
     linkedProductIds: mergedProductIds,
     linkedProductCategoryIds: linkedProductCategoryIds.length
-      ? linkedProductCategoryIds.map(Number).filter(Boolean)
-      : (recipe.linkedProductCategoryId ? [Number(recipe.linkedProductCategoryId)] : []),
+      ? uniqueCatalogIds(linkedProductCategoryIds)
+      : uniqueCatalogIds(recipe.linkedProductCategoryId ? [recipe.linkedProductCategoryId] : []),
     linkedProductGroupIds: linkedProductGroupIds.length
-      ? linkedProductGroupIds.map(Number).filter(Boolean)
-      : (recipe.linkedProductGroupId ? [Number(recipe.linkedProductGroupId)] : []),
+      ? uniqueCatalogIds(linkedProductGroupIds)
+      : uniqueCatalogIds(recipe.linkedProductGroupId ? [recipe.linkedProductGroupId] : []),
   };
 }
 
@@ -3370,42 +3382,38 @@ export async function deleteProductPortionComponent(id) {
 export async function getRecipesForProduct(productId) {
   const pid = sanitizeProductId(productId);
   if (!pid) return [];
-  const recipeIds = new Set();
+  const recipeIds = [];
   const links = await db.recipeProductLinks.where('productId').equals(pid).toArray();
-  for (const l of links) recipeIds.add(Number(l.recipeId));
+  for (const l of links) recipeIds.push(l.recipeId);
   const legacy = await db.recipes.where('linkedProductId').equals(pid).toArray();
-  for (const r of legacy) recipeIds.add(Number(r.id));
+  for (const r of legacy) recipeIds.push(r.id);
 
   if (db.productRecipeComponents) {
     const comps = await db.productRecipeComponents.where('productId').equals(pid).toArray();
-    for (const c of comps) {
-      const rid = Number(c.recipeId);
-      if (rid) recipeIds.add(rid);
-    }
+    for (const c of comps) recipeIds.push(c.recipeId);
   }
 
-  const product = await db.products.get(pid);
+  const product = await lookupRecord(db.products, pid);
   if (product?.categoryId) {
     const catLinks = await db.recipeProductCategoryLinks.where('categoryId').equals(product.categoryId).toArray();
-    for (const l of catLinks) recipeIds.add(Number(l.recipeId));
+    for (const l of catLinks) recipeIds.push(l.recipeId);
     const catRecipes = await db.recipes.where('linkedProductCategoryId').equals(product.categoryId).toArray();
-    for (const r of catRecipes) recipeIds.add(Number(r.id));
-    const cat = await db.categories.get(product.categoryId);
+    for (const r of catRecipes) recipeIds.push(r.id);
+    const cat = await lookupRecord(db.categories, product.categoryId);
     if (cat?.groupId) {
       const groupLinks = await db.recipeProductGroupLinks.where('groupId').equals(cat.groupId).toArray();
-      for (const l of groupLinks) recipeIds.add(Number(l.recipeId));
+      for (const l of groupLinks) recipeIds.push(l.recipeId);
       const groupRecipes = await db.recipes.where('linkedProductGroupId').equals(cat.groupId).toArray();
-      for (const r of groupRecipes) recipeIds.add(Number(r.id));
+      for (const r of groupRecipes) recipeIds.push(r.id);
     }
   }
 
   const recipes = [];
-  for (const rid of recipeIds) {
-    if (!rid) continue;
+  for (const rid of uniqueCatalogIds(recipeIds)) {
     const recipe = await getRecipe(rid);
     if (recipe) recipes.push(recipe);
   }
-  recipes.sort((a, b) => a.name.localeCompare(b.name, 'he'));
+  recipes.sort((a, b) => String(a?.name || '').localeCompare(String(b?.name || ''), 'he'));
   return recipes;
 }
 

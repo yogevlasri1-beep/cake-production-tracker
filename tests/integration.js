@@ -5,12 +5,12 @@
  */
 import {
   test, testAsync, assertEqual, assertOk, flushTests,
-} from './runner.js?v=560';
+} from './runner.js?v=561';
 import {
   db, initDB, addCategory, addProduct, addProductionEntry,
   getAllFlowsOverview, getFlowsForCategory, getFlowAliasLookup,
   canonicalFlowIdForRun, flowIdsForCanonical, getProductsCatalogLayout,
-} from '../js/db.js?v=560';
+} from '../js/db.js?v=561';
 import {
   addSupplierCategory, addSupplier, addRawMaterial, updateRawMaterial, getRawMaterials,
   findRawMaterialsByBarcode, getMaterialBarcodes,
@@ -29,14 +29,14 @@ import {
   materialLastUpdatedAt,
   getMaterialsWithSameName, deleteRawMaterial, computePricePerKg, packageWeightGramsFromKg,
   assignMaterialToSupplier, findRawMaterialBySupplierAndName,
-} from '../js/kitchen-db.js?v=560';
-import { getMetaByLocal, upsertMeta } from '../js/sync/id-map.js?v=560';
-import { shouldApplyRemote } from '../js/sync/collections.js?v=560';
+} from '../js/kitchen-db.js?v=561';
+import { getMetaByLocal, upsertMeta } from '../js/sync/id-map.js?v=561';
+import { shouldApplyRemote } from '../js/sync/collections.js?v=561';
 import {
   installLiveSyncMiddleware, findLocalByFingerprint, repairOrphanSupplierCategoryLinks,
   flushSyncQueue, pullAllCollections, saveLiveSyncSettings, getServerClockOffsetMs, noteServerClock,
-} from '../js/supabase-sync.js?v=560';
-import { addCategoryGroup } from '../js/db.js?v=560';
+} from '../js/supabase-sync.js?v=561';
+import { addCategoryGroup } from '../js/db.js?v=561';
 
 function wait(ms) {
   return new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -1338,7 +1338,7 @@ export async function runIntegrationTests() {
     const packId = await addSupplierCategory('אריזות', { isPackaging: true });
     await addRawMaterial({ supplierCategoryId: dryId, name: 'קמח לחם', unit: 'ק"ג', unitPrice: 10 });
     await addRawMaterial({ supplierCategoryId: packId, name: 'קרטון עוגה', unit: 'חבילה', unitPrice: 2 });
-    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=560');
+    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=561');
     const subtitle = document.createElement('p');
     subtitle.id = 'page-subtitle';
     document.body.appendChild(subtitle);
@@ -1382,8 +1382,8 @@ export async function runIntegrationTests() {
       unitPrice: 80,
       packageWeightGrams: 25000,
     });
-    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=560');
-    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=560');
+    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=561');
+    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=561');
     await setInvoiceAiKey('test-key');
     const originalFetch = window.fetch;
     const calls = [];

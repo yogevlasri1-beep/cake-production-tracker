@@ -10,12 +10,12 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=560';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=560';
-import { defaultColorForIndex } from './chart.js?v=560';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=560';
-import { isProcessBatchCode } from './process-materials-math.js?v=560';
-import { logAuditEvent } from './audit.js?v=560';
+} from './validators.js?v=561';
+import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=561';
+import { defaultColorForIndex } from './chart.js?v=561';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=561';
+import { isProcessBatchCode } from './process-materials-math.js?v=561';
+import { logAuditEvent } from './audit.js?v=561';
 
 export { ValidationError };
 
@@ -3622,7 +3622,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=560');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=561');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3965,7 +3965,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=560');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=561');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -6938,7 +6938,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=560');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=561');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
@@ -7365,14 +7365,42 @@ function normalizePortionLinkIds(raw) {
   };
 }
 
+function portionLinkMapKey(id) {
+  const sid = sanitizeProductId(id);
+  if (sid == null || sid === '') return '';
+  return String(sid);
+}
+
+async function linksForPortionPreset(portionPresetId) {
+  const sid = sanitizeProductId(portionPresetId);
+  if (sid == null || sid === '' || !db.portionPresetLinks) return [];
+  try {
+    return await db.portionPresetLinks.where('portionPresetId').equals(sid).toArray();
+  } catch {
+    const all = await db.portionPresetLinks.toArray();
+    return all.filter((row) => idsEqual(row.portionPresetId, sid));
+  }
+}
+
 async function getPortionPresetLinksMap(portionPresetIds = null) {
-  const rows = portionPresetIds?.length
-    ? (await Promise.all(portionPresetIds.map((id) =>
-      db.portionPresetLinks.where('portionPresetId').equals(Number(id)).toArray()))).flat()
-    : await db.portionPresetLinks?.toArray?.() ?? [];
+  let rows = [];
+  if (portionPresetIds?.length) {
+    const seen = new Set();
+    const ids = [];
+    for (const raw of portionPresetIds) {
+      const key = portionLinkMapKey(raw);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      ids.push(sanitizeProductId(raw));
+    }
+    rows = (await Promise.all(ids.map((id) => linksForPortionPreset(id)))).flat();
+  } else {
+    rows = await db.portionPresetLinks?.toArray?.() ?? [];
+  }
   const map = new Map();
   for (const row of rows) {
-    const pid = Number(row.portionPresetId);
+    const pid = portionLinkMapKey(row.portionPresetId);
+    if (!pid) continue;
     if (!map.has(pid)) map.set(pid, []);
     map.get(pid).push(row);
   }
@@ -7416,57 +7444,53 @@ function buildPortionLinkSummary({ productIds, categoryIds, groupIds }, maps) {
 async function portionPresetAppliesToProduct(preset, productId, prod, cat, gid, links = []) {
   if (links.length) {
     for (const link of links) {
-      const targetId = Number(link.targetId);
-      if (link.linkType === PORTION_LINK_PRODUCT && targetId === productId) return true;
-      if (link.linkType === PORTION_LINK_CATEGORY && targetId === prod.categoryId) return true;
-      if (link.linkType === PORTION_LINK_GROUP && gid && targetId === Number(gid)) return true;
+      if (link.linkType === PORTION_LINK_PRODUCT && idsEqual(link.targetId, productId)) return true;
+      if (link.linkType === PORTION_LINK_CATEGORY && idsEqual(link.targetId, prod.categoryId)) return true;
+      if (link.linkType === PORTION_LINK_GROUP && gid && idsEqual(link.targetId, gid)) return true;
     }
     return false;
   }
 
   const linkType = preset.linkTargetType;
   if (linkType === PORTION_LINK_PRODUCT) {
-    return Number(preset.linkProductId) === productId;
+    return idsEqual(preset.linkProductId, productId);
   }
   if (linkType === PORTION_LINK_CATEGORY) {
-    return Number(preset.linkCategoryId) === prod.categoryId;
+    return idsEqual(preset.linkCategoryId, prod.categoryId);
   }
   if (linkType === PORTION_LINK_GROUP) {
-    const linkGid = Number(preset.linkCategoryGroupId || preset.categoryGroupId);
-    return linkGid && Number(gid) === linkGid;
+    return idsEqual(preset.linkCategoryGroupId || preset.categoryGroupId, gid);
   }
 
   if (preset.sourceRecipeId) {
-    if (gid && Number(preset.categoryGroupId) !== Number(gid) && Number(preset.categoryGroupId) !== 0) {
+    if (gid && !idsEqual(preset.categoryGroupId, gid) && Number(preset.categoryGroupId) !== 0) {
       return false;
     }
     const { getRecipe, getProductRecipeComponents } = await import('./kitchen-db.js');
-    const componentRecipeIds = new Set(
-      (await getProductRecipeComponents(productId)).map((c) => c.recipeId),
-    );
-    if (componentRecipeIds.has(Number(preset.sourceRecipeId))) return true;
+    const componentRecipeIds = (await getProductRecipeComponents(productId)).map((c) => c.recipeId);
+    if (componentRecipeIds.some((id) => idsEqual(id, preset.sourceRecipeId))) return true;
 
     const recipe = await getRecipe(preset.sourceRecipeId);
     if (!recipe) return false;
-    const productIds = (recipe.linkedProductIds?.length
+    const productIds = recipe.linkedProductIds?.length
       ? recipe.linkedProductIds
-      : (recipe.linkedProductId ? [recipe.linkedProductId] : [])).map(Number).filter(Boolean);
-    if (productIds.includes(Number(productId))) return true;
+      : (recipe.linkedProductId ? [recipe.linkedProductId] : []);
+    if (productIds.some((id) => idsEqual(id, productId))) return true;
 
-    const categoryIds = (recipe.linkedProductCategoryIds?.length
+    const categoryIds = recipe.linkedProductCategoryIds?.length
       ? recipe.linkedProductCategoryIds
-      : (recipe.linkedProductCategoryId ? [recipe.linkedProductCategoryId] : [])).map(Number).filter(Boolean);
-    if (categoryIds.includes(Number(prod.categoryId))) return true;
+      : (recipe.linkedProductCategoryId ? [recipe.linkedProductCategoryId] : []);
+    if (categoryIds.some((id) => idsEqual(id, prod.categoryId))) return true;
 
-    const groupIds = (recipe.linkedProductGroupIds?.length
+    const groupIds = recipe.linkedProductGroupIds?.length
       ? recipe.linkedProductGroupIds
-      : (recipe.linkedProductGroupId ? [recipe.linkedProductGroupId] : [])).map(Number).filter(Boolean);
-    if (gid && groupIds.includes(Number(gid))) return true;
+      : (recipe.linkedProductGroupId ? [recipe.linkedProductGroupId] : []);
+    if (gid && groupIds.some((id) => idsEqual(id, gid))) return true;
 
     return false;
   }
 
-  return gid && Number(preset.categoryGroupId) === Number(gid);
+  return gid && idsEqual(preset.categoryGroupId, gid);
 }
 
 export async function getPortionPresetsCatalog() {
@@ -7491,7 +7515,7 @@ export async function getPortionPresetsCatalog() {
     const material = preset.sourceRawMaterialId ? materialMap.get(preset.sourceRawMaterialId) : null;
     const parentRecipe = recipe?.parentRecipeId ? recipeMap.get(recipe.parentRecipeId) : null;
     const homeGroup = groupMap.get(Number(preset.categoryGroupId));
-    const links = linksMap.get(preset.id) || [];
+    const links = linksMap.get(portionLinkMapKey(preset.id)) || [];
     const { productIds, categoryIds, groupIds } = splitPortionLinks(links);
     const hasCustomLinks = links.length > 0;
     let linkLabel = '';
@@ -7615,18 +7639,18 @@ export async function setPortionPresetCatalogOrder(orderedIds) {
 
 /** מנות הרלוונטיות למוצר — לפי שיוך מפורש, מתכון או קבוצת תזרים */
 export async function getPortionPresetsForProduct(productId) {
-  const pid = Number(productId);
+  const pid = sanitizeProductId(productId);
   if (!pid) return [];
-  const prod = await db.products.get(pid);
+  const prod = await lookupRecord(db.products, pid);
   if (!prod?.categoryId) return [];
-  const cat = await db.categories.get(prod.categoryId);
+  const cat = await lookupRecord(db.categories, prod.categoryId);
   const gid = cat?.groupId;
 
   const allPresets = await db.groupPortionPresets.toArray();
   const linksMap = await getPortionPresetLinksMap(allPresets.map((p) => p.id));
   const applicable = [];
   for (const preset of allPresets) {
-    const links = linksMap.get(preset.id) || [];
+    const links = linksMap.get(portionLinkMapKey(preset.id)) || [];
     if (await portionPresetAppliesToProduct(preset, pid, prod, cat, gid, links)) {
       applicable.push(preset);
     }
@@ -7641,7 +7665,7 @@ export async function getPortionPresetsForProduct(productId) {
  */
 async function resolveRecipeFlowLinkScope(recipeId) {
   const { getRecipe } = await import('./kitchen-db.js');
-  const recipe = await getRecipe(Number(recipeId));
+  const recipe = await getRecipe(recipeId);
   if (!recipe) return { productIds: [], categoryIds: [], groupIds: [] };
 
   const productIds = (recipe.linkedProductIds?.length
@@ -7758,7 +7782,7 @@ export async function getFlowPortionPresets(flowId) {
   const linksMap = await getPortionPresetLinksMap(pool.map((p) => p.id));
   const applicable = [];
   for (const preset of pool) {
-    const links = linksMap.get(preset.id) || [];
+    const links = linksMap.get(portionLinkMapKey(preset.id)) || [];
     if (await portionPresetAppliesToFlowProducts(preset, flowProducts, links)) {
       applicable.push(preset);
     }
@@ -10552,9 +10576,9 @@ export async function setFlowProductLinks(flowId, productIds) {
 export async function resolveFlowsForProduct(productId) {
   const linked = await getLinkedFlowsForProduct(productId);
   if (linked.length) return linked.map((row) => row.flow);
-  const prod = await db.products.get(Number(productId));
+  const prod = await lookupRecord(db.products, productId);
   if (!prod) return [];
-  const cat = await db.categories.get(prod.categoryId);
+  const cat = await lookupRecord(db.categories, prod.categoryId);
   return resolveFlows({
     categoryId: prod.categoryId,
     categoryGroupId: cat?.groupId || null,
@@ -10563,13 +10587,13 @@ export async function resolveFlowsForProduct(productId) {
 
 export async function getCandidateFlowsForProduct(productId) {
   const overview = await getAllFlowsOverview();
-  const prod = await db.products.get(Number(productId));
+  const prod = await lookupRecord(db.products, productId);
   if (!prod) return overview;
-  const cat = await db.categories.get(prod.categoryId);
+  const cat = await lookupRecord(db.categories, prod.categoryId);
   const groupId = cat?.groupId || null;
   const relevant = overview.filter((f) => {
-    if (f.categoryId && f.categoryId === prod.categoryId) return true;
-    if (groupId && Number(f.groupId || f.categoryGroupId) === Number(groupId)) return true;
+    if (f.categoryId && idsEqual(f.categoryId, prod.categoryId)) return true;
+    if (groupId && idsEqual(f.groupId || f.categoryGroupId, groupId)) return true;
     return false;
   });
   return relevant.length ? relevant : overview;
@@ -10623,7 +10647,7 @@ export async function resolveDefaultFlowForProduct(productId) {
 export async function resolveDedicatedFlowForProduct(productId) {
   const linked = await getLinkedFlowsForProduct(productId);
   if (linked.length) return linked[0].flow;
-  const prod = await db.products.get(Number(productId));
+  const prod = await lookupRecord(db.products, productId);
   if (!prod?.categoryId) return null;
   const flows = await getFlowsForCategory(prod.categoryId);
   if (!flows.length) return null;
