@@ -9,7 +9,7 @@ import {
   computeRunMetrics,
   getProducts,
   getCategories,
-} from './db.js?v=560';
+} from './db.js?v=561';
 
 function norm(s) {
   return String(s || '').trim().toLocaleLowerCase('he');

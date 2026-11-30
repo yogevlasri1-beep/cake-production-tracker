@@ -1,6 +1,6 @@
 /** חישובים טהורים לחומר גלם בתהליך. בלי גישה למסד. */
 
-import { flowNameKey } from './sync/collections.js?v=560';
+import { flowNameKey } from './sync/collections.js?v=561';
 
 export function roundQty(n, digits = 3) {
   const x = Number(n);
@@ -44,6 +44,58 @@ export function isProcessRun(run) {
 
 export function isProcessFlow(flow) {
   return flow?.flowKind === 'process';
+}
+
+export const PROCESS_STEP_TYPES = [
+  { id: 'cook', label: 'בישול', losesWeight: true },
+  { id: 'bake', label: 'אפייה', losesWeight: true },
+  { id: 'mix', label: 'מיקסר', losesWeight: false },
+  { id: 'grind', label: 'טחינה', losesWeight: false },
+  { id: 'plain', label: 'שלב', losesWeight: false },
+];
+
+export function processStepType(type) {
+  return PROCESS_STEP_TYPES.find((item) => item.id === type) || null;
+}
+
+export function processStepLosesWeight(type, tracksYield = false) {
+  const known = processStepType(type);
+  if (known) return known.losesWeight;
+  return !!tracksYield;
+}
+
+export function processStepLabel(type) {
+  return processStepType(type)?.label || '';
+}
+
+/** שורה לפי מזהה רק כשהשם עדיין תואם. אחרי סנכרון המזהה המקומי יכול להצביע על רשומה אחרת. */
+export function resolveNamedRow(rows, id, name) {
+  const list = rows || [];
+  const key = flowNameKey(name);
+  const byId = list.find((row) => Number(row?.id) === Number(id));
+  if (byId && (!key || flowNameKey(byId.name) === key)) return byId;
+  if (key) {
+    const byName = list.find((row) => flowNameKey(row?.name) === key);
+    if (byName) return byName;
+  }
+  return byId || null;
+}
+
+export function foldStepWeights(steps, weights) {
+  const rows = (steps || []).map((step, index) => {
+    const saved = (weights || []).find((row) => Number(row?.stepIndex) === index) || {};
+    const inputKg = Number(saved.inputKg);
+    const loses = processStepLosesWeight(step?.processType, step?.tracksYield);
+    const outputKg = loses ? Number(saved.outputKg) : inputKg;
+    return { loses, inputKg, outputKg };
+  }).filter((row) => row.inputKg > 0 && row.outputKg > 0);
+  if (!rows.length) return { inputKg: null, outputKg: null, yieldPct: null, losesWeight: false };
+  return {
+    inputKg: roundQty(rows[0].inputKg),
+    outputKg: roundQty(rows[rows.length - 1].outputKg),
+    yieldPct: yieldPercent(rows[0].inputKg, rows[rows.length - 1].outputKg),
+    losesWeight: rows.some((row) => row.loses),
+  };
 }
 
 export function sumKg(rows, field = 'kg') {
