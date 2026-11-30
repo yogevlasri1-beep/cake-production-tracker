@@ -1,15 +1,15 @@
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord } from './db.js?v=562';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord } from './db.js?v=563';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=562';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=562';
-import { logAuditEvent } from './audit.js?v=562';
-import { markMetaDeleted } from './sync/id-map.js?v=562';
+} from './validators.js?v=563';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=563';
+import { logAuditEvent } from './audit.js?v=563';
+import { markMetaDeleted } from './sync/id-map.js?v=563';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=562';
+} from './sync/recipe-catalog-repair.js?v=563';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
