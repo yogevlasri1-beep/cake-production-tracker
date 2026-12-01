@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=566';
-import { getRecipes } from '../kitchen-db.js?v=566';
-import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=566';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=567';
+import { getRecipes } from '../kitchen-db.js?v=567';
+import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=567';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -19,15 +19,15 @@ import {
   removeProcessUse,
   removeProcessUseFromProduct,
   resolveProcessSource,
+  processEndQuantityPreview,
   saveMaterialLots,
-  saveProcessWeights,
-  saveStepWeight,
+  saveProcessEndQuantity,
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=566';
-import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, processStepLabel, processStepLosesWeight } from '../process-materials-math.js?v=566';
-import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=566';
+} from '../process-materials.js?v=567';
+import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=567';
+import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=567';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -258,6 +258,59 @@ export async function renderProcessSlotHTML(run) {
   return renderProductUseCardHTML(run);
 }
 
+function endQuantityTotal(preview, uses) {
+  return resolveEndQuantities({
+    fromRecipe: preview.fromRecipe,
+    recipeKg: preview.recipeKg,
+    materialUses: uses,
+    pullKg: preview.pullKg,
+    losesWeight: false,
+    outputKg: null,
+  }).inputKg;
+}
+
+export function processEndQuantityHTML(preview) {
+  const uses = (preview.materials || []).map((row) => ({ kg: row.kg }));
+  const total = endQuantityTotal(preview, uses);
+  const lines = (preview.recipeLines || []).map((row) => `
+    <li>${escapeHtml(row.name)}${row.quantity ? ` · ${escapeHtml(formatDecimal(row.quantity))} ${escapeHtml(row.unit || '')}` : ''}</li>`).join('');
+  const materialFields = (preview.materials || []).map((row) => `
+    <div class="form-group">
+      <label>${escapeHtml(row.name)} (ק״ג)</label>
+      <input type="number" class="pm-end-kg" min="0.001" step="0.001" inputmode="decimal" data-material-id="${escapeHtml(row.id)}" data-material-name="${escapeHtml(row.name)}" value="${row.kg ?? ''}">
+    </div>`).join('');
+  const fallback = !preview.fromRecipe && !(preview.materials || []).length ? `
+    <div class="form-group">
+      <label>כמה ק״ג מכלל החומר</label>
+      <input type="number" class="pm-end-kg" min="0.001" step="0.001" inputmode="decimal" data-material-id="" data-material-name="חומר גלם">
+    </div>` : '';
+  return `
+    <div class="card pm-end-quantity" id="pm-end-quantity" data-from-recipe="${preview.fromRecipe ? '1' : '0'}" data-recipe-kg="${preview.recipeKg || 0}" data-pull-kg="${preview.pullKg || 0}">
+      <div class="card-title">כמות בסוף</div>
+      ${preview.fromRecipe ? `
+        <p class="form-hint" style="margin-top:0">הכמות היא משקל המתכון כולו: <strong>${formatDecimal(preview.recipeKg)} ק״ג</strong></p>
+        ${lines ? `<ul class="form-hint">${lines}</ul>` : ''}` : `
+        <p class="form-hint" style="margin-top:0">כמה מכל חומר גלם. הסה״כ הוא החיבור של כולם.</p>
+        ${materialFields}
+        ${fallback}`}
+      ${Number(preview.pullKg) > 0 ? `<p class="form-hint">נמשך מתזרימים אחרים: ${formatDecimal(preview.pullKg)} ק״ג, וזה נכלל בסך.</p>` : ''}
+      <p class="form-hint" id="pm-end-total">סה״כ חומר גלם: ${total ? `${formatDecimal(total)} ק״ג` : 'עדיין אין כמות'}</p>
+      ${preview.losesWeight ? `
+        <div class="form-group">
+          <label for="pm-end-output">כמות לאחר עיבוד (ק״ג)</label>
+          <input type="number" id="pm-end-output" min="0.001" step="0.001" inputmode="decimal" value="${preview.outputKg ?? ''}">
+          <p class="form-hint">באפייה או בישול. זה מה שנשאר לשימוש.</p>
+        </div>` : '<p class="form-hint">בלי אפייה או בישול הכמות נשארת כמו שנכנסה.</p>'}
+      <button type="button" class="btn btn-primary btn-sm" id="pm-end-save" style="width:100%">שמור כמות</button>
+    </div>`;
+}
+
+export async function renderProcessEndQuantityHTML(run) {
+  if (!isProcessRun(run)) return '';
+  const preview = await processEndQuantityPreview(run);
+  return processEndQuantityHTML(preview);
+}
+
 function lotRowsHTML(material, saved) {
   const lots = saved?.lots?.length ? saved.lots : [{ id: '', code: '', kg: '' }];
   return lots.map((lot) => `
@@ -271,7 +324,6 @@ async function renderProcessRunCardHTML(run) {
   const detail = await getProcessRunDetail(run.id);
   const fresh = detail?.run || await getProductionRun(run.id, { normalize: false }) || run;
   const flow = detail?.flow;
-  const steps = detail?.steps || [];
   const today = todayISO();
   const left = processRemainingKg(fresh);
   const avg = fresh.flowId ? await flowRollingAverage(fresh.flowId) : null;
@@ -279,7 +331,6 @@ async function renderProcessRunCardHTML(run) {
     ? (await openProcessRunsForFlow(fresh.flowId)).filter((item) => Number(item.id) !== Number(fresh.id) && item.remainingKg > 0)
     : [];
   const dur = runDurationMs(fresh);
-  const typedSteps = steps.some((step) => step.processType);
   const materials = flow?.materials || [];
   const allFlows = materials.some((row) => row.kind === 'process') ? await listProcessFlows() : [];
   const pullBlocks = [];
@@ -293,38 +344,7 @@ async function renderProcessRunCardHTML(run) {
       <div class="card-title">כרטיס אצווה ${escapeHtml(fresh.processBatchCode || fresh.batchNumber || '')}</div>
       <p class="form-hint" style="margin-top:0">${escapeHtml(fresh.flowName || '')} · ${escapeHtml(expiryLabel(fresh, today))}${fresh.closedManually ? ' · נגמר' : ''}${dur != null ? ` · זמן ${escapeHtml(formatDuration(dur))}` : ''}</p>
       ${fresh.mixedFrom?.length ? `<p class="form-hint">עורבב מ־${fresh.mixedFrom.map((code) => escapeHtml(code)).join(' + ')}</p>` : ''}
-      ${typedSteps ? steps.map((step, index) => {
-        const loses = processStepLosesWeight(step.processType, step.tracksYield);
-        const saved = (fresh.stepWeights || []).find((row) => Number(row.stepIndex) === index) || {};
-        const label = processStepLabel(step.processType) || (loses ? 'עיבוד' : 'שלב');
-        return `
-          <div class="pm-weight-step" data-step-index="${index}">
-            <div class="run-portions-subsection-title">${escapeHtml(label)} · ${escapeHtml(step.stepName || step.name || '')}</div>
-            ${loses ? `
-              <div class="form-group">
-                <label>משקל שנכנס (ק״ג)</label>
-                <input type="number" class="pm-step-in" min="0.001" step="0.001" inputmode="decimal" value="${saved.inputKg ?? ''}">
-              </div>
-              <div class="form-group">
-                <label>משקל אחרי עיבוד (ק״ג)</label>
-                <input type="number" class="pm-step-out" min="0.001" step="0.001" inputmode="decimal" value="${saved.outputKg ?? ''}">
-              </div>` : `
-              <div class="form-group">
-                <label>כמות (ק״ג) — נשארת אותו דבר</label>
-                <input type="number" class="pm-step-in" min="0.001" step="0.001" inputmode="decimal" value="${saved.inputKg ?? ''}">
-              </div>`}
-            <button type="button" class="btn btn-primary btn-sm pm-save-step" data-step-index="${index}">שמור שלב</button>
-          </div>`;
-      }).join('') : `
-      <div class="form-group">
-        <label for="pm-input-kg">משקל שנכנס לבישול (ק״ג)</label>
-        <input type="number" id="pm-input-kg" min="0.001" step="0.001" inputmode="decimal" value="${fresh.inputKg ?? ''}">
-      </div>
-      <div class="form-group">
-        <label for="pm-output-kg">משקל אחרי עיבוד (ק״ג)</label>
-        <input type="number" id="pm-output-kg" min="0.001" step="0.001" inputmode="decimal" value="${fresh.outputKg ?? ''}">
-        <p class="form-hint">זה מה שאפשר לשייך למוצרים. בלי המספר הזה האצווה לא נפתחת לשימוש.</p>
-      </div>`}
+      <p class="form-hint">שלבי העבודה למטה, כמו בתזרים מוצר: אדום לא בוצע, צהוב השלב הנוכחי, ירוק הושלם, ושעה על כל שלב. את כמות החומר רושמים בסוף.</p>
       ${materials.length ? `
         <div class="run-portions-subsection-title">חומרים ומספרי מנה</div>
         <p class="form-hint">לכל חומר אפשר כמה מספרי מנה מהאריזה, כל אחד עם הכמות שלו.</p>
@@ -365,7 +385,6 @@ async function renderProcessRunCardHTML(run) {
         <label for="pm-supplier-lots">מספרי מנה של היצרן</label>
         <textarea id="pm-supplier-lots" rows="2" placeholder="מספר מהאריזה, שורה לכל מנה">${escapeHtml(fresh.supplierLots || '')}</textarea>
       </div>`}
-      ${typedSteps ? '' : '<button type="button" class="btn btn-primary btn-sm" id="pm-save-weights" style="width:100%">שמור משקלים</button>'}
       ${fresh.closedManually ? '' : '<button type="button" class="btn btn-secondary btn-sm" id="pm-close-batch">האצווה נגמרה</button>'}
       <p class="form-hint">אצווה שנגמרה יורדת מרשימת הבחירה בתזרים המוצר ובתזרים שמושך ממנה. ההיסטוריה נשמרת.</p>
       <p class="form-hint">
@@ -482,18 +501,39 @@ export function bindProcessSlot(container, run, rerender) {
     }
   };
 
-  root.querySelectorAll('.pm-save-step').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const block = btn.closest('.pm-weight-step');
-      const ok = await confirmSave((confirmed) => saveStepWeight(run.id, btn.dataset.stepIndex, {
-        inputKg: block?.querySelector('.pm-step-in')?.value,
-        outputKg: block?.querySelector('.pm-step-out')?.value,
-        confirmed,
-      }));
-      if (!ok) return;
-      showToast('השלב נשמר');
-      rerender();
-    });
+  const endCard = container.querySelector('.pm-end-quantity');
+  const refreshEndTotal = () => {
+    const note = document.getElementById('pm-end-total');
+    if (!note || !endCard) return;
+    const uses = [...endCard.querySelectorAll('.pm-end-kg')].map((input) => ({ kg: input.value }));
+    const recipeKg = Number(endCard.dataset.recipeKg);
+    const pullKg = Number(endCard.dataset.pullKg);
+    const total = resolveEndQuantities({
+      fromRecipe: endCard.dataset.fromRecipe === '1',
+      recipeKg,
+      materialUses: uses,
+      pullKg,
+      losesWeight: false,
+    }).inputKg;
+    note.textContent = total ? `סה״כ חומר גלם: ${formatDecimal(total)} ק״ג` : 'סה״כ חומר גלם: עדיין אין כמות';
+  };
+  endCard?.querySelectorAll('.pm-end-kg').forEach((input) => {
+    input.addEventListener('input', refreshEndTotal);
+  });
+  document.getElementById('pm-end-save')?.addEventListener('click', async () => {
+    const uses = [...(endCard?.querySelectorAll('.pm-end-kg') || [])].map((input) => ({
+      materialId: input.dataset.materialId,
+      name: input.dataset.materialName,
+      kg: input.value,
+    }));
+    const ok = await confirmSave((confirmed) => saveProcessEndQuantity(run.id, {
+      outputKg: document.getElementById('pm-end-output')?.value,
+      materialUses: uses,
+      confirmed,
+    }));
+    if (!ok) return;
+    showToast('הכמות נשמרה');
+    rerender();
   });
 
   root.querySelectorAll('.pm-add-lot').forEach((btn) => {
@@ -557,36 +597,6 @@ export function bindProcessSlot(container, run, rerender) {
       showToast('האצווה סומנה כנגמרה');
       rerender();
     } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  document.getElementById('pm-save-weights')?.addEventListener('click', async () => {
-    const button = document.getElementById('pm-save-weights');
-    if (button) button.disabled = true;
-    const save = async (confirmed) => saveProcessWeights(run.id, {
-      inputKg: document.getElementById('pm-input-kg')?.value,
-      outputKg: document.getElementById('pm-output-kg')?.value,
-      supplierLots: document.getElementById('pm-supplier-lots')?.value,
-      expiresAt: document.getElementById('pm-expires')?.value,
-      confirmed,
-    });
-    try {
-      await save(false);
-      showToast('המשקלים נשמרו');
-      rerender();
-    } catch (err) {
-      if (button) button.disabled = false;
-      if (err.code === 'yield-confirm' && confirm(err.message)) {
-        try {
-          await save(true);
-          showToast('נשמר וסומן כחריגת תפוקה');
-          rerender();
-        } catch (inner) {
-          showToast(inner.message || 'שגיאה');
-        }
-        return;
-      }
       showToast(err.message || 'שגיאה');
     }
   });

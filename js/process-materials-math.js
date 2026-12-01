@@ -1,6 +1,6 @@
 /** חישובים טהורים לחומר גלם בתהליך. בלי גישה למסד. */
 
-import { flowNameKey } from './sync/collections.js?v=566';
+import { flowNameKey } from './sync/collections.js?v=567';
 
 export function roundQty(n, digits = 3) {
   const x = Number(n);
@@ -100,6 +100,30 @@ export function foldStepWeights(steps, weights) {
 
 export function sumKg(rows, field = 'kg') {
   return roundQty((rows || []).reduce((sum, row) => sum + (Number(row?.[field]) || 0), 0)) || 0;
+}
+
+/** כמות בסוף האצווה: מתכון שלם, או סכום החומרים שהוזנו, ואחרי עיבוד רק באפייה או בישול. */
+export function resolveEndQuantities({
+  fromRecipe = false,
+  recipeKg = null,
+  materialUses = [],
+  pullKg = 0,
+  losesWeight = false,
+  outputKg = null,
+} = {}) {
+  const recipe = fromRecipe && Number(recipeKg) > 0 ? Number(recipeKg) : 0;
+  const entered = sumKg(materialUses);
+  const pulls = Number(pullKg) > 0 ? Number(pullKg) : 0;
+  const total = recipe + entered + pulls;
+  const inputKg = total > 0 ? roundQty(total) : null;
+  if (!(inputKg > 0)) return { inputKg: null, outputKg: null, error: 'כמות חומר גלם חובה' };
+  if (!losesWeight) return { inputKg, outputKg: inputKg, error: '' };
+  const output = Number(outputKg);
+  if (!(output > 0)) return { inputKg, outputKg: null, error: 'כמות לאחר עיבוד חובה' };
+  if (output > inputKg + 0.0005) {
+    return { inputKg, outputKg: null, error: 'אחרי עיבוד אי אפשר יותר ממה שנכנס' };
+  }
+  return { inputKg, outputKg: roundQty(output), error: '' };
 }
 
 /** יתרה = משקל אחרי עיבוד פחות שיוכים פחות מה שנזרק. */

@@ -1,5 +1,5 @@
-import { escapeHtml, formatDecimal } from './utils.js?v=566';
-import { openBarcodeScanner } from './barcode-scan.js?v=566';
+import { escapeHtml, formatDecimal } from './utils.js?v=567';
+import { openBarcodeScanner } from './barcode-scan.js?v=567';
 
 let uid = 0;
 
@@ -35,7 +35,7 @@ export async function bindLotPickerFields(root) {
     .map((w) => (w.dataset.rawMaterialId ? Number(w.dataset.rawMaterialId) : null))
     .filter(Boolean);
   if (materialIds.length) {
-    ({ listActiveLots } = await import('./inventory-db.js?v=566'));
+    ({ listActiveLots } = await import('./inventory-db.js?v=567'));
   }
 
   for (const wrap of wrappers) {

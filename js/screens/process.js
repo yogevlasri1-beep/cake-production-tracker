@@ -35,10 +35,10 @@ import {
   uniqueFlowsByName,
   idsEqual, mapGetById, findLayoutCategory, findLayoutGroup,
   getSetting,
-} from '../db.js?v=566';
+} from '../db.js?v=567';
 
 function wirePortionIngredientsButtons(root, { onSaved } = {}) {
-  import('../portion-ingredients.js?v=566').then(({ bindPortionIngredientsButtons }) => {
+  import('../portion-ingredients.js?v=567').then(({ bindPortionIngredientsButtons }) => {
     bindPortionIngredientsButtons(root, { onSaved });
   }).catch((err) => {
     console.warn('portion-ingredients load failed', err);
@@ -81,7 +81,7 @@ async function offerInventoryIssueForPortion(run, entry, {
       previewProductionStockIssue,
       issueStockFromProduction,
       formatProductionIssueConfirm,
-    } = await import('../inventory-db.js?v=566');
+    } = await import('../inventory-db.js?v=567');
     const preview = await previewProductionStockIssue({
       portionPresetId: entry.presetId || null,
       recipeId: entry.sourceRecipeId || null,
@@ -122,7 +122,7 @@ async function offerInventoryIssueForPortion(run, entry, {
 async function reverseInventoryIssueForPortion(run, entry) {
   if (!entry?.inventoryIssued || !entry.inventoryIssueLines?.length) return;
   try {
-    const { reverseStockIssueLines } = await import('../inventory-db.js?v=566');
+    const { reverseStockIssueLines } = await import('../inventory-db.js?v=567');
     await reverseStockIssueLines(entry.inventoryIssueLines, {
       reasonLabel: `ביטול ניפוק · אצווה ${batchLabelForRun(run)} · ${entry.name || 'מנה'}`,
     });
@@ -148,7 +148,7 @@ async function resyncInventoryIssueForPortion(run, entry, {
     const {
       previewProductionStockIssue,
       issueStockFromProduction,
-    } = await import('../inventory-db.js?v=566');
+    } = await import('../inventory-db.js?v=567');
     const preview = await previewProductionStockIssue({
       portionPresetId: entry.presetId || null,
       recipeId: entry.sourceRecipeId || null,
@@ -177,19 +177,19 @@ async function resyncInventoryIssueForPortion(run, entry, {
     showToast(err.message || 'שגיאה בעדכון ניפוק');
   }
 }
-import { todayISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=566';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=566';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=566';
-import { productNameKey } from '../validators.js?v=566';
-import { metricsProductionValueBreakdown } from '../calc.js?v=566';
-import { openModal, closeModal } from '../modal.js?v=566';
-import { requestAutoBackupNow } from '../backup-service.js?v=566';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=566';
-import { bindFlowChecklistDragLists } from '../product-drag.js?v=566';
-import { materialMatchesSearch } from '../kitchen-db.js?v=566';
-import { getCurrentUserRole } from '../auth.js?v=566';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=566';
-import { isProcessFlow, isProcessRun } from '../process-materials-math.js?v=566';
+import { todayISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=567';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=567';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=567';
+import { productNameKey } from '../validators.js?v=567';
+import { metricsProductionValueBreakdown } from '../calc.js?v=567';
+import { openModal, closeModal } from '../modal.js?v=567';
+import { requestAutoBackupNow } from '../backup-service.js?v=567';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=567';
+import { bindFlowChecklistDragLists } from '../product-drag.js?v=567';
+import { materialMatchesSearch } from '../kitchen-db.js?v=567';
+import { getCurrentUserRole } from '../auth.js?v=567';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=567';
+import { isProcessFlow, isProcessRun } from '../process-materials-math.js?v=567';
 import {
   bindMaterialModeTabs,
   bindMaterialsWorkspace,
@@ -197,8 +197,9 @@ import {
   getMaterialMode,
   materialModeTabsHTML,
   renderMaterialsWorkspaceHTML,
+  renderProcessEndQuantityHTML,
   renderProcessSlotHTML,
-} from './process-materials-ui.js?v=566';
+} from './process-materials-ui.js?v=567';
 
 const FLOW_STEP_PORTIONS_ICON = `<span class="flow-step-portions-icon" aria-hidden="true"><svg class="flow-step-portions-scale" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h14"/><path d="M7 18l1.5-7h7L17 18"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg><span class="flow-step-portions-plus">+</span></span>`;
 
@@ -728,13 +729,13 @@ function runTitle(run, catMap, productMap, groupMap) {
   return `${flowPrefix}${escapeHtml(catMap.get(run.categoryId) || names[0] || 'קטגוריה')}`;
 }
 
-function stepVisualState(stepIndex, currentIndex, totalSteps, stepStatus) {
+function stepVisualState(stepIndex, currentIndex, totalSteps, stepStatus, { undoneIsRed = false } = {}) {
   // רק status אמיתי קובע "הושלם" — לא currentIndex
   // (אחרת שלבים שדולגו אחרי "הפעל שלב" נראים כהושלמו בלי אפשרות להשלים)
   if (stepStatus === 'completed') return 'done';
   if (stepStatus === 'active') return 'active';
   if (stepIndex === currentIndex) return 'active';
-  if (stepIndex === currentIndex + 1) return 'next';
+  if (undoneIsRed || stepIndex === currentIndex + 1) return 'next';
   return 'future';
 }
 
@@ -1352,7 +1353,8 @@ function stepProductionPanelHTML({
 }
 
 function renderTimelineStep(step, stepIndex, currentIndex, totalSteps, portionPresets, runStatus, editAllMode, run, productionCtx, productionStepIdx) {
-  const visual = stepVisualState(stepIndex, currentIndex, totalSteps, step.status);
+  const undoneIsRed = isProcessRun(run);
+  const visual = stepVisualState(stepIndex, currentIndex, totalSteps, step.status, { undoneIsRed });
   const hasNotes = step.notes || step.issues || step.improvements;
   const portionText = stepPortionLabel(step);
   const prevStep = stepIndex > 0 ? run.steps[stepIndex - 1] : null;
@@ -2097,8 +2099,8 @@ async function openRunPortionsWeightModal(run) {
   let portionSections = '<p class="form-hint">אין מנות מתועדות</p>';
 
   try {
-    const { getRecipe } = await import('../kitchen-db.js?v=566');
-    const { db } = await import('../db.js?v=566');
+    const { getRecipe } = await import('../kitchen-db.js?v=567');
+    const { db } = await import('../db.js?v=567');
     const blocks = [];
 
     for (const row of rows) {
@@ -3068,7 +3070,7 @@ async function renderRunView(container, runId, ctx) {
   let kitchenMaterials = [];
   let kitchenSuppliers = [];
   try {
-    const kitchen = await import('../kitchen-db.js?v=566');
+    const kitchen = await import('../kitchen-db.js?v=567');
     [kitchenMaterials, kitchenSuppliers] = await Promise.all([
       kitchen.getRawMaterials(),
       kitchen.getSuppliers(),
@@ -3164,6 +3166,7 @@ async function renderRunView(container, runId, ctx) {
     categoryById.set(String(c.id), c);
   }
   const runMetrics = computeRunMetrics(run, runEntries, { productMap, categoryMap: categoryById });
+  const processQuantityHTML = isProcessRun(run) ? await renderProcessEndQuantityHTML(run) : '';
 
   container.innerHTML = `
     <div class="card flow-run-header-card">
@@ -3202,10 +3205,14 @@ async function renderRunView(container, runId, ctx) {
       </button>
       ${editAllMode ? '<p class="form-hint" style="margin-top:8px">מצב עריכה — כל השלבים שהגיעו אליהם פתוחים לעריכה</p>' : ''}
       <div class="flow-legend">
+        ${isProcessRun(run) ? `
+        <span class="flow-legend-item flow-legend-item--done">ירוק · סיימתי</span>
+        <span class="flow-legend-item flow-legend-item--active">צהוב · השלב שלי</span>
+        <span class="flow-legend-item flow-legend-item--next">אדום · לא בוצע</span>` : `
         <span class="flow-legend-item flow-legend-item--done">✓ בוצע</span>
         <span class="flow-legend-item flow-legend-item--active">● פעיל</span>
         <span class="flow-legend-item flow-legend-item--next">○ הבא</span>
-        ${hasProductionSteps ? '<span class="flow-legend-item flow-legend-item--production">📦 ייצור</span>' : ''}
+        ${hasProductionSteps ? '<span class="flow-legend-item flow-legend-item--production">📦 ייצור</span>' : ''}`}
       </div>
     </div>
 
@@ -3300,7 +3307,7 @@ async function renderRunView(container, runId, ctx) {
     ${renderCollapsibleRunCard(
     run.id,
     'steps',
-    `📋 שלבי התזרים (${run.steps.length}${incompleteCount && run.status === 'active' ? ` · ${incompleteCount} נותרו` : ''})`,
+    `${isProcessRun(run) ? '📋 שלבי עבודה' : '📋 שלבי התזרים'} (${run.steps.length}${incompleteCount && run.status === 'active' ? ` · ${incompleteCount} נותרו` : ''})`,
     `${showCompleteAll ? `
       <div class="flow-steps-bulk-actions">
         <button type="button" class="btn flow-complete-all-btn" id="complete-all-steps" title="סיים את כל השלבים" aria-label="סיים את כל השלבים">
@@ -3315,8 +3322,10 @@ async function renderRunView(container, runId, ctx) {
       defaultOpen: stepsDefaultOpen,
       className: 'flow-run-collapse--steps',
     },
-  )}`;
+    )}`;
   })()}
+
+    ${processQuantityHTML}
 
     ${editAllMode ? `
       <div class="card">
@@ -3422,7 +3431,7 @@ async function renderRunView(container, runId, ctx) {
     const reachableIndexes = run.steps
       .map((step, i) => ({ step, i }))
       .filter(({ step, i }) => {
-        const visual = stepVisualState(i, currentIndex, run.steps.length, step.status);
+        const visual = stepVisualState(i, currentIndex, run.steps.length, step.status, { undoneIsRed: isProcessRun(run) });
         return visual === 'active' || visual === 'done';
       })
       .map(({ i }) => i);

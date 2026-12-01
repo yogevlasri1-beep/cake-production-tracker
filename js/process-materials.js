@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=566';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=566';
-import { todayISO } from './utils.js?v=566';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=567';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=567';
+import { todayISO } from './utils.js?v=567';
 import {
   getRecipe,
   getRecipes,
@@ -8,7 +8,7 @@ import {
   recipeTotalWeightGrams,
   scaleIngredientsToTargetGrams,
   computeRecipeMaterialsCostFiltered,
-} from './kitchen-db.js?v=566';
+} from './kitchen-db.js?v=567';
 import {
   addDaysToISO,
   expiryStatus,
@@ -30,9 +30,10 @@ import {
   validateProcessWeights,
   processFlowConflict,
   processFlowConflictMessage,
+  resolveEndQuantities,
   yieldOutsideBand,
   yieldPercent,
-} from './process-materials-math.js?v=566';
+} from './process-materials-math.js?v=567';
 
 export {
   expiryStatus,
@@ -435,6 +436,73 @@ async function combinedInputCost(flow, run, inputKg) {
   const extra = await addedPullCost(run);
   if (base == null && extra == null) return null;
   return roundQty((base || 0) + (extra || 0), 2);
+}
+
+export async function processEndQuantityPreview(run) {
+  const flow = run?.flowId ? await db.flows.get(Number(run.flowId)) : null;
+  const steps = run?.steps?.length ? run.steps : (run?.id ? await runStepStates(run.id) : []);
+  const losesWeight = steps.some((step) => processStepLosesWeight(step.processType, step.tracksYield));
+  const recipe = flow ? await resolveRecipe(flow) : null;
+  let recipeKg = null;
+  if (recipe) {
+    const ingredients = await getRecipeCostingIngredients(recipe);
+    const grams = recipeTotalWeightGrams(ingredients);
+    recipeKg = grams > 0 ? roundQty(grams / 1000) : null;
+  }
+  const uses = new Map((run?.materialUses || []).map((row) => [String(row.materialId), row.kg]));
+  const recipeLines = (flow?.materials || []).filter((row) => row.kind === 'recipe');
+  const materials = (flow?.materials || [])
+    .filter((row) => row.kind !== 'process' && row.kind !== 'recipe')
+    .map((row) => ({
+      id: String(row.id),
+      name: row.name,
+      kg: uses.get(String(row.id)) ?? '',
+    }));
+  return {
+    fromRecipe: !!(recipe && recipeKg > 0),
+    recipeKg,
+    recipeLines,
+    materials,
+    pullKg: sumKg(run?.processPulls),
+    losesWeight,
+    outputKg: run?.outputKg ?? '',
+  };
+}
+
+export async function saveProcessEndQuantity(runId, {
+  outputKg,
+  materialUses = [],
+  confirmed = false,
+} = {}) {
+  const run = await getProductionRun(runId, { normalize: false });
+  if (!run || !isProcessRun(run)) throw new ValidationError('אצוות חומר לא נמצאה');
+  const preview = await processEndQuantityPreview(run);
+  const cleanUses = [];
+  for (const row of materialUses) {
+    const kg = Number(row?.kg);
+    if (!(kg > 0)) continue;
+    cleanUses.push({
+      materialId: String(row?.materialId || ''),
+      name: sanitizeName(row?.name, 80) || '',
+      kg: roundQty(kg),
+    });
+  }
+  const plan = resolveEndQuantities({
+    fromRecipe: preview.fromRecipe,
+    recipeKg: preview.recipeKg,
+    materialUses: cleanUses,
+    pullKg: preview.pullKg,
+    losesWeight: preview.losesWeight,
+    outputKg,
+  });
+  if (plan.error) throw new ValidationError(plan.error);
+  await saveProcessWeights(runId, {
+    inputKg: plan.inputKg,
+    outputKg: plan.outputKg,
+    confirmed,
+  });
+  await db.productionRuns.update(run.id, { materialUses: cleanUses });
+  return plan;
 }
 
 export async function saveProcessWeights(runId, {
