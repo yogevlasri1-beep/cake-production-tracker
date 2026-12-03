@@ -64,6 +64,31 @@ export function guessPriceBasis(line = {}) {
   return 'per_kg';
 }
 
+/** תווית קצרה: לק״ג / לאריזה / ליחידה */
+export function invoicePriceBasisLabel(line = {}) {
+  const basis = guessPriceBasis(line);
+  if (basis === 'per_kg') return 'לק״ג';
+  if (basis === 'per_unit') return 'ליחידה';
+  return 'לאריזה';
+}
+
+/** תווית שדה במסך הסריקה — למשל «מחיר לק״ג» */
+export function invoicePriceFieldLabel(line = {}) {
+  return `מחיר ${invoicePriceBasisLabel(line)}`;
+}
+
+/** רמז המרה ליד שדה המחיר */
+export function invoicePriceFieldHint(line = {}) {
+  const c = invoiceComparablePrices(line, {});
+  if (c.basis === 'per_kg' && c.packKg && c.invoicePackage != null) {
+    return `לאריזה של ${c.packKg} ק״ג: ${c.invoicePackage} שקל`;
+  }
+  if ((c.basis === 'per_package' || c.basis === 'per_unit') && c.invoicePerKg != null) {
+    return `לק״ג: ${c.invoicePerKg} שקל`;
+  }
+  return '';
+}
+
 export function extractPackageKgFromName(name) {
   const s = String(name || '');
   const m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:ק["״']?\s*ג|קילו|kg)/i);

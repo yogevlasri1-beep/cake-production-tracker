@@ -1,4 +1,4 @@
-import { escapeHtml } from './utils.js?v=569';
+import { escapeHtml } from './utils.js?v=570';
 
 const DAILY_PLAN_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }

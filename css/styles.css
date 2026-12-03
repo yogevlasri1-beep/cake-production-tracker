@@ -14325,6 +14325,11 @@ html[lang="he"] .mat-active-toggle.is-on .mat-active-switch::after {
   margin-bottom: 8px;
 }
 
+.invoice-price-hint {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+}
+
 .invoice-wizard {
   border: 1px solid #99f6e4;
   background: #f0fdfa;
