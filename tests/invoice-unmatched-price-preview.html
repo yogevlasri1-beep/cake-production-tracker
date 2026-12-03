@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>תצוגה — מחיר לאריזה מול לק״ג</title>
+  <link rel="stylesheet" href="../css/styles.css?v=570">
+  <style>
+    body { margin: 0; background: #f0f4f8; font-family: -apple-system, sans-serif; }
+    .preview-wrap { max-width: 430px; margin: 0 auto; padding: 16px; }
+  </style>
+</head>
+<body>
+  <div class="preview-wrap">
+    <section class="card" id="invoice-review-host">טוען...</section>
+  </div>
+  <script src="../js/vendor/dexie.min.js"></script>
+  <script type="module">
+    import { initDB } from '../js/db.js?v=570';
+    import { addSupplierCategory, addSupplier, getSuppliers, getRawMaterials } from '../js/kitchen-db.js?v=570';
+    import { renderInvoiceReview } from '../js/screens/invoice-scan.js?v=570';
+
+    if (indexedDB.databases) {
+      const dbs = await indexedDB.databases();
+      for (const info of dbs) {
+        if (info?.name === 'CakeProduction') {
+          await new Promise((resolve, reject) => {
+            const req = indexedDB.deleteDatabase('CakeProduction');
+            req.onsuccess = () => resolve();
+            req.onerror = () => reject(req.error);
+          });
+        }
+      }
+    }
+    await initDB();
+    const catId = await addSupplierCategory('חומרי גלם תצוגה');
+    await addSupplier({ categoryId: catId, name: 'כפר תבור' });
+    const parsed = {
+      supplierName: 'כפר תבור',
+      supplierVatId: '',
+      invoiceNumber: '68551',
+      invoiceDate: '2026-12-01',
+      notes: '',
+      lines: [{
+        name: 'חמאה פלטות 10 ק״ג',
+        sku: '600-032',
+        quantity: 1,
+        unit: 'יחידה',
+        packageWeightKg: 10,
+        unitPrice: 340,
+        lineTotal: 340,
+        synonymHint: '',
+        notes: '',
+      }],
+    };
+    const suppliers = await getSuppliers();
+    const materials = await getRawMaterials();
+    const drafts = [{
+      ...parsed.lines[0],
+      matches: [],
+      materialId: null,
+      action: 'review',
+      firstScan: true,
+      price: { status: 'unknown' },
+      updatePrice: false,
+      supplierId: suppliers[0]?.id || null,
+    }];
+    await renderInvoiceReview(document.getElementById('invoice-review-host'), {
+      parsed,
+      drafts,
+      suppliers,
+      materials,
+      categories: [{ id: catId, name: 'חומרי גלם תצוגה' }],
+      supplierId: suppliers[0]?.id || null,
+      files: [],
+    });
+  </script>
+</body>
+</html>

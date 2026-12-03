@@ -2,17 +2,18 @@ import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight,
-} from '../kitchen-db.js?v=569';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=569';
-import { openModal, closeModal } from '../modal.js?v=569';
+} from '../kitchen-db.js?v=570';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=570';
+import { openModal, closeModal } from '../modal.js?v=570';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
-  isFirstMaterialScan, extractPackageKgFromName,
+  isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
+  invoicePriceFieldLabel, invoicePriceFieldHint,
   isUnknownInvoiceSupplier, proposeSupplierFromInvoice, collectMaterialUpgradeFromLine,
-} from '../invoice-match.js?v=569';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=569';
-import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=569';
-import { requestAutoBackupNow } from '../backup-service.js?v=569';
+} from '../invoice-match.js?v=570';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=570';
+import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=570';
+import { requestAutoBackupNow } from '../backup-service.js?v=570';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -240,8 +241,8 @@ function readSupplierDraftFromForm(draft) {
   };
 }
 
-function readWizardEdits(wizard) {
-  if (!wizard || !document.getElementById('wiz-name')) return;
+function wizardLineFromInputs(wizard) {
+  if (!wizard || !document.getElementById('wiz-name')) return wizard;
   const name = readInputValue('wiz-name').trim();
   const sku = readInputValue('wiz-sku').trim();
   const unit = readInputValue('wiz-unit').trim();
@@ -251,13 +252,42 @@ function readWizardEdits(wizard) {
   const pack = Number(packRaw);
   const price = Number(priceRaw);
   const qty = Number(qtyRaw);
-  if (name) wizard.name = name;
-  wizard.sku = sku;
-  wizard.unit = unit;
-  if (packRaw !== '' && pack > 0) wizard.packageWeightKg = pack;
-  if (priceRaw !== '' && Number.isFinite(price)) wizard.unitPrice = price;
-  if (qtyRaw !== '' && Number.isFinite(qty)) wizard.quantity = qty;
+  const next = {
+    ...wizard,
+    name: name || wizard.name,
+    sku,
+    unit,
+    packageWeightKg: packRaw !== '' && pack > 0 ? pack : wizard.packageWeightKg,
+    unitPrice: priceRaw !== '' && Number.isFinite(price) ? price : wizard.unitPrice,
+    quantity: qtyRaw !== '' && Number.isFinite(qty) ? qty : wizard.quantity,
+  };
+  next.priceBasis = guessPriceBasis({
+    unit: next.unit,
+    name: next.name,
+    packageWeightKg: next.packageWeightKg,
+    unitPrice: next.unitPrice,
+  });
+  return next;
+}
+
+function readWizardEdits(wizard) {
+  const next = wizardLineFromInputs(wizard);
+  if (!wizard || next === wizard) return;
+  Object.assign(wizard, next);
   wizard.upgrade = collectMaterialUpgradeFromLine(wizard);
+}
+
+function refreshWizardPriceChrome(wizard) {
+  const line = wizardLineFromInputs(wizard) || wizard;
+  if (!line) return;
+  const label = document.getElementById('wiz-price-label');
+  const hint = document.getElementById('wiz-price-hint');
+  if (label) label.textContent = invoicePriceFieldLabel(line);
+  if (hint) {
+    const text = invoicePriceFieldHint(line);
+    hint.textContent = text;
+    hint.hidden = !text;
+  }
 }
 
 function renderNewSupplierCard(draft, categories, parsed, { created = false } = {}) {
@@ -293,6 +323,8 @@ function renderNewSupplierCard(draft, categories, parsed, { created = false } = 
 }
 
 function renderWizardExtracted(wizard) {
+  const priceLabel = invoicePriceFieldLabel(wizard);
+  const priceHint = invoicePriceFieldHint(wizard);
   return `
     <div class="invoice-extracted invoice-extracted-edit">
       <p class="form-hint" style="margin:0 0 8px">מהחשבונית — אפשר לערוך לפני האישור</p>
@@ -304,9 +336,13 @@ function renderWizardExtracted(wizard) {
         <div class="form-group"><label>מק״ט</label><input type="text" id="wiz-sku" value="${escapeAttr(wizard.sku || '')}"></div>
         <div class="form-group"><label>יחידה</label><input type="text" id="wiz-unit" value="${escapeAttr(wizard.unit || '')}"></div>
         <div class="form-group"><label>אריזה (ק״ג)</label><input type="number" step="0.001" id="wiz-pack" value="${wizard.packageWeightKg || ''}"></div>
-        <div class="form-group"><label>מחיר</label><input type="number" step="0.01" id="wiz-price" value="${wizard.unitPrice || ''}"></div>
+        <div class="form-group">
+          <label id="wiz-price-label">${escapeHtml(priceLabel)}</label>
+          <input type="number" step="0.01" id="wiz-price" value="${wizard.unitPrice || ''}">
+        </div>
         <div class="form-group"><label>כמות</label><input type="number" step="0.01" id="wiz-qty" value="${wizard.quantity || ''}"></div>
       </div>
+      <p class="form-hint invoice-price-hint" id="wiz-price-hint"${priceHint ? '' : ' hidden'}>${escapeHtml(priceHint)}</p>
       ${wizard.price?.status === 'mismatch' ? `<div class="invoice-price-mismatch">המחיר לא תואם (${wizard.price.direction === 'up' ? 'יקר יותר אצל הספק' : 'זול יותר'})</div>` : ''}
     </div>`;
 }
@@ -364,6 +400,12 @@ export async function renderInvoiceReview(container, ctx) {
       </div>
       <button type="button" class="btn btn-primary" id="invoice-save" style="width:100%;margin-top:12px">שמור סריקה והחל שינויים</button>
     `;
+
+    ['wiz-name', 'wiz-unit', 'wiz-pack', 'wiz-price'].forEach((id) => {
+      const el = host.querySelector(`#${id}`);
+      el?.addEventListener('input', () => refreshWizardPriceChrome(wizard));
+      el?.addEventListener('change', () => refreshWizardPriceChrome(wizard));
+    });
 
     host.querySelector('#invoice-supplier')?.addEventListener('change', (e) => {
       supplierDraft = readSupplierDraftFromForm(supplierDraft);
@@ -468,7 +510,7 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=569');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=570');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
@@ -523,7 +565,7 @@ function renderLineCard(line, idx, materials, suppliers) {
       <div class="form-hint">
         מק״ט ${escapeHtml(line.sku || '—')} · ${line.quantity || ''} ${escapeHtml(line.unit || '')}
         · אריזה ${line.packageWeightKg || '—'} ק״ג
-        · ${formatMoney(line.unitPrice)} (${escapeHtml(line.priceBasis || '')})
+        · ${escapeHtml(invoicePriceFieldLabel(line))} ${formatMoney(line.unitPrice)}${invoicePriceFieldHint(line) ? ` · ${escapeHtml(invoicePriceFieldHint(line))}` : ''}
       </div>
       ${mismatch ? `<div class="invoice-price-mismatch">מחיר לא תואם למה ששמור אצל הספק${line.price.direction === 'up' ? ' — עליית מחיר' : ''}</div>` : ''}
       ${mat ? `<div class="form-hint">שמור אצלנו: ${formatMoney(mat.unitPrice)}${mat.packageWeightGrams ? ` / ${formatKgWeight(mat.packageWeightGrams / 1000)}` : ''}</div>` : ''}
