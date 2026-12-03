@@ -5,12 +5,12 @@
  */
 import {
   test, testAsync, assertEqual, assertOk, flushTests,
-} from './runner.js?v=567';
+} from './runner.js?v=568';
 import {
   db, initDB, addCategory, addProduct, addProductionEntry,
   getAllFlowsOverview, getFlowsForCategory, getFlowAliasLookup,
   canonicalFlowIdForRun, flowIdsForCanonical, getProductsCatalogLayout,
-} from '../js/db.js?v=567';
+} from '../js/db.js?v=568';
 import {
   addSupplierCategory, addSupplier, addRawMaterial, updateRawMaterial, getRawMaterials,
   findRawMaterialsByBarcode, getMaterialBarcodes,
@@ -29,14 +29,14 @@ import {
   materialLastUpdatedAt,
   getMaterialsWithSameName, deleteRawMaterial, computePricePerKg, packageWeightGramsFromKg,
   assignMaterialToSupplier, findRawMaterialBySupplierAndName,
-} from '../js/kitchen-db.js?v=567';
-import { getMetaByLocal, upsertMeta } from '../js/sync/id-map.js?v=567';
-import { shouldApplyRemote } from '../js/sync/collections.js?v=567';
+} from '../js/kitchen-db.js?v=568';
+import { getMetaByLocal, upsertMeta } from '../js/sync/id-map.js?v=568';
+import { shouldApplyRemote } from '../js/sync/collections.js?v=568';
 import {
   installLiveSyncMiddleware, findLocalByFingerprint, repairOrphanSupplierCategoryLinks,
   flushSyncQueue, pullAllCollections, saveLiveSyncSettings, getServerClockOffsetMs, noteServerClock,
-} from '../js/supabase-sync.js?v=567';
-import { addCategoryGroup } from '../js/db.js?v=567';
+} from '../js/supabase-sync.js?v=568';
+import { addCategoryGroup } from '../js/db.js?v=568';
 
 function wait(ms) {
   return new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -943,6 +943,59 @@ export async function runIntegrationTests() {
     );
   });
 
+  await testAsync('getSuppliersBrowseLayout — קטגוריות UUID נשארות חומ״ג / אריזות / ניקיון', async () => {
+    await wait(100);
+    await resetDatabase();
+    installLiveSyncMiddleware();
+    await initDB();
+
+    const rawId = '29e3d28b-0cf8-4a47-9bd4-77a478a0a783';
+    const packId = '78122065-1d0b-47e7-83de-3732ddb23b7c';
+    const cleanId = '995e159b-676c-40c7-8785-7a1e95b15692';
+    await db.supplierCategories.clear();
+    await db.supplierCategories.bulkPut([
+      { id: rawId, name: 'חומרי גלם', sortOrder: 1, isPackaging: false, isCleaning: false },
+      { id: packId, name: 'אריזות', sortOrder: 2, isPackaging: true, isCleaning: false },
+      { id: cleanId, name: 'חומרי ניקיון', sortOrder: 3, isPackaging: false, isCleaning: true },
+    ]);
+    await db.suppliers.clear();
+    await db.suppliers.bulkPut([
+      { id: 's-raw', categoryId: rawId, name: 'פוליבה', sortOrder: 1 },
+      { id: 's-pack', categoryId: packId, name: 'פלסטווק', sortOrder: 1 },
+      { id: 's-clean', categoryId: cleanId, name: 'מ.ר כלים', sortOrder: 1 },
+    ]);
+    await db.rawMaterials.clear();
+    await db.rawMaterials.bulkPut([
+      {
+        id: 'm-raw', supplierCategoryId: rawId, supplierId: 's-raw',
+        name: 'קמח תופח', unit: 'ק"ג', unitPrice: 4, active: true,
+      },
+      {
+        id: 'm-pack', supplierCategoryId: packId, supplierId: 's-pack',
+        name: 'קופסת קרטון', unit: 'יח׳', unitPrice: 2, packagingKind: 'carton', active: true,
+      },
+      {
+        id: 'm-clean', supplierCategoryId: cleanId, supplierId: 's-clean',
+        name: 'סבון כלים', unit: 'יח׳', unitPrice: 8, active: true,
+      },
+    ]);
+
+    const layout = await getSuppliersBrowseLayout();
+    const byName = Object.fromEntries((layout.categories || []).map((c) => [c.name, c]));
+    assertEqual(byName['חומרי גלם']?.suppliers?.[0]?.name, 'פוליבה');
+    assertEqual(byName['אריזות']?.suppliers?.[0]?.name, 'פלסטווק');
+    assertEqual(byName['חומרי ניקיון']?.suppliers?.[0]?.name, 'מ.ר כלים');
+    assertOk(
+      !(layout.categories || []).some((c) => c.id === 'orphan' || c.name === 'ללא קטגוריה'),
+      'לא נשפך לללא קטגוריה',
+    );
+
+    const fixed = await repairOrphanSupplierCategoryLinks();
+    assertEqual(fixed, 0, 'שיוך UUID תקין לא מתוקן מחדש');
+    assertEqual(String((await db.suppliers.get('s-pack')).categoryId), packId);
+    assertEqual(String((await db.rawMaterials.get('m-clean')).supplierCategoryId), cleanId);
+  });
+
   await testAsync('עוגת דבש — כפילות בגרסה 2 מתפצלת חזרה לגרסה 1', async () => {
     await wait(100);
     await resetDatabase();
@@ -1338,7 +1391,7 @@ export async function runIntegrationTests() {
     const packId = await addSupplierCategory('אריזות', { isPackaging: true });
     await addRawMaterial({ supplierCategoryId: dryId, name: 'קמח לחם', unit: 'ק"ג', unitPrice: 10 });
     await addRawMaterial({ supplierCategoryId: packId, name: 'קרטון עוגה', unit: 'חבילה', unitPrice: 2 });
-    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=567');
+    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=568');
     const subtitle = document.createElement('p');
     subtitle.id = 'page-subtitle';
     document.body.appendChild(subtitle);
@@ -1382,8 +1435,8 @@ export async function runIntegrationTests() {
       unitPrice: 80,
       packageWeightGrams: 25000,
     });
-    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=567');
-    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=567');
+    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=568');
+    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=568');
     await setInvoiceAiKey('test-key');
     const originalFetch = window.fetch;
     const calls = [];

@@ -41,23 +41,24 @@ import {
   sanitizeSkuVariants,
   findRawMaterialsByAlias,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=567';
-import { getProducts, getCategories } from '../db.js?v=567';
+} from '../kitchen-db.js?v=568';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=568';
+import { sanitizeProductId } from '../validators.js?v=568';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=567';
+} from '../supplier-import.js?v=568';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=567';
-import { openModal, closeModal } from '../modal.js?v=567';
-import { requestAutoBackupNow } from '../backup-service.js?v=567';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=567';
-import { openBarcodeScanner } from '../barcode-scan.js?v=567';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=567';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=567';
+} from '../utils.js?v=568';
+import { openModal, closeModal } from '../modal.js?v=568';
+import { requestAutoBackupNow } from '../backup-service.js?v=568';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=568';
+import { openBarcodeScanner } from '../barcode-scan.js?v=568';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=568';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=568';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -65,13 +66,31 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=567';
+} from '../order-reminder.js?v=568';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 const PENDING_MATERIAL_KEY = 'yitzurOpenSupplierMaterial';
 const CLEANING_CAT_SEEDED_KEY = 'yitzurCleaningCatSeeded';
 const ORDER_WA_DEFAULT_KEY = 'yitzurOrderWhatsAppDefault';
 export const CATALOG_ALL_CAT = 'all';
+
+function readId(value) {
+  return sanitizeProductId(value);
+}
+
+function findById(list, id) {
+  return (list || []).find((row) => idsEqual(row?.id, id));
+}
+
+function indexById(rows, nameField = 'name') {
+  const map = new Map();
+  for (const row of rows || []) {
+    const key = idKey(row.id);
+    if (!key) continue;
+    map.set(key, nameField ? row[nameField] : row);
+  }
+  return map;
+}
 
 export function isCatalogAllCat(value) {
   const v = String(value || '').trim();
@@ -145,7 +164,7 @@ export function suppliersMeta() {
 
 /** פתיחת חומר גלם במסך ספקים (אחרי ניווט) */
 export function requestOpenSupplierMaterial(materialId) {
-  const id = Number(materialId);
+  const id = readId(materialId);
   if (!id) return;
   try {
     sessionStorage.setItem(PENDING_MATERIAL_KEY, String(id));
@@ -155,7 +174,7 @@ export function requestOpenSupplierMaterial(materialId) {
 
 function consumePendingSupplierMaterial() {
   try {
-    const id = Number(sessionStorage.getItem(PENDING_MATERIAL_KEY) || '');
+    const id = readId(sessionStorage.getItem(PENDING_MATERIAL_KEY) || '');
     if (!id) return null;
     sessionStorage.removeItem(PENDING_MATERIAL_KEY);
     return id;
@@ -212,7 +231,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=567');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=568');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -349,8 +368,8 @@ function bindCatalogMaterialRows(body, container) {
   const { catalog, categories, supMap } = container._catalogState || {};
   body.querySelectorAll('#catalog-results .catalog-material-row').forEach((row) => {
     row.addEventListener('click', async () => {
-      const primaryId = Number(row.dataset.primaryId);
-      const item = catalog.find((c) => c.primaryId === primaryId);
+      const primaryId = readId(row.dataset.primaryId);
+      const item = catalog.find((c) => idsEqual(c.primaryId, primaryId));
       if (item) openCatalogMaterialDetailModal(container, item, categories, supMap);
     });
   });
@@ -375,7 +394,7 @@ async function renderCatalogTab(body, container, categories, selectedCatId) {
     getSuppliers(),
     getSupplierImportUndo(),
   ]);
-  const supMap = new Map(suppliers.map((s) => [Number(s.id), s.name]));
+  const supMap = indexById(suppliers);
   container._catalogState = { catalog, categories, supMap };
 
   const items = filterCatalogItems(catalog, search);
@@ -473,12 +492,12 @@ async function openAddMaterialForCategory(container, category) {
     return;
   }
   const suppliers = await getSuppliers();
-  await openAddMaterialModal(container, Number(category.id), suppliers, category);
+  await openAddMaterialModal(container, category.id, suppliers, category);
 }
 
 function openCatalogAddMaterialChooser(container, categories, selectedCatId) {
   const selected = selectedCatId
-    ? (categories || []).find((c) => Number(c.id) === Number(selectedCatId))
+    ? findById(categories, selectedCatId)
     : null;
 
   const pickKind = async (kind) => {
@@ -512,7 +531,7 @@ function openCatalogAddMaterialChooser(container, categories, selectedCatId) {
     document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
     document.querySelectorAll('[data-add-cat]').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        const cat = matches.find((c) => Number(c.id) === Number(btn.dataset.addCat));
+        const cat = findById(matches, btn.dataset.addCat);
         closeModal();
         await openAddMaterialForCategory(container, cat);
       });
@@ -659,7 +678,7 @@ async function openCatalogMaterialDetailModal(container, catalogItem, categories
     const canUnlink = normalizeMaterialKey(o.name) !== normalizeMaterialKey(catalogItem.name);
     return `
             <tr data-offer-id="${o.id}" class="${isDefault ? 'is-recipe-default' : ''}">
-              <td>${aliasName}${escapeHtml(o.supplierId ? supMap.get(Number(o.supplierId)) || '—' : 'ללא ספק')}${isDefault ? ' <span class="recipe-default-badge">★</span>' : ''}</td>
+              <td>${aliasName}${escapeHtml(o.supplierId ? mapGetById(supMap, o.supplierId) || '—' : 'ללא ספק')}${isDefault ? ' <span class="recipe-default-badge">★</span>' : ''}</td>
               <td>${skuText}</td>
               <td>${ppk != null ? formatMoney(ppk) : '—'}</td>
               <td>${formatWeightGrams(o.packageWeightGrams)}</td>
@@ -709,7 +728,7 @@ async function openCatalogMaterialDetailModal(container, catalogItem, categories
   document.querySelectorAll('.set-recipe-default').forEach((btn) => {
     btn.addEventListener('click', async () => {
       try {
-        const id = Number(btn.dataset.id);
+        const id = readId(btn.dataset.id);
         const currentlyOn = btn.dataset.on === '1';
         await setRawMaterialRecipeDefault(id, !currentlyOn);
         showToast(currentlyOn ? 'בוטלה ברירת המחדל' : 'סומן כברירת מחדל למתכונים ✓');
@@ -727,7 +746,7 @@ async function openCatalogMaterialDetailModal(container, catalogItem, categories
   });
   document.querySelectorAll('.unlink-synonym').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const offer = catalogItem.offers.find((o) => o.id === Number(btn.dataset.id));
+      const offer = findById(catalogItem.offers, btn.dataset.id);
       if (!offer) return;
       if (!confirm(`לנתק את «${offer.name}» מהכותרת «${catalogItem.name}»? השורה נשארת, והמתכון יפסיק לראות אותה דרך הכינוי.`)) return;
       try {
@@ -743,7 +762,7 @@ async function openCatalogMaterialDetailModal(container, catalogItem, categories
   });
   document.querySelectorAll('.edit-catalog-offer').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const mat = catalogItem.offers.find((o) => o.id === Number(btn.dataset.id));
+      const mat = findById(catalogItem.offers, btn.dataset.id);
       if (mat) {
         closeModal();
         switchSupplierTab('edit');
@@ -779,9 +798,9 @@ function openAssignMaterialModal(container, catalogItem, categories, suppliers) 
   const catSelect = document.getElementById('assign-cat');
   const supSelect = document.getElementById('assign-supplier');
   const filterSuppliers = () => {
-    const catId = Number(catSelect?.value);
+    const catId = catSelect?.value;
     supSelect?.querySelectorAll('option[data-cat]').forEach((opt) => {
-      opt.hidden = Number(opt.dataset.cat) !== catId;
+      opt.hidden = !idsEqual(opt.dataset.cat, catId);
     });
   };
   catSelect?.addEventListener('change', filterSuppliers);
@@ -805,7 +824,7 @@ function openAssignMaterialModal(container, catalogItem, categories, suppliers) 
   document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
   document.getElementById('save-assign')?.addEventListener('click', async () => {
     try {
-      const supplierId = Number(document.getElementById('assign-supplier')?.value);
+      const supplierId = readId(document.getElementById('assign-supplier')?.value);
       if (!supplierId) throw new Error('בחר ספק');
       const pricing = rawMaterialPricingFromPerKg({
         pricePerKg: document.getElementById('assign-price-per-kg')?.value,
@@ -813,7 +832,7 @@ function openAssignMaterialModal(container, catalogItem, categories, suppliers) 
       });
       await assignMaterialToSupplier({
         name: catalogItem.name,
-        supplierCategoryId: Number(document.getElementById('assign-cat')?.value),
+        supplierCategoryId: readId(document.getElementById('assign-cat')?.value),
         supplierId,
         unitPrice: pricing.unitPrice,
         packageWeightGrams: pricing.packageWeightGrams,
@@ -837,7 +856,7 @@ function renderMergeDupGroupsHTML(groups, supMap) {
       ${g.materials.map((m) => `
         <label class="merge-dup-option">
           <input type="checkbox" class="merge-keep-cb" data-group="${gi}" value="${m.id}" checked>
-          <span>${escapeHtml(m.supplierId ? supMap.get(Number(m.supplierId)) || 'ללא ספק' : 'ללא ספק')}
+          <span>${escapeHtml(m.supplierId ? mapGetById(supMap, m.supplierId) || 'ללא ספק' : 'ללא ספק')}
             · ${formatMaterialPriceMeta(m)}</span>
         </label>`).join('')}
       <button type="button" class="btn btn-primary btn-sm merge-group-btn" data-group="${gi}">אחד קבוצה זו</button>
@@ -855,7 +874,7 @@ async function refreshMergeDuplicatesModal(container) {
     return;
   }
   const suppliers = await getSuppliers();
-  const supMap = new Map(suppliers.map((s) => [Number(s.id), s.name]));
+  const supMap = indexById(suppliers);
   host.innerHTML = renderMergeDupGroupsHTML(groups, supMap);
   host.dataset.groupsJson = JSON.stringify(groups.map((g) => ({
     materials: g.materials.map((m) => m.id),
@@ -1234,7 +1253,7 @@ async function openMergeDuplicatesModal(container) {
     return;
   }
   const suppliers = await getSuppliers();
-  const supMap = new Map(suppliers.map((s) => [Number(s.id), s.name]));
+  const supMap = indexById(suppliers);
 
   openModal({
     title: 'איחוד כפילויות חומרי גלם',
@@ -1317,7 +1336,7 @@ function renderSimilarGroupRowHTML(m, gi, supMap, targetId) {
         <span class="manual-mat-merge-option-body">
           <strong>${escapeHtml(m.name)}</strong>
           <span class="merge-product-meta">
-            ${escapeHtml(m.supplierId ? (supMap.get(Number(m.supplierId)) || 'ספק') : 'ללא ספק')}
+            ${escapeHtml(m.supplierId ? (mapGetById(supMap, m.supplierId) || 'ספק') : 'ללא ספק')}
             · ${formatMaterialPriceMeta(m)}
           </span>
         </span>
@@ -1355,7 +1374,7 @@ async function refreshSimilarNamesModal(container) {
     return;
   }
   const suppliers = await getSuppliers();
-  const supMap = new Map(suppliers.map((s) => [Number(s.id), s.name]));
+  const supMap = indexById(suppliers);
   host.innerHTML = groups.map((g, gi) => renderSimilarGroupHTML(g, gi, supMap)).join('');
   bindSimilarNamesGroupInteractions(host, container);
 }
@@ -1463,14 +1482,14 @@ async function openAiMaterialSuggestModal(container) {
         getRawMaterials(),
       ]);
       const candidates = materials.filter((m) => m && m.name);
-      const supMap = new Map(suppliers.map((s) => [Number(s.id), s.name]));
-      const catMap = new Map(categories.map((c) => [Number(c.id), c.name]));
+      const supMap = indexById(suppliers);
+      const catMap = indexById(categories);
       const items = candidates.map((m) => ({
         id: m.id,
         name: m.name,
         sku: m.sku || '',
-        supplier: m.supplierId ? (supMap.get(Number(m.supplierId)) || '') : '',
-        category: catMap.get(Number(m.supplierCategoryId)) || '',
+        supplier: m.supplierId ? (mapGetById(supMap, m.supplierId) || '') : '',
+        category: mapGetById(catMap, m.supplierCategoryId) || '',
       }));
       const suggested = await suggestMaterialGroups(items, {
         apiKey: key,
@@ -1493,7 +1512,7 @@ async function openAiMaterialSuggestModal(container) {
             <p class="form-hint" style="margin:0 0 6px">סמן ברירת מחדל — המתכון ייקח את המחיר מהשורה הזו.</p>
             ${ids.map((id) => {
     const mat = byId.get(id);
-    const sup = mat?.supplierId ? (supMap.get(Number(mat.supplierId)) || 'ספק') : 'ללא ספק';
+    const sup = mat?.supplierId ? (mapGetById(supMap, mat.supplierId) || 'ספק') : 'ללא ספק';
     const sku = mat?.sku ? ` · מק״ט ${escapeHtml(mat.sku)}` : '';
     return `
             <div class="similar-name-row">
@@ -1582,7 +1601,7 @@ async function openSimilarNamesModal(container) {
     return;
   }
   const suppliers = await getSuppliers();
-  const supMap = new Map(suppliers.map((s) => [Number(s.id), s.name]));
+  const supMap = indexById(suppliers);
 
   openModal({
     title: 'איחוד שמות דומים',
@@ -1651,7 +1670,7 @@ function renderBrowseResultsHTML(filtered, search, expandedIds, hasData) {
 
 function bindBrowseResultsHandlers(body, container) {
   const expandedIds = new Set(
-    JSON.parse(container.dataset.browseExpanded || '[]').map(Number).filter(Boolean),
+    JSON.parse(container.dataset.browseExpanded || '[]').map(String).filter((id) => id && id !== 'NaN'),
   );
 
   document.getElementById('browse-go-edit')?.addEventListener('click', () => switchSupplierTab('edit'));
@@ -1659,7 +1678,7 @@ function bindBrowseResultsHandlers(body, container) {
   body.querySelectorAll('#browse-results .browse-material-row').forEach((row) => {
     row.addEventListener('click', (e) => {
       e.stopPropagation();
-      openMaterialDetailModal(container, Number(row.dataset.materialId));
+      openMaterialDetailModal(container, readId(row.dataset.materialId));
     });
   });
 
@@ -1678,7 +1697,7 @@ function bindBrowseResultsHandlers(body, container) {
   body.querySelectorAll('#browse-results .supplier-toggle-browse').forEach((btn) => {
     btn.addEventListener('click', () => {
       const block = btn.closest('.supplier-browse-block');
-      const supId = Number(block?.dataset.supplierId);
+      const supId = idKey(block?.dataset.supplierId);
       block?.classList.toggle('is-collapsed');
       if (supId) {
         if (block?.classList.contains('is-collapsed')) expandedIds.delete(supId);
@@ -1788,7 +1807,7 @@ function renderBarcodeAssignButton(materialId, { hasBarcode = false } = {}) {
 }
 
 async function scanAndAssignMaterialBarcode(materialId, { onDone } = {}) {
-  const mid = Number(materialId);
+  const mid = readId(materialId);
   if (!mid) return;
   openBarcodeScanner({
     title: '📷 סריקת ברקוד לשייך',
@@ -1946,16 +1965,16 @@ async function openBrowseAddMaterialPicker(container) {
     showToast('אין ספקים — הוסף ספק בלשונית עריכה');
     return;
   }
-  const byCat = new Map(categories.map((c) => [Number(c.id), []]));
+  const byCat = new Map(categories.map((c) => [idKey(c.id), []]));
   const uncategorized = [];
   for (const s of suppliers) {
-    const cid = Number(s.categoryId);
-    if (byCat.has(cid)) byCat.get(cid).push(s);
+    const cid = idKey(s.categoryId);
+    if (cid && byCat.has(cid)) byCat.get(cid).push(s);
     else uncategorized.push(s);
   }
   const groupedOptions = [
     ...categories.map((cat) => {
-      const list = byCat.get(Number(cat.id)) || [];
+      const list = byCat.get(idKey(cat.id)) || [];
       if (!list.length) return '';
       return `<optgroup label="${escapeHtml(cat.name)}">
         ${list.map((s) => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')}
@@ -1985,27 +2004,27 @@ async function openBrowseAddMaterialPicker(container) {
 
   document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
   document.getElementById('browse-add-continue')?.addEventListener('click', () => {
-    const supplierId = Number(document.getElementById('browse-add-supplier')?.value);
+    const supplierId = readId(document.getElementById('browse-add-supplier')?.value);
     if (!supplierId) {
       showToast('בחר ספק');
       return;
     }
-    const supplier = suppliers.find((s) => Number(s.id) === supplierId);
+    const supplier = findById(suppliers, supplierId);
     if (!supplier) {
       showToast('ספק לא נמצא');
       return;
     }
-    const categoryId = Number(supplier.categoryId);
+    const categoryId = readId(supplier.categoryId);
     if (!categoryId) {
       showToast('לספק אין קטגוריה — ערוך את הספק בלשונית עריכה');
       return;
     }
-    const category = categories.find((c) => Number(c.id) === categoryId);
-    const catSuppliers = suppliers.filter((s) => Number(s.categoryId) === categoryId);
+    const category = findById(categories, categoryId);
+    const catSuppliers = suppliers.filter((s) => idsEqual(s.categoryId, categoryId));
     const expandedIds = new Set(
-      JSON.parse(container.dataset.browseExpanded || '[]').map(Number).filter(Boolean),
+      JSON.parse(container.dataset.browseExpanded || '[]').map(String).filter((id) => id && id !== 'NaN'),
     );
-    expandedIds.add(supplierId);
+    expandedIds.add(idKey(supplierId));
     container.dataset.browseExpanded = JSON.stringify([...expandedIds]);
     closeModal();
     setTimeout(() => {
@@ -2018,11 +2037,16 @@ async function openBrowseAddMaterialPicker(container) {
 
 function sortMaterialOffersForTable(offers, currentId, supMap) {
   return [...(offers || [])].sort((a, b) => {
-    if (Number(a.id) === Number(currentId)) return -1;
-    if (Number(b.id) === Number(currentId)) return 1;
-    const na = supMap.get(Number(a.supplierId)) || '';
-    const nb = supMap.get(Number(b.supplierId)) || '';
-    return na.localeCompare(nb, 'he') || Number(a.id) - Number(b.id);
+    if (idsEqual(a.id, currentId)) return -1;
+    if (idsEqual(b.id, currentId)) return 1;
+    const na = mapGetById(supMap, a.supplierId) || '';
+    const nb = mapGetById(supMap, b.supplierId) || '';
+    const naId = Number(a.id);
+    const nbId = Number(b.id);
+    if (Number.isFinite(naId) && Number.isFinite(nbId)) {
+      return na.localeCompare(nb, 'he') || naId - nbId;
+    }
+    return na.localeCompare(nb, 'he') || idKey(a.id).localeCompare(idKey(b.id));
   });
 }
 
@@ -2045,7 +2069,7 @@ function renderMaterialSupplierOffersTableHTML(offers, supMap, {
     <div class="material-offers-list">
       ${offers.map((o) => {
     const isDefault = !!o.isRecipeDefault;
-    const isCurrent = Number(o.id) === Number(currentId);
+    const isCurrent = idsEqual(o.id, currentId);
     const ppk = getMaterialPurchasePricePerKg(o);
     const currentVal = simplePrice
       ? ((Number(o.unitPrice) || 0) > 0 ? o.unitPrice : '')
@@ -2057,7 +2081,7 @@ function renderMaterialSupplierOffersTableHTML(offers, supMap, {
     const packText = !simplePrice && (Number(o.unitPrice) || 0) > 0
       ? `מחיר אריזה: ${formatMoney(o.unitPrice)}`
       : '';
-    const supplierName = o.supplierId ? (supMap.get(Number(o.supplierId)) || '—') : 'ללא ספק';
+    const supplierName = o.supplierId ? (mapGetById(supMap, o.supplierId) || '—') : 'ללא ספק';
     return `
         <div class="material-offer-card${isDefault ? ' is-recipe-default' : ''}${isCurrent ? ' is-current-offer' : ''}" data-offer-id="${o.id}">
           <div class="material-offer-card-top">
@@ -2087,18 +2111,18 @@ function renderMaterialSupplierOffersTableHTML(offers, supMap, {
 }
 
 function usedSupplierIdsFromOffers(offers) {
-  return new Set((offers || []).map((o) => Number(o.supplierId)).filter(Boolean));
+  return new Set((offers || []).map((o) => idKey(o.supplierId)).filter(Boolean));
 }
 
 function groupedSupplierSelectOptions(suppliers, categories, preferredCategoryId) {
   const byCat = new Map();
   for (const s of suppliers || []) {
-    const cid = Number(s.categoryId) || 0;
+    const cid = idKey(s.categoryId) || '0';
     if (!byCat.has(cid)) byCat.set(cid, []);
     byCat.get(cid).push(s);
   }
-  const preferredId = Number(preferredCategoryId) || 0;
-  const catLabel = (cid) => (categories || []).find((c) => Number(c.id) === cid)?.name || 'ללא קטגוריה';
+  const preferredId = idKey(preferredCategoryId) || '0';
+  const catLabel = (cid) => findById(categories, cid)?.name || 'ללא קטגוריה';
   const renderGroup = (cid, list) => {
     if (!list?.length) return '';
     return `<optgroup label="${escapeHtml(catLabel(cid))}">
@@ -2114,7 +2138,7 @@ function renderAddSupplierOfferHTML(suppliers, categories, {
   preferredCategoryId, offers, simplePrice = false, packageWeightKg = '',
 } = {}) {
   const used = usedSupplierIdsFromOffers(offers);
-  const available = (suppliers || []).filter((s) => !used.has(Number(s.id)));
+  const available = (suppliers || []).filter((s) => !used.has(idKey(s.id)));
   if (!available.length) {
     return `
       <div class="material-offer-add-card is-empty">
@@ -2157,7 +2181,7 @@ function renderAddSupplierOfferHTML(suppliers, categories, {
 }
 
 async function saveNewSupplierOfferFromDetail(mat, { simplePrice = false } = {}) {
-  const supplierId = Number(document.getElementById('mat-add-offer-supplier')?.value);
+  const supplierId = readId(document.getElementById('mat-add-offer-supplier')?.value);
   if (!supplierId) throw new Error('בחר ספק');
   const priceRaw = document.getElementById('mat-add-offer-price')?.value;
   if (priceRaw === '' || priceRaw == null) throw new Error('הזן מחיר');
@@ -2274,7 +2298,7 @@ function bindMaterialSupplierOffersTable(container, offers, {
   document.querySelectorAll('.set-offer-default').forEach((btn) => {
     btn.addEventListener('click', async () => {
       try {
-        const id = Number(btn.dataset.id);
+        const id = readId(btn.dataset.id);
         const currentlyOn = btn.dataset.on === '1';
         await setRawMaterialRecipeDefault(id, !currentlyOn);
         showToast(currentlyOn ? 'בוטלה ברירת המחדל' : 'סומן כברירת מחדל למתכונים ✓');
@@ -2287,9 +2311,9 @@ function bindMaterialSupplierOffersTable(container, offers, {
   });
   document.querySelectorAll('.update-offer-price').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const id = Number(btn.dataset.id);
-      const offer = offers.find((o) => Number(o.id) === id);
-      const input = document.querySelector(`.offer-price-input[data-id="${id}"]`);
+      const id = readId(btn.dataset.id);
+      const offer = findById(offers, id);
+      const input = document.querySelector(`.offer-price-input[data-id="${CSS.escape(String(id))}"]`);
       const raw = input?.value;
       if (!offer) return;
       if (raw === '' || raw == null) {
@@ -2311,7 +2335,7 @@ function bindMaterialSupplierOffersTable(container, offers, {
 }
 
 async function openMaterialDetailModal(container, materialId) {
-  const mat = (await getRawMaterials()).find((m) => Number(m.id) === Number(materialId));
+  const mat = findById(await getRawMaterials(), materialId);
   if (!mat) return showToast('חומר לא נמצא');
 
   const [history, sameName, suppliers, supplierCategories] = await Promise.all([
@@ -2320,15 +2344,15 @@ async function openMaterialDetailModal(container, materialId) {
     getSuppliers(),
     getSupplierCategories(),
   ]);
-  const supMap = new Map(suppliers.map((s) => [Number(s.id), s.name]));
-  const matCategory = supplierCategories.find((c) => Number(c.id) === Number(mat.supplierCategoryId));
+  const supMap = indexById(suppliers);
+  const matCategory = findById(supplierCategories, mat.supplierCategoryId);
   const isCleaningMat = isCleaningSupplierCategory(matCategory);
   const isPackagingMat = isPackagingSupplierCategory(matCategory);
   const simplePrice = isCleaningMat || isPackagingMat;
   const itemLabel = materialItemSingularLabel(matCategory);
   const offers = sortMaterialOffersForTable(sameName.length ? sameName : [mat], mat.id, supMap);
 
-  const ownHistory = history.filter((h) => Number(h.rawMaterialId) === Number(mat.id));
+  const ownHistory = history.filter((h) => idsEqual(h.rawMaterialId, mat.id));
   const prevHistPrice = ownHistory.length > 1 ? ownHistory[1].price : null;
   const latestHistDate = ownHistory[0]?.effectiveDate || history[0]?.effectiveDate || null;
   const priceBadges = materialPriceHintBadgesHTML(mat, {
@@ -2343,7 +2367,7 @@ async function openMaterialDetailModal(container, materialId) {
       ${renderMaterialPricingDetailsHTML(mat, { simple: simplePrice })}
       ${priceBadges ? `<div class="material-detail-badges" style="margin:8px 0">${priceBadges}</div>` : ''}
       <div class="material-detail-meta">
-        ${mat.supplierId ? `<span class="form-hint">ספק: ${escapeHtml(supMap.get(Number(mat.supplierId)) || '')}</span>` : ''}
+        ${mat.supplierId ? `<span class="form-hint">ספק: ${escapeHtml(mapGetById(supMap, mat.supplierId) || '')}</span>` : ''}
         ${sanitizeSku(mat.sku) ? `<span class="form-hint">מק״ט: <strong>${escapeHtml(sanitizeSku(mat.sku))}</strong></span>` : ''}
         ${mat.unit ? `<span class="form-hint">יחידת רכישה: ${escapeHtml(mat.unit)}</span>` : ''}
         ${sanitizeMinOrderQty(mat.minOrderQty) != null ? `<span class="form-hint">הזמנה מינימלית: ${sanitizeMinOrderQty(mat.minOrderQty)} ${escapeHtml(mat.unit || '')}</span>` : ''}
@@ -2443,11 +2467,11 @@ async function openMaterialDetailModal(container, materialId) {
       try {
         if (mat.packLinkedProductId) {
           const products = await getProducts(true);
-          const p = products.find((x) => x.id === Number(mat.packLinkedProductId));
+          const p = findById(products, mat.packLinkedProductId);
           linkLabel.textContent = p ? `משויך למוצר: ${p.name}` : 'משויך למוצר';
         } else if (mat.packLinkedCategoryId) {
           const cats = await getCategories();
-          const c = cats.find((x) => x.id === Number(mat.packLinkedCategoryId));
+          const c = findById(cats, mat.packLinkedCategoryId);
           linkLabel.textContent = c ? `משויך לקטגוריה: ${c.name}` : 'משויך לקטגוריה';
         }
       } catch {
@@ -2501,17 +2525,17 @@ async function renderEditTab(body, container, categories, selectedMatCat, select
 
 async function renderEditSections(host, container, categories, selectedMatCat) {
   const [materials, allSuppliers] = await Promise.all([
-    getRawMaterials(Number(selectedMatCat)),
+    getRawMaterials(selectedMatCat),
     getSuppliers(),
   ]);
   await stampMaterialsLastUpdated(materials);
-  const catMap = new Map(categories.map((c) => [Number(c.id), c.name]));
-  const supMap = new Map(allSuppliers.map((s) => [Number(s.id), s.name]));
-  const suppliersByCat = new Map(categories.map((c) => [Number(c.id), []]));
+  const catMap = indexById(categories);
+  const supMap = indexById(allSuppliers);
+  const suppliersByCat = new Map(categories.map((c) => [idKey(c.id), []]));
   const uncategorized = [];
   for (const s of allSuppliers) {
-    const cid = Number(s.categoryId);
-    if (suppliersByCat.has(cid)) suppliersByCat.get(cid).push(s);
+    const cid = idKey(s.categoryId);
+    if (cid && suppliersByCat.has(cid)) suppliersByCat.get(cid).push(s);
     else uncategorized.push(s);
   }
   const expandedCatIds = new Set(
@@ -2533,7 +2557,7 @@ async function renderEditSections(host, container, categories, selectedMatCat) {
     ? '<p class="form-hint">אין קטגוריות — הוסף קטגוריה למעלה</p>'
     : `${categories.map((cat) => renderEditSupplierCategoryBlock(
       cat,
-      suppliersByCat.get(cat.id) || [],
+      suppliersByCat.get(idKey(cat.id)) || [],
       isCatExpanded(cat.id),
       categories,
     )).join('')}${uncategorized.length ? renderEditSupplierCategoryBlock(
@@ -2558,7 +2582,7 @@ async function renderEditSections(host, container, categories, selectedMatCat) {
       </div>
       <div class="filter-row" style="margin-bottom:12px">
         <div class="form-hint" style="margin:0;flex:1" id="edit-mat-list-hint">
-          ${escapeHtml(catMap.get(Number(selectedMatCat)) || 'בחר קטגוריה')}
+          ${escapeHtml(mapGetById(catMap, selectedMatCat) || 'בחר קטגוריה')}
           ${isCleaningCat ? ' · קטגוריית חומרי ניקיון 🧹' : (isPackagingCat ? ' · קטגוריית אריזות' : '')}
           <span id="edit-mat-search-count">${matSearch.trim() ? ` · ${filteredMaterials.length} מתוך ${materials.length}` : ''}</span>
         </div>
@@ -2604,7 +2628,7 @@ async function renderEditSections(host, container, categories, selectedMatCat) {
       e.stopPropagation();
       const name = prompt('שם קטגוריה:', btn.dataset.name || '');
       if (!name?.trim() || name.trim() === btn.dataset.name) return;
-      updateSupplierCategory(Number(btn.dataset.id), { name: name.trim() })
+      updateSupplierCategory(readId(btn.dataset.id), { name: name.trim() })
         .then(() => { showToast('עודכן ✓'); renderSuppliers(container); })
         .catch((err) => showToast(err.message || 'שגיאה'));
     });
@@ -2614,7 +2638,7 @@ async function renderEditSections(host, container, categories, selectedMatCat) {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (!confirm(`למחוק קטגוריה "${btn.dataset.name}"?`)) return;
-      deleteSupplierCategory(Number(btn.dataset.id))
+      deleteSupplierCategory(readId(btn.dataset.id))
         .then(() => { showToast('נמחק'); renderSuppliers(container); })
         .catch((err) => showToast(err.message || 'שגיאה'));
     });
@@ -2625,7 +2649,7 @@ async function renderEditSections(host, container, categories, selectedMatCat) {
   });
 
   document.getElementById('add-material')?.addEventListener('click', async () => {
-    openAddMaterialModal(container, Number(selectedMatCat), await getSuppliers(), selectedCategory);
+    openAddMaterialModal(container, selectedMatCat, await getSuppliers(), selectedCategory);
   });
 
   bindEditMaterialListHandlers(host, container, materials, selectedMatCat);
@@ -2634,8 +2658,8 @@ async function renderEditSections(host, container, categories, selectedMatCat) {
     sel.addEventListener('click', (e) => e.stopPropagation());
     sel.addEventListener('change', async () => {
       try {
-        const supId = Number(sel.dataset.supId);
-        const catId = Number(sel.value);
+        const supId = readId(sel.dataset.supId);
+        const catId = readId(sel.value);
         await updateSupplier(supId, { categoryId: catId });
         expandedCatIds.add(String(catId));
         container.dataset.editExpandedCats = JSON.stringify([...expandedCatIds]);
@@ -2650,13 +2674,13 @@ async function renderEditSections(host, container, categories, selectedMatCat) {
   host.querySelectorAll('.add-supplier-cat').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      openAddSupplierModal(container, Number(btn.dataset.catId), categories);
+      openAddSupplierModal(container, readId(btn.dataset.catId), categories);
     });
   });
 
   host.querySelectorAll('.edit-sup-open').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const s = allSuppliers.find((x) => x.id === Number(btn.dataset.id));
+      const s = findById(allSuppliers, btn.dataset.id);
       if (s) openEditSupplierModal(container, s, categories);
     });
   });
@@ -2664,14 +2688,14 @@ async function renderEditSections(host, container, categories, selectedMatCat) {
   host.querySelectorAll('.del-sup').forEach((btn) => {
     btn.addEventListener('click', async () => {
       if (!confirm('למחוק ספק?')) return;
-      await deleteSupplier(Number(btn.dataset.id));
+      await deleteSupplier(readId(btn.dataset.id));
       renderSuppliers(container);
     });
   });
 
   for (const cat of categories) {
     const list = host.querySelector(`.supplier-list[data-cat-id="${cat.id}"]`);
-    const catSuppliers = suppliersByCat.get(cat.id) || [];
+    const catSuppliers = suppliersByCat.get(idKey(cat.id)) || [];
     if (list && catSuppliers.length) {
       bindSupplierDragList(list.closest('.supplier-edit-cat') || host, cat.id, async (orderedIds) => {
         await setSupplierOrder(cat.id, orderedIds);
@@ -2684,7 +2708,7 @@ function filterEditMaterials(materials, search, supMap) {
   const q = String(search || '').trim();
   if (!q) return materials;
   return materials.filter((m) => materialMatchesSearch(m, q, {
-    supplierName: m.supplierId ? (supMap.get(Number(m.supplierId)) || '') : '',
+    supplierName: m.supplierId ? (mapGetById(supMap, m.supplierId) || '') : '',
   }));
 }
 
@@ -2708,7 +2732,7 @@ function renderEditMaterialsListHTML(filtered, allMaterials, supMap, selectedMat
           ${renderMaterialUpdatedAtHTML(m)}
           <div class="list-item-meta">
             ${formatMaterialPriceMeta(m)}
-            ${m.supplierId ? ` · ${escapeHtml(supMap.get(Number(m.supplierId)) || '')}` : ''}
+            ${m.supplierId ? ` · ${escapeHtml(mapGetById(supMap, m.supplierId) || '')}` : ''}
             ${sanitizeSku(m.sku) ? ` · מק״ט ${escapeHtml(sanitizeSku(m.sku))}` : ''}
             ${sanitizeBarcode(m.barcode) ? ` · ברקוד ${escapeHtml(sanitizeBarcode(m.barcode))}` : ''}
           </div>
@@ -2750,7 +2774,7 @@ function updateEditMaterialsResults(host, container) {
 function bindEditMaterialListHandlers(host, container, materials, selectedMatCat) {
   host.querySelectorAll('.edit-mat-open').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const mat = materials.find((m) => m.id === Number(btn.dataset.id));
+      const mat = findById(materials, btn.dataset.id);
       if (mat) openEditMaterialModal(container, mat);
     });
   });
@@ -2763,17 +2787,17 @@ function bindEditMaterialListHandlers(host, container, materials, selectedMatCat
 
   host.querySelectorAll('.dup-mat-sup').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const mat = materials.find((m) => m.id === Number(btn.dataset.id));
-      if (mat) openDuplicateMaterialModal(container, mat, Number(selectedMatCat));
+      const mat = findById(materials, btn.dataset.id);
+      if (mat) openDuplicateMaterialModal(container, mat, selectedMatCat);
     });
   });
 
   host.querySelectorAll('.del-mat').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const mat = materials.find((m) => m.id === Number(btn.dataset.id));
-      const allowed = await guardDeleteMaterial(Number(btn.dataset.id), { name: mat?.name || '' });
+      const mat = findById(materials, btn.dataset.id);
+      const allowed = await guardDeleteMaterial(readId(btn.dataset.id), { name: mat?.name || '' });
       if (!allowed) return;
-      await deleteRawMaterial(Number(btn.dataset.id));
+      await deleteRawMaterial(readId(btn.dataset.id));
       showToast('נמחק');
       renderSuppliers(container);
     });
@@ -2781,8 +2805,8 @@ function bindEditMaterialListHandlers(host, container, materials, selectedMatCat
 
   const searching = !!(container.dataset.editMatSearch || '').trim();
   if (materials.length && !searching) {
-    bindMaterialDragList(host, Number(selectedMatCat), async (orderedIds) => {
-      await setRawMaterialOrder(Number(selectedMatCat), orderedIds);
+    bindMaterialDragList(host, selectedMatCat, async (orderedIds) => {
+      await setRawMaterialOrder(selectedMatCat, orderedIds);
     });
   }
 }
@@ -2815,7 +2839,7 @@ function renderEditSupplierCategoryBlock(cat, suppliers, expanded, categories, {
 
 function renderEditSupplierRow(s, categories, index) {
   const catOptions = categories.map((c) => `
-    <option value="${c.id}"${Number(c.id) === Number(s.categoryId) ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
+    <option value="${c.id}"${idsEqual(c.id, s.categoryId) ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
   return `
     <div class="list-item supplier-list-item" data-supplier-id="${s.id}">
       <button type="button" class="supplier-drag-handle" aria-label="גרור">☰</button>
@@ -2936,7 +2960,7 @@ async function openAddMaterialModal(container, categoryId, suppliers, category, 
   const isCleaning = isCleaningSupplierCategory(category);
   const [products, categories] = await Promise.all([getProducts(true), getCategories()]);
   const seedMat = preferredSupplierId
-    ? { supplierId: Number(preferredSupplierId) }
+    ? { supplierId: readId(preferredSupplierId) }
     : null;
   openModal({
     title: isCleaning ? 'חומר ניקיון חדש 🧹' : (isPackaging ? 'אריזה חדשה' : 'חומר גלם חדש'),
@@ -2958,7 +2982,7 @@ function openEditMaterialModal(container, mat) {
     getCategories(),
     mat?.id ? getMaterialsWithSameName(mat.id) : Promise.resolve([mat]),
   ]).then(([suppliers, categories, products, productCategories, siblings]) => {
-    const category = categories.find((c) => Number(c.id) === Number(mat.supplierCategoryId));
+    const category = findById(categories, mat.supplierCategoryId);
     const isPackaging = isPackagingSupplierCategory(category);
     const isCleaning = isCleaningSupplierCategory(category);
     const simplePrice = isPackaging || isCleaning;
@@ -3010,19 +3034,19 @@ async function loadMaterialHistory(materialId) {
 function renderSupplierProfileTabsHTML(mat, siblingOffers, suppliers) {
   if (!mat?.id) return '';
   const offers = (siblingOffers || []).length ? siblingOffers : [mat];
-  const supMap = new Map((suppliers || []).map((s) => [Number(s.id), s.name]));
+  const supMap = indexById(suppliers);
   const sorted = offers.slice().sort((a, b) => {
-    const an = supMap.get(Number(a.supplierId)) || 'ללא ספק';
-    const bn = supMap.get(Number(b.supplierId)) || 'ללא ספק';
+    const an = mapGetById(supMap, a.supplierId) || 'ללא ספק';
+    const bn = mapGetById(supMap, b.supplierId) || 'ללא ספק';
     return an.localeCompare(bn, 'he') || (a.id - b.id);
   });
   return `
     <div class="mat-supplier-tabs" role="tablist" aria-label="פרופילי ספק">
       ${sorted.map((offer) => {
     const label = offer.supplierId
-      ? (supMap.get(Number(offer.supplierId)) || 'ספק')
+      ? (mapGetById(supMap, offer.supplierId) || 'ספק')
       : 'ללא ספק';
-    const current = Number(offer.id) === Number(mat.id);
+    const current = idsEqual(offer.id, mat.id);
     return `
         <button type="button" class="mat-supplier-tab${current ? ' is-active' : ''}"
           data-mat-id="${offer.id}" role="tab" aria-selected="${current}">
@@ -3037,9 +3061,9 @@ function renderSupplierProfileTabsHTML(mat, siblingOffers, suppliers) {
 function bindSupplierProfileTabs(container, mat, siblingOffers, suppliers) {
   document.querySelectorAll('.mat-supplier-tab[data-mat-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const nextId = Number(btn.dataset.matId);
-      if (!nextId || nextId === Number(mat.id)) return;
-      const next = (siblingOffers || []).find((m) => Number(m.id) === nextId);
+      const nextId = readId(btn.dataset.matId);
+      if (!nextId || idsEqual(nextId, mat.id)) return;
+      const next = findById(siblingOffers, nextId);
       if (!next) return;
       closeModal();
       openEditMaterialModal(container, next);
@@ -3063,8 +3087,8 @@ function materialFormHTML(mat, suppliers, {
   const isPortion = !!mat?.isPortion;
   const portionProductIds = mat ? getMaterialPortionProductIds(mat) : [];
   const portionWeightKg = mat?.portionWeightKg != null ? mat.portionWeightKg : '';
-  const packProductId = mat?.packLinkedProductId ? Number(mat.packLinkedProductId) : '';
-  const packCategoryId = mat?.packLinkedCategoryId ? Number(mat.packLinkedCategoryId) : '';
+  const packProductId = mat?.packLinkedProductId ? readId(mat.packLinkedProductId) : '';
+  const packCategoryId = mat?.packLinkedCategoryId ? readId(mat.packLinkedCategoryId) : '';
   const packLinkMode = packProductId ? 'product' : (packCategoryId ? 'category' : 'none');
   const isNew = !mat?.id;
   const portionProductChecks = (products || [])
@@ -3072,19 +3096,19 @@ function materialFormHTML(mat, suppliers, {
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'he'))
     .map((p) => `
       <label class="mat-portion-product-item">
-        <input type="checkbox" class="mat-portion-product-cb" value="${p.id}"${portionProductIds.includes(Number(p.id)) ? ' checked' : ''}>
+        <input type="checkbox" class="mat-portion-product-cb" value="${p.id}"${portionProductIds.some((id) => idsEqual(id, p.id)) ? ' checked' : ''}>
         <span>${escapeHtml(p.name)}</span>
       </label>`)
     .join('');
   const packProductOptions = (products || [])
     .slice()
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'he'))
-    .map((p) => `<option value="${p.id}"${packProductId === Number(p.id) ? ' selected' : ''}>${escapeHtml(p.name)}</option>`)
+    .map((p) => `<option value="${p.id}"${idsEqual(packProductId, p.id) ? ' selected' : ''}>${escapeHtml(p.name)}</option>`)
     .join('');
   const categoryOptions = (categories || [])
     .slice()
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'he'))
-    .map((c) => `<option value="${c.id}"${packCategoryId === Number(c.id) ? ' selected' : ''}>${escapeHtml(c.name)}</option>`)
+    .map((c) => `<option value="${c.id}"${idsEqual(packCategoryId, c.id) ? ' selected' : ''}>${escapeHtml(c.name)}</option>`)
     .join('');
 
   const barcodeBlock = `
@@ -3602,7 +3626,7 @@ function bindMaterialForm(container, categoryId, materialId, {
   bindMaterialSynonymsUI(synonyms);
   bindMaterialSkuVariantsUI(skuVariants);
   if (document.getElementById('mat-barcodes-list')) {
-    const current = siblingOffers.find((m) => Number(m.id) === Number(materialId));
+    const current = findById(siblingOffers, materialId);
     bindMaterialBarcodesListUI(current ? getMaterialBarcodes(current) : []);
   } else {
     bindMaterialBarcodeFormField();
@@ -3649,7 +3673,7 @@ function bindMaterialForm(container, categoryId, materialId, {
       if (payload.supplierId === undefined) delete payload.supplierId;
       const portionEnabled = !!document.getElementById('mat-as-portion')?.checked;
       const portionProductIds = [...document.querySelectorAll('.mat-portion-product-cb:checked')]
-        .map((cb) => Number(cb.value))
+        .map((cb) => readId(cb.value))
         .filter(Boolean);
       const portionWeightKg = document.getElementById('mat-portion-weight')?.value;
 
@@ -3682,7 +3706,7 @@ function bindMaterialForm(container, categoryId, materialId, {
             active: payload.active,
           };
           for (const sib of siblingOffers) {
-            if (Number(sib.id) === Number(materialId)) continue;
+            if (idsEqual(sib.id, materialId)) continue;
             await updateRawMaterial(sib.id, shared);
           }
         } else {
@@ -3695,8 +3719,10 @@ function bindMaterialForm(container, categoryId, materialId, {
       } else {
         const dupes = await findRawMaterialsByAlias(payload.name);
         if (dupes.length) {
-          const supplierIdVal = payload.supplierId ? Number(payload.supplierId) : null;
-          const sameSupplier = dupes.some((m) => (Number(m.supplierId) || null) === supplierIdVal);
+          const supplierIdVal = payload.supplierId ? readId(payload.supplierId) : null;
+          const sameSupplier = dupes.some((m) => (
+            supplierIdVal ? idsEqual(m.supplierId, supplierIdVal) : !m.supplierId
+          ));
           const names = [...new Set(dupes.map((m) => m.name))].slice(0, 3).join(' · ');
           const msg = sameSupplier
             ? `«${payload.name}» כבר קיים אצל אותו ספק (${names}). ליצור בכל זאת שורה נפרדת?`
@@ -3760,7 +3786,7 @@ function openDuplicateMaterialModal(container, mat, categoryId) {
     document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
     document.getElementById('save-dup')?.addEventListener('click', async () => {
       try {
-        const sid = Number(document.getElementById('dup-supplier')?.value);
+        const sid = readId(document.getElementById('dup-supplier')?.value);
         const mid = await addRawMaterial({
           supplierCategoryId: categoryId,
           name: mat.name,
@@ -3787,7 +3813,7 @@ function openDuplicateMaterialModal(container, mat, categoryId) {
         closeModal();
         showToast('נוסף אצל ספק נוסף ✓');
         renderSuppliers(container);
-        const created = (await getRawMaterials()).find((m) => Number(m.id) === Number(mid));
+        const created = findById(await getRawMaterials(), mid);
         if (created) openEditMaterialModal(container, created);
       } catch (e) {
         showToast(e.message || 'שגיאה');
@@ -3836,7 +3862,7 @@ function bindSupplierForm(container, categoryId, supplierId) {
         name: document.getElementById('sup-name')?.value,
         whatsapp: document.getElementById('sup-wa')?.value,
         notes: document.getElementById('sup-notes')?.value,
-        categoryId: Number(document.getElementById('sup-cat')?.value) || categoryId,
+        categoryId: readId(document.getElementById('sup-cat')?.value) || categoryId,
       };
       if (supplierId) await updateSupplier(supplierId, payload);
       else await addSupplier({ categoryId, ...payload });
@@ -3994,7 +4020,7 @@ function openImportPreview(container, parsed, categories, defaultCatId, fileName
   });
   document.getElementById('confirm-sup-import')?.addEventListener('click', async () => {
     try {
-      const catId = Number(document.getElementById('import-sup-cat')?.value);
+      const catId = readId(document.getElementById('import-sup-cat')?.value);
       const basis = document.getElementById('import-price-basis')?.value || PRICE_BASIS_PACKAGE;
       const { stats } = await importSupplierExcelEntries(applyImportPriceBasis(entries, basis), {
         defaultCategoryId: catId,
@@ -4018,7 +4044,7 @@ async function renderShortagesTab(body, container) {
     getSuppliers(),
     getRawMaterials(),
   ]);
-  const supMap = new Map(suppliers.map((s) => [Number(s.id), s.name]));
+  const supMap = indexById(suppliers);
   const totalItems = grouped.reduce((n, g) => n + g.items.length, 0);
   const openItems = grouped.reduce((n, g) => n + g.items.filter((i) => !i.done).length, 0);
   const waText = formatSupplierShortagesText(grouped);
@@ -4027,7 +4053,7 @@ async function renderShortagesTab(body, container) {
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name, 'he'))
     .map((m) => {
-      const supName = m.supplierId ? supMap.get(Number(m.supplierId)) : '';
+      const supName = m.supplierId ? mapGetById(supMap, m.supplierId) : '';
       const suffix = supName ? ` · ${supName}` : '';
       return `<option value="${m.id}" data-unit="${escapeHtml(m.unit || '')}">${escapeHtml(m.name)}${escapeHtml(suffix)}</option>`;
     })
@@ -4218,7 +4244,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=567');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=568');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -4240,7 +4266,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=567');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=568');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -4258,7 +4284,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=567');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=568');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -4509,7 +4535,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=567');
+    const inv = await import('../inventory-db.js?v=568');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];
@@ -4679,7 +4705,7 @@ async function renderOrderTab(body, container) {
   });
 
   body.querySelectorAll('.order-usage-row[data-order-material-id]').forEach((row) => {
-    const open = () => openMaterialDetailModal(container, Number(row.dataset.orderMaterialId));
+    const open = () => openMaterialDetailModal(container, readId(row.dataset.orderMaterialId));
     row.addEventListener('click', open);
     row.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {

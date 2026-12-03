@@ -1,15 +1,15 @@
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord } from './db.js?v=567';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=568';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=567';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=567';
-import { logAuditEvent } from './audit.js?v=567';
-import { markMetaDeleted } from './sync/id-map.js?v=567';
+} from './validators.js?v=568';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=568';
+import { logAuditEvent } from './audit.js?v=568';
+import { markMetaDeleted } from './sync/id-map.js?v=568';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=567';
+} from './sync/recipe-catalog-repair.js?v=568';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4097,10 +4097,10 @@ function normalizePackagingFields(raw, { categoryIsPackaging = false } = {}) {
 export async function getPackagingMaterials() {
   const [mats, cats] = await Promise.all([getRawMaterials(), getSupplierCategories()]);
   const packCatIds = new Set(
-    (cats || []).filter((c) => isPackagingSupplierCategory(c)).map((c) => Number(c.id)),
+    (cats || []).filter((c) => isPackagingSupplierCategory(c)).map((c) => idKey(c.id)).filter(Boolean),
   );
   return (mats || [])
-    .filter((m) => m.packagingKind || packCatIds.has(Number(m.supplierCategoryId)))
+    .filter((m) => m.packagingKind || packCatIds.has(idKey(m.supplierCategoryId)))
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'he'));
 }
 
@@ -4321,7 +4321,7 @@ export function inferRawMaterialSupplierRole(material, catById = null) {
     // packagingKind אוטומטי מקטגוריה — לא אריזה אמיתית
     return 'raw';
   }
-  const cat = catById?.get?.(Number(material.supplierCategoryId));
+  const cat = mapGetById(catById, material.supplierCategoryId);
   if (cat?.isCleaning || /ניקיון/.test(String(cat?.name || ''))) return 'cleaning';
   if (cat?.isPackaging || /^אריז/.test(String(cat?.name || '').trim())) return 'raw';
   if (/^חומרי\s*גלם/.test(String(cat?.name || ''))) return 'raw';
@@ -4332,7 +4332,9 @@ export function inferRawMaterialSupplierRole(material, catById = null) {
 export async function setSupplierCategoryOrder(orderedIds) {
   await db.transaction('rw', db.supplierCategories, async () => {
     for (let i = 0; i < orderedIds.length; i++) {
-      await db.supplierCategories.update(Number(orderedIds[i]), { sortOrder: i + 1 });
+      const cid = sanitizeProductId(orderedIds[i]);
+      if (!cid) continue;
+      await db.supplierCategories.update(cid, { sortOrder: i + 1 });
     }
   });
 }
@@ -4348,11 +4350,9 @@ export async function deleteSupplierCategory(id) {
 
 /* ── ספקים ── */
 
-/** השוואת מזהים אחרי סנכרון — Dexie יכול לשמור FK כמחרוזת ("12" מול 12) */
+/** השוואת מזהים אחרי סנכרון — מספר, מחרוזת מספר, או UUID */
 export function sameNumericId(a, b) {
-  const na = Number(a);
-  const nb = Number(b);
-  return Number.isFinite(na) && Number.isFinite(nb) && na > 0 && na === nb;
+  return idsEqual(a, b);
 }
 
 function numericFkPatch(val) {
@@ -4511,7 +4511,9 @@ export async function setSupplierOrder(categoryId, orderedIds) {
   const cid = sanitizeProductId(categoryId);
   await db.transaction('rw', db.suppliers, async () => {
     for (let i = 0; i < orderedIds.length; i++) {
-      await db.suppliers.update(Number(orderedIds[i]), { sortOrder: i + 1, categoryId: cid });
+      const sid = sanitizeProductId(orderedIds[i]);
+      if (!sid) continue;
+      await db.suppliers.update(sid, { sortOrder: i + 1, categoryId: cid });
     }
   });
 }
@@ -4520,7 +4522,9 @@ export async function setRawMaterialOrder(categoryId, orderedIds) {
   const cid = sanitizeProductId(categoryId);
   await db.transaction('rw', db.rawMaterials, async () => {
     for (let i = 0; i < orderedIds.length; i++) {
-      await db.rawMaterials.update(Number(orderedIds[i]), { sortOrder: i + 1, supplierCategoryId: cid });
+      const mid = sanitizeProductId(orderedIds[i]);
+      if (!mid) continue;
+      await db.rawMaterials.update(mid, { sortOrder: i + 1, supplierCategoryId: cid });
     }
   });
 }
@@ -6230,7 +6234,7 @@ export async function findRawMaterialBySupplierAndName(supplierId, name) {
 }
 
 export async function getMaterialsWithSameName(materialId) {
-  const mat = await db.rawMaterials.get(Number(materialId));
+  const mat = await lookupRecord(db.rawMaterials, materialId);
   if (!mat) return [];
   const key = normalizeMaterialKey(mat.name);
   const all = await db.rawMaterials.toArray();
@@ -6239,10 +6243,10 @@ export async function getMaterialsWithSameName(materialId) {
 
 /** הכרטיס במחסן: אותו שם, או שורות שחוברו במילה נרדפת */
 export async function getMaterialCluster(materialId) {
-  const id = Number(materialId);
+  const id = sanitizeProductId(materialId);
   if (!id) return [];
   const all = await db.rawMaterials.toArray();
-  const found = clusterMaterialRows(all).find((c) => c.members.some((m) => Number(m.id) === id));
+  const found = clusterMaterialRows(all).find((c) => c.members.some((m) => idsEqual(m.id, id)));
   return found?.members || [];
 }
 
@@ -6383,17 +6387,17 @@ export async function getSuppliersBrowseLayout() {
     db.rawMaterials.toArray(),
   ]);
   await stampMaterialsLastUpdated(materials);
-  const catIds = new Set(categories.map((c) => Number(c.id)));
+  const catIds = new Set(categories.map((c) => idKey(c.id)).filter(Boolean));
   const matsBySupplier = new Map();
   const unassignedByCat = new Map();
   for (const m of materials) {
-    const sid = Number(m.supplierId);
+    const sid = idKey(m.supplierId);
     if (sid) {
       if (!matsBySupplier.has(sid)) matsBySupplier.set(sid, []);
       matsBySupplier.get(sid).push(m);
       continue;
     }
-    const cid = Number(m.supplierCategoryId) || 0;
+    const cid = idKey(m.supplierCategoryId) || '0';
     if (!unassignedByCat.has(cid)) unassignedByCat.set(cid, []);
     unassignedByCat.get(cid).push(m);
   }
@@ -6402,21 +6406,25 @@ export async function getSuppliersBrowseLayout() {
       const aActive = a.active === true;
       const bActive = b.active === true;
       if (aActive !== bActive) return aActive ? -1 : 1;
-      return (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id;
+      const order = (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+      if (order) return order;
+      const na = Number(a.id);
+      const nb = Number(b.id);
+      if (Number.isFinite(na) && Number.isFinite(nb)) return na - nb;
+      return idKey(a.id).localeCompare(idKey(b.id));
     });
   };
   for (const list of matsBySupplier.values()) sortMats(list);
   for (const list of unassignedByCat.values()) sortMats(list);
   const attach = (s) => ({
     ...s,
-    materials: matsBySupplier.get(Number(s.id)) || [],
+    materials: matsBySupplier.get(idKey(s.id)) || [],
   });
-  // Number() — מונע חוסר התאמה string/number אחרי סנכרון
   const grouped = categories.map((cat) => {
     const suppliersForCat = suppliers
-      .filter((s) => Number(s.categoryId) === Number(cat.id))
+      .filter((s) => idsEqual(s.categoryId, cat.id))
       .map(attach);
-    const orphansMats = unassignedByCat.get(Number(cat.id)) || [];
+    const orphansMats = unassignedByCat.get(idKey(cat.id)) || [];
     if (orphansMats.length) {
       suppliersForCat.push({
         id: `none-${cat.id}`,
@@ -6430,7 +6438,7 @@ export async function getSuppliersBrowseLayout() {
   // ספקים שקטגוריה שלהם נמחקה/לא קיימת — אחרת נעלמים מטאב «ספקים»
   const orphans = suppliers
     .filter((s) => {
-      const cid = Number(s.categoryId);
+      const cid = idKey(s.categoryId);
       return !cid || !catIds.has(cid);
     })
     .map(attach);

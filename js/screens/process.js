@@ -35,10 +35,10 @@ import {
   uniqueFlowsByName,
   idsEqual, mapGetById, findLayoutCategory, findLayoutGroup,
   getSetting,
-} from '../db.js?v=567';
+} from '../db.js?v=568';
 
 function wirePortionIngredientsButtons(root, { onSaved } = {}) {
-  import('../portion-ingredients.js?v=567').then(({ bindPortionIngredientsButtons }) => {
+  import('../portion-ingredients.js?v=568').then(({ bindPortionIngredientsButtons }) => {
     bindPortionIngredientsButtons(root, { onSaved });
   }).catch((err) => {
     console.warn('portion-ingredients load failed', err);
@@ -81,7 +81,7 @@ async function offerInventoryIssueForPortion(run, entry, {
       previewProductionStockIssue,
       issueStockFromProduction,
       formatProductionIssueConfirm,
-    } = await import('../inventory-db.js?v=567');
+    } = await import('../inventory-db.js?v=568');
     const preview = await previewProductionStockIssue({
       portionPresetId: entry.presetId || null,
       recipeId: entry.sourceRecipeId || null,
@@ -122,7 +122,7 @@ async function offerInventoryIssueForPortion(run, entry, {
 async function reverseInventoryIssueForPortion(run, entry) {
   if (!entry?.inventoryIssued || !entry.inventoryIssueLines?.length) return;
   try {
-    const { reverseStockIssueLines } = await import('../inventory-db.js?v=567');
+    const { reverseStockIssueLines } = await import('../inventory-db.js?v=568');
     await reverseStockIssueLines(entry.inventoryIssueLines, {
       reasonLabel: `ביטול ניפוק · אצווה ${batchLabelForRun(run)} · ${entry.name || 'מנה'}`,
     });
@@ -148,7 +148,7 @@ async function resyncInventoryIssueForPortion(run, entry, {
     const {
       previewProductionStockIssue,
       issueStockFromProduction,
-    } = await import('../inventory-db.js?v=567');
+    } = await import('../inventory-db.js?v=568');
     const preview = await previewProductionStockIssue({
       portionPresetId: entry.presetId || null,
       recipeId: entry.sourceRecipeId || null,
@@ -177,19 +177,19 @@ async function resyncInventoryIssueForPortion(run, entry, {
     showToast(err.message || 'שגיאה בעדכון ניפוק');
   }
 }
-import { todayISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=567';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=567';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=567';
-import { productNameKey } from '../validators.js?v=567';
-import { metricsProductionValueBreakdown } from '../calc.js?v=567';
-import { openModal, closeModal } from '../modal.js?v=567';
-import { requestAutoBackupNow } from '../backup-service.js?v=567';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=567';
-import { bindFlowChecklistDragLists } from '../product-drag.js?v=567';
-import { materialMatchesSearch } from '../kitchen-db.js?v=567';
-import { getCurrentUserRole } from '../auth.js?v=567';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=567';
-import { isProcessFlow, isProcessRun } from '../process-materials-math.js?v=567';
+import { todayISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=568';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=568';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=568';
+import { productNameKey } from '../validators.js?v=568';
+import { metricsProductionValueBreakdown } from '../calc.js?v=568';
+import { openModal, closeModal } from '../modal.js?v=568';
+import { requestAutoBackupNow } from '../backup-service.js?v=568';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=568';
+import { bindFlowChecklistDragLists } from '../product-drag.js?v=568';
+import { materialMatchesSearch } from '../kitchen-db.js?v=568';
+import { getCurrentUserRole } from '../auth.js?v=568';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=568';
+import { isProcessFlow, isProcessRun } from '../process-materials-math.js?v=568';
 import {
   bindMaterialModeTabs,
   bindMaterialsWorkspace,
@@ -199,7 +199,7 @@ import {
   renderMaterialsWorkspaceHTML,
   renderProcessEndQuantityHTML,
   renderProcessSlotHTML,
-} from './process-materials-ui.js?v=567';
+} from './process-materials-ui.js?v=568';
 
 const FLOW_STEP_PORTIONS_ICON = `<span class="flow-step-portions-icon" aria-hidden="true"><svg class="flow-step-portions-scale" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h14"/><path d="M7 18l1.5-7h7L17 18"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg><span class="flow-step-portions-plus">+</span></span>`;
 
@@ -2099,8 +2099,8 @@ async function openRunPortionsWeightModal(run) {
   let portionSections = '<p class="form-hint">אין מנות מתועדות</p>';
 
   try {
-    const { getRecipe } = await import('../kitchen-db.js?v=567');
-    const { db } = await import('../db.js?v=567');
+    const { getRecipe } = await import('../kitchen-db.js?v=568');
+    const { db } = await import('../db.js?v=568');
     const blocks = [];
 
     for (const row of rows) {
@@ -3070,7 +3070,7 @@ async function renderRunView(container, runId, ctx) {
   let kitchenMaterials = [];
   let kitchenSuppliers = [];
   try {
-    const kitchen = await import('../kitchen-db.js?v=567');
+    const kitchen = await import('../kitchen-db.js?v=568');
     [kitchenMaterials, kitchenSuppliers] = await Promise.all([
       kitchen.getRawMaterials(),
       kitchen.getSuppliers(),

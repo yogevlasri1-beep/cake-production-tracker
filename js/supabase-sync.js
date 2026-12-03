@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting } from './db.js?v=567';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=568';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=567';
+} from './supabase-backup.js?v=568';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -31,7 +31,7 @@ import {
   OWNED_CHILD_COLLECTIONS,
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
-} from './sync/collections.js?v=567';
+} from './sync/collections.js?v=568';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -86,19 +86,19 @@ import {
   shouldRepushRecentProductionRow,
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
-} from './sync/cloud-first.js?v=567';
+} from './sync/cloud-first.js?v=568';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=567';
+} from './sync/catalog-identity.js?v=568';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=567';
+} from './sync/category-groups-repair.js?v=568';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -109,7 +109,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=567';
+} from './sync/recipe-catalog-repair.js?v=568';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -121,7 +121,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=567';
+} from './sync/restore-lock.js?v=568';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -131,16 +131,16 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=567';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=567';
+} from './sync/id-map.js?v=568';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=568';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
   isTransientAuthError,
   forceRefreshSession,
   getCurrentUserRole,
-} from './auth.js?v=567';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=567';
+} from './auth.js?v=568';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=568';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -240,8 +240,9 @@ export function formatLiveSyncErrorForUi(live) {
  * v21: collapse production entries that only differ by a duplicate product id / leftover name.
  * v22: match restored flows by category name.
  * v23: named flows (not «ברירת מחדל») merge by name even if the category was remapped to אחר.
+ * v24: supplier/material fingerprints keep UUID FKs (Number(uuid) was NaN and collapsed categories).
  */
-const DEDUPE_VERSION = 23;
+const DEDUPE_VERSION = 24;
 
 /**
  * Bump to force one full re-pull on every device. Needed after a bug wrote bad
@@ -258,8 +259,9 @@ const DEDUPE_VERSION = 23;
  * v13: pull tombstones from the Nov 11 duplicate re-upload of the yitzur backup.
  * v14: restore product↔flow links and portion lists from the Nov 9 backup; drop local extras.
  * v15: remap productionRuns.categoryIds / categoryGroupId so תיעוד ייצור stops listing each product twice.
+ * v16: restore tombstoned supplier categories (חומ״ג / אריזות / ניקיון) and stop Number(uuid) dumps.
  */
-const REPAIR_VERSION = 15;
+const REPAIR_VERSION = 16;
 
 let applyingRemote = false;
 let flushTimer = null;
@@ -323,7 +325,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=567');
+    const { showToast } = await import('./utils.js?v=568');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -1143,9 +1145,8 @@ async function findLocalByCatalogName(collection, row, syncId) {
 
 /** Retarget FK fields that point at fromLocalId → toLocalId within one device. */
 async function retargetLocalForeignKeys(targetCollection, fromLocalId, toLocalId) {
-  const from = Number(fromLocalId);
-  const to = Number(toLocalId);
-  if (!from || !to || from === to) return;
+  if (fromLocalId == null || fromLocalId === '' || toLocalId == null || toLocalId === '') return;
+  if (idsEqual(fromLocalId, toLocalId)) return;
   for (const [collection, fks] of Object.entries(COLLECTION_FKS)) {
     if (!shouldRetargetChildOnParentDedupe(targetCollection, collection)) continue;
     const fields = Object.entries(fks).filter(([, dep]) => dep === targetCollection).map(([f]) => f);
@@ -1157,17 +1158,17 @@ async function retargetLocalForeignKeys(targetCollection, fromLocalId, toLocalId
     for (const row of rows) {
       const patch = {};
       for (const field of fields) {
-        if (Number(row[field]) === from) patch[field] = to;
+        if (idsEqual(row[field], fromLocalId)) patch[field] = toLocalId;
       }
       for (const field of arrayFields) {
         const vals = row[field];
-        if (Array.isArray(vals) && vals.some((v) => Number(v) === from)) {
-          patch[field] = [...new Set(vals.map((v) => (Number(v) === from ? to : v)))];
+        if (Array.isArray(vals) && vals.some((v) => idsEqual(v, fromLocalId))) {
+          patch[field] = [...new Set(vals.map((v) => (idsEqual(v, fromLocalId) ? toLocalId : v)))];
         }
       }
       if (poly && poly.targets[row[poly.typeField]] === targetCollection
-          && Number(row[poly.idField]) === from) {
-        patch[poly.idField] = to;
+          && idsEqual(row[poly.idField], fromLocalId)) {
+        patch[poly.idField] = toLocalId;
       }
       if (Object.keys(patch).length) {
         // Not wrapped in applyingRemote: the retarget is a real local change
@@ -1183,8 +1184,7 @@ async function retargetLocalForeignKeys(targetCollection, fromLocalId, toLocalId
 async function deleteOwnedChildrenOf(parentCollection, parentLocalId) {
   const owned = OWNED_CHILD_COLLECTIONS[parentCollection];
   if (!owned?.length) return;
-  const from = Number(parentLocalId);
-  if (!from) return;
+  if (parentLocalId == null || parentLocalId === '') return;
   for (const collection of owned) {
     const fks = COLLECTION_FKS[collection] || {};
     const fields = Object.entries(fks)
@@ -1193,7 +1193,7 @@ async function deleteOwnedChildrenOf(parentCollection, parentLocalId) {
     if (!fields.length || !db[collection]) continue;
     const rows = await db[collection].toArray();
     for (const row of rows) {
-      if (fields.some((field) => Number(row[field]) === from)) {
+      if (fields.some((field) => idsEqual(row[field], parentLocalId))) {
         await deleteLocalDuplicateRow(collection, row);
       }
     }
@@ -1395,8 +1395,9 @@ async function scoreSupplierCategorySurvivor(cat, role) {
   if (role === 'packaging' && name === 'אריזה') score -= 10;
   if (role === 'packaging' && cat.isPackaging) score += 5;
   if (role === 'cleaning' && cat.isCleaning) score += 5;
-  // id נמוך יותר = ישן יותר (טיי-ברייקר שלילי קטן)
-  score -= Math.min(cat.id || 0, 1000) * 0.001;
+  // id נמוך יותר = ישן יותר (טיי-ברייקר שלילי קטן) — רק למזהים מספריים
+  const nid = Number(cat.id);
+  if (Number.isFinite(nid) && nid > 0) score -= Math.min(nid, 1000) * 0.001;
   return score;
 }
 
@@ -1491,7 +1492,7 @@ export async function repairOrphanSupplierCategoryLinks() {
   if (!db.supplierCategories || !db.suppliers || !db.rawMaterials) return 0;
 
   const catsQuick = await db.supplierCategories.toArray();
-  const byIdQuick = new Map(catsQuick.map((c) => [Number(c.id), c]));
+  const byIdQuick = new Map(catsQuick.map((c) => [idKey(c.id), c]));
   const materials = await db.rawMaterials.toArray();
   const suppliers = await db.suppliers.toArray();
 
@@ -1500,7 +1501,7 @@ export async function repairOrphanSupplierCategoryLinks() {
   if (!likelyNeedsWork) {
     for (const m of materials) {
       const role = inferRawMaterialSupplierRole(m, byIdQuick);
-      const cat = byIdQuick.get(Number(m.supplierCategoryId));
+      const cat = mapGetById(byIdQuick, m.supplierCategoryId);
       const curRole = supplierCategoryRoleKey(cat);
       const fakePack = role !== 'packaging' && !!m.packagingKind;
       if (!cat || curRole !== role || fakePack) {
@@ -1515,7 +1516,7 @@ export async function repairOrphanSupplierCategoryLinks() {
   }
   if (!likelyNeedsWork) {
     for (const s of suppliers) {
-      if (!byIdQuick.has(Number(s.categoryId))) {
+      if (!mapGetById(byIdQuick, s.categoryId)) {
         likelyNeedsWork = true;
         break;
       }
@@ -1530,7 +1531,7 @@ export async function repairOrphanSupplierCategoryLinks() {
   if (!rawCat) return 0;
 
   const cats = await db.supplierCategories.toArray();
-  const byId = new Map(cats.map((c) => [Number(c.id), c]));
+  const byId = new Map(cats.map((c) => [idKey(c.id), c]));
   const roleCat = (role) => {
     if (role === 'packaging') return packCat || rawCat;
     if (role === 'cleaning') return cleanCat || rawCat;
@@ -1547,11 +1548,11 @@ export async function repairOrphanSupplierCategoryLinks() {
 
   for (const m of materials) {
     const role = inferRawMaterialSupplierRole(m, byId);
-    matRoleById.set(m.id, role);
+    matRoleById.set(idKey(m.id), role);
     const target = roleCat(role);
     if (!target) continue;
-    const cid = Number(m.supplierCategoryId);
-    const alreadyOk = cid === Number(target.id) && byId.has(cid);
+    const cat = mapGetById(byId, m.supplierCategoryId);
+    const alreadyOk = !!cat && idsEqual(m.supplierCategoryId, target.id);
     const clearFakePackaging = role !== 'packaging' && !!m.packagingKind
       && !packNameRe.test(String(m.name || ''));
     if (alreadyOk && !clearFakePackaging) continue;
@@ -1569,10 +1570,10 @@ export async function repairOrphanSupplierCategoryLinks() {
   }
 
   for (const s of suppliers) {
-    const mats = materials.filter((m) => Number(m.supplierId) === Number(s.id));
+    const mats = materials.filter((m) => idsEqual(m.supplierId, s.id));
     const counts = { raw: 0, packaging: 0, cleaning: 0, import: 0 };
     for (const m of mats) {
-      const role = matRoleById.get(m.id) || 'raw';
+      const role = matRoleById.get(idKey(m.id)) || 'raw';
       counts[role] = (counts[role] || 0) + 1;
     }
     let bestRole = 'raw';
@@ -1586,14 +1587,14 @@ export async function repairOrphanSupplierCategoryLinks() {
     }
     let target;
     if (!mats.length) {
-      const cur = byId.get(Number(s.categoryId));
+      const cur = mapGetById(byId, s.categoryId);
       const curRole = supplierCategoryRoleKey(cur);
       target = curRole ? roleCat(curRole) : rawCat;
     } else {
       target = roleCat(bestRole);
     }
     if (!target) continue;
-    if (Number(s.categoryId) === Number(target.id) && byId.has(Number(s.categoryId))) continue;
+    if (idsEqual(s.categoryId, target.id) && mapGetById(byId, s.categoryId)) continue;
     await db.suppliers.update(s.id, { categoryId: target.id });
     await enqueueUpsert('suppliers', s.id);
     fixed += 1;

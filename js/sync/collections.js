@@ -385,6 +385,16 @@ function normName(s) {
   return String(s || '').trim().toLocaleLowerCase('he');
 }
 
+/** FK id for fingerprints: "12" and 12 match, UUIDs stay as UUIDs (Number(uuid) is NaN). */
+export function fkIdKey(val) {
+  if (val == null || val === '') return '';
+  if (typeof val === 'number' && Number.isFinite(val)) return String(val);
+  const s = String(val).trim();
+  if (!s) return '';
+  if (/^\d+$/.test(s)) return String(Number(s));
+  return s;
+}
+
 /** שם תזרים אחרי שחזור: «קראנץ» ו«קראנץ׳» הם אותו תזרים. */
 export function flowNameKey(name) {
   return normName(name)
@@ -447,9 +457,9 @@ export function rowFingerprint(collection, row) {
     case 'products':
       return n ? `${collection}|${n}|${row.categoryId ?? ''}` : '';
     case 'suppliers':
-      return n ? `${collection}|${n}|${row.categoryId != null && row.categoryId !== '' ? Number(row.categoryId) : ''}` : '';
+      return n ? `${collection}|${n}|${fkIdKey(row.categoryId)}` : '';
     case 'rawMaterials':
-      return n ? `${collection}|${n}|${row.supplierId != null && row.supplierId !== '' ? Number(row.supplierId) : ''}|${row.supplierCategoryId != null && row.supplierCategoryId !== '' ? Number(row.supplierCategoryId) : ''}` : '';
+      return n ? `${collection}|${n}|${fkIdKey(row.supplierId)}|${fkIdKey(row.supplierCategoryId)}` : '';
     case 'recipes':
       return n ? `${collection}|${n}|${row.categoryId ?? ''}|${row.parentRecipeId ?? ''}` : '';
     case 'recipeVersions':
@@ -675,20 +685,16 @@ export function rowDedupeFingerprint(collection, row) {
   if (collection === 'rawMaterials') {
     const n = normName(row.name);
     if (!n) return '';
-    const sid = row.supplierId != null && row.supplierId !== '' ? Number(row.supplierId) : '';
-    if (sid === '') {
-      const cid = row.supplierCategoryId != null && row.supplierCategoryId !== ''
-        ? Number(row.supplierCategoryId)
-        : '';
-      return `${collection}|${n}||${cid}`;
+    const sid = fkIdKey(row.supplierId);
+    if (!sid) {
+      return `${collection}|${n}||${fkIdKey(row.supplierCategoryId)}`;
     }
     return `${collection}|${n}|${sid}`;
   }
   if (collection === 'suppliers') {
     const n = normName(row.name);
     if (!n) return '';
-    const cid = row.categoryId != null && row.categoryId !== '' ? Number(row.categoryId) : '';
-    return `${collection}|${n}|${cid}`;
+    return `${collection}|${n}|${fkIdKey(row.categoryId)}`;
   }
   // קטגוריות אריזה/ניקיון: תפקיד זהה = כפילות גם כששם הקטגוריה שונה בין מכשירים
   // ("אריזה" מול "אריזות") — קטגוריית חומ"ג רגילה עדיין דורשת שם מדויק.
