@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>תצוגה — ספק חדש מסריקת חשבונית</title>
+  <link rel="stylesheet" href="../css/styles.css?v=569">
+  <style>
+    body { margin: 0; background: #f0f4f8; font-family: -apple-system, sans-serif; }
+    .preview-wrap { max-width: 430px; margin: 0 auto; padding: 16px; }
+  </style>
+</head>
+<body>
+  <div class="preview-wrap">
+    <section class="card" id="invoice-review-host">טוען...</section>
+  </div>
+  <script src="../js/vendor/dexie.min.js"></script>
+  <script type="module">
+    import { initDB } from '../js/db.js?v=569';
+    import { addSupplierCategory, addSupplier, addRawMaterial, getSuppliers, getRawMaterials } from '../js/kitchen-db.js?v=569';
+    import { renderInvoiceReview } from '../js/screens/invoice-scan.js?v=569';
+
+    if (indexedDB.databases) {
+      const dbs = await indexedDB.databases();
+      for (const info of dbs) {
+        if (info?.name === 'CakeProduction') {
+          await new Promise((resolve, reject) => {
+            const req = indexedDB.deleteDatabase('CakeProduction');
+            req.onsuccess = () => resolve();
+            req.onerror = () => reject(req.error);
+          });
+        }
+      }
+    }
+    await initDB();
+    const catId = await addSupplierCategory('חומרי גלם תצוגה');
+    await addSupplier({ categoryId: catId, name: 'כפר תבור' });
+    await addRawMaterial({
+      supplierCategoryId: catId,
+      name: 'חמאה',
+      unit: 'ק"ג',
+      unitPrice: 0,
+      packageWeightGrams: 35760,
+    });
+    const parsed = {
+      supplierName: 'אביב שוקולד בע"מ',
+      supplierVatId: '514123456',
+      supplierPhone: '03-1234567',
+      supplierAddress: 'ההגנה 12 תל אביב',
+      supplierEmail: 'info@aviv.example',
+      invoiceNumber: '68551',
+      invoiceDate: '2026-12-01',
+      notes: '',
+      lines: [{
+        name: 'חמאה 82.5% בלוק 20 ק״ג',
+        sku: '33-001',
+        quantity: 1,
+        unit: 'אריזה',
+        packageWeightKg: 20,
+        unitPrice: 440,
+        lineTotal: 440,
+        priceBasis: 'per_package',
+        synonymHint: '',
+        notes: '',
+      }],
+    };
+    const suppliers = await getSuppliers();
+    const materials = await getRawMaterials();
+    const butter = materials.find((m) => m.name === 'חמאה');
+    const drafts = [{
+      ...parsed.lines[0],
+      matches: butter ? [{ material: butter, score: 96, reason: 'שם זהה' }] : [],
+      materialId: butter?.id || null,
+      action: butter ? 'link' : 'review',
+      firstScan: true,
+      price: { status: 'unknown' },
+      updatePrice: false,
+      supplierId: null,
+    }];
+    await renderInvoiceReview(document.getElementById('invoice-review-host'), {
+      parsed,
+      drafts,
+      suppliers,
+      materials,
+      categories: [{ id: catId, name: 'חומרי גלם תצוגה' }],
+      supplierId: null,
+      files: [],
+    });
+  </script>
+</body>
+</html>

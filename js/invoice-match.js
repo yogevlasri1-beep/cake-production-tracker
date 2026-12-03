@@ -175,17 +175,29 @@ export function suggestMaterialMatches(line, materials = [], { limit = 5, minSco
     .slice(0, limit);
 }
 
-export function suggestSupplierMatches(name, suppliers = [], { limit = 5 } = {}) {
+export function normalizeVatId(vatId) {
+  return String(vatId || '').replace(/[^\dA-Za-z]/g, '');
+}
+
+export function suggestSupplierMatches(name, suppliers = [], { limit = 5, vatId = '' } = {}) {
   const key = looseInvoiceName(name);
-  if (!key) return [];
+  const vat = normalizeVatId(vatId);
   return (suppliers || [])
     .map((supplier) => {
       const n = looseInvoiceName(supplier.name);
+      const supplierVat = normalizeVatId(supplier.vatId);
       let score = 0;
       let reason = '';
-      if (n === key) { score = 100; reason = 'שם זהה'; }
-      else if (n && (n.includes(key) || key.includes(n))) { score = 80; reason = 'שם כלול'; }
-      else {
+      if (vat && supplierVat && vat === supplierVat) {
+        score = 100;
+        reason = 'ח.פ. זהה';
+      } else if (key && n === key) {
+        score = 100;
+        reason = 'שם זהה';
+      } else if (key && n && (n.includes(key) || key.includes(n))) {
+        score = 80;
+        reason = 'שם כלול';
+      } else if (key) {
         const aTok = new Set(tokensOf(key));
         const bTok = new Set(tokensOf(n));
         const overlap = [...aTok].filter((t) => bTok.has(t));
@@ -199,6 +211,69 @@ export function suggestSupplierMatches(name, suppliers = [], { limit = 5 } = {})
     .filter((row) => row.score >= 40)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
+}
+
+export function findExistingSupplierForInvoice(parsed = {}, suppliers = []) {
+  const hits = suggestSupplierMatches(parsed?.supplierName, suppliers, { vatId: parsed?.supplierVatId });
+  if (hits[0]?.score >= 80) return hits[0];
+  return null;
+}
+
+export function isUnknownInvoiceSupplier(parsed = {}, suppliers = []) {
+  const name = String(parsed?.supplierName || '').trim();
+  if (!name) return false;
+  return !findExistingSupplierForInvoice(parsed, suppliers);
+}
+
+export function defaultInvoiceSupplierCategoryId(categories = []) {
+  const list = categories || [];
+  const raw = list.find((c) => /חומרי גלם/.test(String(c.name || '')) && !c.isPackaging && !c.isCleaning);
+  if (raw) return raw.id;
+  const generic = list.find((c) => !c.isPackaging && !c.isCleaning);
+  return generic?.id || list[0]?.id || null;
+}
+
+export function buildSupplierNotesFromInvoice(parsed = {}) {
+  const bits = [];
+  const invoiceNumber = String(parsed.invoiceNumber || '').trim();
+  const invoiceDate = String(parsed.invoiceDate || '').trim();
+  if (invoiceNumber || invoiceDate) {
+    bits.push(`נוצר מסריקת חשבונית${invoiceNumber ? ` ${invoiceNumber}` : ''}${invoiceDate ? ` מתאריך ${invoiceDate}` : ''}`);
+  }
+  const products = [...new Set(
+    (parsed.lines || []).map((line) => String(line?.name || '').trim()).filter(Boolean),
+  )].slice(0, 8);
+  if (products.length) bits.push(`פריטים: ${products.join(', ')}`);
+  const extra = String(parsed.notes || '').trim();
+  if (extra) bits.push(extra);
+  return bits.join(' · ').slice(0, 500);
+}
+
+export function proposeSupplierFromInvoice(parsed = {}, { categories = [] } = {}) {
+  const phone = String(parsed.supplierPhone || '').trim();
+  return {
+    name: String(parsed.supplierName || '').trim().slice(0, 60),
+    vatId: String(parsed.supplierVatId || '').trim().slice(0, 20),
+    phone: phone.slice(0, 30),
+    whatsapp: phone.slice(0, 30),
+    address: String(parsed.supplierAddress || '').trim().slice(0, 200),
+    email: String(parsed.supplierEmail || '').trim().slice(0, 80),
+    notes: buildSupplierNotesFromInvoice(parsed),
+    categoryId: defaultInvoiceSupplierCategoryId(categories),
+  };
+}
+
+export function collectMaterialUpgradeFromLine(line = {}) {
+  const patch = {};
+  const sku = String(line?.sku || '').trim();
+  if (sku) patch.sku = sku;
+  const unit = String(line?.unit || '').trim().slice(0, 20);
+  if (unit) patch.unit = unit;
+  const packKg = Number(line?.packageWeightKg) > 0
+    ? Number(line.packageWeightKg)
+    : extractPackageKgFromName(line?.name);
+  if (packKg) patch.packageWeightGrams = Math.round(packKg * 1000);
+  return patch;
 }
 
 export function planMaterialUpgrade(material, line) {

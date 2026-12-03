@@ -2,16 +2,17 @@ import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight,
-} from '../kitchen-db.js?v=568';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=568';
-import { openModal, closeModal } from '../modal.js?v=568';
+} from '../kitchen-db.js?v=569';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=569';
+import { openModal, closeModal } from '../modal.js?v=569';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName,
-} from '../invoice-match.js?v=568';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=568';
-import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine } from '../invoice-scan-db.js?v=568';
-import { requestAutoBackupNow } from '../backup-service.js?v=568';
+  isUnknownInvoiceSupplier, proposeSupplierFromInvoice, collectMaterialUpgradeFromLine,
+} from '../invoice-match.js?v=569';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=569';
+import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=569';
+import { requestAutoBackupNow } from '../backup-service.js?v=569';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -156,8 +157,10 @@ export async function renderInvoiceScan(container) {
         materials,
         onStatus: (msg) => { statusEl.textContent = msg; },
       });
-      const supplierHits = suggestSupplierMatches(parsed.supplierName, suppliers);
-      const supplierId = supplierHits[0]?.supplier?.id || null;
+      const supplierHits = suggestSupplierMatches(parsed.supplierName, suppliers, {
+        vatId: parsed.supplierVatId,
+      });
+      const supplierId = supplierHits[0]?.score >= 80 ? supplierHits[0].supplier.id : null;
       const drafts = parsed.lines.map((line) => lineDraftFromParsed(line, materials, suppliers, supplierId));
       await renderReview(container, {
         parsed, drafts, suppliers, materials, categories, supplierId, files: chosenFiles,
@@ -213,17 +216,117 @@ function renderHistory(scans, suppliers) {
     </div>`).join('');
 }
 
-async function renderReview(container, ctx) {
-  const host = document.getElementById('invoice-review-host');
+function escapeAttr(str) {
+  return escapeHtml(String(str ?? '')).replace(/"/g, '&quot;');
+}
+
+function readInputValue(id) {
+  return document.getElementById(id)?.value ?? '';
+}
+
+function readSupplierDraftFromForm(draft) {
+  if (!document.getElementById('new-sup-name')) return draft;
+  const phone = readInputValue('new-sup-phone').trim();
+  return {
+    ...draft,
+    name: readInputValue('new-sup-name').trim(),
+    categoryId: readInputValue('new-sup-cat') || draft.categoryId,
+    vatId: readInputValue('new-sup-vat').trim(),
+    phone,
+    whatsapp: phone,
+    address: readInputValue('new-sup-address').trim(),
+    email: readInputValue('new-sup-email').trim(),
+    notes: readInputValue('new-sup-notes').trim(),
+  };
+}
+
+function readWizardEdits(wizard) {
+  if (!wizard || !document.getElementById('wiz-name')) return;
+  const name = readInputValue('wiz-name').trim();
+  const sku = readInputValue('wiz-sku').trim();
+  const unit = readInputValue('wiz-unit').trim();
+  const packRaw = readInputValue('wiz-pack');
+  const priceRaw = readInputValue('wiz-price');
+  const qtyRaw = readInputValue('wiz-qty');
+  const pack = Number(packRaw);
+  const price = Number(priceRaw);
+  const qty = Number(qtyRaw);
+  if (name) wizard.name = name;
+  wizard.sku = sku;
+  wizard.unit = unit;
+  if (packRaw !== '' && pack > 0) wizard.packageWeightKg = pack;
+  if (priceRaw !== '' && Number.isFinite(price)) wizard.unitPrice = price;
+  if (qtyRaw !== '' && Number.isFinite(qty)) wizard.quantity = qty;
+  wizard.upgrade = collectMaterialUpgradeFromLine(wizard);
+}
+
+function renderNewSupplierCard(draft, categories, parsed, { created = false } = {}) {
+  if (created) {
+    return `
+      <div class="invoice-new-supplier invoice-new-supplier-done">
+        <p style="margin:0">נוצר ספק חדש: <strong>${escapeHtml(draft.name)}</strong></p>
+      </div>`;
+  }
+  const catOptions = (categories || []).map((c) => `
+    <option value="${c.id}" ${String(c.id) === String(draft.categoryId) ? 'selected' : ''}>${escapeHtml(c.name)}</option>
+  `).join('');
+  return `
+    <div class="invoice-new-supplier" id="invoice-new-supplier">
+      <h4>ספק חדש מהחשבונית</h4>
+      <p>החשבונית שייכת ל«<strong>${escapeHtml(parsed.supplierName || draft.name || '')}</strong>» — הספק לא קיים במערכת.</p>
+      <p class="form-hint">ליצור ספק חדש? אפשר לערוך את כל הפרטים לפני האישור. הם יישמרו בפרופיל הספק.</p>
+      <div class="form-group"><label>שם</label><input type="text" id="new-sup-name" value="${escapeAttr(draft.name || '')}"></div>
+      <div class="form-group">
+        <label>קטגוריה</label>
+        <select id="new-sup-cat">${catOptions || '<option value="">— אין קטגוריות —</option>'}</select>
+      </div>
+      <div class="form-group"><label>ח.פ. / ע.מ.</label><input type="text" id="new-sup-vat" value="${escapeAttr(draft.vatId || '')}"></div>
+      <div class="form-group"><label>טלפון / וואטסאפ</label><input type="tel" id="new-sup-phone" value="${escapeAttr(draft.phone || '')}"></div>
+      <div class="form-group"><label>כתובת</label><input type="text" id="new-sup-address" value="${escapeAttr(draft.address || '')}"></div>
+      <div class="form-group"><label>אימייל</label><input type="email" id="new-sup-email" value="${escapeAttr(draft.email || '')}"></div>
+      <div class="form-group"><label>הערות לפרופיל</label><textarea id="new-sup-notes" rows="3">${escapeHtml(draft.notes || '')}</textarea></div>
+      <div class="invoice-wizard-actions">
+        <button type="button" class="btn btn-primary" id="new-sup-create">כן, צור ספק</button>
+        <button type="button" class="btn btn-secondary" id="new-sup-skip">לא, אבחר ספק קיים</button>
+      </div>
+    </div>`;
+}
+
+function renderWizardExtracted(wizard) {
+  return `
+    <div class="invoice-extracted invoice-extracted-edit">
+      <p class="form-hint" style="margin:0 0 8px">מהחשבונית — אפשר לערוך לפני האישור</p>
+      <div class="form-group">
+        <label>שם בחשבונית</label>
+        <input type="text" id="wiz-name" value="${escapeAttr(wizard.name || '')}">
+      </div>
+      <div class="invoice-extracted-grid">
+        <div class="form-group"><label>מק״ט</label><input type="text" id="wiz-sku" value="${escapeAttr(wizard.sku || '')}"></div>
+        <div class="form-group"><label>יחידה</label><input type="text" id="wiz-unit" value="${escapeAttr(wizard.unit || '')}"></div>
+        <div class="form-group"><label>אריזה (ק״ג)</label><input type="number" step="0.001" id="wiz-pack" value="${wizard.packageWeightKg || ''}"></div>
+        <div class="form-group"><label>מחיר</label><input type="number" step="0.01" id="wiz-price" value="${wizard.unitPrice || ''}"></div>
+        <div class="form-group"><label>כמות</label><input type="number" step="0.01" id="wiz-qty" value="${wizard.quantity || ''}"></div>
+      </div>
+      ${wizard.price?.status === 'mismatch' ? `<div class="invoice-price-mismatch">המחיר לא תואם (${wizard.price.direction === 'up' ? 'יקר יותר אצל הספק' : 'זול יותר'})</div>` : ''}
+    </div>`;
+}
+
+export async function renderInvoiceReview(container, ctx) {
+  const host = document.getElementById('invoice-review-host') || container;
   if (!host) return;
-  const { parsed, drafts, suppliers, materials, categories, files } = ctx;
+  const { parsed, drafts, materials, files } = ctx;
+  const suppliers = ctx.suppliers || [];
+  const categories = ctx.categories || [];
   let supplierId = ctx.supplierId;
+  let supplierDraft = proposeSupplierFromInvoice(parsed, { categories });
+  let createSupplierOpen = isUnknownInvoiceSupplier(parsed, suppliers);
+  let createdNewSupplier = false;
   const firstQueue = drafts.filter((d) => d.action !== 'skip' && (d.firstScan || !d.materialId));
   let wizardIndex = 0;
 
   const paint = async () => {
     const supplierOpts = [`<option value="">לא זוהה / בחר ספק</option>`]
-      .concat(suppliers.map((s) => `<option value="${s.id}" ${Number(s.id) === Number(supplierId) ? 'selected' : ''}>${escapeHtml(s.name)}</option>`))
+      .concat(suppliers.map((s) => `<option value="${s.id}" ${String(s.id) === String(supplierId) ? 'selected' : ''}>${escapeHtml(s.name)}</option>`))
       .join('');
     const wizard = firstQueue[wizardIndex];
     const wizardMat = wizard ? materials.find((m) => Number(m.id) === Number(wizard.materialId)) : null;
@@ -232,21 +335,20 @@ async function renderReview(container, ctx) {
 
     host.innerHTML = `
       <h3 class="card-title">בדיקה לפני שמירה</h3>
+      ${createSupplierOpen ? renderNewSupplierCard(supplierDraft, categories, parsed) : ''}
+      ${createdNewSupplier && !createSupplierOpen ? renderNewSupplierCard(supplierDraft, categories, parsed, { created: true }) : ''}
       <div class="form-group">
         <label>ספק (מהחשבונית: ${escapeHtml(parsed.supplierName || 'לא זוהה')})</label>
         <select id="invoice-supplier">${supplierOpts}</select>
+        ${!createSupplierOpen && !createdNewSupplier && parsed.supplierName && !supplierId ? `
+          <button type="button" class="btn btn-secondary" id="new-sup-reopen" style="width:100%;margin-top:8px">צור ספק חדש מהחשבונית</button>` : ''}
       </div>
       <p class="form-hint">חשבונית ${escapeHtml(parsed.invoiceNumber || '—')} · ${escapeHtml(parsed.invoiceDate || '—')}</p>
       ${wizard ? `
         <div class="invoice-wizard">
           <h4>${wizardUnknown ? 'חומר לא מוכר' : 'סריקה ראשונה'} ${wizardIndex + 1} / ${firstQueue.length}</h4>
           ${wizardMat ? materialProfileHTML(wizardMat, { suppliers, history: wizardHist }) : '<p class="form-hint">אין פרופיל קיים — בחר חומר דומה או צור חדש.</p>'}
-          <div class="invoice-extracted">
-            <div>מהחשבונית: <strong>${escapeHtml(wizard.name)}</strong></div>
-            <div>מק״ט ${escapeHtml(wizard.sku || '—')} · ${wizard.quantity || ''} ${escapeHtml(wizard.unit || '')}</div>
-            <div>אריזה ${wizard.packageWeightKg || '—'} ק״ג · מחיר ${formatMoney(wizard.unitPrice)} (${escapeHtml(wizard.priceBasis || '')})</div>
-            ${wizard.price?.status === 'mismatch' ? `<div class="invoice-price-mismatch">המחיר לא תואם (${wizard.price.direction === 'up' ? 'יקר יותר אצל הספק' : 'זול יותר'})</div>` : ''}
-          </div>
+          ${renderWizardExtracted(wizard)}
           ${wizardUnknown ? `
             <label class="form-hint">שייך לחומר קיים עם שם דומה</label>
             <select class="invoice-match-select" data-idx="${drafts.indexOf(wizard)}">
@@ -264,21 +366,60 @@ async function renderReview(container, ctx) {
     `;
 
     host.querySelector('#invoice-supplier')?.addEventListener('change', (e) => {
-      supplierId = e.target.value ? Number(e.target.value) : null;
+      supplierDraft = readSupplierDraftFromForm(supplierDraft);
+      readWizardEdits(wizard);
+      supplierId = e.target.value || null;
       drafts.forEach((d) => { d.supplierId = supplierId; });
+      if (supplierId) {
+        createSupplierOpen = false;
+      }
+      paint();
+    });
+    host.querySelector('#new-sup-create')?.addEventListener('click', async () => {
+      supplierDraft = readSupplierDraftFromForm(supplierDraft);
+      try {
+        const id = await createSupplierFromInvoice(supplierDraft);
+        const created = (await getSuppliers()).find((s) => String(s.id) === String(id));
+        if (created && !suppliers.some((s) => String(s.id) === String(created.id))) {
+          suppliers.push(created);
+        }
+        supplierId = id;
+        supplierDraft = { ...supplierDraft, ...(created || {}), name: created?.name || supplierDraft.name };
+        drafts.forEach((d) => { d.supplierId = supplierId; });
+        createSupplierOpen = false;
+        createdNewSupplier = true;
+        showToast('הספק נוצר ונשמר בפרופיל');
+        await paint();
+      } catch (err) {
+        showToast(err.message || 'יצירת הספק נכשלה');
+      }
+    });
+    host.querySelector('#new-sup-skip')?.addEventListener('click', () => {
+      supplierDraft = readSupplierDraftFromForm(supplierDraft);
+      readWizardEdits(wizard);
+      createSupplierOpen = false;
+      paint();
+    });
+    host.querySelector('#new-sup-reopen')?.addEventListener('click', () => {
+      readWizardEdits(wizard);
+      createSupplierOpen = true;
+      paint();
     });
     host.querySelector('#wiz-confirm')?.addEventListener('click', () => {
+      readWizardEdits(wizard);
       if (wizardUnknown && (!wizard.action || wizard.action === 'review')) {
         showToast('בחר חומר קיים עם שם דומה, או צור חדש');
         return;
       }
       if (wizard && wizard.materialId && wizard.action !== 'skip' && wizard.action !== 'create') {
         wizard.action = 'link';
+        wizard.upgrade = collectMaterialUpgradeFromLine(wizard);
       }
       wizardIndex += 1;
       paint();
     });
     host.querySelector('#wiz-skip')?.addEventListener('click', () => {
+      readWizardEdits(wizard);
       if (wizard) wizard.action = 'skip';
       wizardIndex += 1;
       paint();
@@ -286,6 +427,8 @@ async function renderReview(container, ctx) {
 
     host.querySelectorAll('.invoice-match-select').forEach((sel) => {
       sel.addEventListener('change', () => {
+        readWizardEdits(wizard);
+        supplierDraft = readSupplierDraftFromForm(supplierDraft);
         const idx = Number(sel.dataset.idx);
         const val = sel.value;
         const line = drafts[idx];
@@ -311,6 +454,8 @@ async function renderReview(container, ctx) {
       });
     });
     host.querySelector('#invoice-save')?.addEventListener('click', async () => {
+      supplierDraft = readSupplierDraftFromForm(supplierDraft);
+      readWizardEdits(wizard);
       const catId = categories[0]?.id || null;
       try {
         for (const line of drafts) {
@@ -323,7 +468,7 @@ async function renderReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=568');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=569');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
@@ -348,6 +493,10 @@ async function renderReview(container, ctx) {
   };
 
   await paint();
+}
+
+async function renderReview(container, ctx) {
+  return renderInvoiceReview(container, ctx);
 }
 
 function renderMatchOptions(line, materials) {

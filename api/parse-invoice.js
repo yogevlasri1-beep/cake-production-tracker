@@ -18,8 +18,9 @@ const PROMPT = `אתה מפענח חשבוניות ספקים בעברית למ�
 - priceBasis: per_kg | per_package | per_unit.
 - unitPrice לפי priceBasis, לא סכום השורה.
 - אל תמציא שורות.
+- חלץ פרטי ספק שמופיעים בחשבונית בלבד: שם, ח.פ./ע.מ., טלפון, כתובת, אימייל.
 מבנה:
-{"supplierName":"","supplierVatId":"","invoiceNumber":"","invoiceDate":"YYYY-MM-DD","currency":"ILS","notes":"","lines":[{"name":"","sku":"","quantity":0,"unit":"","packageWeightKg":null,"unitPrice":0,"lineTotal":0,"priceBasis":"per_kg","synonymHint":"","notes":""}]}`;
+{"supplierName":"","supplierVatId":"","supplierPhone":"","supplierAddress":"","supplierEmail":"","invoiceNumber":"","invoiceDate":"YYYY-MM-DD","currency":"ILS","notes":"","lines":[{"name":"","sku":"","quantity":0,"unit":"","packageWeightKg":null,"unitPrice":0,"lineTotal":0,"priceBasis":"per_kg","synonymHint":"","notes":""}]}`;
 
 function json(res, status, body) {
   res.statusCode = status;

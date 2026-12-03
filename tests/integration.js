@@ -5,12 +5,12 @@
  */
 import {
   test, testAsync, assertEqual, assertOk, flushTests,
-} from './runner.js?v=568';
+} from './runner.js?v=569';
 import {
   db, initDB, addCategory, addProduct, addProductionEntry,
   getAllFlowsOverview, getFlowsForCategory, getFlowAliasLookup,
   canonicalFlowIdForRun, flowIdsForCanonical, getProductsCatalogLayout,
-} from '../js/db.js?v=568';
+} from '../js/db.js?v=569';
 import {
   addSupplierCategory, addSupplier, addRawMaterial, updateRawMaterial, getRawMaterials,
   findRawMaterialsByBarcode, getMaterialBarcodes,
@@ -29,14 +29,14 @@ import {
   materialLastUpdatedAt,
   getMaterialsWithSameName, deleteRawMaterial, computePricePerKg, packageWeightGramsFromKg,
   assignMaterialToSupplier, findRawMaterialBySupplierAndName,
-} from '../js/kitchen-db.js?v=568';
-import { getMetaByLocal, upsertMeta } from '../js/sync/id-map.js?v=568';
-import { shouldApplyRemote } from '../js/sync/collections.js?v=568';
+} from '../js/kitchen-db.js?v=569';
+import { getMetaByLocal, upsertMeta } from '../js/sync/id-map.js?v=569';
+import { shouldApplyRemote } from '../js/sync/collections.js?v=569';
 import {
   installLiveSyncMiddleware, findLocalByFingerprint, repairOrphanSupplierCategoryLinks,
   flushSyncQueue, pullAllCollections, saveLiveSyncSettings, getServerClockOffsetMs, noteServerClock,
-} from '../js/supabase-sync.js?v=568';
-import { addCategoryGroup } from '../js/db.js?v=568';
+} from '../js/supabase-sync.js?v=569';
+import { addCategoryGroup } from '../js/db.js?v=569';
 
 function wait(ms) {
   return new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -1391,7 +1391,7 @@ export async function runIntegrationTests() {
     const packId = await addSupplierCategory('אריזות', { isPackaging: true });
     await addRawMaterial({ supplierCategoryId: dryId, name: 'קמח לחם', unit: 'ק"ג', unitPrice: 10 });
     await addRawMaterial({ supplierCategoryId: packId, name: 'קרטון עוגה', unit: 'חבילה', unitPrice: 2 });
-    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=568');
+    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=569');
     const subtitle = document.createElement('p');
     subtitle.id = 'page-subtitle';
     document.body.appendChild(subtitle);
@@ -1435,8 +1435,8 @@ export async function runIntegrationTests() {
       unitPrice: 80,
       packageWeightGrams: 25000,
     });
-    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=568');
-    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=568');
+    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=569');
+    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=569');
     await setInvoiceAiKey('test-key');
     const originalFetch = window.fetch;
     const calls = [];
@@ -1530,6 +1530,140 @@ export async function runIntegrationTests() {
       window.fetch = originalFetch;
       host.remove();
       overlay.remove();
+    }
+  });
+
+  await testAsync('סריקת חשבונית — שואל ויוצר ספק חדש עם פרטי החשבונית לעריכה', async () => {
+    await resetDatabase();
+    await initDB();
+    const catId = await addSupplierCategory('חומרי גלם סריקה חדשה');
+    await addSupplier({ categoryId: catId, name: 'כפר תבור' });
+    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=569');
+    const parsed = {
+      supplierName: 'אביב שוקולד בע"מ',
+      supplierVatId: '514123456',
+      supplierPhone: '03-1234567',
+      supplierAddress: 'ההגנה 12 תל אביב',
+      supplierEmail: 'info@aviv.example',
+      invoiceNumber: '68551',
+      invoiceDate: '2026-12-01',
+      notes: '',
+      lines: [{
+        name: 'חמאה 82.5% בלוק 20 ק״ג',
+        sku: '33-001',
+        quantity: 1,
+        unit: 'אריזה',
+        packageWeightKg: 20,
+        unitPrice: 440,
+        lineTotal: 440,
+        priceBasis: 'per_package',
+        synonymHint: '',
+        notes: '',
+      }],
+    };
+    const host = document.createElement('div');
+    host.id = 'invoice-review-host';
+    document.body.appendChild(host);
+    try {
+      const suppliers = await getSuppliers();
+      const materials = await getRawMaterials();
+      const categories = [{ id: catId, name: 'חומרי גלם סריקה חדשה' }];
+      const drafts = parsed.lines.map((line) => ({
+        ...line,
+        matches: [],
+        materialId: null,
+        action: 'review',
+        firstScan: true,
+        price: { status: 'unknown' },
+        updatePrice: false,
+        supplierId: null,
+      }));
+      await renderInvoiceReview(host, {
+        parsed, drafts, suppliers, materials, categories, supplierId: null, files: [],
+      });
+      assertOk(host.textContent.includes('ליצור ספק חדש'), 'שואל אם ליצור ספק');
+      assertOk(host.querySelector('#new-sup-name'), 'אפשר לערוך שם');
+      assertOk(host.querySelector('#wiz-sku'), 'אפשר לערוך מק״ט מהחשבונית');
+      assertEqual(host.querySelector('#new-sup-name').value, 'אביב שוקולד בע"מ');
+      assertEqual(host.querySelector('#new-sup-vat').value, '514123456');
+      assertEqual(host.querySelector('#new-sup-phone').value, '03-1234567');
+      assertEqual(host.querySelector('#new-sup-address').value, 'ההגנה 12 תל אביב');
+      assertEqual(host.querySelector('#wiz-sku').value, '33-001');
+      host.querySelector('#new-sup-name').value = 'אביב שוקולד';
+      host.querySelector('#new-sup-phone').value = '050-1112233';
+      host.querySelector('#new-sup-create').click();
+      let created = false;
+      for (let i = 0; i < 40; i++) {
+        if (host.textContent.includes('נוצר ספק חדש')) {
+          created = true;
+          break;
+        }
+        await wait(50);
+      }
+      assertOk(created, 'הספק נוצר אחרי אישור');
+      const all = await getSuppliers();
+      const aviv = all.find((s) => s.name === 'אביב שוקולד');
+      assertOk(aviv, 'נשמר במסד');
+      assertEqual(aviv.vatId, '514123456');
+      assertEqual(aviv.phone, '050-1112233');
+      assertEqual(aviv.address, 'ההגנה 12 תל אביב');
+      assertEqual(aviv.email, 'info@aviv.example');
+      assertOk(String(aviv.notes || '').includes('68551'), 'הערות כוללות מספר חשבונית');
+      assertEqual(String(host.querySelector('#invoice-supplier')?.value), String(aviv.id));
+      assertOk(!host.querySelector('#new-sup-create'), 'טופס היצירה נסגר אחרי אישור');
+    } finally {
+      host.remove();
+    }
+  });
+
+  await testAsync('סריקת חשבונית — סירוב ליצירת ספק משאיר בחירה ידנית ואפשר לחזור', async () => {
+    await resetDatabase();
+    await initDB();
+    const catId = await addSupplierCategory('חומרי גלם סריקה סירוב');
+    await addSupplier({ categoryId: catId, name: 'כפר תבור' });
+    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=569');
+    const parsed = {
+      supplierName: 'אביב שוקולד בע"מ',
+      invoiceNumber: '1',
+      invoiceDate: '2026-12-01',
+      lines: [{ name: 'חמאה', sku: '', quantity: 1, unit: 'ק״ג', packageWeightKg: 20, unitPrice: 10, priceBasis: 'per_kg' }],
+    };
+    const host = document.createElement('div');
+    host.id = 'invoice-review-host';
+    document.body.appendChild(host);
+    try {
+      await renderInvoiceReview(host, {
+        parsed,
+        drafts: [{ ...parsed.lines[0], matches: [], materialId: null, action: 'review', firstScan: true, price: { status: 'unknown' }, updatePrice: false, supplierId: null }],
+        suppliers: await getSuppliers(),
+        materials: await getRawMaterials(),
+        categories: [{ id: catId, name: 'חומרי גלם סריקה סירוב' }],
+        supplierId: null,
+        files: [],
+      });
+      assertOk(host.querySelector('#new-sup-skip'));
+      host.querySelector('#new-sup-skip').click();
+      let skipped = false;
+      for (let i = 0; i < 40; i++) {
+        if (!host.querySelector('#new-sup-create') && host.querySelector('#new-sup-reopen')) {
+          skipped = true;
+          break;
+        }
+        await wait(50);
+      }
+      assertOk(skipped, 'טופס היצירה נסגר ואפשר לחזור');
+      host.querySelector('#new-sup-reopen').click();
+      let reopened = false;
+      for (let i = 0; i < 40; i++) {
+        if (host.querySelector('#new-sup-create')) {
+          reopened = true;
+          break;
+        }
+        await wait(50);
+      }
+      assertOk(reopened, 'הטופס חזר');
+    } finally {
+      host.remove();
     }
   });
 

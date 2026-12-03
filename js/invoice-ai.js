@@ -1,8 +1,8 @@
 /**
  * חילוץ חשבונית: קודם API בשרת (Vercel), אחרת Gemini ישירות עם מפתח מקומי.
  */
-import { getSetting, setSetting } from './db.js?v=568';
-import { extractPackageKgFromName, guessPriceBasis } from './invoice-match.js?v=568';
+import { getSetting, setSetting } from './db.js?v=569';
+import { extractPackageKgFromName, guessPriceBasis } from './invoice-match.js?v=569';
 
 export const INVOICE_AI_KEY_SETTING = 'invoiceAiKey';
 export const PARSE_INVOICE_PATH = '/api/parse-invoice';
@@ -130,11 +130,15 @@ export function invoiceParsePrompt() {
 - priceBasis: per_kg אם המחיר לקילו, per_package אם מחיר לשק/קרטון/יחידה, per_unit אם מחיר ליחידה בודדת.
 - unitPrice הוא המחיר לפי priceBasis (לא סכום השורה).
 - אל תמציא שורות. אם לא בטוח — notes עם הספק.
-- נסה לזהות את שם הספק מהלוגו/כותרת/ח.פ.
+- חלץ פרטי ספק שמופיעים בחשבונית בלבד: שם, ח.פ./ע.מ., טלפון, כתובת, אימייל.
+- אל תמציא פרטי ספק שלא כתובים במסמך.
 מבנה:
 {
   "supplierName": "",
   "supplierVatId": "",
+  "supplierPhone": "",
+  "supplierAddress": "",
+  "supplierEmail": "",
   "invoiceNumber": "",
   "invoiceDate": "YYYY-MM-DD",
   "currency": "ILS",
@@ -204,12 +208,15 @@ function splitDataUrl(dataUrl) {
   return { mimeType: m[1], base64: m[2] };
 }
 
-function normalizeParsedInvoice(raw) {
+export function normalizeParsedInvoice(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const lines = Array.isArray(src.lines) ? src.lines : [];
   return {
     supplierName: String(src.supplierName || '').trim(),
     supplierVatId: String(src.supplierVatId || '').trim(),
+    supplierPhone: String(src.supplierPhone || '').trim(),
+    supplierAddress: String(src.supplierAddress || '').trim(),
+    supplierEmail: String(src.supplierEmail || '').trim(),
     invoiceNumber: String(src.invoiceNumber || '').trim(),
     invoiceDate: String(src.invoiceDate || '').trim(),
     currency: String(src.currency || 'ILS').trim() || 'ILS',

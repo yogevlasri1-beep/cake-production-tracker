@@ -1,7 +1,20 @@
-import { db } from './db.js?v=568';
-import { addRawMaterial, updateRawMaterial, setRawMaterialPrice } from './kitchen-db.js?v=568';
-import { planMaterialUpgrade, invoiceComparablePrices } from './invoice-match.js?v=568';
-import { todayISO } from './utils.js?v=568';
+import { db } from './db.js?v=569';
+import { addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier } from './kitchen-db.js?v=569';
+import { planMaterialUpgrade, invoiceComparablePrices } from './invoice-match.js?v=569';
+import { todayISO } from './utils.js?v=569';
+
+export async function createSupplierFromInvoice(proposal = {}) {
+  return addSupplier({
+    categoryId: proposal.categoryId,
+    name: proposal.name,
+    phone: proposal.phone,
+    whatsapp: proposal.whatsapp || proposal.phone,
+    notes: proposal.notes,
+    vatId: proposal.vatId,
+    address: proposal.address,
+    email: proposal.email,
+  });
+}
 
 export async function listInvoiceScans({ supplierId = null } = {}) {
   const rows = await db.invoiceScans?.toArray?.() ?? [];
@@ -99,7 +112,9 @@ export async function applyInvoiceLine(line, {
     } catch { /* ignore */ }
   }
 
-  const patch = planMaterialUpgrade(material, line);
+  const planned = planMaterialUpgrade(material, line);
+  const extra = line.upgrade && typeof line.upgrade === 'object' ? line.upgrade : {};
+  const patch = { ...planned, ...extra };
   patch.invoiceScannedAt = new Date().toISOString();
   if (Object.keys(patch).length) await updateRawMaterial(materialId, patch);
 

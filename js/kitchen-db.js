@@ -1,15 +1,15 @@
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=568';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=569';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=568';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=568';
-import { logAuditEvent } from './audit.js?v=568';
-import { markMetaDeleted } from './sync/id-map.js?v=568';
+} from './validators.js?v=569';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=569';
+import { logAuditEvent } from './audit.js?v=569';
+import { markMetaDeleted } from './sync/id-map.js?v=569';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=568';
+} from './sync/recipe-catalog-repair.js?v=569';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4448,7 +4448,19 @@ export async function getSuppliers(categoryId) {
   return rows;
 }
 
-export async function addSupplier({ categoryId, name, phone, whatsapp, notes }) {
+export function sanitizeSupplierVatId(value) {
+  return String(value || '').replace(/[^\dA-Za-z]/g, '').slice(0, 20);
+}
+
+export function sanitizeSupplierAddress(value) {
+  return String(value || '').trim().replace(/\s+/g, ' ').slice(0, 200);
+}
+
+export function sanitizeSupplierEmail(value) {
+  return String(value || '').trim().slice(0, 80);
+}
+
+export async function addSupplier({ categoryId, name, phone, whatsapp, notes, vatId, address, email }) {
   const cid = sanitizeProductId(categoryId);
   const trimmed = sanitizeName(name, 60);
   if (!cid) throw new ValidationError('קטגוריה לא תקינה');
@@ -4461,6 +4473,9 @@ export async function addSupplier({ categoryId, name, phone, whatsapp, notes }) 
     phone: String(phone || '').trim().slice(0, 30),
     whatsapp: String(whatsapp || phone || '').trim().slice(0, 30),
     notes: String(notes || '').trim().slice(0, 500),
+    vatId: sanitizeSupplierVatId(vatId),
+    address: sanitizeSupplierAddress(address),
+    email: sanitizeSupplierEmail(email),
     sortOrder: maxOrder + 1,
   });
 }
@@ -4474,6 +4489,9 @@ export async function updateSupplier(id, patch) {
   if ('phone' in data) data.phone = String(data.phone || '').trim().slice(0, 30);
   if ('whatsapp' in data) data.whatsapp = String(data.whatsapp || '').trim().slice(0, 30);
   if ('notes' in data) data.notes = String(data.notes || '').trim().slice(0, 500);
+  if ('vatId' in data) data.vatId = sanitizeSupplierVatId(data.vatId);
+  if ('address' in data) data.address = sanitizeSupplierAddress(data.address);
+  if ('email' in data) data.email = sanitizeSupplierEmail(data.email);
   const prev = await db.suppliers.get(sid);
   await db.suppliers.update(sid, data);
   if (prev && 'categoryId' in data && data.categoryId && data.categoryId !== prev.categoryId) {

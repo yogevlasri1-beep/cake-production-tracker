@@ -14298,6 +14298,33 @@ html[lang="he"] .mat-active-toggle.is-on .mat-active-switch::after {
   overflow: hidden;
 }
 
+.invoice-new-supplier {
+  border: 1px solid #93c5fd;
+  background: #eff6ff;
+  border-radius: 12px;
+  padding: 12px;
+  margin: 0 0 12px;
+}
+
+.invoice-new-supplier h4 {
+  margin: 0 0 8px;
+}
+
+.invoice-new-supplier-done {
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+.invoice-extracted-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.invoice-extracted-edit .form-group {
+  margin-bottom: 8px;
+}
+
 .invoice-wizard {
   border: 1px solid #99f6e4;
   background: #f0fdfa;
