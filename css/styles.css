@@ -14325,6 +14325,22 @@ html[lang="he"] .mat-active-toggle.is-on .mat-active-switch::after {
   margin-bottom: 8px;
 }
 
+.invoice-price-preview {
+  margin: 4px 0 0;
+  line-height: 1.45;
+}
+
+.supplier-cross-cat-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
 .invoice-wizard {
   border: 1px solid #99f6e4;
   background: #f0fdfa;

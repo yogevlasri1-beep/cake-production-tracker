@@ -1,15 +1,15 @@
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=569';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=570';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=569';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=569';
-import { logAuditEvent } from './audit.js?v=569';
-import { markMetaDeleted } from './sync/id-map.js?v=569';
+} from './validators.js?v=570';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=570';
+import { logAuditEvent } from './audit.js?v=570';
+import { markMetaDeleted } from './sync/id-map.js?v=570';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=569';
+} from './sync/recipe-catalog-repair.js?v=570';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -6407,15 +6407,19 @@ export async function getSuppliersBrowseLayout() {
   await stampMaterialsLastUpdated(materials);
   const catIds = new Set(categories.map((c) => idKey(c.id)).filter(Boolean));
   const matsBySupplier = new Map();
+  const matsByCatAndSupplier = new Map();
   const unassignedByCat = new Map();
   for (const m of materials) {
     const sid = idKey(m.supplierId);
+    const cid = idKey(m.supplierCategoryId) || '0';
     if (sid) {
       if (!matsBySupplier.has(sid)) matsBySupplier.set(sid, []);
       matsBySupplier.get(sid).push(m);
+      const key = `${cid}|${sid}`;
+      if (!matsByCatAndSupplier.has(key)) matsByCatAndSupplier.set(key, []);
+      matsByCatAndSupplier.get(key).push(m);
       continue;
     }
-    const cid = idKey(m.supplierCategoryId) || '0';
     if (!unassignedByCat.has(cid)) unassignedByCat.set(cid, []);
     unassignedByCat.get(cid).push(m);
   }
@@ -6433,15 +6437,32 @@ export async function getSuppliersBrowseLayout() {
     });
   };
   for (const list of matsBySupplier.values()) sortMats(list);
+  for (const list of matsByCatAndSupplier.values()) sortMats(list);
   for (const list of unassignedByCat.values()) sortMats(list);
-  const attach = (s) => ({
+  const supplierById = new Map(suppliers.map((s) => [idKey(s.id), s]));
+  const attachForCategory = (s, cat, { crossCategory = false } = {}) => ({
     ...s,
-    materials: matsBySupplier.get(idKey(s.id)) || [],
+    materials: matsByCatAndSupplier.get(`${idKey(cat.id)}|${idKey(s.id)}`) || [],
+    crossCategory: !!crossCategory,
+    homeCategoryId: s.categoryId,
   });
   const grouped = categories.map((cat) => {
-    const suppliersForCat = suppliers
-      .filter((s) => idsEqual(s.categoryId, cat.id))
-      .map(attach);
+    const seen = new Set();
+    const suppliersForCat = [];
+    for (const s of suppliers.filter((row) => idsEqual(row.categoryId, cat.id))) {
+      seen.add(idKey(s.id));
+      suppliersForCat.push(attachForCategory(s, cat, { crossCategory: false }));
+    }
+    // ספק שקטגוריית הבית שלו אחרת, אבל יש לו חומר בקטגוריה הזו —
+    // מופיע גם כאן, ורק עם החומרים של הקטגוריה הזו.
+    for (const [key, mats] of matsByCatAndSupplier) {
+      const [cid, sid] = key.split('|');
+      if (cid !== idKey(cat.id) || !sid || seen.has(sid) || !mats.length) continue;
+      const supplier = supplierById.get(sid);
+      if (!supplier) continue;
+      seen.add(sid);
+      suppliersForCat.push(attachForCategory(supplier, cat, { crossCategory: true }));
+    }
     const orphansMats = unassignedByCat.get(idKey(cat.id)) || [];
     if (orphansMats.length) {
       suppliersForCat.push({
@@ -6459,7 +6480,10 @@ export async function getSuppliersBrowseLayout() {
       const cid = idKey(s.categoryId);
       return !cid || !catIds.has(cid);
     })
-    .map(attach);
+    .map((s) => ({
+      ...s,
+      materials: matsBySupplier.get(idKey(s.id)) || [],
+    }));
   const leftoverUnassigned = [];
   for (const [cid, list] of unassignedByCat) {
     if (!cid || !catIds.has(cid)) leftoverUnassigned.push(...list);

@@ -72,6 +72,18 @@ export function extractPackageKgFromName(name) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+export function normalizeInvoicePriceBasis(basis) {
+  if (basis === 'per_kg' || basis === 'per_package' || basis === 'per_unit') return basis;
+  return '';
+}
+
+export function priceBasisLabel(basis) {
+  const key = normalizeInvoicePriceBasis(basis) || guessPriceBasis({ priceBasis: basis });
+  if (key === 'per_kg') return 'מחיר לק״ג';
+  if (key === 'per_unit') return 'מחיר ליחידה';
+  return 'מחיר לאריזה';
+}
+
 export function invoiceComparablePrices(line = {}, material = {}) {
   const basis = guessPriceBasis(line);
   const packKg = Number(line.packageWeightKg) > 0
@@ -94,6 +106,19 @@ export function invoiceComparablePrices(line = {}, material = {}) {
     ? roundMoney(storedPackage / (storedGrams / 1000))
     : null;
   return { basis, packKg, invoicePackage, invoicePerKg, storedPackage, storedPerKg };
+}
+
+/** תצוגה ברורה: מה נכתב בחשבונית ומה המחיר האמיתי לק״ג אחרי חלוקה במשקל האריזה. */
+export function computeInvoicePricePreview(line = {}) {
+  const c = invoiceComparablePrices(line, {});
+  return {
+    basis: c.basis,
+    packKg: c.packKg,
+    enteredPrice: Number(line.unitPrice) || 0,
+    packagePrice: c.invoicePackage,
+    perKg: c.invoicePerKg,
+    label: priceBasisLabel(c.basis),
+  };
 }
 
 export function compareInvoicePrice(line, material, { pct = 0.02, abs = 0.1 } = {}) {
@@ -231,6 +256,41 @@ export function defaultInvoiceSupplierCategoryId(categories = []) {
   if (raw) return raw.id;
   const generic = list.find((c) => !c.isPackaging && !c.isCleaning);
   return generic?.id || list[0]?.id || null;
+}
+
+export function normalizeMaterialKind(kind) {
+  if (kind === 'packaging' || kind === 'cleaning' || kind === 'raw') return kind;
+  return 'raw';
+}
+
+export function materialKindLabel(kind) {
+  const key = normalizeMaterialKind(kind);
+  if (key === 'packaging') return 'אריזה';
+  if (key === 'cleaning') return 'ניקיון ותחזוקה';
+  return 'חומר גלם';
+}
+
+export function guessMaterialKindFromLine(line = {}) {
+  const blob = looseInvoiceName([line?.name, line?.unit, line?.notes, line?.synonymHint].filter(Boolean).join(' '));
+  if (/ניקיון|תחזוקה|סבון|אקונומיקה|חיטוי|סמרטוט|כפפות ניטריל/.test(blob)) return 'cleaning';
+  if (/אריז|קרטון|קופס|שקית|ניילון|פלסטיק|מכסה|מגש/.test(blob)) return 'packaging';
+  return 'raw';
+}
+
+export function resolveInvoiceCategoryId(categories = [], kind = 'raw') {
+  const list = categories || [];
+  const key = normalizeMaterialKind(kind);
+  if (key === 'packaging') {
+    return list.find((c) => c.isPackaging && !c.isCleaning)?.id
+      || list.find((c) => /^אריז/.test(String(c.name || '')))?.id
+      || null;
+  }
+  if (key === 'cleaning') {
+    return list.find((c) => c.isCleaning)?.id
+      || list.find((c) => /ניקיון|תחזוקה/.test(String(c.name || '')))?.id
+      || null;
+  }
+  return defaultInvoiceSupplierCategoryId(list);
 }
 
 export function buildSupplierNotesFromInvoice(parsed = {}) {

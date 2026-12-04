@@ -1,7 +1,14 @@
-import { db } from './db.js?v=569';
-import { addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier } from './kitchen-db.js?v=569';
-import { planMaterialUpgrade, invoiceComparablePrices } from './invoice-match.js?v=569';
-import { todayISO } from './utils.js?v=569';
+import { db } from './db.js?v=570';
+import {
+  addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
+  ensureRoleSupplierCategories, getSupplierCategories,
+  isPackagingSupplierCategory, isCleaningSupplierCategory,
+} from './kitchen-db.js?v=570';
+import {
+  planMaterialUpgrade, invoiceComparablePrices,
+  normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
+} from './invoice-match.js?v=570';
+import { todayISO } from './utils.js?v=570';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -14,6 +21,18 @@ export async function createSupplierFromInvoice(proposal = {}) {
     address: proposal.address,
     email: proposal.email,
   });
+}
+
+export async function resolveInvoiceMaterialCategoryId(line = {}, categories = []) {
+  const kind = normalizeMaterialKind(line.materialKind || guessMaterialKindFromLine(line));
+  let cats = categories || [];
+  let catId = line.supplierCategoryId || resolveInvoiceCategoryId(cats, kind);
+  if (!catId) {
+    await ensureRoleSupplierCategories();
+    cats = await getSupplierCategories();
+    catId = resolveInvoiceCategoryId(cats, kind);
+  }
+  return { categoryId: catId, kind, categories: cats };
 }
 
 export async function listInvoiceScans({ supplierId = null } = {}) {
@@ -69,6 +88,7 @@ export async function saveInvoiceScan({
       unitPrice: Number(line.unitPrice) || 0,
       lineTotal: Number(line.lineTotal) || 0,
       priceBasis: line.priceBasis || '',
+      materialKind: line.materialKind || '',
       action: line.action || 'skip',
       status: line.action === 'skip' || line.action === 'review' ? 'skipped' : 'applied',
       priceStatus: line.price?.status || '',
@@ -82,21 +102,35 @@ export async function applyInvoiceLine(line, {
   supplierId = null,
   supplierCategoryId = null,
   updatePrice = false,
+  categories = [],
 } = {}) {
   const action = line?.action;
   if (!action || action === 'skip' || action === 'review') return { skipped: true };
 
+  const resolved = await resolveInvoiceMaterialCategoryId(
+    { ...line, supplierCategoryId: line.supplierCategoryId || supplierCategoryId },
+    categories,
+  );
+  const catId = resolved.categoryId || supplierCategoryId || null;
+  const cat = (resolved.categories || categories || []).find((c) => String(c.id) === String(catId));
+  const simplePrice = isPackagingSupplierCategory(cat) || isCleaningSupplierCategory(cat);
+
   let materialId = line.materialId ? Number(line.materialId) : null;
   if (action === 'create') {
     const initial = invoiceComparablePrices(line, {});
+    const storedPrice = simplePrice
+      ? (Number(line.unitPrice) || Number(initial.invoicePackage) || 0)
+      : (Number(initial.invoicePackage) || 0);
     materialId = await addRawMaterial({
       name: line.name,
       sku: line.sku || '',
-      unit: line.unit || 'ק"ג',
-      unitPrice: Number(initial.invoicePackage) || 0,
+      unit: line.unit || (simplePrice ? 'יח\'' : 'ק"ג'),
+      unitPrice: storedPrice,
       supplierId,
-      supplierCategoryId,
-      packageWeightGrams: Number(line.packageWeightKg) > 0 ? Math.round(Number(line.packageWeightKg) * 1000) : null,
+      supplierCategoryId: catId,
+      packageWeightGrams: simplePrice
+        ? null
+        : (Number(line.packageWeightKg) > 0 ? Math.round(Number(line.packageWeightKg) * 1000) : null),
       synonyms: line.synonymHint ? [line.synonymHint] : [],
     });
   }
@@ -112,19 +146,31 @@ export async function applyInvoiceLine(line, {
     } catch { /* ignore */ }
   }
 
+  if (catId && action === 'create') {
+    try {
+      await updateRawMaterial(materialId, { supplierCategoryId: catId });
+    } catch { /* ignore */ }
+  }
+
   const planned = planMaterialUpgrade(material, line);
   const extra = line.upgrade && typeof line.upgrade === 'object' ? line.upgrade : {};
   const patch = { ...planned, ...extra };
+  if (simplePrice) {
+    delete patch.packageWeightGrams;
+  }
   patch.invoiceScannedAt = new Date().toISOString();
   if (Object.keys(patch).length) await updateRawMaterial(materialId, patch);
 
   if (updatePrice) {
     const stored = Number(material.unitPrice) || 0;
-    const next = Number(line.price?.invoicePackage);
+    const priced = invoiceComparablePrices(line, material);
+    const next = simplePrice
+      ? (Number(line.unitPrice) || Number(priced.invoicePackage) || 0)
+      : Number(priced.invoicePackage);
     if (next > 0 && Math.abs(next - stored) > 0.05) {
       await setRawMaterialPrice(materialId, next, todayISO());
     }
   }
 
-  return { materialId };
+  return { materialId, categoryId: catId, kind: resolved.kind };
 }
