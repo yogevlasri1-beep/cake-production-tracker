@@ -8287,6 +8287,37 @@ table.report-cat-summary-table td:not(:first-child) {
   font-weight: 700;
 }
 
+.report-profit-alert {
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.report-profit-alert--loss { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+.report-profit-alert--low { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; }
+.report-profit-alert--missing { background: #fefce8; border: 1px solid #fde68a; color: #854d0e; }
+
+.report-profit-badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  margin-inline-start: 6px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.report-profit-badge--loss { background: #fee2e2; color: #b91c1c; }
+.report-profit-badge--low { background: #ffedd5; color: #c2410c; }
+.report-profit-badge--suspect { background: #e0e7ff; color: #3730a3; }
+.report-profit-badge--missing-cost,
+.report-profit-badge--missing-price { background: #fef9c3; color: #854d0e; }
+
+.report-profit-row--missing-cost td,
+.report-profit-row--missing-price td { color: var(--text-muted, #64748b); }
+.report-profit-row--loss { background: #fff5f5; }
+
 .report-tools-section .card {
   border: 1px solid var(--border);
 }

@@ -1,4 +1,4 @@
-import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=575';
+import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=576';
 
 export { roundMoney };
 
@@ -466,5 +466,96 @@ export function auditProductionData(products, entries, categories = []) {
     rawEntryQty,
     validEntries: validEntries.length,
     orphanEntries: (entries || []).length - validEntries.length,
+  };
+}
+
+/** מתחת לאחוז הזה מוצר מסומן כ"רווח נמוך" בדוח הרווחיות */
+export const LOW_MARGIN_PCT = 20;
+
+/** עלות מתחת לאחוז הזה מהמחיר כנראה שגויה (מתכון חסר / יחידה שגויה) */
+export const SUSPECT_COST_PCT = 5;
+
+/**
+ * רווחיות לפי מוצר: כמות, הכנסה, עלות, רווח ואחוז רווח, עם פירוק לפי חודש.
+ * פחת: הכמות לא נספרת כהכנסה, אבל העלות שלו נספרת (כמו ב-computeProductionTotals).
+ * מוצר בלי עלות או בלי מחיר מסומן ולא נכנס לסיכום, כדי שלא ייראה כרווח מלא.
+ */
+export function computeProductProfitability(entries, productMap) {
+  const byId = new Map();
+  const monthSet = new Set();
+  const blank = () => ({ qty: 0, wasteQty: 0, value: 0, cost: 0 });
+
+  for (const e of entries || []) {
+    const product = mapGetById(productMap, e.productId);
+    if (!product) continue;
+    const qty = entryQuantityForProduct(e.quantity, product);
+    if (qty == null) continue;
+    const month = String(e.date || '').slice(0, 7);
+    if (month) monthSet.add(month);
+    const id = Number(product.id);
+    let row = byId.get(id);
+    if (!row) {
+      row = { productId: id, product, name: product.name || `#${id}`, ...blank(), months: {} };
+      byId.set(id, row);
+    }
+    const m = month ? (row.months[month] ||= blank()) : null;
+    const cost = qty * productUnitCost(product);
+    row.cost += cost;
+    if (m) m.cost += cost;
+    if (isWasteProductionRecord(e, product)) {
+      row.wasteQty += qty;
+      if (m) m.wasteQty += qty;
+      continue;
+    }
+    const value = productLineValue(product, qty);
+    row.qty += qty;
+    row.value += value;
+    if (m) {
+      m.qty += qty;
+      m.value += value;
+    }
+  }
+
+  const finish = (o) => {
+    o.value = roundMoney(o.value);
+    o.cost = roundMoney(o.cost);
+    o.profit = roundMoney(o.value - o.cost);
+    o.marginPct = o.value > 0 ? Math.round((o.profit / o.value) * 1000) / 10 : null;
+    return o;
+  };
+
+  const rows = [...byId.values()].map((row) => {
+    finish(row);
+    for (const m of Object.values(row.months)) finish(m);
+    const hasPrice = (Number(row.product.unitPrice) || 0) > 0;
+    const hasCost = productUnitCost(row.product) > 0;
+    if (!hasPrice) row.status = 'missing-price';
+    else if (!hasCost) row.status = 'missing-cost';
+    else if (row.profit < 0) row.status = 'loss';
+    else if (row.value > 0 && (row.cost / row.value) * 100 < SUSPECT_COST_PCT) row.status = 'suspect';
+    else if (row.marginPct != null && row.marginPct < LOW_MARGIN_PCT) row.status = 'low';
+    else row.status = 'ok';
+    row.complete = hasPrice && hasCost;
+    return row;
+  });
+
+  rows.sort((a, b) => (Number(b.complete) - Number(a.complete))
+    || (b.profit - a.profit)
+    || a.name.localeCompare(b.name, 'he'));
+
+  const totals = finish(rows.filter((r) => r.complete).reduce((acc, r) => {
+    acc.qty += r.qty;
+    acc.value += r.value;
+    acc.cost += r.cost;
+    return acc;
+  }, blank()));
+
+  return {
+    rows,
+    months: [...monthSet].sort(),
+    totals,
+    incomplete: rows.filter((r) => !r.complete),
+    losing: rows.filter((r) => r.status === 'loss'),
+    suspect: rows.filter((r) => r.status === 'suspect'),
   };
 }
