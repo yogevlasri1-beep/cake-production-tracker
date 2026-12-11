@@ -14927,3 +14927,8 @@ details.card > summary.card-title {
 .home-stale-runs-list li:last-child { border-bottom: none; }
 .home-stale-runs-list .btn { width: auto; flex: 0 0 auto; }
 .home-stale-days { color: #a05a00; font-weight: 700; }
+.run-finish-card { border: 2px solid var(--success, #2e9e5b); }
+.run-finish-btn { width: 100%; font-size: 1.1rem; padding: 14px; background: var(--success, #2e9e5b); border-color: var(--success, #2e9e5b); }
+.run-finish-checks { list-style: none; padding: 0; margin: 0 0 12px; }
+.run-finish-checks li { padding: 6px 0; border-bottom: 1px solid var(--border, #eee); }
+.run-finish-checks li.is-warn { color: #8a4b00; font-weight: 600; }

@@ -10,12 +10,12 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=582';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=582';
-import { defaultColorForIndex } from './chart.js?v=582';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=582';
-import { isProcessBatchCode } from './process-materials-math.js?v=582';
-import { logAuditEvent } from './audit.js?v=582';
+} from './validators.js?v=583';
+import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=583';
+import { defaultColorForIndex } from './chart.js?v=583';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=583';
+import { isProcessBatchCode } from './process-materials-math.js?v=583';
+import { logAuditEvent } from './audit.js?v=583';
 
 export { ValidationError };
 
@@ -3622,7 +3622,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=582');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=583');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3965,7 +3965,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=582');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=583');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -6938,7 +6938,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=582');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=583');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
@@ -9782,7 +9782,7 @@ export async function setRunStepTimersEnabled(runId, enabled) {
  * משלים את כל השלבים שנותרו ומסיים את התזרים.
  * זמני שלב לא מתועדים בפירוט — רק startedAt/completedAt של התזרים נשמרים.
  */
-export async function completeAllRunSteps(runId) {
+export async function completeAllRunSteps(runId, { completedDate, completedTime } = {}) {
   const rid = sanitizeProductId(runId);
   if (!rid) throw new ValidationError('תהליך לא תקין');
   const run = await getProductionRun(rid);
@@ -9790,7 +9790,21 @@ export async function completeAllRunSteps(runId) {
   if (run.status === 'completed') throw new ValidationError('התהליך כבר הושלם');
   if (!run.steps?.length) throw new ValidationError('אין שלבים בתזרים');
 
-  const finishedAt = nowISO();
+  // שעת סיום אמיתית (אצווה שנשכחה פתוחה) — ברירת מחדל: עכשיו
+  let finishedAt = nowISO();
+  if (completedDate) {
+    finishedAt = mergeDateTimeIntoIso(completedDate, completedTime || '12:00', finishedAt);
+    const endMs = parseLocalDateTimeIso(finishedAt).getTime();
+    const startMs = run.startedAt ? parseLocalDateTimeIso(run.startedAt).getTime() : NaN;
+    if (Number.isFinite(startMs) && endMs < startMs) throw new ValidationError('שעת הסיום לפני שעת ההתחלה');
+    if (endMs > Date.now() + 5 * 60000) throw new ValidationError('שעת הסיום בעתיד');
+  }
+  const finishedMs = parseLocalDateTimeIso(finishedAt).getTime();
+  const stepStart = (step) => {
+    const ms = step.startedAt ? parseLocalDateTimeIso(step.startedAt).getTime() : NaN;
+    if (Number.isFinite(ms) && ms <= finishedMs) return step.startedAt;
+    return run.startedAt || finishedAt;
+  };
   await db.transaction('rw', db.productionRuns, db.runStepStates, async () => {
     for (const step of run.steps) {
       if (step.status === 'completed') {
@@ -9807,7 +9821,7 @@ export async function completeAllRunSteps(runId) {
       }
       await db.runStepStates.update(step.id, {
         status: 'completed',
-        startedAt: step.startedAt || run.startedAt || finishedAt,
+        startedAt: stepStart(step),
         completedAt: finishedAt,
         timerState: 'off',
         timerElapsedMs: 0,
