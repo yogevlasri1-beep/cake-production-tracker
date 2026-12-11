@@ -14905,3 +14905,15 @@ details.card > summary.card-title {
   .report-print-root .trace-actions-row, .report-print-root button { display: none !important; }
   .report-print-root .trace-table th, .report-print-root .trace-table td { border-color: #999; }
 }
+
+/* ─── מספרי מנה: בחירה מהירה ─── */
+.pm-lot-row { display: flex; gap: 6px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 6px; }
+.pm-lot-row .lot-picker-field { flex: 1; min-width: 10rem; }
+.pm-lot-row .pm-lot-kg { width: 6rem; }
+.lot-picker-recent { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 4px; }
+.lot-picker-recent-label { font-size: 0.78rem; color: var(--text-muted, #666); }
+.lot-picker-chip { border: 1px solid var(--primary, #2563eb); background: #eef4ff; color: var(--primary, #2563eb); border-radius: 14px; padding: 3px 10px; font-size: 0.85rem; cursor: pointer; min-height: 30px; }
+.lot-picker-chip:active { background: var(--primary, #2563eb); color: #fff; }
+.pm-lots-warning { background: #fff1e0; color: #8a4b00; border-radius: 8px; padding: 6px 10px; margin: 6px 0; font-weight: 600; }
+.pm-lots-ok { background: #e3f6e8; color: #1e7b3a; border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
+.pm-fill-last { margin-bottom: 8px; }

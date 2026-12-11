@@ -1,5 +1,5 @@
-import { escapeHtml, formatDecimal } from './utils.js?v=578';
-import { openBarcodeScanner } from './barcode-scan.js?v=578';
+import { escapeHtml, formatDecimal } from './utils.js?v=579';
+import { openBarcodeScanner } from './barcode-scan.js?v=579';
 
 let uid = 0;
 
@@ -7,15 +7,16 @@ let uid = 0;
  * עוטף input קיים (מועבר כ-HTML מוכן, לא נבנה כאן) בכפתור סריקה, ואם יש rawMaterialId —
  * גם ב"בחר ממנות פעילות" (מאוכלס אח"כ ע"י bindLotPickerFields). לא נוגע בזהות/class/data של ה-input עצמו.
  */
-export function renderLotPickerFieldHTML({ inputHtml, rawMaterialId = null }) {
+export function renderLotPickerFieldHTML({ inputHtml, rawMaterialId = null, materialName = '' }) {
   const wid = `lot-picker-${++uid}`;
   return `
-    <div class="lot-picker-field" data-lot-picker-id="${wid}" data-raw-material-id="${rawMaterialId ?? ''}">
+    <div class="lot-picker-field" data-lot-picker-id="${wid}" data-raw-material-id="${rawMaterialId ?? ''}" data-material-name="${escapeHtml(materialName || '')}">
       <div class="lot-picker-input-row">
         ${inputHtml}
         <button type="button" class="btn btn-secondary btn-sm btn-icon lot-picker-scan-btn" title="סרוק מספר מנה">📷</button>
       </div>
       <div class="lot-picker-active-select-slot"></div>
+      <div class="lot-picker-recent-slot"></div>
     </div>`;
 }
 
@@ -35,12 +36,41 @@ export async function bindLotPickerFields(root) {
     .map((w) => (w.dataset.rawMaterialId ? Number(w.dataset.rawMaterialId) : null))
     .filter(Boolean);
   if (materialIds.length) {
-    ({ listActiveLots } = await import('./inventory-db.js?v=578'));
+    ({ listActiveLots } = await import('./inventory-db.js?v=579'));
   }
+
+  let recentIndex = null;
+  try {
+    const { loadRecentLots } = await import('./recent-lots.js?v=579');
+    recentIndex = await loadRecentLots();
+  } catch { recentIndex = null; }
+  let recentLotsFor = null;
+  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=579'));
 
   for (const wrap of wrappers) {
     const input = wrap.querySelector('input');
     if (!input) continue;
+    if (wrap.dataset.lotPickerBound) continue;
+    wrap.dataset.lotPickerBound = '1';
+
+    const recentSlot = wrap.querySelector('.lot-picker-recent-slot');
+    if (recentIndex && recentSlot) {
+      const material = {
+        rawMaterialId: wrap.dataset.rawMaterialId || null,
+        name: wrap.dataset.materialName || input.getAttribute('aria-label')?.split(' — ')[1] || '',
+      };
+      const recent = recentLotsFor(recentIndex, material, 4);
+      if (recent.length) {
+        recentSlot.innerHTML = `
+          <div class="lot-picker-recent">
+            <span class="lot-picker-recent-label">אחרונים:</span>
+            ${recent.map((r) => `<button type="button" class="lot-picker-chip" data-code="${escapeHtml(r.code)}" dir="ltr">${escapeHtml(r.code)}</button>`).join('')}
+          </div>`;
+        recentSlot.querySelectorAll('.lot-picker-chip').forEach((chip) => {
+          chip.addEventListener('click', () => setInputValue(input, chip.dataset.code));
+        });
+      }
+    }
 
     wrap.querySelector('.lot-picker-scan-btn')?.addEventListener('click', () => {
       openBarcodeScanner({ onDecode: (text) => setInputValue(input, text) });

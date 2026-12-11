@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>תצוגה: בחירת מספרי מנה</title>
+  <link rel="stylesheet" href="../css/styles.css?v=579">
+  <style>body { padding: 16px; max-width: 640px; margin: 0 auto; }</style>
+</head>
+<body>
+  <div class="card pm-run-card" id="root"><p>טוען…</p></div>
+  <script src="../js/vendor/dexie.min.js"></script>
+  <script type="module">
+    import { renderLotPickerFieldHTML, bindLotPickerFields } from '../js/lot-picker.js?v=579';
+    import { collectRecentLots, primeRecentLots } from '../js/recent-lots.js?v=579';
+    // נתוני תצוגה בזיכרון בלבד — לא נכתב כלום למסד
+    const flows = [{ id: 1, materials: [{ id: 'm1', name: 'תפוח עץ', rawMaterialId: 900001 }, { id: 'm2', name: 'סוכר לבן' }] }];
+    primeRecentLots(collectRecentLots([
+      { id: 1, flowId: 1, date: '2026-11-20', materialLots: [{ materialId: 'm1', lots: [{ code: 'L2611-A' }] }, { materialId: 'm2', lots: [{ code: 'SG-4410' }] }] },
+      { id: 2, flowId: 1, date: '2026-12-01', materialLots: [{ materialId: 'm1', lots: [{ code: 'L2612-B' }] }] },
+    ], flows));
+    const row = (m) => `<div class="pm-material-lots"><strong>${m.name}</strong><div class="pm-lot-row">${renderLotPickerFieldHTML({ inputHtml: '<input type="text" class="pm-lot-code" placeholder="מספר מנה מהאריזה" dir="ltr">', rawMaterialId: m.rawMaterialId || null, materialName: m.name })}<input type="number" class="pm-lot-kg" placeholder="ק״ג"></div></div>`;
+    const root = document.getElementById('root');
+    root.innerHTML = `<div class="run-portions-subsection-title">חומרים ומספרי מנה</div>
+      <p class="pm-lots-warning">⚠ חסרים מספרי מנה ל־3 מתוך 3 חומרים — בלי זה אין עקיבות בביקורת.</p>
+      <button type="button" class="btn btn-secondary btn-sm pm-fill-last">↺ כמו בפעם הקודמת — מלא ושמור את החסרים</button>
+      ${row({ name: 'תפוח עץ', rawMaterialId: 900001 })}${row({ name: 'סוכר לבן' })}${row({ name: 'קינמון' })}`;
+    await bindLotPickerFields(root);
+    window.__done = true;
+  </script>
+</body>
+</html>
