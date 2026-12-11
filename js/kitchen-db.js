@@ -1,15 +1,15 @@
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=576';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=577';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=576';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=576';
-import { logAuditEvent } from './audit.js?v=576';
-import { markMetaDeleted } from './sync/id-map.js?v=576';
+} from './validators.js?v=577';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=577';
+import { logAuditEvent } from './audit.js?v=577';
+import { markMetaDeleted } from './sync/id-map.js?v=577';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=576';
+} from './sync/recipe-catalog-repair.js?v=577';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -2697,14 +2697,22 @@ export async function getMaterialsByIngredientName(name) {
 async function syncRecipesAffectedByMaterial(materialId) {
   const mat = await db.rawMaterials.get(Number(materialId));
   if (!mat) return;
-  const key = normalizeMaterialKey(mat.name);
+  // שם החומר + שמות נרדפים: שורת מתכון "גבינה לבנה 9%" מתומחרת לפי "גבינה 9%" דרך synonyms
+  const keys = new Set([mat.name, ...(Array.isArray(mat.synonyms) ? mat.synonyms : [])]
+    .map((n) => normalizeMaterialKey(n))
+    .filter(Boolean));
   const allIngs = await db.recipeIngredients.toArray();
   const recipeIds = new Set();
   for (const ing of allIngs) {
     if (Number(ing.rawMaterialId) === Number(materialId)) recipeIds.add(ing.recipeId);
-    else if (getIngredientPriceSource(ing) === 'max' && normalizeMaterialKey(ing.name) === key) {
+    else if (getIngredientPriceSource(ing) === 'max' && keys.has(normalizeMaterialKey(ing.name))) {
       recipeIds.add(ing.recipeId);
     }
+  }
+  // תוספת (תת-מתכון) נכללת בעלות של מתכון האב — לעדכן גם את מוצרי האב
+  for (const rid of [...recipeIds]) {
+    const r = await db.recipes.get(rid);
+    if (r?.parentRecipeId) recipeIds.add(r.parentRecipeId);
   }
   for (const rid of recipeIds) {
     try {
@@ -2717,6 +2725,13 @@ async function syncRecipesAffectedByMaterial(materialId) {
   const components = await db.productRecipeComponents.toArray();
   for (const comp of components) {
     if (recipeIds.has(comp.recipeId)) affectedProductIds.add(comp.productId);
+  }
+  // מוצרים שהחומר נכנס אליהם ישירות כמנה (בלי מתכון)
+  if (db.productPortionComponents) {
+    const portions = await db.productPortionComponents.toArray();
+    for (const comp of portions) {
+      if (Number(comp.rawMaterialId) === Number(materialId)) affectedProductIds.add(comp.productId);
+    }
   }
   for (const pid of affectedProductIds) {
     try {
@@ -5010,6 +5025,10 @@ export async function addRawMaterial({
   return id;
 }
 
+const COST_AFFECTING_MATERIAL_FIELDS = [
+  'unitPrice', 'packageWeightGrams', 'processedPricePerKg', 'isFree', 'name', 'synonyms', 'active',
+];
+
 export async function updateRawMaterial(id, patch) {
   const mid = sanitizeProductId(id);
   if (!mid) return;
@@ -5089,6 +5108,11 @@ export async function updateRawMaterial(id, patch) {
   data.updatedAt = localDateTimeISO();
   if (Object.keys(data).length) {
     await db.rawMaterials.update(mid, data);
+    // מחיר אריזה / משקל אריזה / מחיר אחרי עיבוד / "חינם" / שמות — משנים את עלות המוצרים מהמתכונים.
+    // (שינוי unitPrice עובר דרך היסטוריית המחירים, שכבר מעדכנת בעצמה.)
+    if (COST_AFFECTING_MATERIAL_FIELDS.some((k) => k in data)) {
+      await syncRecipesAffectedByMaterial(mid);
+    }
     if ('name' in data) await syncRawMaterialsActiveFromRecipes();
     const after = await db.rawMaterials.get(mid);
     if (after?.isPortion) await syncRawMaterialPortionPreset(mid);
