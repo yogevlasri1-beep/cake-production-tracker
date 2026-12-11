@@ -3,35 +3,35 @@ import {
   getProductionTotals, getTarget, getEntriesInRange, getProcessLogsForDate,
   getProcessLogsForMonth, getEntriesForCategory, getCategoryGroups,
   getActiveProductionRuns, deleteProductionEntryFully, getSetting,
-} from '../db.js?v=599';
+} from '../db.js?v=600';
 import {
   progressBar, pct, progressBadge, formatMoney, currentMonth, monthLabel,
   todayISO, formatDateHebrew, escapeHtml, formatDate, showToast, formatProductQuantity,
   wrapDateInputWithToday, bindTodayDateButtons,
   formatPortionCount, formatDecimal,
-} from '../utils.js?v=599';
-import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=599';
+} from '../utils.js?v=600';
+import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=600';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, mapGetById,
   compareReportProducts,
-} from '../calc.js?v=599';
-import { requestAutoBackupNow } from '../backup-service.js?v=599';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=599';
-import { findStaleOpenRuns } from '../calc.js?v=599';
-import { listExpiryNotices } from '../process-materials.js?v=599';
-import { bindExpiryBanner, expiryBannerHTML } from './process-materials-ui.js?v=599';
+} from '../calc.js?v=600';
+import { requestAutoBackupNow } from '../backup-service.js?v=600';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=600';
+import { findStaleOpenRuns } from '../calc.js?v=600';
+import { listExpiryNotices } from '../process-materials.js?v=600';
+import { bindExpiryBanner, expiryBannerHTML } from './process-materials-ui.js?v=600';
 import {
   computeHomeMaterialUsage,
   formatMaterialUsageQty,
-} from '../kitchen-db.js?v=599';
+} from '../kitchen-db.js?v=600';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
   dismissOrderReminderForCurrentWeek,
-} from '../order-reminder.js?v=599';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=599';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=599';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=599';
+} from '../order-reminder.js?v=600';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=600';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=600';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=600';
 
 function homeRunTitleParts(run, catMap, productMap, groupMap) {
   let targetName = 'תהליך';
@@ -337,7 +337,7 @@ function productsForHomeCards(allProducts, byProduct) {
 
 async function pullProductionHistoryForHome() {
   try {
-    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=599');
+    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=600');
     await ensureProductionHistoryPull();
     return await pullRecentProductionHistory({ notify: true, force: false });
   } catch (err) {
@@ -778,7 +778,6 @@ export async function renderHome(container) {
       </div>
     </div>
 
-    ${staleRunsBanner}
     ${expiryBanner}
     ${renderOrderReminderBannerHTML(orderReminder)}
     ${restoreModeWarning ? `<div class="card" style="border-color:var(--danger)"><p class="form-hint" style="color:var(--danger);margin:0;line-height:1.5"><strong>מצב שחזור.</strong> ${escapeHtml(restoreModeWarning)}</p></div>` : ''}
@@ -797,6 +796,8 @@ export async function renderHome(container) {
         <div class="stat-label">${valueLabel}</div>
       </div>
     </div>
+
+    ${staleRunsBanner}
 
     ${totalTarget > 0 ? `
     <div class="card home-target-card">
@@ -863,7 +864,7 @@ export async function renderHome(container) {
 
   container.querySelector('[data-order-reminder-go]')?.addEventListener('click', async () => {
     sessionStorage.setItem('yitzurSupplierTab', 'order');
-    const { navigateToWorkspace } = await import('../app.js?v=599');
+    const { navigateToWorkspace } = await import('../app.js?v=600');
     navigateToWorkspace('suppliers', 'suppliers');
   });
   container.querySelector('[data-order-reminder-dismiss]')?.addEventListener('click', () => {
@@ -890,7 +891,7 @@ export async function renderHome(container) {
     if (btnOrCard.dataset.runDate) main.dataset.selectedDate = btnOrCard.dataset.runDate;
     main.dataset.view = 'run';
     main.dataset.runId = runId;
-    const { navigate } = await import('../app.js?v=599');
+    const { navigate } = await import('../app.js?v=600');
     navigate('process');
   };
 
@@ -915,7 +916,7 @@ export async function renderHome(container) {
   });
 
   document.getElementById('home-open-backup')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=599');
+    const { navigate } = await import('../app.js?v=600');
     navigate('backup');
   });
 
