@@ -5,7 +5,7 @@
  */
 import {
   test, testAsync, assertEqual, assertOk, flushTests,
-} from './runner.js?v=595';
+} from './runner.js?v=596';
 import {
   db, initDB, addCategory, addProduct, addProductionEntry,
   getAllFlowsOverview, getFlowsForCategory, getFlowAliasLookup,
@@ -13,7 +13,7 @@ import {
   completeAllRunSteps as completeAllRunStepsForTest,
   getRunProductionEntries as getRunProductionEntriesForTest,
   deleteProductionRun as deleteProductionRunForTest,
-} from '../js/db.js?v=595';
+} from '../js/db.js?v=596';
 import {
   addSupplierCategory, addSupplier, addRawMaterial, updateRawMaterial, getRawMaterials,
   findRawMaterialsByBarcode, getMaterialBarcodes,
@@ -33,14 +33,14 @@ import {
   getMaterialsWithSameName, deleteRawMaterial, computePricePerKg, packageWeightGramsFromKg,
   assignMaterialToSupplier, findRawMaterialBySupplierAndName,
   syncProductCostFromComposition,
-} from '../js/kitchen-db.js?v=595';
-import { getMetaByLocal, upsertMeta, remapFksToSyncIds, remapFksToLocalIds } from '../js/sync/id-map.js?v=595';
-import { shouldApplyRemote } from '../js/sync/collections.js?v=595';
+} from '../js/kitchen-db.js?v=596';
+import { getMetaByLocal, upsertMeta, remapFksToSyncIds, remapFksToLocalIds } from '../js/sync/id-map.js?v=596';
+import { shouldApplyRemote } from '../js/sync/collections.js?v=596';
 import {
   installLiveSyncMiddleware, findLocalByFingerprint, repairOrphanSupplierCategoryLinks,
-  flushSyncQueue, pullAllCollections, pullCatchUp, repairMissingCloudRuns, withSyncEnqueuePaused as withSyncEnqueuePausedForTest, getLiveSyncSettings as getLiveSyncSettingsForTest, saveLiveSyncSettings, getServerClockOffsetMs, noteServerClock,
-} from '../js/supabase-sync.js?v=595';
-import { addCategoryGroup } from '../js/db.js?v=595';
+  flushSyncQueue, pullAllCollections, pullCatchUp, repairMissingCloudRuns, diagnoseCloudRuns, sendRunToCloud, withSyncEnqueuePaused as withSyncEnqueuePausedForTest, getLiveSyncSettings as getLiveSyncSettingsForTest, saveLiveSyncSettings, getServerClockOffsetMs, noteServerClock,
+} from '../js/supabase-sync.js?v=596';
+import { addCategoryGroup } from '../js/db.js?v=596';
 
 function wait(ms) {
   return new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -1382,6 +1382,22 @@ export async function runIntegrationTests() {
       const forced = await repairMissingCloudRuns({ force: true });
       assertEqual(forced.runs.length, 0, 'אחרי התיקון — אין חסרות');
       void okRun;
+
+      // מזהה שתפוס בענן ע״י אצווה אחרת: הבדיקה מראה, והשליחה נותנת מזהה חדש בלי לדרוס
+      const clash = await withSyncEnqueuePausedForTest(async () => db.productionRuns.add({
+        date: '2026-12-09', batchNumber: '131', flowName: 'מאפינס', status: 'active', currentStepIndex: 0,
+      }));
+      const run130Sid = [...cloud.tableOf('sync_production_runs').values()].find((r) => r.payload.batchNumber === '130').id;
+      await upsertMeta({ collection: 'productionRuns', localKey: String(clash), syncId: run130Sid, updatedAt: new Date().toISOString() });
+      const diag = await diagnoseCloudRuns();
+      const p131 = diag.problems.find((p) => p.batch === '131');
+      assertEqual(`${p131?.reason}|${p131?.sendable}`, 'id-used-by-other|true', 'הבדיקה מזהה מזהה תפוס');
+      const sent = await sendRunToCloud(clash);
+      assertOk(sent.sent, 'נשלחה');
+      const all = [...cloud.tableOf('sync_production_runs').values()];
+      assertEqual(all.find((r) => r.id === run130Sid).payload.batchNumber, '130', '130 בענן לא נדרסה');
+      assertEqual(all.filter((r) => r.payload.batchNumber === '131').length, 1, '131 בענן במזהה חדש');
+      assertEqual((await diagnoseCloudRuns()).problems.filter((p) => p.sendable).length, 0, 'אחרי השליחה — הכל תקין');
     } finally {
       cloud.restore();
       noteServerClock(new Date().toUTCString());
@@ -1720,7 +1736,7 @@ export async function runIntegrationTests() {
     const packId = await addSupplierCategory('אריזות', { isPackaging: true });
     await addRawMaterial({ supplierCategoryId: dryId, name: 'קמח לחם', unit: 'ק"ג', unitPrice: 10 });
     await addRawMaterial({ supplierCategoryId: packId, name: 'קרטון עוגה', unit: 'חבילה', unitPrice: 2 });
-    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=595');
+    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=596');
     const subtitle = document.createElement('p');
     subtitle.id = 'page-subtitle';
     document.body.appendChild(subtitle);
@@ -1764,8 +1780,8 @@ export async function runIntegrationTests() {
       unitPrice: 80,
       packageWeightGrams: 25000,
     });
-    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=595');
-    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=595');
+    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=596');
+    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=596');
     await setInvoiceAiKey('test-key');
     const originalFetch = window.fetch;
     const calls = [];
@@ -1867,7 +1883,7 @@ export async function runIntegrationTests() {
     await initDB();
     const catId = await addSupplierCategory('חומרי גלם סריקה חדשה');
     await addSupplier({ categoryId: catId, name: 'כפר תבור' });
-    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=595');
+    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=596');
     const parsed = {
       supplierName: 'אביב שוקולד בע"מ',
       supplierVatId: '514123456',
@@ -1953,7 +1969,7 @@ export async function runIntegrationTests() {
     await initDB();
     const catId = await addSupplierCategory('חומרי גלם סריקה סירוב');
     await addSupplier({ categoryId: catId, name: 'כפר תבור' });
-    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=595');
+    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=596');
     const parsed = {
       supplierName: 'אביב שוקולד בע"מ',
       invoiceNumber: '1',
