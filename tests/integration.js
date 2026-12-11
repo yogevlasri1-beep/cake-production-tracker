@@ -5,7 +5,7 @@
  */
 import {
   test, testAsync, assertEqual, assertOk, flushTests,
-} from './runner.js?v=592';
+} from './runner.js?v=593';
 import {
   db, initDB, addCategory, addProduct, addProductionEntry,
   getAllFlowsOverview, getFlowsForCategory, getFlowAliasLookup,
@@ -13,7 +13,7 @@ import {
   completeAllRunSteps as completeAllRunStepsForTest,
   getRunProductionEntries as getRunProductionEntriesForTest,
   deleteProductionRun as deleteProductionRunForTest,
-} from '../js/db.js?v=592';
+} from '../js/db.js?v=593';
 import {
   addSupplierCategory, addSupplier, addRawMaterial, updateRawMaterial, getRawMaterials,
   findRawMaterialsByBarcode, getMaterialBarcodes,
@@ -33,14 +33,14 @@ import {
   getMaterialsWithSameName, deleteRawMaterial, computePricePerKg, packageWeightGramsFromKg,
   assignMaterialToSupplier, findRawMaterialBySupplierAndName,
   syncProductCostFromComposition,
-} from '../js/kitchen-db.js?v=592';
-import { getMetaByLocal, upsertMeta, remapFksToSyncIds, remapFksToLocalIds } from '../js/sync/id-map.js?v=592';
-import { shouldApplyRemote } from '../js/sync/collections.js?v=592';
+} from '../js/kitchen-db.js?v=593';
+import { getMetaByLocal, upsertMeta, remapFksToSyncIds, remapFksToLocalIds } from '../js/sync/id-map.js?v=593';
+import { shouldApplyRemote } from '../js/sync/collections.js?v=593';
 import {
   installLiveSyncMiddleware, findLocalByFingerprint, repairOrphanSupplierCategoryLinks,
   flushSyncQueue, pullAllCollections, pullCatchUp, getLiveSyncSettings as getLiveSyncSettingsForTest, saveLiveSyncSettings, getServerClockOffsetMs, noteServerClock,
-} from '../js/supabase-sync.js?v=592';
-import { addCategoryGroup } from '../js/db.js?v=592';
+} from '../js/supabase-sync.js?v=593';
+import { addCategoryGroup } from '../js/db.js?v=593';
 
 function wait(ms) {
   return new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -89,10 +89,17 @@ function installMockCloud({ clockOffsetMs = 0 } = {}) {
       const body = JSON.parse(opts.body);
       const rows = Array.isArray(body) ? body : [body];
       posts.push({ table: name, count: rows.length });
-      for (const row of rows) table.set(row.id, { ...(table.get(row.id) || {}), ...row });
+      for (const row of rows) {
+        const prev = table.get(row.id);
+        // כמו ההגנה בענן (20261212120000): כתיבה ישנה לא דורסת שורה חדשה יותר
+        if (prev?.updated_at && row.updated_at && Date.parse(row.updated_at) < Date.parse(prev.updated_at)) continue;
+        table.set(row.id, { ...(prev || {}), ...row });
+      }
       return new Response(null, { status: 201, headers });
     }
     let rows = [...table.values()];
+    const idEq = url.searchParams.get('id');
+    if (idEq) rows = rows.filter((r) => `eq.${r.id}` === idEq);
     const since = url.searchParams.get('updated_at');
     if (since) rows = rows.filter((r) => Date.parse(r.updated_at) > Date.parse(since.replace(/^gt\./, '')));
     const or = url.searchParams.get('or');
@@ -1329,6 +1336,69 @@ export async function runIntegrationTests() {
     assertEqual(!!(await db.productionEntries.get(eA)), false, 'הרישום של A נמחק');
   });
 
+  await testAsync('סנכרון — שני מכשירים רושמים על אותה אצווה באותו זמן: שום רישום לא נעלם', async () => {
+    await wait(500);
+    const cloud = installMockCloud();
+    try {
+      await flushSyncQueue();
+      await db.syncQueue.clear();
+      await saveLiveSyncSettings({ enabled: true, lastPullAt: null, lastError: null });
+      const runId = await db.productionRuns.add({ date: '2026-12-12', batchNumber: '900', status: 'active', currentStepIndex: 0,
+        runPortionLogs: [
+          { id: 'p1', name: 'מי סוכר', count: 1, recordedAt: '2026-12-12T08:00:00Z' },
+          { id: 'p2', name: 'בצק', count: 2, recordedAt: '2026-12-12T08:01:00Z' },
+        ] });
+      await wait(60);
+      await flushSyncQueue();
+      const meta = await getMetaByLocal('productionRuns', String(runId));
+      assertOk(meta?.base, 'אחרי שליחה נשמרת נקודת ההתחלה');
+      // הטלפון (מכשיר אחר): מוסיף מנה p3, מוחק את p2, ומקדם שלב — ושולח לענן
+      const row = cloud.tableOf('sync_production_runs').get(meta.syncId);
+      const phoneLogs = row.payload.runPortionLogs.filter((l) => l.id !== 'p2')
+        .concat([{ id: 'p3', name: 'קרם', count: 3, recordedAt: '2026-12-12T08:02:00Z' }]);
+      cloud.tableOf('sync_production_runs').set(meta.syncId, {
+        ...row, payload: { ...row.payload, runPortionLogs: phoneLogs, currentStepIndex: 1 },
+        updated_at: new Date(Date.now() + 1000).toISOString(), device_id: 'phone',
+      });
+      // הטאבלט (המכשיר הזה), לפני שראה את זה: מוסיף מנה p4 ומשנה הערה
+      const local = await db.productionRuns.get(runId);
+      await db.productionRuns.update(runId, {
+        runPortionLogs: [...local.runPortionLogs, { id: 'p4', name: 'שוקולד', count: 4, recordedAt: '2026-12-12T08:03:00Z' }],
+        note: 'מהטאבלט',
+      });
+      await wait(60);
+      await flushSyncQueue();
+      const inCloud = cloud.tableOf('sync_production_runs').get(meta.syncId).payload;
+      const ids = (inCloud.runPortionLogs || []).map((l) => l.id).sort().join(',');
+      assertEqual(ids, 'p1,p3,p4', 'בענן: המנה של הטלפון + המנה של הטאבלט, והמחיקה של הטלפון נשמרה');
+      assertEqual(inCloud.currentStepIndex, 1, 'השלב שהטלפון קידם נשמר');
+      assertEqual(inCloud.note, 'מהטאבלט', 'ההערה של הטאבלט נשמרה');
+      const after = await db.productionRuns.get(runId);
+      assertEqual(after.runPortionLogs.map((l) => l.id).sort().join(','), 'p1,p3,p4', 'גם בטאבלט רואים את התוצאה הממוזגת');
+      assertEqual(after.currentStepIndex, 1);
+      assertEqual(await db.syncQueue.where('status').anyOf('pending', 'error').count(), 0, 'המיזוג לא יצר שליחה נוספת');
+
+      // הטאבלט מוחק את p1 — הטלפון לא נגע בה — נשארת מחוקה גם אחרי עוד שינוי מהטלפון
+      const meta2 = await getMetaByLocal('productionRuns', String(runId));
+      const row2 = cloud.tableOf('sync_production_runs').get(meta2.syncId);
+      cloud.tableOf('sync_production_runs').set(meta2.syncId, {
+        ...row2, payload: { ...row2.payload, status: 'active', supplierLots: 'L-55' },
+        updated_at: new Date(Date.parse(row2.updated_at) + 1000).toISOString(), device_id: 'phone',
+      });
+      const cur = await db.productionRuns.get(runId);
+      await db.productionRuns.update(runId, { runPortionLogs: cur.runPortionLogs.filter((l) => l.id !== 'p1') });
+      await wait(60);
+      await flushSyncQueue();
+      const inCloud2 = cloud.tableOf('sync_production_runs').get(meta2.syncId).payload;
+      assertEqual(inCloud2.runPortionLogs.map((l) => l.id).sort().join(','), 'p3,p4', 'מחיקה מקומית לא חוזרת');
+      assertEqual(inCloud2.supplierLots, 'L-55', 'שינוי של הטלפון בשדה אחר נשמר');
+    } finally {
+      cloud.restore();
+      noteServerClock(new Date().toUTCString());
+      await saveLiveSyncSettings({ lastPullAt: null });
+    }
+  });
+
   await testAsync('סנכרון — שינוי בקטלוג שנשלח באיחור מגיע בבדיקת ההשלמה', async () => {
     await wait(500);
     const cloud = installMockCloud();
@@ -1597,7 +1667,7 @@ export async function runIntegrationTests() {
     const packId = await addSupplierCategory('אריזות', { isPackaging: true });
     await addRawMaterial({ supplierCategoryId: dryId, name: 'קמח לחם', unit: 'ק"ג', unitPrice: 10 });
     await addRawMaterial({ supplierCategoryId: packId, name: 'קרטון עוגה', unit: 'חבילה', unitPrice: 2 });
-    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=592');
+    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=593');
     const subtitle = document.createElement('p');
     subtitle.id = 'page-subtitle';
     document.body.appendChild(subtitle);
@@ -1641,8 +1711,8 @@ export async function runIntegrationTests() {
       unitPrice: 80,
       packageWeightGrams: 25000,
     });
-    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=592');
-    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=592');
+    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=593');
+    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=593');
     await setInvoiceAiKey('test-key');
     const originalFetch = window.fetch;
     const calls = [];
@@ -1744,7 +1814,7 @@ export async function runIntegrationTests() {
     await initDB();
     const catId = await addSupplierCategory('חומרי גלם סריקה חדשה');
     await addSupplier({ categoryId: catId, name: 'כפר תבור' });
-    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=592');
+    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=593');
     const parsed = {
       supplierName: 'אביב שוקולד בע"מ',
       supplierVatId: '514123456',
@@ -1830,7 +1900,7 @@ export async function runIntegrationTests() {
     await initDB();
     const catId = await addSupplierCategory('חומרי גלם סריקה סירוב');
     await addSupplier({ categoryId: catId, name: 'כפר תבור' });
-    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=592');
+    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=593');
     const parsed = {
       supplierName: 'אביב שוקולד בע"מ',
       invoiceNumber: '1',

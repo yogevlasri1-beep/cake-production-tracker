@@ -1,7 +1,7 @@
-import { db } from '../db.js?v=592';
-import { COLLECTION_FKS, ARRAY_FKS, POLYMORPHIC_FKS, newSyncId } from './collections.js?v=592';
-import { pickStableSyncId } from './catalog-identity.js?v=592';
-import { nestedRefsToCloud, nestedRefsToLocal } from './nested-refs.js?v=592';
+import { db } from '../db.js?v=593';
+import { COLLECTION_FKS, ARRAY_FKS, POLYMORPHIC_FKS, newSyncId } from './collections.js?v=593';
+import { pickStableSyncId } from './catalog-identity.js?v=593';
+import { nestedRefsToCloud, nestedRefsToLocal } from './nested-refs.js?v=593';
 
 /** גישה למסד בשביל מספרים פנימיים ברשימות (nested-refs.js). */
 const nestedLookup = {
@@ -57,13 +57,15 @@ export async function ensureSyncId(collection, localKey, { updatedAt, reuseSyncI
   return syncId;
 }
 
-export async function upsertMeta({ collection, localKey, syncId, updatedAt, deletedAt = null }) {
+export async function upsertMeta({ collection, localKey, syncId, updatedAt, deletedAt = null, base }) {
   await db.syncMeta.put({
     collection,
     localKey: String(localKey),
     syncId,
     updatedAt: updatedAt || new Date().toISOString(),
     deletedAt,
+    // base: השורה כפי שהייתה בסנכרון האחרון (אצוות/שלבים) — למיזוג עריכה משני מכשירים
+    ...(base !== undefined ? { base } : {}),
   });
 }
 

@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=592';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=593';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=592';
+} from './supabase-backup.js?v=593';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -31,7 +31,7 @@ import {
   OWNED_CHILD_COLLECTIONS,
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
-} from './sync/collections.js?v=592';
+} from './sync/collections.js?v=593';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -87,19 +87,19 @@ import {
   shouldRepushRecentProductionRow,
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
-} from './sync/cloud-first.js?v=592';
+} from './sync/cloud-first.js?v=593';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=592';
+} from './sync/catalog-identity.js?v=593';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=592';
+} from './sync/category-groups-repair.js?v=593';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -110,7 +110,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=592';
+} from './sync/recipe-catalog-repair.js?v=593';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -122,7 +122,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=592';
+} from './sync/restore-lock.js?v=593';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -132,16 +132,17 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=592';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=592';
+} from './sync/id-map.js?v=593';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=593';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=593';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
   isTransientAuthError,
   forceRefreshSession,
   getCurrentUserRole,
-} from './auth.js?v=592';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=592';
+} from './auth.js?v=593';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=593';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -326,7 +327,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=592');
+    const { showToast } = await import('./utils.js?v=593');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -532,17 +533,75 @@ async function readLocalRecord(collection, localKey) {
   return table.get(id);
 }
 
+/** אצווה ושלב: שני מכשירים עורכים יחד — ממזגים לפני שליחה (merge-concurrent.js). */
+const CONCURRENT_MERGE_COLLECTIONS = new Set(['productionRuns', 'runStepStates']);
+/** השורה (מקומית) שנשלחה — נשמרת כ-base אחרי שהענן אישר. */
+const pushBaseOf = new WeakMap();
+
+function baseSnapshot(row) {
+  if (!row) return row;
+  const { id: _id, ...rest } = row;
+  return rest;
+}
+
+async function syncBaseFor(collection, localKey) {
+  if (!CONCURRENT_MERGE_COLLECTIONS.has(collection)) return undefined;
+  const row = await readLocalRecord(collection, localKey);
+  return row ? baseSnapshot(row) : undefined;
+}
+
+/**
+ * לפני שליחת אצווה/שלב: אם מישהו אחר שינה אותם בענן מאז הסנכרון האחרון שלנו —
+ * ממזגים (מה שהוא הוסיף + מה שאנחנו הוספנו) ושומרים את התוצאה גם כאן.
+ * בלי base (שורה שעוד לא סונכרנה מאז העדכון) — כמו פעם, בלי מיזוג.
+ */
+async function mergeWithCloudIfChanged(collection, localKey, row) {
+  const meta = await getMetaByLocal(collection, String(localKey));
+  if (!meta?.syncId || !meta.base || meta.deletedAt) return { row };
+  const cfg = await getSupabaseBackupConfig();
+  const remote = await fetchRemoteCloudRow(cfg, collection, meta.syncId);
+  if (!remote || remote.deleted_at) return { row };
+  if (Date.parse(remote.updated_at) === Date.parse(meta.updatedAt)) {
+    return { row, remoteUpdatedAt: remote.updated_at };
+  }
+  const { payload: remoteLocal, unresolved } = await remapFksToLocalIds(collection, remote.payload || {});
+  // קישור שלא מתורגם כאן (אצווה שעוד לא הגיעה) — לא ממזגים, כדי לא לכתוב מזהה ענן לשדה מקומי
+  if (unresolved.length) return { row, remoteUpdatedAt: remote.updated_at };
+  const local = baseSnapshot(row);
+  const merged = mergeConcurrentRow(local, baseSnapshot(remoteLocal), meta.base);
+  if (sameValue(merged, local)) return { row, remoteUpdatedAt: remote.updated_at };
+  const next = { ...merged, id: row.id };
+  applyingRemote = true;
+  try {
+    await db[collection].put(next);
+  } finally {
+    applyingRemote = false;
+  }
+  emitStatus({ applied: 1 });
+  return { row: next, remoteUpdatedAt: remote.updated_at };
+}
+
 /** Cloud row for the current local state, or null when the local row is gone. */
 async function buildUpsertCloudRow(collection, localKey, deviceId) {
-  const row = await readLocalRecord(collection, localKey);
+  let row = await readLocalRecord(collection, localKey);
   if (!row) return null;
+  let remoteUpdatedAt = null;
+  if (CONCURRENT_MERGE_COLLECTIONS.has(collection)) {
+    const merged = await mergeWithCloudIfChanged(collection, localKey, row);
+    row = merged.row;
+    remoteUpdatedAt = merged.remoteUpdatedAt || null;
+  }
   const source = await labelSyncRow(collection, row);
-  const updatedAt = toCloudUpdatedAt(source.updatedAt || source.updated_at, syncNowISO());
+  let updatedAt = toCloudUpdatedAt(source.updatedAt || source.updated_at, syncNowISO());
+  // חייב להיות חדש מהענן — אחרת ההגנה בענן (כתיבה ישנה) דוחה את השליחה הממוזגת
+  if (remoteUpdatedAt && !(Date.parse(updatedAt) > Date.parse(remoteUpdatedAt))) {
+    updatedAt = new Date(Date.parse(remoteUpdatedAt) + 1).toISOString();
+  }
   const syncId = await ensureSyncId(collection, localKey, { updatedAt });
   if (!syncId) return null;
   const payload = await remapFksToSyncIds(collection, source);
   if (collection === 'settings') payload.key = row.key;
-  return {
+  const cloudRow = {
     id: syncId,
     kitchen_id: KITCHEN_ID || BACKUP_SCOPE_ID,
     payload,
@@ -550,6 +609,8 @@ async function buildUpsertCloudRow(collection, localKey, deviceId) {
     deleted_at: null,
     device_id: deviceId,
   };
+  if (CONCURRENT_MERGE_COLLECTIONS.has(collection)) pushBaseOf.set(cloudRow, baseSnapshot(row));
+  return cloudRow;
 }
 
 async function buildDeleteCloudRow(collection, localKey, deviceId) {
@@ -702,7 +763,9 @@ async function pushUpsert(cfg, collection, localKey, deviceId) {
   if (!cloudRow) return;
   const sent = await postCloudRows(cfg, collection, cloudRow);
   if (!sent) return;
-  await upsertMeta({ collection, localKey, syncId: cloudRow.id, updatedAt: cloudRow.updated_at, deletedAt: null });
+  await upsertMeta({
+    collection, localKey, syncId: cloudRow.id, updatedAt: cloudRow.updated_at, deletedAt: null, base: pushBaseOf.get(cloudRow),
+  });
 }
 
 async function pushDelete(cfg, collection, localKey, deviceId) {
@@ -832,6 +895,7 @@ async function runFlush() {
           if (item.type !== 'delete') {
             await upsertMeta({
               collection, localKey: item.localKey, syncId: cloudRow.id, updatedAt: cloudRow.updated_at, deletedAt: null,
+              base: pushBaseOf.get(cloudRow),
             });
           }
         }
@@ -1981,6 +2045,7 @@ async function applyRemoteRow(collection, cloudRow, deviceId, {
         localKey,
         syncId,
         updatedAt: remoteUpdated,
+        base: await syncBaseFor(collection, localKey),
       });
     } else {
       const { id: _drop, ...rest } = payload;
@@ -1991,6 +2056,7 @@ async function applyRemoteRow(collection, cloudRow, deviceId, {
         localKey: String(newId),
         syncId,
         updatedAt: remoteUpdated,
+        base: await syncBaseFor(collection, String(newId)),
       });
     }
   } finally {
