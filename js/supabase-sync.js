@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=593';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=594';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=593';
+} from './supabase-backup.js?v=594';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -31,7 +31,7 @@ import {
   OWNED_CHILD_COLLECTIONS,
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
-} from './sync/collections.js?v=593';
+} from './sync/collections.js?v=594';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -87,19 +87,19 @@ import {
   shouldRepushRecentProductionRow,
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
-} from './sync/cloud-first.js?v=593';
+} from './sync/cloud-first.js?v=594';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=593';
+} from './sync/catalog-identity.js?v=594';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=593';
+} from './sync/category-groups-repair.js?v=594';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -110,7 +110,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=593';
+} from './sync/recipe-catalog-repair.js?v=594';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -122,7 +122,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=593';
+} from './sync/restore-lock.js?v=594';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -132,17 +132,18 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=593';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=593';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=593';
+} from './sync/id-map.js?v=594';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=594';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=594';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=594';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
   isTransientAuthError,
   forceRefreshSession,
   getCurrentUserRole,
-} from './auth.js?v=593';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=593';
+} from './auth.js?v=594';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=594';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -295,7 +296,56 @@ function emitStatus(patch) {
   }
 }
 
+/** פעמון realtime (js/sync/realtime.js). null = כבוי — הבדיקה הרגילה כל 5 שניות. */
+let doorbell = null;
+let lastProductionPullAt = 0;
+
+function doorbellHealthy() {
+  return !!doorbell && doorbell.isHealthy() === true;
+}
+
+async function startDoorbell() {
+  if (doorbell || typeof WebSocket === 'undefined') return;
+  const cfg = await getSupabaseBackupConfig();
+  if (!cfg.supabaseUrl || !cfg.anonKey || doorbell) return;
+  const deviceId = await getOrCreateDeviceId();
+  let pending = null;
+  const ring = () => {
+    if (pending) return;
+    pending = setTimeout(async () => {
+      pending = null;
+      try {
+        if (authHalted) return;
+        const live = await getLiveSyncSettings();
+        if (!live.enabled || live.holdPulls === true) return;
+        if (await restoreFrozenForThisDevice()) return;
+        lastProductionPullAt = Date.now();
+        const res = await pullRecentProductionHistory({ notify: true });
+        // משיכה קרובה מדי לקודמת דולגה — מצלצלים שוב אחרי רגע, כדי לא לפספס
+        if (res?.skipped) setTimeout(ring, 1000);
+      } catch (err) {
+        console.warn('realtime pull', err);
+      }
+    }, 300);
+  };
+  doorbell = createRealtimeDoorbell({
+    supabaseUrl: cfg.supabaseUrl,
+    apiKey: cfg.anonKey,
+    getToken: resolveSupabaseUserAccessToken,
+    tables: PRODUCTION_HISTORY_COLLECTIONS.map(tableOf),
+    kitchenId: KITCHEN_ID,
+    deviceId,
+    onChange: ring,
+    onReconnect: ring,
+  });
+  doorbell.start();
+}
+
 function stopLiveSyncTimers() {
+  if (doorbell) {
+    doorbell.stop();
+    doorbell = null;
+  }
   if (pullTimer) {
     clearInterval(pullTimer);
     pullTimer = null;
@@ -327,7 +377,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=593');
+    const { showToast } = await import('./utils.js?v=594');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -3996,13 +4046,18 @@ function startReaderLoops() {
         holdPulls: liveNow.holdPulls === true,
         online: typeof navigator === 'undefined' || navigator.onLine !== false,
         restoreFrozen: lockPlan.frozen === true,
+        realtimeHealthy: doorbellHealthy(),
+        lastProductionPullAt,
       });
       if (hidden && plan.flush) lastHiddenPullAt = now;
       if (!plan.flush && !plan.pullProduction && !plan.pullCatalog) return;
       if (plan.flush) await flushSyncQueue();
       if (!plan.pullProduction && !plan.pullCatalog) return;
       if (hidden) lastHiddenPullAt = Date.now();
-      if (plan.pullProduction) await pullRecentProductionHistory({ notify: true });
+      if (plan.pullProduction) {
+        lastProductionPullAt = Date.now();
+        await pullRecentProductionHistory({ notify: true });
+      }
       if (plan.pullCatalog) {
         lastFullPullAt = Date.now();
         await pullAllCollections({ full: false, preferRemote: true, forceProtectCloud: true });
@@ -4028,10 +4083,12 @@ function startReaderLoops() {
   };
 
   pullTimer = setInterval(tick, PRODUCTION_PULL_INTERVAL_MS);
+  startDoorbell().catch((err) => console.warn('realtime start', err));
   liveSyncOnlineHandler = () => { if (!authHalted) tick(); };
   liveSyncVisibilityHandler = () => {
     if (authHalted) return;
     if (document.visibilityState === 'hidden') return;
+    doorbell?.wake();
     tick();
   };
   window.addEventListener('online', liveSyncOnlineHandler);
@@ -4144,12 +4201,17 @@ export async function startLiveSync() {
         holdPulls: liveNow.holdPulls === true,
         online: typeof navigator === 'undefined' || navigator.onLine !== false,
         restoreFrozen: lockPlan.frozen === true,
+        realtimeHealthy: doorbellHealthy(),
+        lastProductionPullAt,
       });
       if (plan.flush) await flushSyncQueue();
       // ברקע לא שואלים את כל הטבלאות כל כמה שניות. חוזרים לחלון — בודקים מיד.
       if (!plan.pullProduction && !plan.pullCatalog) return;
       if (hidden) lastHiddenPullAt = Date.now();
-      if (plan.pullProduction) await pullRecentProductionHistory({ notify: true });
+      if (plan.pullProduction) {
+        lastProductionPullAt = Date.now();
+        await pullRecentProductionHistory({ notify: true });
+      }
       if (plan.pullCatalog) {
         lastFullPullAt = Date.now();
         const pulled = await pullAllCollections({ full: false });
@@ -4269,6 +4331,7 @@ export async function startLiveSync() {
   }
 
   pullTimer = setInterval(tick, PRODUCTION_PULL_INTERVAL_MS);
+  startDoorbell().catch((err) => console.warn('realtime start', err));
   liveSyncOnlineHandler = () => { if (!authHalted) tick(); };
   liveSyncVisibilityHandler = () => {
     if (authHalted) return;
@@ -4276,6 +4339,7 @@ export async function startLiveSync() {
       flushIfNotRestoreFrozen().catch((err) => console.warn('sync flush', err));
       return;
     }
+    doorbell?.wake();
     tick();
   };
   window.addEventListener('online', liveSyncOnlineHandler);

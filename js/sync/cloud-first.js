@@ -55,6 +55,9 @@ export function planCatchUpPull({
   return { since: new Date(serverNowMs - windowMs).toISOString() };
 }
 
+/** כשהפעמון מהענן (realtime) חי — הבדיקה הרגילה של רישום היום רק כגיבוי. */
+export const REALTIME_FALLBACK_PULL_MS = 30000;
+
 /** ברקע שואלים את הענן רק כל כמה דקות. */
 export const HIDDEN_PULL_INTERVAL_MS = 180000;
 /** כמה לחכות לפני שליחה, כדי ששמירה אחת עם כמה כתיבות תצא ביחד. */
@@ -79,6 +82,9 @@ export function planLiveSyncTick({
   holdPulls = false,
   online = true,
   restoreFrozen = false,
+  realtimeHealthy = false,
+  lastProductionPullAt = 0,
+  realtimeFallbackInterval = REALTIME_FALLBACK_PULL_MS,
 } = {}) {
   if (holdPulls === true || online === false) {
     return { flush: false, pullProduction: false, pullCatalog: false };
@@ -90,7 +96,10 @@ export function planLiveSyncTick({
     return { flush: true, pullProduction: false, pullCatalog: false };
   }
   const pullCatalog = !lastFullPullAt || (now - lastFullPullAt) >= fullInterval;
-  return { flush: true, pullProduction: true, pullCatalog };
+  // הפעמון מצלצל על כל רישום ממכשיר אחר — אין צורך לשאול כל 5 שניות
+  const pullProduction = !(realtimeHealthy === true && lastProductionPullAt
+    && now - lastProductionPullAt < realtimeFallbackInterval);
+  return { flush: true, pullProduction, pullCatalog };
 }
 
 /**
