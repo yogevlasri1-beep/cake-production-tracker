@@ -11,33 +11,33 @@ import {
   getManagerShiftNotes, getManagerEmployees, getManagerResponsibilityAreas,
   getDepartmentCleaningLists, getDepartmentCleaningTasks, getTargets,
   getFlowAliasLookup, canonicalFlowIdForRun,
-} from '../db.js?v=576';
+} from '../db.js?v=577';
 import {
   todayISO, formatDate, formatDateHebrew, formatMoney, currentMonth,
   showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatDecimal, formatDuration, runDurationMs, stepDurationMs, formatDateTime, formatProductQuantity,
   addDaysISO,
-} from '../utils.js?v=576';
+} from '../utils.js?v=577';
 import {
   exportProductionExcel, exportProcessExcel, exportCombinedExcel,
   summarizeProcessLogs, monthRange, weekRange,
-} from '../export.js?v=576';
-import { openModal, closeModal } from '../modal.js?v=576';
+} from '../export.js?v=577';
+import { openModal, closeModal } from '../modal.js?v=577';
 import {
   renderSheetsStatusHTML, bindSheetsStatusEvents, exportReportToSheets,
   openSheetsSetupModal,
-} from '../sheets-flow.js?v=576';
-import { isSheetsConfigured } from '../google-sheets.js?v=576';
+} from '../sheets-flow.js?v=577';
+import { isSheetsConfigured } from '../google-sheets.js?v=577';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, productProductionCost,
   mapGetById, sortProductsForReport, compareReportProducts,
   productUnitCost, productLineValue, entryQuantityForProduct,
   metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT,
-} from '../calc.js?v=576';
-import { defaultColorForIndex } from '../chart.js?v=576';
-import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=576';
+} from '../calc.js?v=577';
+import { defaultColorForIndex } from '../chart.js?v=577';
+import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=577';
 import {
   getPurchaseCategories, getPurchaseItems, PURCHASE_STATUS_LABELS,
-} from '../purchasing-db.js?v=576';
+} from '../purchasing-db.js?v=577';
 
 const MANAGER_PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const MANAGER_TASK_STATUS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
