@@ -1,6 +1,6 @@
 /**
  * מעקב אצוות / Lot traceability — חיפוש דו-כיווני:
- * אצוות ייצור ↔ מספרי מנה על אריזות חומרי גלם.
+ * אצוות ייצור ומספרי מנה על אריזות חומרי גלם.
  */
 import {
   db,
@@ -10,8 +10,8 @@ import {
   getProducts,
   getCategories,
   isWasteProductionEntry,
-} from './db.js?v=579';
-import { buildTraceGraph } from './trace-chain.js?v=579';
+} from './db.js?v=580';
+import { buildTraceGraph } from './trace-chain.js?v=580';
 
 function norm(s) {
   return String(s || '').trim().toLocaleLowerCase('he');

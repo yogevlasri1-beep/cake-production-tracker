@@ -1,15 +1,15 @@
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=579';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=580';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=579';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=579';
-import { logAuditEvent } from './audit.js?v=579';
-import { markMetaDeleted } from './sync/id-map.js?v=579';
+} from './validators.js?v=580';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=580';
+import { logAuditEvent } from './audit.js?v=580';
+import { markMetaDeleted } from './sync/id-map.js?v=580';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=579';
+} from './sync/recipe-catalog-repair.js?v=580';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -7188,6 +7188,23 @@ export async function computePortionMaterialUsage(records) {
     skippedPortions,
     skippedProducts: skippedPortions,
   };
+}
+
+/** חומרי גלם של אצווה אחת — לפי המנות שתועדו בה × כמויות המתכון */
+export async function computeRunMaterialUsage(runId) {
+  const rid = Number(runId);
+  const [run, steps] = await Promise.all([
+    db.productionRuns.get(rid),
+    db.runStepStates.where('runId').equals(rid).toArray(),
+  ]);
+  if (!run) return { items: [], categories: [], skippedPortions: [] };
+  const records = [];
+  for (const step of steps) {
+    if (!step.tracksPortions) continue;
+    for (const batch of getStepPortionBatches(step)) pushPortionUsageRecord(records, batch);
+  }
+  for (const log of getRunPortionLogs(run)) pushPortionUsageRecord(records, log);
+  return computePortionMaterialUsage(records);
 }
 
 /** שימוש יומי/חודשי במסך הבית — לפי תיעוד מנות, לא לפי יחידות מוצר */

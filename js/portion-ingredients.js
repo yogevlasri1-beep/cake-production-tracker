@@ -1,7 +1,7 @@
 import {
   getPortionPresetIngredientsFormData,
   savePortionPresetIngredientSettings,
-} from './kitchen-db.js?v=579';
+} from './kitchen-db.js?v=580';
 import {
   saveRunPortionIngredientBatches,
   saveRunStepPortionIngredientBatches,
@@ -10,11 +10,11 @@ import {
   getStepPortionBatches,
   getSuggestedPackagingBatchNumbers,
   lookupPackagingBatchSuggestion,
-} from './db.js?v=579';
-import { escapeHtml, showToast, formatDecimal } from './utils.js?v=579';
-import { openModal, closeModal } from './modal.js?v=579';
-import { requestAutoBackupNow } from './backup-service.js?v=579';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from './lot-picker.js?v=579';
+} from './db.js?v=580';
+import { escapeHtml, showToast, formatDecimal } from './utils.js?v=580';
+import { openModal, closeModal } from './modal.js?v=580';
+import { requestAutoBackupNow } from './backup-service.js?v=580';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from './lot-picker.js?v=580';
 
 function supplierFieldHTML(row, index) {
   const { supplierOptions, rawMaterialId } = row;
@@ -380,7 +380,7 @@ export async function openRunPortionIngredientBatchesModal({
         await saveRunPortionIngredientBatches(rid, lid, payload);
       }
       requestAutoBackupNow().catch(() => {});
-      import('./recent-lots.js?v=579').then((m) => m.clearRecentLotsCache()).catch(() => {});
+      import('./recent-lots.js?v=580').then((m) => m.clearRecentLotsCache()).catch(() => {});
       closeModal();
       showToast('רשימת מנות נשמרה ✓');
       onSaved?.();

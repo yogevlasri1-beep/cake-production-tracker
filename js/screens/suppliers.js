@@ -41,24 +41,24 @@ import {
   sanitizeSkuVariants,
   findRawMaterialsByAlias,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=579';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=579';
-import { sanitizeProductId } from '../validators.js?v=579';
+} from '../kitchen-db.js?v=580';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=580';
+import { sanitizeProductId } from '../validators.js?v=580';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=579';
+} from '../supplier-import.js?v=580';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=579';
-import { openModal, closeModal } from '../modal.js?v=579';
-import { requestAutoBackupNow } from '../backup-service.js?v=579';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=579';
-import { openBarcodeScanner } from '../barcode-scan.js?v=579';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=579';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=579';
+} from '../utils.js?v=580';
+import { openModal, closeModal } from '../modal.js?v=580';
+import { requestAutoBackupNow } from '../backup-service.js?v=580';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=580';
+import { openBarcodeScanner } from '../barcode-scan.js?v=580';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=580';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=580';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -66,7 +66,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=579';
+} from '../order-reminder.js?v=580';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 const PENDING_MATERIAL_KEY = 'yitzurOpenSupplierMaterial';
@@ -231,7 +231,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=579');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=580');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -4252,7 +4252,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=579');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=580');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -4274,7 +4274,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=579');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=580');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -4292,7 +4292,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=579');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=580');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -4543,7 +4543,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=579');
+    const inv = await import('../inventory-db.js?v=580');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];

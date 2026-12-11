@@ -1,4 +1,4 @@
-import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=579';
+import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=580';
 
 export { roundMoney };
 
@@ -558,4 +558,25 @@ export function computeProductProfitability(entries, productMap) {
     losing: rows.filter((r) => r.status === 'loss'),
     suspect: rows.filter((r) => r.status === 'suspect'),
   };
+}
+
+/**
+ * אצוות שנשארו פתוחות יותר מ-days ימים.
+ * מוצר: status=active. חומר בתהליך: לא נסגר ידנית ועדיין בלי משקל אחרי עיבוד.
+ */
+export function findStaleOpenRuns(runs = [], nowMs = Date.now(), days = 2) {
+  const limit = days * 86400000;
+  const out = [];
+  for (const run of runs || []) {
+    if (!run) continue;
+    const isProcess = run.flowKind === 'process' || /^P-\d{5}-\d{2,}$/i.test(String(run.processBatchCode || run.batchNumber || ''));
+    const open = isProcess
+      ? !run.closedManually && !(Number(run.outputKg) > 0) && run.status !== 'completed'
+      : run.status === 'active';
+    if (!open) continue;
+    const startMs = Date.parse(run.startedAt || (run.date ? `${run.date}T00:00:00` : ''));
+    if (!Number.isFinite(startMs) || nowMs - startMs < limit) continue;
+    out.push({ run, isProcess, days: Math.floor((nowMs - startMs) / 86400000) });
+  }
+  return out.sort((a, b) => b.days - a.days);
 }
