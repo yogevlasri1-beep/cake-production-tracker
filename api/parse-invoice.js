@@ -22,13 +22,43 @@ const PROMPT = `אתה מפענח חשבוניות ספקים בעברית למ�
 מבנה:
 {"supplierName":"","supplierVatId":"","supplierPhone":"","supplierAddress":"","supplierEmail":"","invoiceNumber":"","invoiceDate":"YYYY-MM-DD","currency":"ILS","notes":"","lines":[{"name":"","sku":"","quantity":0,"unit":"","packageWeightKg":null,"unitPrice":0,"lineTotal":0,"priceBasis":"per_kg","synonymHint":"","notes":""}]}`;
 
+// ציבוריים ממילא (נמצאים גם בקוד הלקוח, js/supabase-backup.js) — משמשים רק לאימות המשתמש.
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://ravhjceukjsjfigcqgob.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_sqjU-cQOQnQiqh7-_5Fi4g_6azXKnad';
+const AUTH_TIMEOUT_MS = 6000;
+
 function json(res, status, body) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Cache-Control', 'no-store');
   res.end(JSON.stringify(body));
+}
+
+/** רק משתמש מחובר ופעיל (profiles.status = active) יכול להפעיל סריקת AI על חשבון המפעל. */
+async function requireActiveUser(req) {
+  const header = String(req.headers?.authorization || '');
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token || token === SUPABASE_PUBLISHABLE_KEY) return null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), AUTH_TIMEOUT_MS);
+  try {
+    const headers = { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}` };
+    const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers, signal: ctrl.signal });
+    if (!userRes.ok) return null;
+    const user = await userRes.json().catch(() => null);
+    if (!user?.id) return null;
+    const profRes = await fetch(
+      `${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}&select=status`,
+      { headers, signal: ctrl.signal },
+    );
+    if (!profRes.ok) return null;
+    const rows = await profRes.json().catch(() => []);
+    return Array.isArray(rows) && rows[0]?.status === 'active' ? user : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function parseModelJson(text) {
@@ -170,12 +200,13 @@ async function parseOpenAi(files, catalog, apiKey) {
 }
 
 export default async function handler(req, res) {
-  if (req.method === 'OPTIONS') {
-    json(res, 204, {});
-    return;
-  }
   if (req.method !== 'POST') {
     json(res, 405, { error: 'POST only' });
+    return;
+  }
+  const user = await requireActiveUser(req);
+  if (!user) {
+    json(res, 401, { error: 'צריך להתחבר לאפליקציה כדי לסרוק חשבונית', code: 'auth' });
     return;
   }
   const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
