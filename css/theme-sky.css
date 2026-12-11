@@ -1,0 +1,143 @@
+/*
+ * עיצוב «ו» — מינימליסטי · כחול שמיים (גרסה 601)
+ * רק מראה: צבעים, צללים, פינות. בלי שינוי תוכן.
+ * חזרה לעיצוב הקודם: להסיר את השורה של theme-sky.css מ-index.html (ומ-sw.js).
+ */
+:root {
+  --bg: #f5f7fa;
+  --surface: #ffffff;
+  --primary: #0284c7;
+  --primary-light: #0ea5e9;
+  --primary-dark: #0369a1;
+  --primary-soft: #e0f2fe;
+  --accent: #0ea5e9;
+  --text: #0f172a;
+  --text-muted: #64748b;
+  --border: #e6ebf1;
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 8px 24px rgba(15, 23, 42, 0.08);
+  --radius: 18px;
+}
+
+html, body, #app { background: var(--bg) !important; }
+
+/* כותרת: בלי פס צבעוני — כותרת גדולה על רקע בהיר */
+.app-header {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: none;
+  border-bottom: 1px solid transparent;
+}
+.app-header h1 {
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text);
+}
+.app-header .subtitle { color: var(--text-muted); opacity: 1; }
+.app-header .app-version { color: #94a3b8; opacity: 1; }
+.header-menu-btn {
+  background: #ffffff;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.header-menu-btn:active { background: #eef2f6; }
+
+/* כרטיסים: לבן נקי, קו דק, בלי צל כבד */
+.card,
+.stat-box {
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+}
+.card-title { font-weight: 650; }
+
+/* מספרים: גדולים וכהים, צבע רק למה שלוחצים */
+.stat-box { text-align: start; padding: 16px 18px; }
+.stat-box-day {
+  background: var(--surface);
+  border-color: var(--border);
+}
+.stat-value {
+  color: var(--text);
+  font-size: 1.9rem;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+}
+.stat-box-clickable .stat-value { color: var(--primary); }
+.stat-open-hint { color: var(--primary); }
+
+/* כפתורים: אחיד, בלי מעבר צבע ובלי צל */
+.btn-primary {
+  background: var(--primary);
+  box-shadow: none;
+}
+.btn-primary:hover { background: var(--primary-dark); box-shadow: none; }
+.btn-secondary {
+  background: #f1f5f9;
+  color: var(--text);
+  border: 1px solid transparent;
+}
+.btn-secondary:active { background: #e8eef4; }
+.btn-danger { border-color: transparent; }
+
+/* לשוניות: פס אפור עם לשונית לבנה */
+.tabs,
+.pm-tabs {
+  background: #eef2f6;
+  border: 1px solid transparent;
+}
+.tab.active,
+.pm-tab.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+.flow-scope-tab.active {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+  color: var(--primary-dark);
+}
+
+/* קבוצות ברשימות הקומפקטיות */
+.pm-group-head { background: #f8fafc; }
+.pm-group { box-shadow: var(--shadow); }
+.pm-running { border-color: color-mix(in srgb, var(--primary) 40%, var(--border)); }
+.pm-chip--stock { background: var(--primary-soft); color: var(--primary-dark); }
+
+/* שדות */
+.form-group input:not([type="checkbox"]):not([type="radio"]),
+.form-group select,
+.pm-search {
+  background: #ffffff;
+  border-color: var(--border);
+}
+
+/* תפריט תחתון: לבן, הפריט הפעיל בגלולה תכלת */
+.bottom-nav {
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: none;
+}
+.nav-btn { font-size: 0.6rem; font-weight: 500; }
+.nav-btn.active { color: var(--primary); font-weight: 650; }
+.nav-btn.active .nav-icon {
+  transform: none;
+  background: var(--primary-soft);
+  border-radius: 12px;
+  padding: 4px 14px;
+}
+.nav-icon { padding: 4px 14px; }
+
+/* תפריט עמדות */
+.workspace-menu-item.active { background: var(--primary-soft); color: var(--primary-dark); }
+
+/* התראות: בלי כתום — רקע ומסגרת תכלת */
+.home-stale-runs,
+.order-reminder-banner,
+.pm-expiry-banner {
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+}
+.home-stale-runs-list li { border-bottom-color: #dbeafe; }
+
+/* אייקונים בתפריט התחתון: אפור, צבע רק במסך הפעיל */
+.nav-btn:not(.active) .nav-icon { filter: grayscale(1); opacity: 0.6; }
