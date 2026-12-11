@@ -6,3 +6,9 @@ ios/
 *.local
 cake-production-tracker-vercel.zip
 dist-vercel/
+
+# Local database backups (never commit)
+backups/
+
+# Claude Code personal settings
+.claude/settings.local.json
