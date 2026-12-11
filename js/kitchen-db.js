@@ -1,15 +1,16 @@
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=581';
+import { resolvePortionRefs } from './portion-resolve.js?v=582';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=582';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=581';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=581';
-import { logAuditEvent } from './audit.js?v=581';
-import { markMetaDeleted } from './sync/id-map.js?v=581';
+} from './validators.js?v=582';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=582';
+import { logAuditEvent } from './audit.js?v=582';
+import { markMetaDeleted } from './sync/id-map.js?v=582';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=581';
+} from './sync/recipe-catalog-repair.js?v=582';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -7092,27 +7093,30 @@ export async function collectPortionRecordsInRange(from, to) {
   return records;
 }
 
+/** קטלוג מנות/מתכונים/חומרים להתאמה לפי שם (ראו portion-resolve.js). */
+export async function loadPortionCatalog() {
+  const [presets, recipes, materials] = await Promise.all([
+    db.groupPortionPresets.toArray(),
+    db.recipes.toArray(),
+    db.rawMaterials.toArray(),
+  ]);
+  return { presets, recipes, materials };
+}
+
+/** מנה מתזרים → מנה / מתכון / חומר נכונים במכשיר הזה. */
+export async function resolvePortionEntry(entry, catalog = null) {
+  return resolvePortionRefs(entry, catalog || await loadPortionCatalog());
+}
+
 async function collectPortionUsageIngredients(rec, cache) {
   const count = Number(rec?.count);
   if (!(count > 0)) return [];
 
-  let recipeId = Number(rec.sourceRecipeId) || 0;
-  let rawMaterialId = Number(rec.sourceRawMaterialId) || 0;
-  let weightKg = rec.weight != null ? Number(rec.weight) : null;
-
-  if (rec.presetId && !recipeId && !rawMaterialId) {
-    const pid = Number(rec.presetId);
-    let preset = cache.presets.get(pid);
-    if (preset === undefined) {
-      preset = await db.groupPortionPresets.get(pid) || null;
-      cache.presets.set(pid, preset);
-    }
-    if (preset) {
-      recipeId = Number(preset.sourceRecipeId) || 0;
-      rawMaterialId = Number(preset.sourceRawMaterialId) || 0;
-      if (!(weightKg > 0) && preset.weight != null) weightKg = Number(preset.weight);
-    }
-  }
+  if (!cache.catalog) cache.catalog = await loadPortionCatalog();
+  const refs = resolvePortionRefs(rec, cache.catalog);
+  const recipeId = refs.recipeId || 0;
+  const rawMaterialId = refs.rawMaterialId || 0;
+  const weightKg = refs.weightKg;
 
   if (recipeId) {
     let recipe = cache.recipes.get(recipeId);
