@@ -5,8 +5,9 @@ name: Weekly DB backup
 # נשמר כ-Artifact ל-90 יום. מדריך: docs/db-backup.md
 #
 # Secrets נדרשים (Settings → Secrets and variables → Actions):
-#   SUPABASE_DB_URL     — Connection string מסוג "Session pooler" מ-Supabase (עם הסיסמה בפנים)
-#   BACKUP_PASSPHRASE   — סיסמת ההצפנה של הגיבוי (שמורה אצל יוגב; בלעדיה אי אפשר לשחזר)
+#   SUPABASE_DB_PASSWORD — סיסמת המסד של Supabase (רק הסיסמה; הכתובת נבנית כאן)
+#   BACKUP_PASSPHRASE    — סיסמת ההצפנה של הגיבוי (שמורה אצל יוגב; בלעדיה אי אפשר לשחזר)
+# (חלופה: SUPABASE_DB_URL — כתובת Session pooler מלאה, אם אין SUPABASE_DB_PASSWORD)
 
 on:
   schedule:
@@ -25,16 +26,33 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_DB_URL_SECRET: ${{ secrets.SUPABASE_DB_URL }}
       BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      # לא סודי: כתובת ה-pooler ושם המשתמש של הפרויקט
+      DB_POOLER_HOST: aws-0-ap-northeast-1.pooler.supabase.com
+      DB_POOLER_USER: postgres.ravhjceukjsjfigcqgob
     steps:
       - name: Check secrets
         run: |
           missing=0
-          [ -n "$SUPABASE_DB_URL" ]   || { echo "::error::חסר secret בשם SUPABASE_DB_URL — ראו docs/db-backup.md"; missing=1; }
+          [ -n "$SUPABASE_DB_PASSWORD$SUPABASE_DB_URL_SECRET" ] || { echo "::error::חסר secret בשם SUPABASE_DB_PASSWORD — ראו docs/db-backup.md"; missing=1; }
           [ -n "$BACKUP_PASSPHRASE" ] || { echo "::error::חסר secret בשם BACKUP_PASSPHRASE — ראו docs/db-backup.md"; missing=1; }
           [ ${#BACKUP_PASSPHRASE} -ge 12 ] || { echo "::error::BACKUP_PASSPHRASE קצרה מדי (לפחות 12 תווים)"; missing=1; }
           exit $missing
+
+      - name: Build connection
+        run: |
+          set -euo pipefail
+          if [ -n "$SUPABASE_DB_PASSWORD" ]; then
+            ENC=$(python3 -c 'import os,urllib.parse;print(urllib.parse.quote(os.environ["SUPABASE_DB_PASSWORD"],safe=""))')
+            echo "::add-mask::$ENC"
+            URL="postgresql://${DB_POOLER_USER}:${ENC}@${DB_POOLER_HOST}:5432/postgres"
+          else
+            URL="$SUPABASE_DB_URL_SECRET"
+          fi
+          echo "::add-mask::$URL"
+          echo "SUPABASE_DB_URL=$URL" >> "$GITHUB_ENV"
 
       - uses: supabase/setup-cli@v1
         with:
