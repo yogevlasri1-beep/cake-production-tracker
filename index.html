@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#2563eb">
+  <meta name="theme-color" content="#f5f7fa">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <script>window.__APP_BUILD__ = '600';</script>
+  <script>window.__APP_BUILD__ = '601';</script>
   <script>
     (function earlyVersionGate() {
       if (/force-update=1/.test(location.search)) return;
@@ -42,7 +42,8 @@
         .catch(function () { /* ignore */ });
     })();
   </script>
-  <link rel="stylesheet" href="css/styles.css?v=600">
+  <link rel="stylesheet" href="css/styles.css?v=601">
+  <link rel="stylesheet" href="css/theme-sky.css?v=601">
   <script type="importmap">
   {
     "imports": {
@@ -51,8 +52,8 @@
   }
   </script>
   <style>
-    html, body { background: #f0f4f8 !important; margin: 0; height: 100%; overflow: hidden; color: #0f172a; }
-    #app { height: 100dvh; max-height: 100dvh; overflow: hidden; background: #f0f4f8; }
+    html, body { background: #f5f7fa !important; margin: 0; height: 100%; overflow: hidden; color: #0f172a; }
+    #app { height: 100dvh; max-height: 100dvh; overflow: hidden; background: #f5f7fa; }
     #boot-msg { text-align: center; padding: 48px 20px; color: #64748b; font-family: -apple-system, sans-serif; font-size: 1rem; }
   </style>
 </head>
@@ -389,6 +390,6 @@
       showBootError(msg);
     });
   </script>
-  <script src="js/vendor/dexie.min.js?v=600"></script>
+  <script src="js/vendor/dexie.min.js?v=601"></script>
 </body>
 </html>

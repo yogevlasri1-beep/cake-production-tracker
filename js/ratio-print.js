@@ -1,4 +1,4 @@
-import { escapeHtml } from './utils.js?v=600';
+import { escapeHtml } from './utils.js?v=601';
 
 const RATIO_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
