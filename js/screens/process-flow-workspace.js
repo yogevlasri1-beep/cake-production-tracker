@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=579';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=579';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=579';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=580';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=580';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=580';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -11,8 +11,8 @@ import {
   processRemainingKg,
   removeProcessMaterial,
   updateProcessStep,
-} from '../process-materials.js?v=579';
-import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=579';
+} from '../process-materials.js?v=580';
+import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=580';
 
 function materialModeTabsHTML() {
   return `
@@ -310,7 +310,7 @@ export async function renderProcessWorkspaceHTML() {
       <script type="application/json" id="pm-supplier-catalog">${JSON.stringify(catalog).replace(/</g, '\\u003c')}</script>
       <p class="form-hint">מתכון הוא התחלה, לא חובה. אפשר לבנות תזרים ולהוסיף אליו חומרים מהספק, או למשוך אצווה מתזרים חומר אחר.</p>
       <${flows.length ? 'details' : 'div'} class="card">
-        <${flows.length ? 'summary' : 'div'} class="card-title">תזרים חדש</${flows.length ? 'summary' : 'div'}>
+        <${flows.length ? 'summary' : 'div'} class="card-title">${flows.length ? '＋ ' : ''}תזרים חדש</${flows.length ? 'summary' : 'div'}>
         <div class="form-group">
           <label for="pm-new-category">קטגוריה כללית</label>
           <select id="pm-new-category">${categoryOptions(groups, '')}</select>

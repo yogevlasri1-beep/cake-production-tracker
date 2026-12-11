@@ -14917,3 +14917,7 @@ details.card > summary.card-title {
 .pm-lots-warning { background: #fff1e0; color: #8a4b00; border-radius: 8px; padding: 6px 10px; margin: 6px 0; font-weight: 600; }
 .pm-lots-ok { background: #e3f6e8; color: #1e7b3a; border-radius: 8px; padding: 6px 10px; margin: 6px 0; }
 .pm-fill-last { margin-bottom: 8px; }
+.trace-filter-row .btn { width: auto; flex: 0 0 auto; }
+.run-lot-entry-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.run-lot-entry-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border, #eee); }
+.run-lot-entry-list .btn { width: auto; flex: 0 0 auto; }

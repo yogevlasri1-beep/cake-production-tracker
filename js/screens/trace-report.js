@@ -1,11 +1,15 @@
 /**
  * דוחות עקיבות להצגה ולהדפסה: דוח לחיפוש (ריקול / ביקורת) ודוח אצווה.
  */
-import { escapeHtml, formatDate, formatDateTime, formatDecimal, formatMoney, showToast } from '../utils.js?v=579';
-import { openModal, closeModal } from '../modal.js?v=579';
-import { printReportElement } from '../report-page-export.js?v=579';
-import { loadTraceGraph } from '../lot-trace.js?v=579';
-import { batchReport, traceQuery } from '../trace-chain.js?v=579';
+import { escapeHtml, formatDate, formatDateTime, formatDecimal, formatMoney, showToast } from '../utils.js?v=580';
+import { openModal, closeModal } from '../modal.js?v=580';
+import { printReportElement } from '../report-page-export.js?v=580';
+import { loadTraceGraph } from '../lot-trace.js?v=580';
+import { batchReport, traceQuery } from '../trace-chain.js?v=580';
+
+function norm(v) {
+  return String(v || '').trim().toLocaleLowerCase('he');
+}
 
 const KIND_LABEL = { process: 'חומר בתהליך', product: 'ייצור מוצר' };
 const EDGE_LABEL = { use: 'נכנס למוצר', pull: 'נמשך לחומר אחר', mix: 'ערבוב' };
@@ -112,7 +116,7 @@ export function renderTraceQueryHTML(result) {
 }
 
 /** דוח אצווה (כרטיס סיום). */
-export function renderBatchReportHTML(rep) {
+export function renderBatchReportHTML(rep, { ingredients = null } = {}) {
   const n = rep.node;
   const isProcess = n.kind === 'process';
   const totalProducts = n.products.reduce((s, p) => s + p.qty, 0);
@@ -142,6 +146,18 @@ export function renderBatchReportHTML(rep) {
         <dl class="trace-facts">${facts.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(String(v))}</dd></div>`).join('')}</dl>
         ${n.mixedFrom.length ? `<p class="form-hint">עורבב מ־<span dir="ltr">${n.mixedFrom.map((c) => escapeHtml(c)).join(' + ')}</span></p>` : ''}
       </section>
+      ${ingredients?.length ? `
+      <section class="trace-section">
+        <h4>רכיבים לפי המתכון (לפי המנות שתועדו)</h4>
+        <table class="trace-table">
+          <thead><tr><th>רכיב</th><th>כמות</th><th>מספרי מנה</th></tr></thead>
+          <tbody>${ingredients.map((ing) => {
+    const lots = ownLots.filter((l) => l.material && norm(l.material) === norm(ing.name)).map((l) => l.code);
+    return `<tr><td>${escapeHtml(ing.name)}</td><td>${escapeHtml(ing.qtyLabel)}</td>
+              <td dir="ltr">${lots.length ? lots.map((c) => escapeHtml(c)).join(', ') : '<span class="trace-missing">—</span>'}</td></tr>`;
+  }).join('')}</tbody>
+        </table>
+      </section>` : ''}
       <section class="trace-section">
         <h4>חומרי גלם ומספרי מנה</h4>
         ${lotsTable(ownLots)}
@@ -199,9 +215,17 @@ export async function openBatchReport(runId) {
   try {
     const rep = batchReport(await graph({ fresh: true }), runId);
     if (!rep) { showToast('האצווה לא נמצאה'); return; }
+    let ingredients = null;
+    if (rep.node.kind === 'product') {
+      try {
+        const { computeRunMaterialUsage, formatMaterialUsageQty } = await import('../kitchen-db.js?v=580');
+        const usage = await computeRunMaterialUsage(runId);
+        ingredients = usage.items.map((it) => ({ name: it.name, qtyLabel: formatMaterialUsageQty(it.totalQty, it.unitKind) }));
+      } catch { ingredients = null; }
+    }
     openModal({
       title: `דוח אצווה ${rep.node.code || ''}`,
-      bodyHTML: `<div class="trace-print-scope">${renderBatchReportHTML(rep)}</div>`,
+      bodyHTML: `<div class="trace-print-scope">${renderBatchReportHTML(rep, { ingredients })}</div>`,
       footerHTML: `
         <button type="button" class="btn btn-primary" id="trace-print-btn">🖨 הדפס / PDF</button>
         <button type="button" class="btn btn-secondary" id="trace-close-btn">סגור</button>`,
