@@ -15,7 +15,12 @@ if (!text) process.exit(0);
 const t = text.replace(/\s+/g, ' ');
 const isSqlTool = /^mcp__.*supabase/i.test(tool);
 
-const rules = [
+// SQL rules apply to Supabase MCP calls and to shell commands that actually reach a database
+// (psql, supabase CLI, curl to the REST API). Plain text such as commit messages or PR bodies
+// is not checked for SQL keywords.
+const reachesDb = isSqlTool || /\b(psql|pg_dump|pg_restore|supabase|sqlite3)\b|\.supabase\.co|\/rest\/v1\//i.test(t);
+
+const sqlRules = [
   // ---- destructive SQL (Bash/psql or Supabase MCP) ----
   [/\bdrop\s+(table|schema|database|function|policy|trigger|view)\b/i, 'DROP של אובייקט במסד הנתונים'],
   [/\btruncate\b/i, 'TRUNCATE מוחק טבלה שלמה'],
@@ -25,6 +30,9 @@ const rules = [
   [/\balter\s+table\b[^;]*\bdrop\s+column\b/i, 'מחיקת עמודה'],
   [/\b(disable|no\s+force)\s+row\s+level\s+security\b/i, 'כיבוי RLS'],
   [/\bgrant\b[^;]*\bto\s+anon\b/i, 'מתן הרשאה ל-anon (משתמש לא מחובר)'],
+];
+
+const cliRules = [
   // ---- dangerous CLI ----
   [/\bsupabase\s+db\s+reset\b/i, 'supabase db reset מוחק את המסד'],
   [/\bsupabase\s+(db\s+push|migration\s+repair|projects\s+delete)\b/i, 'שינוי ישיר במסד הענן דרך CLI'],
@@ -42,6 +50,7 @@ if (isSqlTool && /apply_migration|deploy_edge_function|create_branch|delete_bran
   process.exit(2);
 }
 
+const rules = reachesDb ? [...sqlRules, ...cliRules] : cliRules;
 for (const [re, why] of rules) {
   if (re.test(t)) {
     console.error(`חסום ע"י guard-data: ${why}.\nאם זה באמת נחוץ — עצור, הסבר ליוגב מה ולמה, ותן לו להריץ את זה בעצמו אחרי גיבוי ("שמור נקודה טובה" + scripts/backup-db.sh).`);
