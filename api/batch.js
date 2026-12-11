@@ -4,7 +4,7 @@
  *
  * קורא בלבד (GET ל-PostgREST) ורק את האצווה המבוקשת. המזהה הוא UUID אקראי של הסנכרון,
  * כך שאי אפשר לנחש אצוות אחרות. לא מוצגים מחירים, עלויות או שמות עובדים.
- * מפתח: SUPABASE_SERVICE_ROLE_KEY בהגדרות הפרויקט ב-Vercel (צד שרת בלבד).
+ * מפתח: SUPABASE_SECRET_KEY (sb_secret_…) או SUPABASE_SERVICE_ROLE_KEY בהגדרות Vercel (צד שרת בלבד).
  */
 
 const SUPABASE_URL = 'https://ravhjceukjsjfigcqgob.supabase.co';
@@ -155,10 +155,17 @@ function send(res, status, html) {
   res.end(html);
 }
 
+/** מפתח חדש (sb_secret_…) נשלח רק ב-apikey; מפתח JWT ישן גם ב-Authorization. */
+export function batchAuthHeaders(key) {
+  const headers = { apikey: key, Accept: 'application/json' };
+  if (/^eyJ/.test(key)) headers.Authorization = `Bearer ${key}`;
+  return headers;
+}
+
 async function select(key, table, query) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, {
     method: 'GET',
-    headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' },
+    headers: batchAuthHeaders(key),
   });
   if (!r.ok) throw new Error(`${table} ${r.status}`);
   return r.json();
@@ -174,7 +181,7 @@ export default async function handler(req, res) {
     send(res, 404, messagePage(404, 'אצווה לא נמצאה'));
     return;
   }
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  const key = String(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   if (!key) {
     send(res, 503, messagePage(503, 'דף האצווה עוד לא הופעל בשרת'));
     return;
