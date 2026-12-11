@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=570';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=570';
-import { todayISO } from './utils.js?v=570';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=571';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=571';
+import { todayISO } from './utils.js?v=571';
 import {
   getRecipe,
   getRecipes,
@@ -8,7 +8,7 @@ import {
   recipeTotalWeightGrams,
   scaleIngredientsToTargetGrams,
   computeRecipeMaterialsCostFiltered,
-} from './kitchen-db.js?v=570';
+} from './kitchen-db.js?v=571';
 import {
   addDaysToISO,
   expiryStatus,
@@ -33,7 +33,7 @@ import {
   resolveEndQuantities,
   yieldOutsideBand,
   yieldPercent,
-} from './process-materials-math.js?v=570';
+} from './process-materials-math.js?v=571';
 
 export {
   expiryStatus,

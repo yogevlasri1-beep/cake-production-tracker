@@ -1,15 +1,15 @@
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=570';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=571';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=570';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=570';
-import { logAuditEvent } from './audit.js?v=570';
-import { markMetaDeleted } from './sync/id-map.js?v=570';
+} from './validators.js?v=571';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=571';
+import { logAuditEvent } from './audit.js?v=571';
+import { markMetaDeleted } from './sync/id-map.js?v=571';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=570';
+} from './sync/recipe-catalog-repair.js?v=571';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -5373,7 +5373,10 @@ export async function getCombinedPriceHistory(materialId) {
   rows.sort((a, b) => {
     const d = b.effectiveDate.localeCompare(a.effectiveDate);
     if (d !== 0) return d;
-    return (b.createdAt || '').localeCompare(a.createdAt || '');
+    const c = (b.createdAt || '').localeCompare(a.createdAt || '');
+    if (c !== 0) return c;
+    // אותו תאריך ואותה מילישנייה (יצירה + עדכון מחיר מיידי, למשל בייבוא) — הרשומה שנשמרה אחרונה קובעת
+    return (Number(b.id) || 0) - (Number(a.id) || 0);
   });
   return rows;
 }
@@ -6159,7 +6162,10 @@ export async function getPriceHistory(rawMaterialId) {
   rows.sort((a, b) => {
     const d = b.effectiveDate.localeCompare(a.effectiveDate);
     if (d !== 0) return d;
-    return (b.createdAt || '').localeCompare(a.createdAt || '');
+    const c = (b.createdAt || '').localeCompare(a.createdAt || '');
+    if (c !== 0) return c;
+    // אותו תאריך ואותה מילישנייה (יצירה + עדכון מחיר מיידי, למשל בייבוא) — הרשומה שנשמרה אחרונה קובעת
+    return (Number(b.id) || 0) - (Number(a.id) || 0);
   });
   return rows;
 }
