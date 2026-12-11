@@ -42,7 +42,7 @@
    `supabase db reset`, push ל-main, force push, פרסום לפרודקשן.
 3. **הרשאות** (`.claude/settings.json`) — Claude לא קורא קבצי `.env`, ושואל לפני כל push/merge.
 4. **branch + PR** — שום שינוי לא מגיע למטבח בלי שאישרת.
-5. **גיבוי למחשב** — `./scripts/backup-db.sh` (הגדרה חד-פעמית למטה).
+5. **גיבוי שבועי אוטומטי ומוצפן ב-GitHub** — ראו [db-backup.md](db-backup.md). גיבוי ידני למחשב: `./scripts/backup-db.sh`.
 6. **"שמור נקודה טובה"** — הגיבוי שכבר קיים באפליקציה.
 7. **`CLAUDE.md`** — הכללים ש-Claude קורא בכל סשן.
 
