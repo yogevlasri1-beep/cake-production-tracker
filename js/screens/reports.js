@@ -11,33 +11,34 @@ import {
   getManagerShiftNotes, getManagerEmployees, getManagerResponsibilityAreas,
   getDepartmentCleaningLists, getDepartmentCleaningTasks, getTargets,
   getFlowAliasLookup, canonicalFlowIdForRun,
-} from '../db.js?v=583';
+} from '../db.js?v=584';
 import {
   todayISO, formatDate, formatDateHebrew, formatMoney, currentMonth,
   showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatDecimal, formatDuration, runDurationMs, stepDurationMs, formatDateTime, formatProductQuantity,
   addDaysISO,
-} from '../utils.js?v=583';
+} from '../utils.js?v=584';
 import {
   exportProductionExcel, exportProcessExcel, exportCombinedExcel,
   summarizeProcessLogs, monthRange, weekRange,
-} from '../export.js?v=583';
-import { openModal, closeModal } from '../modal.js?v=583';
+} from '../export.js?v=584';
+import { openModal, closeModal } from '../modal.js?v=584';
 import {
   renderSheetsStatusHTML, bindSheetsStatusEvents, exportReportToSheets,
   openSheetsSetupModal,
-} from '../sheets-flow.js?v=583';
-import { isSheetsConfigured } from '../google-sheets.js?v=583';
+} from '../sheets-flow.js?v=584';
+import { isSheetsConfigured } from '../google-sheets.js?v=584';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, productProductionCost,
   mapGetById, sortProductsForReport, compareReportProducts,
   productUnitCost, productLineValue, entryQuantityForProduct,
   metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT,
-} from '../calc.js?v=583';
-import { defaultColorForIndex } from '../chart.js?v=583';
-import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=583';
+} from '../calc.js?v=584';
+import { defaultColorForIndex } from '../chart.js?v=584';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=584';
+import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=584';
 import {
   getPurchaseCategories, getPurchaseItems, PURCHASE_STATUS_LABELS,
-} from '../purchasing-db.js?v=583';
+} from '../purchasing-db.js?v=584';
 
 const MANAGER_PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const MANAGER_TASK_STATUS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
@@ -249,8 +250,8 @@ function buildReportDisplayCardHTML({
     </div>
 
     <div class="card report-flows-card">
-      <div class="card-title">תזרימי יצור — ${escapeHtml(ctx.label)}</div>
-      <p style="font-size:0.78rem;color:var(--text-muted);margin-bottom:10px">תהליכים שהושלמו ותהליכים פעילים · סיכום יצור</p>
+      <div class="card-title">תזרימי מוצר וחומרים בתהליך — ${escapeHtml(ctx.label)}</div>
+      <p style="font-size:0.78rem;color:var(--text-muted);margin-bottom:10px">תזרימי מוצר: סיכום יצור · חומרים בתהליך: בטבלה נפרדת למטה</p>
       ${productionRunsHtml}
     </div>
 
@@ -1144,7 +1145,7 @@ function renderMetricsSummaryGrid(metrics, productMap, { title = 'סיכום כ�
 
 async function buildFlowsReportHTML(productionRuns, productMap, flowsOverview) {
   if (!productionRuns.length) {
-    return '<p class="report-empty">אין תזרימי יצור לתקופה זו</p>';
+    return '<p class="report-empty">אין תזרימי מוצר לתקופה זו</p>';
   }
 
   flowValueDetailStore.clear();
@@ -1239,7 +1240,7 @@ async function buildFlowsReportHTML(productionRuns, productMap, flowsOverview) {
 
 async function buildFlowsDetailReportHTML(productionRuns, ctx, catMap, productMap, groupMap, flowsOverview) {
   if (!productionRuns.length) {
-    return '<p class="report-empty">אין תזרימי יצור לתקופה זו</p>';
+    return '<p class="report-empty">אין תזרימי מוצר לתקופה זו</p>';
   }
 
   const lookup = await getFlowAliasLookup();
@@ -2346,9 +2347,43 @@ function renderProductionRunSummaryHTML(run, metrics, productMap) {
     </div>`;
 }
 
-async function renderProductionRunsHTML(productionRuns, ctx, catMap, productMap, groupMap) {
+/** טבלת אצוות חומר בתהליך — נפרדת מתזרימי המוצר. */
+export function renderMaterialRunsHTML(runs) {
+  const list = (runs || []).filter((r) => isProcessRun(r));
+  if (!list.length) return '';
+  const kg = (v) => (Number(v) > 0 ? `${formatDecimal(v)} ק״ג` : '—');
+  const rows = list.map((run) => {
+    const remaining = processRemainingKg(run);
+    const out = Number(run.outputKg) > 0;
+    const status = run.closedManually || (out && remaining != null && remaining <= 0)
+      ? 'נוצל / נסגר' : (out ? 'מוכן לשימוש' : 'בעבודה');
+    const start = String(run.startedAt || run.date || '').slice(0, 10);
+    const end = String(run.completedAt || '').slice(0, 10);
+    return `<tr>
+      <td class="report-cell-text">${escapeHtml(run.processBatchCode || run.batchNumber || '—')}</td>
+      <td class="report-cell-text">${escapeHtml(run.flowName || '')}</td>
+      <td class="report-cell-num">${start ? formatDate(start) : '—'}</td>
+      <td class="report-cell-num">${end ? formatDate(end) : '—'}</td>
+      <td class="report-cell-num">${kg(run.outputKg)}</td>
+      <td class="report-cell-num">${remaining == null ? '—' : kg(Math.max(0, remaining))}</td>
+      <td class="report-cell-num">${status}</td>
+    </tr>`;
+  }).join('');
+  return `
+    <h4 class="report-preview-heading">🥣 חומרים בתהליך (${list.length})</h4>
+    <div class="report-table-wrap">
+    <table class="report-table">
+      <thead><tr><th>אצווה</th><th>חומר</th><th>התחלה</th><th>סיום</th><th>אחרי עיבוד</th><th>נשאר</th><th>מצב</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    </div>`;
+}
+
+async function renderProductionRunsHTML(allRuns, ctx, catMap, productMap, groupMap) {
+  const productionRuns = (allRuns || []).filter((r) => !isProcessRun(r));
+  const materialsHtml = renderMaterialRunsHTML(allRuns);
   if (!productionRuns.length) {
-    return '<p class="report-empty">אין תזרימי יצור לתקופה זו</p>';
+    return `<p class="report-empty">אין תזרימי מוצר לתקופה זו</p>${materialsHtml}`;
   }
 
   const runsWithMetrics = await Promise.all(productionRuns.map(async (run) => {
@@ -2399,7 +2434,7 @@ async function renderProductionRunsHTML(productionRuns, ctx, catMap, productMap,
         ${renderProductionRunSummaryHTML(run, metrics, productMap)}
       </details>`;
         }).join('')}
-    ${''}`;
+    ${materialsHtml}`;
 }
 
 function buildProductRows(products, totals, categories) {
@@ -2799,7 +2834,7 @@ async function buildWeeklyPreviewHTML(ctx, entries, products, categories, produc
       <h4 class="report-preview-heading">פירוט יומי</h4>
       ${daySections.length ? daySections.join('') : '<p class="report-empty">אין ייצור בשבוע זה</p>'}
 
-      <h4 class="report-preview-heading">תזרימי יצור</h4>
+      <h4 class="report-preview-heading">תזרימי מוצר</h4>
       ${await renderProductionRunsHTML(productionRuns, ctx, catMap, productMap, groupMap)}
 
       <h4 class="report-preview-heading">🍽 תיעוד מנות</h4>
@@ -2863,7 +2898,7 @@ async function buildPreviewHTML(ctx, totals, rows, catSummary, processLogs, proc
       <h4 class="report-preview-heading">פירוט מוצרים</h4>
       ${renderProductionTableHTML(rows, totals, catMap)}
 
-      <h4 class="report-preview-heading">תזרימי יצור</h4>
+      <h4 class="report-preview-heading">תזרימי מוצר</h4>
       ${productionRunsHtml}
 
       <h4 class="report-preview-heading">🍽 תיעוד מנות</h4>
@@ -3524,12 +3559,14 @@ export async function renderReports(container) {
   const sheetsReady = await isSheetsConfigured();
   const flowsOverview = await getAllFlowsOverview();
   const portionNames = collectPortionNamesFromRuns(productionRuns);
+  // דוחות תזרים: תזרימי מוצר בלבד; חומרים בתהליך בטבלה נפרדת בסוף
+  const productFlowRuns = productionRuns.filter((r) => !isProcessRun(r));
   const flowsReportHtml = isFlowsSummary
-    ? await buildFlowsReportHTML(productionRuns, productMap, flowsOverview)
+    ? await buildFlowsReportHTML(productFlowRuns, productMap, flowsOverview) + renderMaterialRunsHTML(productionRuns)
     : isFlowsDetail
-      ? await buildFlowsDetailReportHTML(productionRuns, ctx, catMap, productMap, groupMap, flowsOverview)
+      ? await buildFlowsDetailReportHTML(productFlowRuns, ctx, catMap, productMap, groupMap, flowsOverview) + renderMaterialRunsHTML(productionRuns)
       : isFlowsForecast
-        ? await buildFlowsForecastReportHTML(productionRuns, productMap, flowsOverview, {
+        ? await buildFlowsForecastReportHTML(productFlowRuns, productMap, flowsOverview, {
           mode: ctx.reportType === 'flows-forecast-detail' ? 'detail' : 'summary',
           selectedFlowId: ctx.selectedFlowId || '',
         })

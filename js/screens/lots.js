@@ -1,11 +1,11 @@
 import {
   escapeHtml, formatDate, formatDateTime, showToast,
-} from '../utils.js?v=583';
-import { searchLotTrace } from '../lot-trace.js?v=583';
+} from '../utils.js?v=584';
+import { searchLotTrace } from '../lot-trace.js?v=584';
 import {
   bindBatchReportButtons, recentTraceNodes, renderTraceQueryHTML, runTraceQuery,
-} from './trace-report.js?v=583';
-import { printReportElement } from '../report-page-export.js?v=583';
+} from './trace-report.js?v=584';
+import { printReportElement } from '../report-page-export.js?v=584';
 
 export function lotsMeta() {
   return {
@@ -100,45 +100,41 @@ async function runSearch(container, query) {
   }
 }
 
-const RECENT_FILTERS = [
-  { id: 'all', label: 'הכל' },
-  { id: 'process', label: 'חומרים בתהליך' },
-  { id: 'product', label: 'מוצרים' },
-];
-
-async function renderRecent(container) {
-  const el = container.querySelector('#lots-recent');
-  if (!el) return;
-  const filter = container.dataset.lotsFilter || 'all';
-  try {
-    const nodes = (await recentTraceNodes(400))
-      .filter((n) => filter === 'all' || n.kind === filter)
-      .slice(0, 40);
-    el.innerHTML = `
-      <div class="card">
-        <div class="card-title">אצוות אחרונות</div>
-        <p class="form-hint">לחיצה על 📄 פותחת דוח אצווה מלא להדפסה. 🔎 מציג את כל השרשרת.</p>
-        <div class="trace-filter-row">
-          ${RECENT_FILTERS.map((f) => `<button type="button" class="btn btn-sm ${f.id === filter ? 'btn-primary' : 'btn-secondary'} lots-filter" data-filter="${f.id}">${f.label}</button>`).join('')}
-        </div>
-        ${nodes.length ? `<ul class="trace-recent-list">${nodes.map((n) => `
+function recentNodeItemHTML(n) {
+  return `
           <li>
             <div>
               <strong>${n.code ? `<span dir="ltr">${escapeHtml(n.code)}</span>` : `#${n.runId}`}</strong>
               · ${escapeHtml(n.name)} · ${escapeHtml(formatDate(n.date))}
               ${n.supplierLots.length ? `<span class="trace-chip trace-chip--ok">${n.supplierLots.length} מנות ספק</span>` : '<span class="trace-chip trace-chip--warn">בלי מספרי מנה</span>'}
-              ${n.in.length ? '<span class="trace-chip">חומר בתהליך</span>' : ''}
+              ${n.kind === 'product' && n.in.length ? '<span class="trace-chip">עם חומר בתהליך</span>' : ''}
             </div>
             <div class="trace-recent-actions">
               <button type="button" class="btn btn-secondary btn-sm trace-batch-report-btn" data-run-id="${n.runId}">📄 דוח</button>
               ${n.code ? `<button type="button" class="btn btn-secondary btn-sm lots-search-batch" data-batch="${escapeHtml(n.code)}">🔎</button>` : ''}
             </div>
-          </li>`).join('')}</ul>` : '<p class="form-hint">אין אצוות</p>'}
+          </li>`;
+}
+
+function recentGroupCardHTML(title, hint, nodes, emptyText) {
+  return `
+      <div class="card">
+        <div class="card-title">${title}</div>
+        <p class="form-hint">${hint}</p>
+        ${nodes.length ? `<ul class="trace-recent-list">${nodes.map(recentNodeItemHTML).join('')}</ul>` : `<p class="form-hint">${emptyText}</p>`}
       </div>`;
-    el.querySelectorAll('.lots-filter').forEach((btn) => btn.addEventListener('click', () => {
-      container.dataset.lotsFilter = btn.dataset.filter;
-      renderRecent(container);
-    }));
+}
+
+async function renderRecent(container) {
+  const el = container.querySelector('#lots-recent');
+  if (!el) return;
+  try {
+    const all = await recentTraceNodes(400);
+    const products = all.filter((n) => n.kind !== 'process').slice(0, 25);
+    const materials = all.filter((n) => n.kind === 'process').slice(0, 25);
+    el.innerHTML = `
+      ${recentGroupCardHTML('⚡ אצוות מוצר אחרונות', 'לחיצה על 📄 פותחת דוח אצווה מלא להדפסה. 🔎 מציג את כל השרשרת.', products, 'אין אצוות מוצר')}
+      ${recentGroupCardHTML('🥣 אצוות חומר בתהליך אחרונות', 'בישולים, בצקים ומילויים — ולאן כל אצווה הלכה.', materials, 'אין אצוות חומר בתהליך')}`;
     bindBatchReportButtons(el);
     el.querySelectorAll('.lots-search-batch').forEach((btn) => btn.addEventListener('click', () => {
       const input = container.querySelector('#lots-query');
@@ -162,7 +158,7 @@ function bindResultActions(container, resultsEl) {
         main.dataset.runId = String(runId);
       }
       try {
-        const { navigateToWorkspace } = await import('../app.js?v=583');
+        const { navigateToWorkspace } = await import('../app.js?v=584');
         await navigateToWorkspace('production', 'process');
       } catch (err) {
         showToast(err.message || 'לא ניתן לפתוח תזרים');
@@ -172,7 +168,7 @@ function bindResultActions(container, resultsEl) {
   resultsEl.querySelectorAll('.lots-close-lot').forEach((btn) => {
     btn.addEventListener('click', async () => {
       try {
-        const { closeActiveLot } = await import('../inventory-db.js?v=583');
+        const { closeActiveLot } = await import('../inventory-db.js?v=584');
         await closeActiveLot(btn.dataset.lotId);
         showToast('המנה נסגרה ✓');
         const input = container.querySelector('#lots-query');
