@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>תצוגה: דוח עקיבות</title>
+  <link rel="stylesheet" href="../css/styles.css?v=578">
+  <style>body { padding: 16px; max-width: 900px; margin: 0 auto; }</style>
+</head>
+<body>
+  <div class="card" id="q"></div>
+  <div class="card" id="b"></div>
+  <script src="../js/vendor/dexie.min.js"></script>
+  <script type="module">
+    import { buildTraceGraph, traceQuery, batchReport } from '../js/trace-chain.js?v=578';
+    import { renderTraceQueryHTML, renderBatchReportHTML } from '../js/screens/trace-report.js?v=578';
+    const flows = [{ id: 1, flowKind: 'process', name: 'תפוחים מבושלים', materials: [{ id: 'm1', name: 'תפוח עץ' }, { id: 'm2', name: 'סוכר' }] }];
+    const runs = [
+      { id: 10, flowId: 1, flowKind: 'process', flowName: 'תפוחים מבושלים', processBatchCode: 'P-26335-01', date: '2026-12-01', startedAt: '2026-12-01T06:00:00Z', closedAt: '2026-12-01T09:30:00Z',
+        inputKg: 1500, outputKg: 800, yieldPct: 53.3, inputCost: 15000, costPerKg: 18.75, expiresAt: '2026-12-08',
+        materialLots: [{ materialId: 'm1', lots: [{ code: 'APL-77', kg: 1500 }] }, { materialId: 'm2', lots: [{ code: 'SUG-1', kg: 40 }] }],
+        processAllocations: [{ id: 'a1', productRunId: 30, kg: 300 }, { id: 'a2', productRunId: 31, kg: 250 }],
+        processWaste: [{ kg: 10, reason: 'נשפך' }],
+        steps: [{ stepName: 'קילוף וחיתוך', startedAt: '2026-12-01T06:00:00Z', completedAt: '2026-12-01T07:10:00Z' }, { stepName: 'בישול', startedAt: '2026-12-01T07:10:00Z', completedAt: '2026-12-01T09:30:00Z' }] },
+      { id: 30, flowName: 'שטרודל תפוח', batchNumber: '56', date: '2026-12-03', status: 'completed', processUseCopies: [{ id: 'a1', sourceRunId: 10, kg: 300 }] },
+      { id: 31, flowName: 'שטרודל תפוח', batchNumber: '57', date: '2026-12-04', status: 'completed' },
+    ];
+    const entriesByRun = new Map([[30, [{ productId: 1, quantity: 520 }]], [31, [{ productId: 1, quantity: 430 }, { productId: 2, quantity: 12 }]]]);
+    const productMap = new Map([[1, { name: 'שטרודל תפוח 30' }], [2, { name: 'שטרודל תפוח מיני' }]]);
+    const ingredientBatchesByRun = new Map([[31, [{ packagingBatchNumber: 'FLR-2211', ingredientName: 'קמח', supplierName: 'שטיבל' }]]]);
+    const g = buildTraceGraph({ runs, flows, entriesByRun, productMap, ingredientBatchesByRun });
+    document.getElementById('q').innerHTML = renderTraceQueryHTML(traceQuery(g, 'APL-77')) + renderTraceQueryHTML(traceQuery(g, '57'));
+    document.getElementById('b').innerHTML = renderBatchReportHTML(batchReport(g, 10));
+  </script>
+</body>
+</html>

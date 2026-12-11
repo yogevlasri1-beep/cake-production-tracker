@@ -1,14 +1,14 @@
 /** ייצוא קטלוג מוצרים — HTML + Excel */
 
-import { escapeHtml, formatMoney, productPriceUnitLabel } from './utils.js?v=577';
-import { buildStandaloneReportHtml, saveReportPageAsHtml } from './report-page-export.js?v=577';
-import { loadXLSX } from './xlsx-loader.js?v=577';
+import { escapeHtml, formatMoney, productPriceUnitLabel } from './utils.js?v=578';
+import { buildStandaloneReportHtml, saveReportPageAsHtml } from './report-page-export.js?v=578';
+import { loadXLSX } from './xlsx-loader.js?v=578';
 import {
   formatCatalogAllergens,
   formatCatalogPrice,
   formatCatalogWeight,
   isProductInCatalog,
-} from './product-catalog.js?v=577';
+} from './product-catalog.js?v=578';
 
 async function shareOrDownloadBlob(blob, filename, shareText) {
   const file = new File([blob], filename, { type: blob.type });

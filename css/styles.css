@@ -14873,3 +14873,35 @@ details.card > summary.card-title {
   .plant-cat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .plant-cat-btn:last-child:nth-child(odd) { grid-column: auto; }
 }
+
+/* ─── דוח עקיבות / דוח אצווה ─── */
+.trace-report { font-size: 0.95rem; }
+.trace-report-head { border-bottom: 2px solid var(--border, #ddd); padding-bottom: 8px; margin-bottom: 10px; }
+.trace-report-title { font-size: 1.25rem; font-weight: 700; }
+.trace-report-sub { color: var(--text-muted, #666); margin-top: 2px; }
+.trace-report-stamp { color: var(--text-muted, #666); font-size: 0.8rem; margin-top: 2px; }
+.trace-section { margin: 12px 0; break-inside: avoid; }
+.trace-section h3 { font-size: 1.05rem; margin: 10px 0 4px; }
+.trace-section h4 { font-size: 0.95rem; margin: 10px 0 4px; }
+.trace-table { width: 100%; border-collapse: collapse; margin: 4px 0; }
+.trace-table th, .trace-table td { border: 1px solid var(--border, #ddd); padding: 4px 6px; text-align: start; vertical-align: top; }
+.trace-table th { background: var(--bg-muted, #f5f5f5); font-weight: 600; }
+.trace-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; margin: 0; }
+.trace-facts div { border-bottom: 1px dashed var(--border, #ddd); padding-bottom: 2px; }
+.trace-facts dt { font-size: 0.8rem; color: var(--text-muted, #666); }
+.trace-facts dd { margin: 0; font-weight: 600; }
+.trace-list { margin: 4px 0; padding-inline-start: 20px; }
+.trace-missing { color: var(--danger, #c0392b); }
+.trace-actions-row { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; }
+.trace-filter-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.trace-recent-list { list-style: none; margin: 0; padding: 0; }
+.trace-recent-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border, #eee); }
+.trace-recent-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.trace-chip { display: inline-block; font-size: 0.75rem; padding: 1px 6px; border-radius: 10px; background: var(--bg-muted, #eee); margin-inline-start: 4px; }
+.trace-chip--ok { background: #e3f6e8; color: #1e7b3a; }
+.trace-chip--warn { background: #fff1e0; color: #a05a00; }
+.trace-report-modal { max-width: 860px; width: 95vw; }
+@media print {
+  .report-print-root .trace-actions-row, .report-print-root button { display: none !important; }
+  .report-print-root .trace-table th, .report-print-root .trace-table td { border-color: #999; }
+}

@@ -9,7 +9,9 @@ import {
   computeRunMetrics,
   getProducts,
   getCategories,
-} from './db.js?v=577';
+  isWasteProductionEntry,
+} from './db.js?v=578';
+import { buildTraceGraph } from './trace-chain.js?v=578';
 
 function norm(s) {
   return String(s || '').trim().toLocaleLowerCase('he');
@@ -187,4 +189,38 @@ function describeRunScope(run, catMap, productMap) {
 
 export function lotTraceEmptyHint() {
   return 'חפש מספר אצווה של תזרים, או מספר מנה שנרשם על אריזת חומר גלם.';
+}
+
+/** כל האצוות כגרף עקיבות (ספק → חומר בתהליך → מוצר). */
+export async function loadTraceGraph() {
+  const [runs, products, categories, flows, entries] = await Promise.all([
+    getAllProductionRuns(),
+    getProducts(),
+    getCategories(),
+    db.flows.toArray(),
+    db.productionEntries.toArray(),
+  ]);
+  const productMap = new Map((products || []).map((p) => [Number(p.id), p]));
+  const categoryMap = new Map((categories || []).map((c) => [Number(c.id), c]));
+  const entriesByRun = new Map();
+  for (const e of entries || []) {
+    if (e.runId == null) continue;
+    const rid = Number(e.runId);
+    const list = entriesByRun.get(rid) || [];
+    list.push({
+      productId: e.productId,
+      quantity: e.quantity,
+      isWaste: (() => {
+        const product = productMap.get(Number(e.productId)) || null;
+        return isWasteProductionEntry(e, product, product ? categoryMap.get(Number(product.categoryId)) || null : null);
+      })(),
+    });
+    entriesByRun.set(rid, list);
+  }
+  const ingredientBatchesByRun = new Map();
+  for (const run of runs || []) {
+    const rows = collectRunIngredientBatchTracking(run);
+    if (rows.length) ingredientBatchesByRun.set(Number(run.id), rows);
+  }
+  return buildTraceGraph({ runs, flows, entriesByRun, productMap, ingredientBatchesByRun });
 }
