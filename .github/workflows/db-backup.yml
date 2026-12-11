@@ -1,0 +1,82 @@
+name: Weekly DB backup
+
+# גיבוי שבועי מוצפן של מסד Supabase (מבנה + דאטה + הרשאות).
+# הריפו ציבורי — לכן הקובץ מוצפן (AES-256) לפני שהוא נשמר, ושום דאטה לא מודפסת ללוג.
+# נשמר כ-Artifact ל-90 יום. מדריך: docs/db-backup.md
+#
+# Secrets נדרשים (Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL     — Connection string מסוג "Session pooler" מ-Supabase (עם הסיסמה בפנים)
+#   BACKUP_PASSPHRASE   — סיסמת ההצפנה של הגיבוי (שמורה אצל יוגב; בלעדיה אי אפשר לשחזר)
+
+on:
+  schedule:
+    - cron: '0 1 * * 0'   # כל יום ראשון 01:00 UTC (03:00–04:00 שעון ישראל)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check secrets
+        run: |
+          missing=0
+          [ -n "$SUPABASE_DB_URL" ]   || { echo "::error::חסר secret בשם SUPABASE_DB_URL — ראו docs/db-backup.md"; missing=1; }
+          [ -n "$BACKUP_PASSPHRASE" ] || { echo "::error::חסר secret בשם BACKUP_PASSPHRASE — ראו docs/db-backup.md"; missing=1; }
+          [ ${#BACKUP_PASSPHRASE} -ge 12 ] || { echo "::error::BACKUP_PASSPHRASE קצרה מדי (לפחות 12 תווים)"; missing=1; }
+          exit $missing
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Dump database
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p out
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f out/schema.sql      > /dev/null
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f out/data.sql --data-only --use-copy > /dev/null
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f out/roles.sql --role-only > /dev/null
+          for f in out/*.sql; do
+            [ -s "$f" ] || { echo "::error::קובץ גיבוי ריק: $f"; exit 1; }
+          done
+          grep -q 'sync_products' out/schema.sql || { echo "::error::הגיבוי לא כולל את טבלאות הסנכרון — משהו לא תקין"; exit 1; }
+          echo "schema: $(wc -c < out/schema.sql) bytes, data: $(wc -c < out/data.sql) bytes"
+
+      - name: Encrypt
+        run: |
+          set -euo pipefail
+          umask 077
+          STAMP=$(date -u +%Y-%m-%d)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          tar -czf backup.tar.gz -C out .
+          openssl enc -aes-256-cbc -md sha256 -pbkdf2 -iter 200000 -salt \
+            -in backup.tar.gz -out "db-backup-$STAMP.tar.gz.enc" -pass env:BACKUP_PASSPHRASE
+          # בדיקה שהקובץ המוצפן נפתח עם אותה סיסמה
+          openssl enc -d -aes-256-cbc -md sha256 -pbkdf2 -iter 200000 \
+            -in "db-backup-$STAMP.tar.gz.enc" -pass env:BACKUP_PASSPHRASE | tar -tzf - > /dev/null
+          rm -rf out backup.tar.gz
+          ls -la "db-backup-$STAMP.tar.gz.enc"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-backup-${{ env.STAMP }}
+          path: db-backup-${{ env.STAMP }}.tar.gz.enc
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Summary
+        run: |
+          echo "### ✓ גיבוי מוצפן נשמר — $STAMP" >> "$GITHUB_STEP_SUMMARY"
+          echo "נשמר ל-90 יום. לשחזור: docs/db-backup.md" >> "$GITHUB_STEP_SUMMARY"
