@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=597';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=597';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=597';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=598';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=598';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=598';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -11,8 +11,8 @@ import {
   processRemainingKg,
   removeProcessMaterial,
   updateProcessStep,
-} from '../process-materials.js?v=597';
-import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=597';
+} from '../process-materials.js?v=598';
+import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=598';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -34,11 +34,14 @@ export function setOpenProcessEdit(flowId) {
   }
 }
 
+const SCREEN_MODES = ['start', 'stock', 'build', 'history'];
+
 function screenMode() {
   try {
-    return sessionStorage.getItem(SCREEN_KEY) === 'history' ? 'history' : 'list';
+    const saved = sessionStorage.getItem(SCREEN_KEY);
+    return SCREEN_MODES.includes(saved) ? saved : 'start';
   } catch {
-    return 'list';
+    return 'start';
   }
 }
 
@@ -79,20 +82,146 @@ function materialLabel(row) {
 }
 
 function groupFlows(flows, categories, groups) {
-  const groupName = new Map((groups || []).map((group) => [Number(group.id), group.name]));
+  const groupById = new Map((groups || []).map((group) => [Number(group.id), group]));
   const buckets = new Map();
   for (const flow of flows) {
     const groupId = selectedGroupId(flow, categories);
-    const key = groupId ? String(groupId) : 'none';
+    const group = groupId ? groupById.get(Number(groupId)) : null;
+    const key = group ? String(group.id) : 'none';
     if (!buckets.has(key)) {
       buckets.set(key, {
-        label: groupId ? (groupName.get(Number(groupId)) || 'קטגוריה') : 'בלי קטגוריה',
+        key,
+        label: group ? group.name : 'בלי קטגוריה',
+        order: group ? Number(group.sortOrder ?? 0) : Number.MAX_SAFE_INTEGER,
         flows: [],
       });
     }
     buckets.get(key).flows.push(flow);
   }
-  return [...buckets.values()].sort((a, b) => a.label.localeCompare(b.label, 'he'));
+  for (const bucket of buckets.values()) {
+    bucket.flows.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'he'));
+  }
+  return [...buckets.values()].sort((a, b) => a.order - b.order || a.label.localeCompare(b.label, 'he'));
+}
+
+function isOpenRun(run) {
+  if (run.closedManually) return false;
+  const left = processRemainingKg(run);
+  return left == null || left > 0;
+}
+
+/** אצווה שעדיין בשלבים (לא הסתיימה) — להמשך מהיר. */
+function isRunningNow(run) {
+  return run.status === 'active' && !run.completedAt && !run.closedManually && !run.openingStock;
+}
+
+function searchText(...parts) {
+  return escapeHtml(parts.filter(Boolean).join(' ').toLowerCase());
+}
+
+function quickStartHTML({ flows, runs, categories, groups, steps, today }) {
+  if (!flows.length) {
+    return `<div class="card"><p class="form-hint" style="margin:0">עדיין אין תזרים. עברו ל«בנייה ועריכה» וצרו אחד, למשל תפוחים מבושלים.</p></div>`;
+  }
+  const running = runs.filter(isRunningNow);
+  const flowById = new Map(flows.map((flow) => [Number(flow.id), flow]));
+  const recent = [];
+  for (const run of runs) {
+    const flow = flowById.get(Number(run.flowId));
+    if (flow && !recent.includes(flow)) recent.push(flow);
+    if (recent.length >= 4) break;
+  }
+  const openByFlow = new Map();
+  for (const run of runs) {
+    if (!isOpenRun(run) || isRunningNow(run)) continue;
+    const list = openByFlow.get(Number(run.flowId)) || [];
+    list.push(run);
+    openByFlow.set(Number(run.flowId), list);
+  }
+  const stockLabel = (flowId) => {
+    const open = openByFlow.get(Number(flowId)) || [];
+    if (!open.length) return '';
+    const kg = open.reduce((sum, run) => sum + (processRemainingKg(run) || 0), 0);
+    return `<span class="pm-chip pm-chip--stock">במקרר ${kg > 0 ? `${formatDecimal(kg)} ק״ג` : `${open.length} אצוות`}</span>`;
+  };
+  return `
+    ${running.length ? `
+      <div class="card pm-running">
+        <div class="card-title">⏳ בתהליך עכשיו (${running.length})</div>
+        <ul class="pm-rows">
+          ${running.map((run) => `
+            <li class="pm-row pm-report-row" data-run-id="${run.id}" role="button" tabindex="0">
+              <span class="pm-row-main">
+                <span class="pm-row-name">${escapeHtml(run.flowName || '')}</span>
+                <span class="pm-row-meta">${escapeHtml(run.processBatchCode || run.batchNumber || '')} · שלב ${Number(run.currentStepIndex || 0) + 1}${run.date && run.date !== today ? ` · ${formatDate(run.date)}` : ''}</span>
+              </span>
+              <span class="pm-row-go">המשך ›</span>
+            </li>`).join('')}
+        </ul>
+      </div>` : ''}
+    <div class="pm-search-wrap">
+      <input type="search" id="pm-quick-search" class="pm-search" placeholder="🔍 חיפוש תזרים…" autocomplete="off" enterkeyhint="search">
+    </div>
+    ${recent.length ? `
+      <div class="pm-recent" data-pm-hide-on-search>
+        <span class="pm-recent-title">לאחרונה:</span>
+        ${recent.map((flow) => `<button type="button" class="pm-chip pm-chip--btn pm-start" data-flow-id="${flow.id}">▶ ${escapeHtml(flow.name)}</button>`).join('')}
+      </div>` : ''}
+    ${groupFlows(flows, categories, groups).map((bucket) => `
+      <details class="pm-group" open data-pm-group="${bucket.key}">
+        <summary class="pm-group-head"><span>${escapeHtml(bucket.label)}</span><span class="pm-group-count">${bucket.flows.length}</span></summary>
+        <ul class="pm-rows">
+          ${bucket.flows.map((flow) => {
+            const flowSteps = steps.get(flow.id) || [];
+            return `
+            <li class="pm-row pm-quick-row" data-pm-flow="${flow.id}" data-search="${searchText(flow.name, bucket.label, ...(flow.materials || []).map((row) => row.name))}">
+              <span class="pm-row-main">
+                <span class="pm-row-name">${escapeHtml(flow.name)}</span>
+                <span class="pm-row-meta">${flowSteps.length ? `${flowSteps.length} שלבים` : '<span class="pm-warn">אין שלבים</span>'}${flow.shelfLifeDays ? ` · ${flow.shelfLifeDays} ימי תוקף` : ''} ${stockLabel(flow.id)}</span>
+              </span>
+              <button type="button" class="btn btn-secondary btn-sm pm-opening" data-flow-id="${flow.id}" title="אצווה שכבר במקרר">🧊</button>
+              <button type="button" class="btn btn-primary btn-sm pm-start" data-flow-id="${flow.id}"${flowSteps.length ? '' : ' disabled'}>▶ התחל</button>
+              <div class="pm-opening-panel hidden" id="pm-opening-${flow.id}">
+                <div class="pm-opening-fields">
+                  <input type="number" class="pm-opening-kg" min="0.001" step="0.001" inputmode="decimal" placeholder="ק״ג במקרר">
+                  <input type="number" class="pm-opening-cost" min="0" step="0.01" inputmode="decimal" placeholder="עלות (רשות)">
+                  <button type="button" class="btn btn-primary btn-sm pm-opening-save" data-flow-id="${flow.id}">שמור</button>
+                </div>
+                <p class="form-hint" style="margin:4px 0 0">אצווה שכבר מוכנה במקרר — רק משקל, בלי שלבים.</p>
+              </div>
+            </li>`;
+          }).join('')}
+        </ul>
+      </details>`).join('')}
+    <p class="form-hint pm-no-results hidden" id="pm-no-results">אין תזרים שמתאים לחיפוש.</p>`;
+}
+
+function stockHTML({ runs, categories, groups, today }) {
+  const open = runs.filter((run) => isOpenRun(run) && !isRunningNow(run));
+  if (!open.length) return '<div class="card"><p class="form-hint" style="margin:0">אין כרגע חומרים במקרר.</p></div>';
+  const groupName = new Map((groups || []).map((group) => [Number(group.id), group.name]));
+  const categoryGroup = new Map((categories || []).map((category) => [Number(category.id), category.groupId]));
+  const sorted = [...open].sort((a, b) => String(a.expiresAt || '9999').localeCompare(String(b.expiresAt || '9999')));
+  return `
+    <p class="form-hint">לפי תוקף — מה שצריך לנצל קודם למעלה. לחיצה פותחת את האצווה.</p>
+    <ul class="pm-rows card">
+      ${sorted.map((run) => {
+        const left = processRemainingKg(run);
+        const status = run.expiresAt ? expiryStatus(run.expiresAt, today) : '';
+        const group = groupName.get(Number(run.categoryGroupId || categoryGroup.get(Number(run.categoryId))));
+        return `
+        <li class="pm-row pm-report-row" data-run-id="${run.id}" role="button" tabindex="0">
+          <span class="pm-row-main">
+            <span class="pm-row-name">${escapeHtml(run.flowName || '')}</span>
+            <span class="pm-row-meta">${escapeHtml(run.processBatchCode || run.batchNumber || '')}${group ? ` · ${escapeHtml(group)}` : ''}</span>
+          </span>
+          <span class="pm-row-side">
+            <strong>${left != null ? `${formatDecimal(left)} ק״ג` : 'בלי משקל'}</strong>
+            <span class="pm-expiry pm-expiry--${status || 'none'}">${escapeHtml(expiryLabel(run, today))}</span>
+          </span>
+        </li>`;
+      }).join('')}
+    </ul>`;
 }
 
 function historyTable(runs, categories, groups, today) {
@@ -159,33 +288,15 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
     : 'עדיין אין שלבים';
   const materials = flow.materials || [];
   return `
-    <div class="card" data-pm-flow="${flow.id}">
-      <div class="card-title">${escapeHtml(flow.name)}</div>
-      <p class="form-hint" style="margin-top:0">
-        ${escapeHtml(stepLine)}
-        ${flow.shelfLifeDays ? ` · ${flow.shelfLifeDays} ימי תוקף` : ''}
-        ${flow.expectedYieldPct ? ` · תפוקה רגילה ${formatDecimal(flow.expectedYieldPct)}%` : ''}
-        ${average != null ? ` · ממוצע ${formatMoney(average)} לק״ג` : ''}
-      </p>
-      ${materials.length ? `<p class="form-hint">${materials.map((row) => escapeHtml(row.name)).join(' · ')}</p>` : ''}
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-        <button type="button" class="btn btn-primary btn-sm pm-start" data-flow-id="${flow.id}">התחל אצווה</button>
-        <button type="button" class="btn btn-secondary btn-sm pm-opening" data-flow-id="${flow.id}">אצווה שכבר במקרר</button>
-        <button type="button" class="btn btn-secondary btn-sm pm-edit" data-flow-id="${flow.id}">בניית תזרים</button>
-      </div>
-      <div class="pm-opening-panel hidden" id="pm-opening-${flow.id}">
-        <div class="form-group">
-          <label>כמה ק״ג יש עכשיו במקרר</label>
-          <input type="number" class="pm-opening-kg" min="0.001" step="0.001" inputmode="decimal" placeholder="למשל 12.5">
-        </div>
-        <div class="form-group">
-          <label>עלות כוללת, אם ידועה</label>
-          <input type="number" class="pm-opening-cost" min="0" step="0.01" inputmode="decimal" placeholder="אפשר להשאיר ריק">
-        </div>
-        <button type="button" class="btn btn-primary btn-sm pm-opening-save" data-flow-id="${flow.id}">שמור אצווה מהמקרר</button>
-      </div>
-      ${openRuns.length ? `<p class="form-hint">פתוח: ${openRuns.map((run) => `${escapeHtml(run.processBatchCode || run.batchNumber)} · ${processRemainingKg(run) == null ? 'בלי משקל יציאה' : `${formatDecimal(processRemainingKg(run))} ק״ג`}`).join(' · ')}</p>` : ''}
-      <div class="pm-edit-panel${editing ? '' : ' hidden'}" id="pm-edit-${flow.id}">
+    <details class="pm-build-item" data-pm-flow="${flow.id}"${editing ? ' open' : ''}>
+      <summary class="pm-row pm-build-head">
+        <span class="pm-row-main">
+          <span class="pm-row-name">${escapeHtml(flow.name)}</span>
+          <span class="pm-row-meta">${escapeHtml(stepLine)}${flow.expectedYieldPct ? ` · תפוקה ${formatDecimal(flow.expectedYieldPct)}%` : ''}${average != null ? ` · ${formatMoney(average)} לק״ג` : ''}${openRuns.length ? ` · ${openRuns.length} פתוחות` : ''}</span>
+        </span>
+        <span class="pm-row-go">עריכה ›</span>
+      </summary>
+      <div class="pm-edit-panel" id="pm-edit-${flow.id}">
         <div class="form-group">
           <label>קטגוריה</label>
           <select class="pm-edit-category">${categoryOptions(groups, selectedGroupId(flow, categories))}</select>
@@ -263,45 +374,21 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
           <button type="button" class="btn btn-danger btn-sm pm-delete" data-flow-id="${flow.id}">מחק תזרים</button>
         </div>
       </div>
-    </div>`;
+    </details>`;
 }
 
-export async function renderProcessWorkspaceHTML() {
-  const [flows, runs, recipes, categories, groups, rawMaterials, suppliers] = await Promise.all([
-    listProcessFlows(),
-    listProcessRuns(),
-    getRecipes(),
-    getCategories(),
-    getCategoryGroups(),
-    getRawMaterials(),
-    getSuppliers(),
-  ]);
-  const catalog = supplierCatalog(rawMaterials, suppliers);
-  const overview = await getAllFlowsOverview();
-  const productFlows = overview.filter((flow) => !isProcessFlow(flow));
-  const today = todayISO();
-  const mode = screenMode();
-  const steps = new Map();
-  for (const flow of flows) steps.set(flow.id, await getFlowStepsForFlow(flow.id));
-  const grouped = groupFlows(flows, categories, groups);
+const SCREEN_TABS = [
+  { id: 'start', label: '▶ הפעלה' },
+  { id: 'stock', label: '🧊 במקרר' },
+  { id: 'build', label: '🛠 בנייה ועריכה' },
+  { id: 'history', label: '📋 היסטוריה' },
+];
 
+function newFlowFormHTML({ flows, groups, recipes }) {
   return `
-    <div class="section-header">
-      <h2 style="font-size:1rem">חומרי גלם בתהליך</h2>
-    </div>
-    <div class="flow-scope-tabs" role="tablist" aria-label="תצוגת חומרים">
-      <button type="button" class="flow-scope-tab pm-screen${mode !== 'history' ? ' active' : ''}" data-pm-screen="list">תזרימים</button>
-      <button type="button" class="flow-scope-tab pm-screen${mode === 'history' ? ' active' : ''}" data-pm-screen="history">היסטוריה</button>
-    </div>
-    ${mode === 'history' ? `
-      <div class="card">
-        <div class="card-title">כל האצוות</div>
-        ${historyTable(runs, categories, groups, today)}
-      </div>` : `
-      <script type="application/json" id="pm-supplier-catalog">${JSON.stringify(catalog).replace(/</g, '\\u003c')}</script>
-      <p class="form-hint">מתכון הוא התחלה, לא חובה. אפשר לבנות תזרים ולהוסיף אליו חומרים מהספק, או למשוך אצווה מתזרים חומר אחר.</p>
-      <${flows.length ? 'details' : 'div'} class="card">
+      <${flows.length ? 'details' : 'div'} class="card pm-new-flow">
         <${flows.length ? 'summary' : 'div'} class="card-title">${flows.length ? '＋ ' : ''}תזרים חדש</${flows.length ? 'summary' : 'div'}>
+        <p class="form-hint">מתכון הוא התחלה, לא חובה. אפשר לבנות תזרים ולהוסיף אליו חומרים מהספק, או למשוך אצווה מתזרים חומר אחר.</p>
         <div class="form-group">
           <label for="pm-new-category">קטגוריה כללית</label>
           <select id="pm-new-category">${categoryOptions(groups, '')}</select>
@@ -328,27 +415,117 @@ export async function renderProcessWorkspaceHTML() {
           <p class="form-hint">רק בשלב בישול או אפייה. סטייה של יותר מ־20% מבקשת אישור.</p>
         </div>
         <button type="button" class="btn btn-primary" id="pm-create" style="width:100%">צור תזרים</button>
-      </${flows.length ? 'details' : 'div'}>
-      ${grouped.length ? grouped.map((bucket) => `
-        <h3 style="font-size:0.95rem;margin:12px 0 6px">${escapeHtml(bucket.label)}</h3>
-        ${bucket.flows.map((flow) => flowCard(flow, {
-          steps: steps.get(flow.id) || [],
-          productFlows,
-          recipes,
-          categories,
-          groups,
-          otherFlows: flows.filter((item) => Number(item.id) !== Number(flow.id)),
-          openRuns: runs.filter((run) => Number(run.flowId) === Number(flow.id) && !run.closedManually && (processRemainingKg(run) == null || processRemainingKg(run) > 0)),
-          average: null,
-        })).join('')}`).join('') : '<div class="card"><p class="form-hint">עדיין אין תזרים. צור אחד למעלה, למשל תפוחים מבושלים.</p></div>'}
-    `}`;
+      </${flows.length ? 'details' : 'div'}>`;
+}
+
+export async function renderProcessWorkspaceHTML(forcedMode) {
+  const [flows, runs, recipes, categories, groups] = await Promise.all([
+    listProcessFlows(),
+    listProcessRuns(),
+    getRecipes(),
+    getCategories(),
+    getCategoryGroups(),
+  ]);
+  const today = todayISO();
+  const mode = SCREEN_MODES.includes(forcedMode) ? forcedMode : screenMode();
+  const steps = new Map();
+  for (const flow of flows) steps.set(flow.id, await getFlowStepsForFlow(flow.id));
+  const stockCount = runs.filter((run) => isOpenRun(run) && !isRunningNow(run)).length;
+
+  let body = '';
+  if (mode === 'history') {
+    body = `
+      <input type="search" id="pm-history-search" class="pm-search" placeholder="🔍 חיפוש לפי חומר או אצווה…" autocomplete="off">
+      <div class="card">
+        <div class="card-title">כל האצוות</div>
+        ${historyTable(runs, categories, groups, today)}
+      </div>`;
+  } else if (mode === 'stock') {
+    body = stockHTML({ runs, categories, groups, today });
+  } else if (mode === 'build') {
+    const [rawMaterials, suppliers, overview] = await Promise.all([getRawMaterials(), getSuppliers(), getAllFlowsOverview()]);
+    const catalog = supplierCatalog(rawMaterials, suppliers);
+    const productFlows = overview.filter((flow) => !isProcessFlow(flow));
+    body = `
+      <script type="application/json" id="pm-supplier-catalog">${JSON.stringify(catalog).replace(/</g, '\\u003c')}</script>
+      ${newFlowFormHTML({ flows, groups, recipes })}
+      ${flows.length ? '<p class="form-hint">לחיצה על תזרים פותחת את העריכה שלו.</p>' : ''}
+      ${groupFlows(flows, categories, groups).map((bucket) => `
+        <details class="pm-group" open>
+          <summary class="pm-group-head"><span>${escapeHtml(bucket.label)}</span><span class="pm-group-count">${bucket.flows.length}</span></summary>
+          <div class="pm-rows">
+          ${bucket.flows.map((flow) => flowCard(flow, {
+            steps: steps.get(flow.id) || [],
+            productFlows,
+            recipes,
+            categories,
+            groups,
+            otherFlows: flows.filter((item) => Number(item.id) !== Number(flow.id)),
+            openRuns: runs.filter((run) => Number(run.flowId) === Number(flow.id) && isOpenRun(run)),
+            average: null,
+          })).join('')}
+          </div>
+        </details>`).join('')}`;
+  } else {
+    body = quickStartHTML({ flows, runs, categories, groups, steps, today });
+  }
+
+  return `
+    <div class="pm-tabs" role="tablist" aria-label="תצוגת חומרים">
+      ${SCREEN_TABS.map((tab) => `
+        <button type="button" role="tab" class="pm-tab pm-screen${mode === tab.id ? ' active' : ''}" data-pm-screen="${tab.id}" aria-selected="${mode === tab.id}">
+          ${tab.label}${tab.id === 'stock' && stockCount ? ` <span class="pm-tab-badge">${stockCount}</span>` : ''}
+        </button>`).join('')}
+    </div>
+    ${body}`;
 }
 
 export function bindProcessFlowBuilder(container, rerender) {
   container.querySelectorAll('.pm-screen').forEach((btn) => {
     btn.addEventListener('click', () => {
-      try { sessionStorage.setItem(SCREEN_KEY, btn.dataset.pmScreen === 'history' ? 'history' : 'list'); } catch { /* ignore */ }
+      const next = SCREEN_MODES.includes(btn.dataset.pmScreen) ? btn.dataset.pmScreen : 'start';
+      try { sessionStorage.setItem(SCREEN_KEY, next); } catch { /* ignore */ }
       rerender();
+    });
+  });
+
+  const quickSearch = container.querySelector('#pm-quick-search');
+  quickSearch?.addEventListener('input', () => {
+    const q = quickSearch.value.trim().toLowerCase();
+    let shown = 0;
+    container.querySelectorAll('.pm-group').forEach((group) => {
+      let groupShown = 0;
+      group.querySelectorAll('.pm-quick-row').forEach((row) => {
+        const hit = !q || String(row.dataset.search || '').includes(q);
+        row.classList.toggle('hidden', !hit);
+        if (hit) groupShown += 1;
+      });
+      group.classList.toggle('hidden', !groupShown);
+      if (q && groupShown) group.open = true;
+      shown += groupShown;
+    });
+    container.querySelectorAll('[data-pm-hide-on-search]').forEach((el) => el.classList.toggle('hidden', !!q));
+    container.querySelector('#pm-no-results')?.classList.toggle('hidden', shown > 0);
+  });
+  quickSearch?.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    const visible = [...container.querySelectorAll('.pm-quick-row:not(.hidden)')];
+    if (visible.length === 1) visible[0].querySelector('.pm-start')?.click();
+  });
+
+  const historySearch = container.querySelector('#pm-history-search');
+  historySearch?.addEventListener('input', () => {
+    const q = historySearch.value.trim().toLowerCase();
+    container.querySelectorAll('tr.pm-report-row').forEach((row) => {
+      row.classList.toggle('hidden', !!q && !row.textContent.toLowerCase().includes(q));
+    });
+  });
+
+  container.querySelectorAll('details.pm-build-item').forEach((item) => {
+    item.addEventListener('toggle', () => {
+      if (item.open) setOpenProcessEdit(item.dataset.pmFlow);
+      else if (String(openEditId()) === String(item.dataset.pmFlow)) setOpenProcessEdit('');
     });
   });
 
