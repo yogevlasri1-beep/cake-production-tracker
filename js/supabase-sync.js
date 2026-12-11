@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=595';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=596';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=595';
+} from './supabase-backup.js?v=596';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -31,7 +31,7 @@ import {
   OWNED_CHILD_COLLECTIONS,
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
-} from './sync/collections.js?v=595';
+} from './sync/collections.js?v=596';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -87,19 +87,19 @@ import {
   shouldRepushRecentProductionRow,
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
-} from './sync/cloud-first.js?v=595';
+} from './sync/cloud-first.js?v=596';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=595';
+} from './sync/catalog-identity.js?v=596';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=595';
+} from './sync/category-groups-repair.js?v=596';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -110,7 +110,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=595';
+} from './sync/recipe-catalog-repair.js?v=596';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -122,7 +122,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=595';
+} from './sync/restore-lock.js?v=596';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -132,18 +132,18 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=595';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=595';
-import { createRealtimeDoorbell } from './sync/realtime.js?v=595';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=595';
+} from './sync/id-map.js?v=596';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=596';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=596';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=596';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
   isTransientAuthError,
   forceRefreshSession,
   getCurrentUserRole,
-} from './auth.js?v=595';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=595';
+} from './auth.js?v=596';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=596';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -382,6 +382,118 @@ export async function repairMissingCloudRuns({ force = false } = {}) {
   return result;
 }
 
+const CLOUD_RUN_REASON_TEXT = {
+  missing: 'לא בענן',
+  'before-restore': 'לא בענן · מלפני השחזור האחרון',
+  'no-batch': 'לא בענן · בלי מספר אצווה',
+  'id-used-by-other': 'המזהה שלה בענן שייך לאצווה אחרת',
+  'same-batch-in-cloud': 'אצווה עם אותו מספר ותאריך כבר בענן',
+  'deleted-in-cloud': 'נמחקה בענן',
+  'local-deleted': 'מסומנת כמחוקה במכשיר',
+};
+
+/**
+ * בדיקה (קריאה בלבד): אצוות במכשיר הזה שאין להן עותק תקין בענן, ולמה.
+ * sendable = אפשר לשלוח בלי לדרוס אצווה אחרת ובלי לשכפל.
+ */
+export async function diagnoseCloudRuns() {
+  const cfg = await getSupabaseBackupConfig();
+  if (!cfg.supabaseUrl || !cfg.anonKey) throw new Error('Supabase לא מוגדר');
+  const cloud = new Map();
+  let after = null;
+  for (let page = 0; page < 50; page++) {
+    let path = `/${tableOf('productionRuns')}?kitchen_id=eq.${encodeURIComponent(KITCHEN_ID)}`
+      + '&select=id,deleted_at,batch:payload->>batchNumber,date:payload->>date&order=id.asc&limit=1000';
+    if (after) path += `&id=gt.${after}`;
+    const rows = await supabaseFetch(cfg, path);
+    if (!Array.isArray(rows) || !rows.length) break;
+    for (const row of rows) {
+      cloud.set(row.id, {
+        id: row.id,
+        deleted_at: row.deleted_at || null,
+        batch: row.batch ?? row.payload?.batchNumber ?? '',
+        date: row.date ?? row.payload?.date ?? '',
+      });
+    }
+    after = rows[rows.length - 1].id;
+    if (rows.length < 1000) break;
+  }
+  const byBatchDate = new Map();
+  for (const row of cloud.values()) byBatchDate.set(`${String(row.batch || '').trim()}|${row.date || ''}`, row);
+  const restore = await getSetting(CLOUD_RESTORE_KEY);
+  const floorDate = String(restore?.at || '').slice(0, 10) || null;
+  const out = [];
+  for (const run of await db.productionRuns.toArray()) {
+    const meta = await getMetaByLocal('productionRuns', String(run.id));
+    const batch = String(run.batchNumber || '').trim();
+    const own = meta?.syncId ? cloud.get(meta.syncId) : null;
+    let reason = null;
+    if (own) {
+      const sameRun = String(own.batch || '').trim() === batch && (own.date || '') === (run.date || '');
+      if (!sameRun) reason = 'id-used-by-other';
+      else if (own.deleted_at && !meta?.deletedAt) reason = 'deleted-in-cloud';
+      else continue; // תקין
+    } else if (meta?.deletedAt) {
+      reason = 'local-deleted';
+    } else if (batch && byBatchDate.has(`${batch}|${run.date || ''}`)) {
+      reason = 'same-batch-in-cloud';
+    } else if (!batch) {
+      reason = 'no-batch';
+    } else if (floorDate && String(run.date || '') < floorDate) {
+      reason = 'before-restore';
+    } else {
+      reason = 'missing';
+    }
+    out.push({
+      id: run.id,
+      batch,
+      date: run.date || '',
+      flowName: run.flowName || '',
+      status: run.status || '',
+      reason,
+      reasonText: CLOUD_RUN_REASON_TEXT[reason] || reason,
+      syncId: meta?.syncId || null,
+      sendable: ['missing', 'before-restore', 'no-batch', 'id-used-by-other'].includes(reason),
+    });
+  }
+  return { floorDate, cloudRuns: cloud.size, localRuns: await db.productionRuns.count(), problems: out };
+}
+
+/**
+ * שליחה ידנית של אצווה אחת (מהבדיקה למעלה) + השלבים / רישומי הייצור / בדיקות שלה.
+ * מזהה שתפוס בענן ע״י אצווה אחרת — מקבלת מזהה חדש (לא דורסים את האחרת).
+ */
+export async function sendRunToCloud(runId) {
+  const diag = await diagnoseCloudRuns();
+  const item = diag.problems.find((p) => Number(p.id) === Number(runId));
+  if (!item) return { sent: false, reason: 'ok' };
+  if (!item.sendable) return { sent: false, reason: item.reason };
+  if (item.reason === 'id-used-by-other') {
+    await db.syncMeta.where('[collection+localKey]').equals(['productionRuns', String(runId)]).delete();
+  }
+  const cfg = await getSupabaseBackupConfig();
+  await enqueueUpsert('productionRuns', String(runId));
+  let queued = 1;
+  for (const c of MISSING_RUN_CHILD_COLLECTIONS) {
+    if (!db[c]) continue;
+    const cloudIds = await fetchAllCloudIds(cfg, c);
+    const rows = (await db[c].toArray()).filter((row) => Number(row.runId) === Number(runId));
+    for (const row of rows) {
+      const meta = await getMetaByLocal(c, String(row.id));
+      if (meta?.deletedAt) continue;
+      if (meta?.syncId && cloudIds.has(meta.syncId) && item.reason !== 'id-used-by-other') continue;
+      if (item.reason === 'id-used-by-other' && meta?.syncId && cloudIds.has(meta.syncId)) {
+        // הרשומה בענן שייכת לאצווה האחרת — לרשומה שלנו מזהה חדש
+        await db.syncMeta.where('[collection+localKey]').equals([c, String(row.id)]).delete();
+      }
+      await enqueueUpsert(c, String(row.id));
+      queued++;
+    }
+  }
+  await flushSyncQueue();
+  return { sent: true, queued };
+}
+
 function startMissingRunsRepairOnce() {
   if (missingRunsRepairStarted) return;
   missingRunsRepairStarted = true;
@@ -472,7 +584,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=595');
+    const { showToast } = await import('./utils.js?v=596');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
