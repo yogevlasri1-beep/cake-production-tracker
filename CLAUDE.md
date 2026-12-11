@@ -31,7 +31,8 @@
   - גיבויים בענן: טבלת `app_backups` (נקודות `kind=good` / `safety-*`).
 - **Auth:** Supabase Auth, `js/auth.js`, הרשאות לפי תפקיד ב-`js/permissions.js` + `profiles.workspace_access`.
 - **מסכים:** `js/screens/*.js`, נטענים lazy מ-`js/app.js`. עמדות מוגדרות ב-`js/workspaces.js`.
-- **קבצים בשורש** (`app.js`, `db.js` וכו' בשורש הריפו) הם עותקים ישנים — הקוד החי נמצא ב-`js/`.
+- **בשורש** נשארו רק `index.html`, `sw.js`, `manifest.json`, `vercel.json` וקבצי הגדרה. כל הקוד ב-`js/`,
+  עיצוב ב-`css/`, אייקונים ב-`icons/`, סקריפטים ב-`scripts/`. (העותקים הישנים בשורש נמחקו ב-11.12.)
 
 ## פריסה
 
@@ -83,4 +84,4 @@
 
 - ב-`backup/local-main-2026-12-11` (מקומי בלבד) שמורים 2 commits ישנים שלא הגיעו ל-GitHub, כולל
   migration `restore_anon_sync_access` שפותח מחדש גישת anon — **לא להחיל** בלי לדבר עם יוגב.
-- `cake-production-tracker-vercel.zip`, `dist-vercel/` — ארטיפקטים ישנים, ב-gitignore.
+- `dist-vercel/` — ארטיפקט ישן, ב-gitignore.
