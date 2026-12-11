@@ -1,8 +1,8 @@
-import { test, testAsync, assertEqual, assertOk, assertApprox, flushTests } from './runner.js?v=584';
+import { test, testAsync, assertEqual, assertOk, assertApprox, flushTests } from './runner.js?v=585';
 import {
   isValidISODate, sanitizeQuantity, sanitizeMoney, sanitizeName, sanitizeRecipeQuantity, roundMoney,
   sanitizeProductId,
-} from '../js/validators.js?v=584';
+} from '../js/validators.js?v=585';
 import {
   pct, pctDisplay, computeProductionTotals, computeReportRows,
   computeProcessSummary, weekRange, monthRange, sumEntryQuantities,
@@ -10,18 +10,18 @@ import {
   auditProductionData, sumCategoryTotals, buildProductMap, sortProductsForReport,
   isWasteProductionRecord, metricsProductionValueBreakdown, productLineValue,
   computeProductProfitability, LOW_MARGIN_PCT, findStaleOpenRuns, suggestRunFinishTime,
-} from '../js/calc.js?v=584';
+} from '../js/calc.js?v=585';
 import {
   errorMessageOf, shouldIgnoreClientError, clientErrorFingerprint, buildClientErrorRow, groupClientErrors,
-} from '../js/error-reporter.js?v=584';
-import { parseDate, parseQuantity, detectAndParse, parseImportFile } from '../js/import.js?v=584';
-import { enrichBackupData, summarizeBackupData, formatBackupSummary, countBackupRuns, describeBackupRestorePreview } from '../js/backup.js?v=584';
+} from '../js/error-reporter.js?v=585';
+import { parseDate, parseQuantity, detectAndParse, parseImportFile } from '../js/import.js?v=585';
+import { enrichBackupData, summarizeBackupData, formatBackupSummary, countBackupRuns, describeBackupRestorePreview } from '../js/backup.js?v=585';
 import {
   UNAMBIGUOUS_SUPPLIER_LINKS,
   planSupplierLinkRepair,
   applySupplierLinkRepair,
   hasNumericSupplierId,
-} from '../js/repair-supplier-links.js?v=584';
+} from '../js/repair-supplier-links.js?v=585';
 import {
   buildSupabaseRestUrl,
   buildSupabaseHeaders,
@@ -29,8 +29,8 @@ import {
   normalizeSupabaseUrl,
   isPrimaryBackupDevice,
   canUploadToSupabase,
-} from '../js/supabase-backup.js?v=584';
-import { isAutoBackupDue, shouldSaveLastLocalCopy } from '../js/backup-service.js?v=584';
+} from '../js/supabase-backup.js?v=585';
+import { isAutoBackupDue, shouldSaveLastLocalCopy } from '../js/backup-service.js?v=585';
 import {
   backupKindLabel,
   catalogDriftWarning,
@@ -42,22 +42,22 @@ import {
   protectedBackupFileName,
   safetyKindForAction,
   selectBackupsToPrune,
-} from '../js/backup-guard.js?v=584';
-import { inspectCatalogDuplicates, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../js/data-health.js?v=584';
+} from '../js/backup-guard.js?v=585';
+import { inspectCatalogDuplicates, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../js/data-health.js?v=585';
 import {
   pickStableSyncId,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
   catalogRowsFromCloud,
-} from '../js/sync/catalog-identity.js?v=584';
+} from '../js/sync/catalog-identity.js?v=585';
 import {
   inferCategoryGroupName,
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from '../js/sync/category-groups-repair.js?v=584';
+} from '../js/sync/category-groups-repair.js?v=585';
 import {
   inferRecipeCategoryName, canonicalRecipeCategoryId, categoryNameForRecipe,
   planMissingRecipeCategoryRestore, planMissingRecipeGroupRestore,
@@ -66,7 +66,7 @@ import {
   assignOrphanRecipesToCategories, filterRestoredRecipeCatalogLayout,
   planExtraLocalRecipeCatalogRows, canonicalUserCategoryName,
   buildRecipesCatalogLayout, countLayoutRecipes, planRecipeCategoryHomeRemap,
-} from '../js/sync/recipe-catalog-repair.js?v=584';
+} from '../js/sync/recipe-catalog-repair.js?v=585';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_TTL_MS,
@@ -81,38 +81,38 @@ import {
   latestOtherDeviceAt,
   formatRestoreModeWarning,
   cloudTableWipePath,
-} from '../js/sync/restore-lock.js?v=584';
-import { normalizeRecipeImportKey, resolveRecipeBaking, normalizeBakingProfileFields, computePricePerKg, computePackagePrice, packageWeightKgFromGrams, packageWeightGramsFromKg, rawMaterialPricingFromPerKg, normalizeMaterialKey, pickHighestPricedMaterial, pickRecipeDefaultMaterial, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, computeIngredientLineCost, computeRecipeMaterialsCostFiltered, getIngredientPriceSource, isProductRecipesCostSource, getMaterialPurchasePricePerKg, getMaterialEffectivePricePerKg, isFreeMaterial, getRecipeProductYieldInfo, scaleRecipeIngredientsForProductCount, recipeScaleRatioForProductCount, scaleRecipeIngredients, scaleIngredientsToTargetGrams, recipeTotalWeightGrams, buildRecipePortionPresetFields, formatSubdivisionWeight, gramsFromSubdivisionKg, buildMergedMaterialSynonyms, materialFieldFillPatch, shouldPreserveMaterialAsSupplierOffer, classifyMaterialsForMerge, pickMergeRecipeDefaultId, getMaterialPortionProductIds, buildProductProfileCompleteness, inferAllergensFromName, sanitizeProductAllergenIds, sanitizeProductAllergensMode, productAllergenLabel, formatProductShelfLife, resolveProductShelfLifeFields, resolveProductStorageConditionId, productStorageConditionLabel, inferRawMaterialSupplierRole, sanitizeSku, sanitizeMaterialNotes, sanitizeMinOrderQty, materialMatchesSearch, sanitizeBarcode, sanitizeMaterialBarcodes, getMaterialBarcodes, sameNumericId, compareSupplierCategories, isUntaggedRecipeVersionId, sameRecipeVersionId, homeRecipeVersionId, ingredientBelongsToRecipeVersion, planRecipeVersionIngredientRepair, addMaterialUsageToMap, formatMaterialUsageQty, groupMaterialUsageByCategory, isFullRecipeCompositionWeight, resolveRecipeUsagePerUnitGrams } from '../js/kitchen-db.js?v=584';
-import { materialLastUpdatedAt, packUnitsFromUsageQty, pickDefaultSupplierOffer, buildSupplierUsageOrderRows, formatWhatsAppUsageOrderText, normalizeWhatsAppPhone, buildWhatsAppSendUrl, listSupplierWhatsAppContacts, planMaterialMerge, clusterMaterialRows, sanitizeSkuVariants, getMaterialSkuLines } from '../js/kitchen-db.js?v=584';
-import { formatDateTime, formatDate, todayISO, todayDateButtonHTML, wrapDateInputWithToday, bindTodayDateButtons } from '../js/utils.js?v=584';
-import { shouldApplyRemote, orderedCollections, COLLECTION_TABLE, SYNC_ORDER, isSyncCollection, rowFingerprint, rowDedupeFingerprint, catalogMatchKey, buildCatalogNameMaps, POLYMORPHIC_FKS, ARRAY_FKS, OWNED_CHILD_COLLECTIONS, FLOW_TEMPLATE_PURGE_COLLECTIONS, shouldRetargetChildOnParentDedupe } from '../js/sync/collections.js?v=584';
-import { applyCloudFirstToCloudRow, canUploadLocalDatabase, CLOUD_CUTOVER_KEY, CLOUD_RESTORE_PULL_VERSION, cloudCutoverMarkerPresent, cloudRestoreMarkerPresent, cutoverRowUpdatedAt, entriesWithLocalProducts, isCloudFirstEnabled, localDatabaseHasRecords, mergeCatalogRecord, pickProductionProductId, planAdoptCloudFirst, planAppendOnlyPush, planCloudFirstCutover, planCloudJoin, planRestoreJoin, planCutoverSnapshot, planCloudFirstWrite, planDemoteForeignCutover, planLiveSyncAlwaysOn, planLiveSyncTick, planRestoreBackupReplaceCloud, planManualLiveSync, planPullToRefresh, planPullToRefreshGesture, pullToRefreshRubberPx, PULL_TO_REFRESH_THRESHOLD_PX, formatManualLiveSyncToast, planReleaseStaleHoldPulls, FULL_PULL_INTERVAL_MS, HIDDEN_PULL_INTERVAL_MS, PRODUCTION_PULL_INTERVAL_MS, planProductionHistoryPull, planProductionHistoryUpload, planProductionLabelPush, PRODUCTION_HISTORY_COLLECTIONS, PRODUCTION_LABEL_VERSION, PRODUCTION_PULL_VERSION, PRODUCTION_REPUSH_VERSION, cloudUpdatedAtForSentHistory, localISODate, planRecentProductionRepush, recentProductionDateFloor, recentProductionPullSince, shouldRepushRecentProductionRow, toCloudUpdatedAt, planReaderSync, planReaderQueueSend, planReaderCloudWrite, formatReaderSyncStatus, planReaderBlockedDanger } from '../js/sync/cloud-first.js?v=584';
-import { nestedScrollTopBetween, eventClientPoint, shouldIgnorePtrTarget, planPtrFingerMove, PTR_PULL_START_PX } from '../js/pull-to-refresh.js?v=584';
-import { CATALOG_ALL_CAT, isCatalogAllCat, resolveSupplierMatCat, catalogFilterCatId } from '../js/screens/suppliers.js?v=584';
-import { supplierCategoryRoleKey, classifyLiveSyncError, formatLiveSyncErrorForUi, isCloudWipeAllowed, PULL_PAGE_SIZE, buildCollectionPullPath, PULL_OVERLAP_MS, PULL_UNMEASURED_OVERLAP_MS, incrementalPullSince, noteServerClock, getServerClockOffsetMs, syncNowISO, collapseQueueItems, isLocalOnlySetting } from '../js/supabase-sync.js?v=584';
+} from '../js/sync/restore-lock.js?v=585';
+import { normalizeRecipeImportKey, resolveRecipeBaking, normalizeBakingProfileFields, computePricePerKg, computePackagePrice, packageWeightKgFromGrams, packageWeightGramsFromKg, rawMaterialPricingFromPerKg, normalizeMaterialKey, pickHighestPricedMaterial, pickRecipeDefaultMaterial, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, computeIngredientLineCost, computeRecipeMaterialsCostFiltered, getIngredientPriceSource, isProductRecipesCostSource, getMaterialPurchasePricePerKg, getMaterialEffectivePricePerKg, isFreeMaterial, getRecipeProductYieldInfo, scaleRecipeIngredientsForProductCount, recipeScaleRatioForProductCount, scaleRecipeIngredients, scaleIngredientsToTargetGrams, recipeTotalWeightGrams, buildRecipePortionPresetFields, formatSubdivisionWeight, gramsFromSubdivisionKg, buildMergedMaterialSynonyms, materialFieldFillPatch, shouldPreserveMaterialAsSupplierOffer, classifyMaterialsForMerge, pickMergeRecipeDefaultId, getMaterialPortionProductIds, buildProductProfileCompleteness, inferAllergensFromName, sanitizeProductAllergenIds, sanitizeProductAllergensMode, productAllergenLabel, formatProductShelfLife, resolveProductShelfLifeFields, resolveProductStorageConditionId, productStorageConditionLabel, inferRawMaterialSupplierRole, sanitizeSku, sanitizeMaterialNotes, sanitizeMinOrderQty, materialMatchesSearch, sanitizeBarcode, sanitizeMaterialBarcodes, getMaterialBarcodes, sameNumericId, compareSupplierCategories, isUntaggedRecipeVersionId, sameRecipeVersionId, homeRecipeVersionId, ingredientBelongsToRecipeVersion, planRecipeVersionIngredientRepair, addMaterialUsageToMap, formatMaterialUsageQty, groupMaterialUsageByCategory, isFullRecipeCompositionWeight, resolveRecipeUsagePerUnitGrams } from '../js/kitchen-db.js?v=585';
+import { materialLastUpdatedAt, packUnitsFromUsageQty, pickDefaultSupplierOffer, buildSupplierUsageOrderRows, formatWhatsAppUsageOrderText, normalizeWhatsAppPhone, buildWhatsAppSendUrl, listSupplierWhatsAppContacts, planMaterialMerge, clusterMaterialRows, sanitizeSkuVariants, getMaterialSkuLines } from '../js/kitchen-db.js?v=585';
+import { formatDateTime, formatDate, todayISO, todayDateButtonHTML, wrapDateInputWithToday, bindTodayDateButtons } from '../js/utils.js?v=585';
+import { shouldApplyRemote, orderedCollections, COLLECTION_TABLE, SYNC_ORDER, isSyncCollection, rowFingerprint, rowDedupeFingerprint, catalogMatchKey, buildCatalogNameMaps, POLYMORPHIC_FKS, ARRAY_FKS, OWNED_CHILD_COLLECTIONS, FLOW_TEMPLATE_PURGE_COLLECTIONS, shouldRetargetChildOnParentDedupe } from '../js/sync/collections.js?v=585';
+import { applyCloudFirstToCloudRow, canUploadLocalDatabase, CLOUD_CUTOVER_KEY, CLOUD_RESTORE_PULL_VERSION, cloudCutoverMarkerPresent, cloudRestoreMarkerPresent, cutoverRowUpdatedAt, entriesWithLocalProducts, isCloudFirstEnabled, localDatabaseHasRecords, mergeCatalogRecord, pickProductionProductId, planAdoptCloudFirst, planAppendOnlyPush, planCloudFirstCutover, planCloudJoin, planRestoreJoin, planCutoverSnapshot, planCloudFirstWrite, planDemoteForeignCutover, planLiveSyncAlwaysOn, planLiveSyncTick, planRestoreBackupReplaceCloud, planManualLiveSync, planPullToRefresh, planPullToRefreshGesture, pullToRefreshRubberPx, PULL_TO_REFRESH_THRESHOLD_PX, formatManualLiveSyncToast, planReleaseStaleHoldPulls, FULL_PULL_INTERVAL_MS, HIDDEN_PULL_INTERVAL_MS, PRODUCTION_PULL_INTERVAL_MS, planProductionHistoryPull, planProductionHistoryUpload, planProductionLabelPush, PRODUCTION_HISTORY_COLLECTIONS, PRODUCTION_LABEL_VERSION, PRODUCTION_PULL_VERSION, PRODUCTION_REPUSH_VERSION, cloudUpdatedAtForSentHistory, localISODate, planRecentProductionRepush, recentProductionDateFloor, recentProductionPullSince, shouldRepushRecentProductionRow, toCloudUpdatedAt, planReaderSync, planReaderQueueSend, planReaderCloudWrite, formatReaderSyncStatus, planReaderBlockedDanger } from '../js/sync/cloud-first.js?v=585';
+import { nestedScrollTopBetween, eventClientPoint, shouldIgnorePtrTarget, planPtrFingerMove, PTR_PULL_START_PX } from '../js/pull-to-refresh.js?v=585';
+import { CATALOG_ALL_CAT, isCatalogAllCat, resolveSupplierMatCat, catalogFilterCatId } from '../js/screens/suppliers.js?v=585';
+import { supplierCategoryRoleKey, classifyLiveSyncError, formatLiveSyncErrorForUi, isCloudWipeAllowed, PULL_PAGE_SIZE, buildCollectionPullPath, PULL_OVERLAP_MS, PULL_UNMEASURED_OVERLAP_MS, incrementalPullSince, noteServerClock, getServerClockOffsetMs, syncNowISO, collapseQueueItems, isLocalOnlySetting } from '../js/supabase-sync.js?v=585';
 import {
   AUTH_RECONNECT_MESSAGE,
   jwtExpiryMs,
   sessionNeedsRefresh,
   isTransientAuthError,
   canOpenAppWithStoredSession,
-} from '../js/auth.js?v=584';
+} from '../js/auth.js?v=585';
 import {
   fetchWithTimeout,
   AUTH_FETCH_TIMEOUT_MS,
   SYNC_FETCH_TIMEOUT_MS,
-} from '../js/fetch-timeout.js?v=584';
+} from '../js/fetch-timeout.js?v=585';
 import {
   parsePackageWeightGrams, isSkipSheetName, detectSupplierSheetFormat, parseSupplierSheetRows,
   parseQuantityUnit, detectHeaderlessPriceListFormat, parseHeaderlessPriceListRows,
   detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../js/supplier-import.js?v=584';
-import { parseRecipesFromDocumentXml } from '../js/recipe-import.js?v=584';
-import { normalizeImportUnit } from '../js/recipe-import.js?v=584';
-import { normalizeRecipeUnitKind } from '../js/kitchen-db.js?v=584';
-import { productUnitCost, productProductionCost } from '../js/calc.js?v=584';
+} from '../js/supplier-import.js?v=585';
+import { parseRecipesFromDocumentXml } from '../js/recipe-import.js?v=585';
+import { normalizeImportUnit } from '../js/recipe-import.js?v=585';
+import { normalizeRecipeUnitKind } from '../js/kitchen-db.js?v=585';
+import { productUnitCost, productProductionCost } from '../js/calc.js?v=585';
 import {
   looseInvoiceName, normalizeSku, guessPriceBasis, extractPackageKgFromName,
   invoiceComparablePrices, compareInvoicePrice, scoreMaterialMatch,
@@ -122,21 +122,21 @@ import {
   collectMaterialUpgradeFromLine, findExistingSupplierForInvoice,
   computeInvoicePricePreview, guessMaterialKindFromLine, resolveInvoiceCategoryId,
   priceBasisLabel, materialKindLabel,
-} from '../js/invoice-match.js?v=584';
-import { catalogForAi, invoiceParsePrompt, GEMINI_INVOICE_MODEL, GEMINI_INVOICE_FALLBACK_MODELS, geminiGenerateContentUrl, formatGeminiInvoiceError, isGeminiCapacityError, shouldTryNextGeminiModel, generateGeminiInvoiceJson, parseMaterialGroupResponse, suggestMaterialGroups, normalizeParsedInvoice } from '../js/invoice-ai.js?v=584';
-import { isFlowsReportType, isManagerReportType, normalizeReportType, groupRunsByFlow, filterProductionHistoryEntries, productIdsForHistoryScope, sortProductionHistoryEntries, managerRecordInDateRange, filterManagerTasksByRange, buildPnlDailyRows, sumProcessSummaryQty } from '../js/screens/reports.js?v=584';
-import { runStepsAllCompleted, findNextIncompleteStepIndex, parseNumericBatchNumber, computeNextBatchNumber, isProductWasteCategory, isWasteProductionEntry, computeRunMetrics, PRODUCT_WASTE_CATEGORY_NAME, uniqueProductsByName, uniqueFlowsByName, productsForFlowRun, categoryIdsForFlowRun, relatedSizeCategories, categoriesForFlowLayout, productMatchesFlowName, productsMatchingFlowName, idsEqual, idKey, mapGetById, buildFlowAliasLookup, canonicalFlowIdForRun, flowIdsForCanonical, buildProductsCatalogLayout, findLayoutCategory, overviewFlowsFromRows, uniqueHistoryFlowOptions } from '../js/db.js?v=584';
+} from '../js/invoice-match.js?v=585';
+import { catalogForAi, invoiceParsePrompt, GEMINI_INVOICE_MODEL, GEMINI_INVOICE_FALLBACK_MODELS, geminiGenerateContentUrl, formatGeminiInvoiceError, isGeminiCapacityError, shouldTryNextGeminiModel, generateGeminiInvoiceJson, parseMaterialGroupResponse, suggestMaterialGroups, normalizeParsedInvoice } from '../js/invoice-ai.js?v=585';
+import { isFlowsReportType, isManagerReportType, normalizeReportType, groupRunsByFlow, filterProductionHistoryEntries, productIdsForHistoryScope, sortProductionHistoryEntries, managerRecordInDateRange, filterManagerTasksByRange, buildPnlDailyRows, sumProcessSummaryQty } from '../js/screens/reports.js?v=585';
+import { runStepsAllCompleted, findNextIncompleteStepIndex, parseNumericBatchNumber, computeNextBatchNumber, isProductWasteCategory, isWasteProductionEntry, computeRunMetrics, PRODUCT_WASTE_CATEGORY_NAME, uniqueProductsByName, uniqueFlowsByName, productsForFlowRun, categoryIdsForFlowRun, relatedSizeCategories, categoriesForFlowLayout, productMatchesFlowName, productsMatchingFlowName, idsEqual, idKey, mapGetById, buildFlowAliasLookup, canonicalFlowIdForRun, flowIdsForCanonical, buildProductsCatalogLayout, findLayoutCategory, overviewFlowsFromRows, uniqueHistoryFlowOptions } from '../js/db.js?v=585';
 import {
   formatProcessBatchCode, isProcessBatchCode, julianDayCode, processRemainingKg,
   foldStepWeights, processFlowConflict, processStepLosesWeight, resolveEndQuantities, resolveNamedRow,
   validateProcessWeights, yieldOutsideBand, yieldPercent, rollingCostPerKg, kgFromOutputPercent,
-} from '../js/process-materials-math.js?v=584';
-import { resolvePortionRefs } from '../js/portion-resolve.js?v=584';
-import { collectRecentLots, recentLotsFor } from '../js/recent-lots.js?v=584';
-import { buildTraceGraph, traceQuery, batchReport, splitLotText, supplierLotsOfRun } from '../js/trace-chain.js?v=584';
-import { haccpRoleLabel, HACCP_STEPS, evaluateCcpDecisionTree, formatCriticalLimit, haccpMonitorMethodLabel, haccpMonitorFrequencyLabel, haccpProductDispositionLabel, haccpVerificationMethodLabel, haccpVerificationFrequencyLabel, haccpDocKindLabel, haccpDocFormatLabel, haccpPrpTopicLabel, haccpPrpStatusLabel, HACCP_PRP_TOPICS, haccpMonitorLogResultLabel, buildHaccpTeamRoleCoverage } from '../js/haccp-db.js?v=584';
-import { buildHaccpPlanPrintHtml } from '../js/haccp-print.js?v=584';
-import { WORKSPACES } from '../js/workspaces.js?v=584';
+} from '../js/process-materials-math.js?v=585';
+import { resolvePortionRefs } from '../js/portion-resolve.js?v=585';
+import { collectRecentLots, recentLotsFor } from '../js/recent-lots.js?v=585';
+import { buildTraceGraph, traceQuery, batchReport, splitLotText, supplierLotsOfRun } from '../js/trace-chain.js?v=585';
+import { haccpRoleLabel, HACCP_STEPS, evaluateCcpDecisionTree, formatCriticalLimit, haccpMonitorMethodLabel, haccpMonitorFrequencyLabel, haccpProductDispositionLabel, haccpVerificationMethodLabel, haccpVerificationFrequencyLabel, haccpDocKindLabel, haccpDocFormatLabel, haccpPrpTopicLabel, haccpPrpStatusLabel, HACCP_PRP_TOPICS, haccpMonitorLogResultLabel, buildHaccpTeamRoleCoverage } from '../js/haccp-db.js?v=585';
+import { buildHaccpPlanPrintHtml } from '../js/haccp-print.js?v=585';
+import { WORKSPACES } from '../js/workspaces.js?v=585';
 import {
   emptyPlant,
   seedDepartments,
@@ -149,19 +149,19 @@ import {
   menuHintFromSummary,
   normalizePlant,
   intervalLabel,
-} from '../js/plant-db.js?v=584';
-import { userRoleLabel, userStatusLabel } from '../js/auth.js?v=584';
-import { sanitizeAuditPayload, auditActionLabel, auditEntityLabel, formatAuditSnapshotSummary } from '../js/audit.js?v=584';
+} from '../js/plant-db.js?v=585';
+import { userRoleLabel, userStatusLabel } from '../js/auth.js?v=585';
+import { sanitizeAuditPayload, auditActionLabel, auditEntityLabel, formatAuditSnapshotSummary } from '../js/audit.js?v=585';
 import {
   serializeCell, rowsToAoa, uniqueSheetName, listDataTables, buildDataTablesWorkbookSpec, DATA_TABLE_LABELS,
-} from '../js/data-tables-export.js?v=584';
-import { resolveDownloadFilename } from '../js/download.js?v=584';
+} from '../js/data-tables-export.js?v=585';
+import { resolveDownloadFilename } from '../js/download.js?v=585';
 import {
   allowedWorkspaces, canAccessWorkspace, canAccessScreen, canAccessHaccpStep, canAccessRecipeTab, canAccessBackupFull, canManageAccounts,
   canEditRecipes, canManageFlows, canAdjustInventory,
   sanitizeWorkspaceAccess, defaultWorkspacesForRole, workspaceLabel,
-} from '../js/permissions.js?v=584';
-import { lotTraceEmptyHint } from '../js/lot-trace.js?v=584';
+} from '../js/permissions.js?v=585';
+import { lotTraceEmptyHint } from '../js/lot-trace.js?v=585';
 import {
   signedAmountForCategory,
   requireManualPeriod,
@@ -176,7 +176,7 @@ import {
   FINANCE_IMPORT_HARD_MAX_LINES,
   FINANCE_CATEGORIES,
   FINANCE_RESTORE_WIPE_QUESTION,
-} from '../js/finance-db.js?v=584';
+} from '../js/finance-db.js?v=585';
 import {
   detectCsvEncoding,
   parseCsvText,
@@ -187,7 +187,7 @@ import {
   mergeColumnMappingByReportType,
   FINANCE_COLUMN_ROLES,
   FINANCE_ENCODINGS,
-} from '../js/finance-import.js?v=584';
+} from '../js/finance-import.js?v=585';
 
 export async function runAllTests() {
   /* validators */
@@ -2372,7 +2372,7 @@ export async function runAllTests() {
   });
 
   test('inventoryMovementKindLabel', async () => {
-    const { inventoryMovementKindLabel, formatWhatsAppGapOrderText } = await import('../js/inventory-db.js?v=584');
+    const { inventoryMovementKindLabel, formatWhatsAppGapOrderText } = await import('../js/inventory-db.js?v=585');
     assertEqual(inventoryMovementKindLabel('receive'), 'קבלה');
     assertEqual(inventoryMovementKindLabel('issue'), 'ניפוק');
     assertEqual(inventoryMovementKindLabel('set'), 'הגדרה');
@@ -2385,7 +2385,7 @@ export async function runAllTests() {
   });
 
   test('receiveShortageToInventory — דורש מזהה', async () => {
-    const { receiveShortageToInventory } = await import('../js/inventory-db.js?v=584');
+    const { receiveShortageToInventory } = await import('../js/inventory-db.js?v=585');
     let threw = false;
     try {
       await receiveShortageToInventory(null);
@@ -2397,7 +2397,7 @@ export async function runAllTests() {
   });
 
   test('previewProductionStockIssue — דורש מספר מנות', async () => {
-    const { previewProductionStockIssue, formatProductionIssueConfirm } = await import('../js/inventory-db.js?v=584');
+    const { previewProductionStockIssue, formatProductionIssueConfirm } = await import('../js/inventory-db.js?v=585');
     let threw = false;
     try {
       await previewProductionStockIssue({ portionCount: 0 });
@@ -2546,7 +2546,7 @@ export async function runAllTests() {
   });
 
   test('HACCP — כלי בניית תכנית מיוצאים', async () => {
-    const mod = await import('../js/haccp-db.js?v=584');
+    const mod = await import('../js/haccp-db.js?v=585');
     assertOk(typeof mod.buildHaccpPlanDraft === 'function');
     assertOk(typeof mod.getHaccpPlanReadiness === 'function');
     assertOk(typeof mod.cloneHaccpPlan === 'function');
@@ -2573,7 +2573,7 @@ export async function runAllTests() {
   });
 
   test('HACCP — תבניות מאפייה לפי סוג', async () => {
-    const mod = await import('../js/haccp-db.js?v=584');
+    const mod = await import('../js/haccp-db.js?v=585');
     const ids = mod.HACCP_BAKERY_TEMPLATES.map((t) => t.id).sort().join(',');
     assertEqual(ids, 'cakes,creams,doughs,general');
     for (const t of mod.HACCP_BAKERY_TEMPLATES) {
@@ -2586,7 +2586,7 @@ export async function runAllTests() {
   });
 
   test('HACCP — דשבורד חריגות מסנן וממיין', async () => {
-    const mod = await import('../js/haccp-db.js?v=584');
+    const mod = await import('../js/haccp-db.js?v=585');
     const now = Date.parse('2026-08-06T12:00:00');
     const dash = mod.buildHaccpDeviationDashboard([
       {
@@ -2626,7 +2626,7 @@ export async function runAllTests() {
   });
 
   test('HACCP — אשף נועל שלבים לפי מוכנות', async () => {
-    const mod = await import('../js/haccp-db.js?v=584');
+    const mod = await import('../js/haccp-db.js?v=585');
     const emptyReady = {
       items: mod.HACCP_WIZARD_STEPS.map((stepId) => ({
         stepId,
@@ -3666,7 +3666,7 @@ export async function runAllTests() {
   });
 
   test('getBackupScopeId — מזהה קבוע לשחזור אחרי מחיקה', async () => {
-    const { getBackupScopeId, BACKUP_SCOPE_ID } = await import('../js/supabase-backup.js?v=584');
+    const { getBackupScopeId, BACKUP_SCOPE_ID } = await import('../js/supabase-backup.js?v=585');
     assertEqual(getBackupScopeId(), BACKUP_SCOPE_ID);
     assertEqual(BACKUP_SCOPE_ID, 'yitzur');
   });
@@ -4041,7 +4041,7 @@ export async function runAllTests() {
   });
 
   test('תזרים חומר — כמות בסוף מוצגת אחרי השלבים', async () => {
-    const { processEndQuantityHTML } = await import('../js/screens/process-materials-ui.js?v=584');
+    const { processEndQuantityHTML } = await import('../js/screens/process-materials-ui.js?v=585');
     const recipeHtml = processEndQuantityHTML({
       fromRecipe: true,
       recipeKg: 4.2,
@@ -4063,7 +4063,7 @@ export async function runAllTests() {
   });
 
   test('תזרים חומר — מסך הבנייה כולל קטגוריה והיסטוריה', async () => {
-    const { renderProcessWorkspaceHTML, supplierSearchHits } = await import('../js/screens/process-flow-workspace.js?v=584');
+    const { renderProcessWorkspaceHTML, supplierSearchHits } = await import('../js/screens/process-flow-workspace.js?v=585');
     const html = await renderProcessWorkspaceHTML();
     assertOk(html.includes('id="pm-new-category"') || html.includes('pm-new-category'));
     assertOk(html.includes('היסטוריה'));
@@ -5337,9 +5337,9 @@ export async function runAllTests() {
   });
 
   test('מעקב שגיאות — שגיאה זהה מזוהה גם בגרסה אחרת, ושורה נחתכת לגבולות', () => {
-    const a = clientErrorFingerprint('boom', 'Error: boom\n    at f (https://x/js/db.js?v=584:10:5)');
-    const b = clientErrorFingerprint('boom', 'Error: boom\n    at f (https://x/js/db.js?v=584:10:5)');
-    const c = clientErrorFingerprint('boom', 'Error: boom\n    at g (https://x/js/calc.js?v=584:3:1)');
+    const a = clientErrorFingerprint('boom', 'Error: boom\n    at f (https://x/js/db.js?v=585:10:5)');
+    const b = clientErrorFingerprint('boom', 'Error: boom\n    at f (https://x/js/db.js?v=585:10:5)');
+    const c = clientErrorFingerprint('boom', 'Error: boom\n    at g (https://x/js/calc.js?v=585:3:1)');
     assertEqual(a, b);
     assertOk(a !== c);
     const row = buildClientErrorRow({ message: 'x'.repeat(5000), stack: 's'.repeat(9000), repeatCount: 0 });
@@ -5555,6 +5555,37 @@ export async function runAllTests() {
     assertEqual(old.at.toISOString(), '2026-12-04T10:00:00.000Z', 'הפעולה האחרונה (כולל שעה עם Z)');
     const bare = suggestRunFinishTime({ startedAt: '2026-11-05T13:15:32' }, { nowMs: now });
     assertEqual(bare.at.getTime(), new Date(2026, 10, 5, 13, 15, 32).getTime(), 'בלי פעולות — שעת ההתחלה');
+  });
+
+  test('דף אצווה ציבורי — תצוגה, מספרי מנה, בלי מחירים, בריחה מ-HTML', async () => {
+    const { renderBatchPageHTML, collectBatchLots, isBatchId } = await import('../api/batch.js');
+    assertEqual(isBatchId('0b6f1c9e-2d3a-4c5b-8e7f-1a2b3c4d5e6f'), true, 'uuid');
+    assertEqual(isBatchId('127'), false, 'מספר מקומי לא עובר');
+    assertEqual(isBatchId("x' or 1=1"), false, 'קלט זדוני');
+    const run = {
+      batchNumber: '127', flowName: 'פלטות <b>בסבוסה</b>', status: 'active', productId: 'p-uuid',
+      startedAt: '2026-12-03T15:03:00', inputCost: 999, costPerKg: 77,
+      runPortionLogs: [{ ingredientBatches: [
+        { name: 'סוכר', supplierName: 'לויאני', packagingBatchNumber: '53583' },
+        { name: 'סוכר', packagingBatchNumber: '53583' },
+        { name: 'קמח', packagingBatchNumber: '' },
+      ] }],
+    };
+    const steps = [
+      { stepIndex: 1, stepName: 'אפייה', status: 'pending' },
+      { stepIndex: 0, stepName: 'בצק', status: 'completed', completedAt: '2026-12-03T16:00:00',
+        portionBatches: [{ ingredientBatches: [{ name: 'סולת', packagingBatchNumber: 'S-9' }] }] },
+    ];
+    const lots = collectBatchLots(run, steps);
+    assertEqual(lots.map((l) => `${l.name}:${l.codes.join('+')}`).join(' | '), 'סוכר:53583 | סולת:S-9', 'מספרי מנה בלי כפילויות');
+    const html = renderBatchPageHTML({ run, steps, entries: [{ productId: 'p-uuid', quantity: 192 }], productNames: new Map([['p-uuid', 'פלטה סולת']]) });
+    assertOk(html.includes('פלטות &lt;b&gt;בסבוסה&lt;/b&gt;'), 'HTML מוברח');
+    assertOk(html.includes('תצוגה בלבד'), 'תצוגה בלבד');
+    assertOk(html.includes('בעבודה · 1/2 שלבים'), 'סטטוס');
+    assertOk(html.indexOf('בצק') < html.indexOf('אפייה'), 'שלבים לפי סדר');
+    assertOk(html.includes('פלטה סולת') && html.includes('192'), 'ייצור');
+    assertOk(!html.includes('999') && !html.includes('77') && !html.includes('₪'), 'בלי מחירים ועלויות');
+    assertOk(html.includes('noindex'), 'לא באינדקס של גוגל');
   });
 
   await flushTests();

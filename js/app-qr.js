@@ -94,6 +94,20 @@ export async function createAppQrDataUrl(url = getAppShareUrl(), { cellSize = 8,
   };
 }
 
+/** QR לכתובת מדויקת (בלי נרמול לשורש האפליקציה) — לברקוד אצווה. */
+export async function createQrDataUrl(text, { cellSize = 8, margin = 4 } = {}) {
+  const qrcode = await loadQrGenerator();
+  const qr = qrcode(0, 'M');
+  qr.addData(String(text || ''));
+  qr.make();
+  return qr.createDataURL(cellSize, margin);
+}
+
+/** כתובת דף אצווה ציבורי (תצוגה בלבד) לפי מזהה הענן של האצווה. */
+export function batchPublicUrl(syncId) {
+  return `${PRODUCTION_APP_URL}b/${syncId}`;
+}
+
 /** הורדה / Share של ה-QR כ-PNG (באייפון: שמירה לגלריה דרך Share) */
 export async function downloadAppQrImage(dataUrl, filename = 'yogevcake-app-qr.png') {
   const safeName = filename.endsWith('.png') ? filename : `${filename}.png`;
