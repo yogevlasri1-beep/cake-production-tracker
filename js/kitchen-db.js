@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=596';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=596';
+import { resolvePortionRefs } from './portion-resolve.js?v=597';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=597';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=596';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=596';
-import { logAuditEvent } from './audit.js?v=596';
-import { markMetaDeleted } from './sync/id-map.js?v=596';
+} from './validators.js?v=597';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=597';
+import { logAuditEvent } from './audit.js?v=597';
+import { markMetaDeleted } from './sync/id-map.js?v=597';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=596';
+} from './sync/recipe-catalog-repair.js?v=597';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -513,13 +513,19 @@ export async function unlinkBakingProfileScope(profileId, scopeType, scopeId) {
     .delete();
 }
 
+/** שיוך שמצביע על פרופיל אפייה שנמחק (או מזהה שלא תורגם) — מדלגים, לא קורסים. */
+async function bakingProfileOfLink(link) {
+  const pid = sanitizeProductId(link?.bakingProfileId);
+  return pid ? db.bakingProfiles.get(pid) : null;
+}
+
 export async function resolveBakingProfileForProduct(productId) {
   const pid = sanitizeProductId(productId);
   if (!pid) return null;
 
   const directLink = await db.bakingProfileProducts.where('productId').equals(pid).first();
   if (directLink) {
-    const profile = await db.bakingProfiles.get(directLink.bakingProfileId);
+    const profile = await bakingProfileOfLink(directLink);
     if (profile) {
       return {
         profile,
@@ -540,7 +546,7 @@ export async function resolveBakingProfileForProduct(productId) {
     .equals([BAKING_SCOPE_CATEGORY, product.categoryId])
     .first();
   if (catScope) {
-    const profile = await db.bakingProfiles.get(catScope.bakingProfileId);
+    const profile = await bakingProfileOfLink(catScope);
     const category = await db.categories.get(product.categoryId);
     if (profile) {
       return {
@@ -561,7 +567,7 @@ export async function resolveBakingProfileForProduct(productId) {
       .equals([BAKING_SCOPE_GROUP, category.groupId])
       .first();
     if (groupScope) {
-      const profile = await db.bakingProfiles.get(groupScope.bakingProfileId);
+      const profile = await bakingProfileOfLink(groupScope);
       const group = await db.categoryGroups.get(category.groupId);
       if (profile) {
         return {
