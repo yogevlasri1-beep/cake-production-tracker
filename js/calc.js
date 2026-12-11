@@ -1,4 +1,4 @@
-import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=582';
+import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=583';
 
 export { roundMoney };
 
@@ -579,4 +579,32 @@ export function findStaleOpenRuns(runs = [], nowMs = Date.now(), days = 2) {
     out.push({ run, isProcess, days: Math.floor((nowMs - startMs) / 86400000) });
   }
   return out.sort((a, b) => b.days - a.days);
+}
+
+function stampMs(value) {
+  if (!value) return NaN;
+  const text = String(value).trim();
+  if (/[zZ]$|[+-]\d{2}:?\d{2}$/.test(text)) return Date.parse(text);
+  const m = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if (!m) return NaN;
+  return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 12), +(m[5] || 0), +(m[6] || 0)).getTime();
+}
+
+/**
+ * שעת סיום מוצעת לאצווה: אצווה טרייה (פחות מ-12 שעות) → עכשיו.
+ * אצווה שנשכחה פתוחה → הפעולה האחרונה שנרשמה בה (שלב, מנה, רישום ייצור), לא היום.
+ * @returns {{ at: Date, stale: boolean }}
+ */
+export function suggestRunFinishTime(run, { steps = null, entries = [], nowMs = Date.now() } = {}) {
+  const startMs = stampMs(run?.startedAt || run?.date);
+  if (!Number.isFinite(startMs) || nowMs - startMs < 12 * 3600000) return { at: new Date(nowMs), stale: false };
+  const stamps = [startMs];
+  for (const step of steps || run?.steps || []) {
+    stamps.push(stampMs(step.completedAt), stampMs(step.startedAt));
+    for (const b of step.portionBatches || []) stamps.push(stampMs(b.recordedAt));
+  }
+  for (const log of run?.runPortionLogs || []) stamps.push(stampMs(log.recordedAt));
+  for (const e of entries || []) stamps.push(stampMs(e.updatedAt || e.createdAt));
+  const latest = Math.max(...stamps.filter((ms) => Number.isFinite(ms) && ms <= nowMs));
+  return { at: new Date(latest), stale: true };
 }
