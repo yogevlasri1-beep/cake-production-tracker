@@ -1,6 +1,6 @@
-import { db } from '../db.js?v=571';
-import { COLLECTION_FKS, ARRAY_FKS, POLYMORPHIC_FKS, newSyncId } from './collections.js?v=571';
-import { pickStableSyncId } from './catalog-identity.js?v=571';
+import { db } from '../db.js?v=572';
+import { COLLECTION_FKS, ARRAY_FKS, POLYMORPHIC_FKS, newSyncId } from './collections.js?v=572';
+import { pickStableSyncId } from './catalog-identity.js?v=572';
 
 export function localKeyOf(collection, recordOrId) {
   if (collection === 'settings') {
