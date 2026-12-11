@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=594';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=594';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=594';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=595';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=595';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=595';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -11,8 +11,8 @@ import {
   processRemainingKg,
   removeProcessMaterial,
   updateProcessStep,
-} from '../process-materials.js?v=594';
-import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=594';
+} from '../process-materials.js?v=595';
+import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=595';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';

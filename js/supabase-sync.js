@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=594';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=595';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=594';
+} from './supabase-backup.js?v=595';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -31,7 +31,7 @@ import {
   OWNED_CHILD_COLLECTIONS,
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
-} from './sync/collections.js?v=594';
+} from './sync/collections.js?v=595';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -87,19 +87,19 @@ import {
   shouldRepushRecentProductionRow,
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
-} from './sync/cloud-first.js?v=594';
+} from './sync/cloud-first.js?v=595';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=594';
+} from './sync/catalog-identity.js?v=595';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=594';
+} from './sync/category-groups-repair.js?v=595';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -110,7 +110,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=594';
+} from './sync/recipe-catalog-repair.js?v=595';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -122,7 +122,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=594';
+} from './sync/restore-lock.js?v=595';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -132,18 +132,18 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=594';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=594';
-import { createRealtimeDoorbell } from './sync/realtime.js?v=594';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=594';
+} from './sync/id-map.js?v=595';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=595';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=595';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=595';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
   isTransientAuthError,
   forceRefreshSession,
   getCurrentUserRole,
-} from './auth.js?v=594';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=594';
+} from './auth.js?v=595';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=595';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -296,6 +296,101 @@ function emitStatus(patch) {
   }
 }
 
+/**
+ * אצווה שנשמרה במכשיר אבל לא נכנסה לתור השליחה (נמצאה 11.12.2026: אצווה 129 רק באייפון).
+ * הסנכרון שולח רק מה שבתור — אז היא לא הייתה עולה לעולם. פעם אחת, אחרי משיכה:
+ * אצווה מקומית שלא קיימת בענן (לא במזהה שלה, ולא אצווה עם אותו מספר ותאריך — גם לא מחוקה)
+ * נשלחת, יחד עם השלבים / רישומי הייצור / בדיקות ההכנה והניקיון שלה שחסרים בענן.
+ * לא דורס כלום ולא מחזיר מחיקות. רק אחרי השחזור האחרון (מה ששחזור הסיר — נשאר בחוץ).
+ */
+const MISSING_RUNS_REPAIR_VERSION = 1;
+const MISSING_RUN_CHILD_COLLECTIONS = ['runStepStates', 'productionEntries', 'runPreparationChecks', 'runCleaningChecks'];
+let missingRunsRepairStarted = false;
+
+async function fetchAllCloudIds(cfg, collection) {
+  const ids = new Set();
+  let after = null;
+  for (let page = 0; page < 200; page++) {
+    let path = `/${tableOf(collection)}?kitchen_id=eq.${encodeURIComponent(KITCHEN_ID)}&select=id&order=id.asc&limit=1000`;
+    if (after) path += `&id=gt.${after}`;
+    const rows = await supabaseFetch(cfg, path);
+    if (!Array.isArray(rows) || !rows.length) break;
+    for (const row of rows) ids.add(row.id);
+    after = rows[rows.length - 1].id;
+    if (rows.length < 1000) break;
+  }
+  return ids;
+}
+
+export async function repairMissingCloudRuns({ force = false } = {}) {
+  const live = await getLiveSyncSettings();
+  if (!force && (live.missingRunsRepairVersion || 0) >= MISSING_RUNS_REPAIR_VERSION) return { skipped: true };
+  if (!live.enabled || live.holdPulls === true || authHalted) return { skipped: true };
+  if (readerGuard.active && !readerGuard.pullOk) return { skipped: true };
+  if (await restoreFrozenForThisDevice()) return { skipped: true };
+  const cfg = await getSupabaseBackupConfig();
+  if (!cfg.supabaseUrl || !cfg.anonKey) return { skipped: true };
+  const restore = await getSetting(CLOUD_RESTORE_KEY);
+  const floorDate = String(restore?.at || '').slice(0, 10) || null;
+
+  const cloudRunIds = await fetchAllCloudIds(cfg, 'productionRuns');
+  const missing = [];
+  let noBatch = 0;
+  for (const run of await db.productionRuns.toArray()) {
+    if (floorDate && String(run.date || '') < floorDate) continue;
+    const meta = await getMetaByLocal('productionRuns', String(run.id));
+    if (meta?.deletedAt) continue;
+    if (meta?.syncId && cloudRunIds.has(meta.syncId)) continue;
+    const batch = String(run.batchNumber || '').trim();
+    // בלי מספר אצווה אי אפשר לוודא שהיא לא כבר בענן במזהה אחר — לא שולחים (לא משכפלים)
+    if (!batch || !run.date) { noBatch++; continue; }
+    const same = await supabaseFetch(cfg, `/${tableOf('productionRuns')}?kitchen_id=eq.${encodeURIComponent(KITCHEN_ID)}`
+      + `&payload->>batchNumber=eq.${encodeURIComponent(batch)}&payload->>date=eq.${encodeURIComponent(run.date)}&select=id&limit=1`);
+    if (Array.isArray(same) && same.length) continue;
+    missing.push(run);
+  }
+
+  let queued = 0;
+  if (missing.length) {
+    const childCloudIds = {};
+    for (const c of MISSING_RUN_CHILD_COLLECTIONS) childCloudIds[c] = await fetchAllCloudIds(cfg, c);
+    for (const run of missing) {
+      await enqueueUpsert('productionRuns', String(run.id));
+      queued++;
+      for (const c of MISSING_RUN_CHILD_COLLECTIONS) {
+        if (!db[c]) continue;
+        const rows = (await db[c].toArray()).filter((row) => Number(row.runId) === Number(run.id));
+        for (const row of rows) {
+          const meta = await getMetaByLocal(c, String(row.id));
+          if (meta?.deletedAt) continue;
+          if (meta?.syncId && childCloudIds[c].has(meta.syncId)) continue;
+          await enqueueUpsert(c, String(row.id));
+          queued++;
+        }
+      }
+    }
+    await flushSyncQueue();
+  }
+  const result = {
+    at: new Date().toISOString(),
+    runs: missing.map((r) => String(r.batchNumber)),
+    queued,
+    noBatch,
+  };
+  await saveLiveSyncSettings({ missingRunsRepairVersion: MISSING_RUNS_REPAIR_VERSION, missingRunsRepair: result });
+  if (missing.length) console.info('repair missing cloud runs', result);
+  return result;
+}
+
+function startMissingRunsRepairOnce() {
+  if (missingRunsRepairStarted) return;
+  missingRunsRepairStarted = true;
+  repairMissingCloudRuns().catch((err) => {
+    missingRunsRepairStarted = false; // ננסה שוב בבדיקה הבאה
+    console.warn('repair missing cloud runs', err);
+  });
+}
+
 /** פעמון realtime (js/sync/realtime.js). null = כבוי — הבדיקה הרגילה כל 5 שניות. */
 let doorbell = null;
 let lastProductionPullAt = 0;
@@ -377,7 +472,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=594');
+    const { showToast } = await import('./utils.js?v=595');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -4057,6 +4152,7 @@ function startReaderLoops() {
       if (plan.pullProduction) {
         lastProductionPullAt = Date.now();
         await pullRecentProductionHistory({ notify: true });
+        startMissingRunsRepairOnce();
       }
       if (plan.pullCatalog) {
         lastFullPullAt = Date.now();
@@ -4211,6 +4307,7 @@ export async function startLiveSync() {
       if (plan.pullProduction) {
         lastProductionPullAt = Date.now();
         await pullRecentProductionHistory({ notify: true });
+        startMissingRunsRepairOnce();
       }
       if (plan.pullCatalog) {
         lastFullPullAt = Date.now();
