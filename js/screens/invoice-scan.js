@@ -2,19 +2,19 @@ import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight,
-} from '../kitchen-db.js?v=580';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=580';
-import { openModal, closeModal } from '../modal.js?v=580';
+} from '../kitchen-db.js?v=581';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=581';
+import { openModal, closeModal } from '../modal.js?v=581';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
   isUnknownInvoiceSupplier, proposeSupplierFromInvoice, collectMaterialUpgradeFromLine,
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
   guessMaterialKindFromLine, priceBasisLabel,
-} from '../invoice-match.js?v=580';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=580';
-import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=580';
-import { requestAutoBackupNow } from '../backup-service.js?v=580';
+} from '../invoice-match.js?v=581';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=581';
+import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=581';
+import { requestAutoBackupNow } from '../backup-service.js?v=581';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -523,7 +523,7 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=580');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=581');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
