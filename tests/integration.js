@@ -5,7 +5,7 @@
  */
 import {
   test, testAsync, assertEqual, assertOk, flushTests,
-} from './runner.js?v=594';
+} from './runner.js?v=595';
 import {
   db, initDB, addCategory, addProduct, addProductionEntry,
   getAllFlowsOverview, getFlowsForCategory, getFlowAliasLookup,
@@ -13,7 +13,7 @@ import {
   completeAllRunSteps as completeAllRunStepsForTest,
   getRunProductionEntries as getRunProductionEntriesForTest,
   deleteProductionRun as deleteProductionRunForTest,
-} from '../js/db.js?v=594';
+} from '../js/db.js?v=595';
 import {
   addSupplierCategory, addSupplier, addRawMaterial, updateRawMaterial, getRawMaterials,
   findRawMaterialsByBarcode, getMaterialBarcodes,
@@ -33,14 +33,14 @@ import {
   getMaterialsWithSameName, deleteRawMaterial, computePricePerKg, packageWeightGramsFromKg,
   assignMaterialToSupplier, findRawMaterialBySupplierAndName,
   syncProductCostFromComposition,
-} from '../js/kitchen-db.js?v=594';
-import { getMetaByLocal, upsertMeta, remapFksToSyncIds, remapFksToLocalIds } from '../js/sync/id-map.js?v=594';
-import { shouldApplyRemote } from '../js/sync/collections.js?v=594';
+} from '../js/kitchen-db.js?v=595';
+import { getMetaByLocal, upsertMeta, remapFksToSyncIds, remapFksToLocalIds } from '../js/sync/id-map.js?v=595';
+import { shouldApplyRemote } from '../js/sync/collections.js?v=595';
 import {
   installLiveSyncMiddleware, findLocalByFingerprint, repairOrphanSupplierCategoryLinks,
-  flushSyncQueue, pullAllCollections, pullCatchUp, getLiveSyncSettings as getLiveSyncSettingsForTest, saveLiveSyncSettings, getServerClockOffsetMs, noteServerClock,
-} from '../js/supabase-sync.js?v=594';
-import { addCategoryGroup } from '../js/db.js?v=594';
+  flushSyncQueue, pullAllCollections, pullCatchUp, repairMissingCloudRuns, withSyncEnqueuePaused as withSyncEnqueuePausedForTest, getLiveSyncSettings as getLiveSyncSettingsForTest, saveLiveSyncSettings, getServerClockOffsetMs, noteServerClock,
+} from '../js/supabase-sync.js?v=595';
+import { addCategoryGroup } from '../js/db.js?v=595';
 
 function wait(ms) {
   return new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -99,7 +99,17 @@ function installMockCloud({ clockOffsetMs = 0 } = {}) {
     }
     let rows = [...table.values()];
     const idEq = url.searchParams.get('id');
-    if (idEq) rows = rows.filter((r) => `eq.${r.id}` === idEq);
+    if (idEq?.startsWith('eq.')) rows = rows.filter((r) => `eq.${r.id}` === idEq);
+    if (idEq?.startsWith('gt.')) rows = rows.filter((r) => r.id > idEq.slice(3));
+    for (const [key, val] of url.searchParams) {
+      if (!key.startsWith('payload->>') || !val.startsWith('eq.')) continue;
+      const field = key.slice('payload->>'.length);
+      rows = rows.filter((r) => String(r.payload?.[field] ?? '') === val.slice(3));
+    }
+    if (url.searchParams.get('order') === 'id.asc') {
+      rows.sort((a, b) => (a.id < b.id ? -1 : 1));
+      return new Response(JSON.stringify(rows.slice(0, Number(url.searchParams.get('limit') || 1000))), { status: 200, headers });
+    }
     const since = url.searchParams.get('updated_at');
     if (since) rows = rows.filter((r) => Date.parse(r.updated_at) > Date.parse(since.replace(/^gt\./, '')));
     const or = url.searchParams.get('or');
@@ -1336,6 +1346,49 @@ export async function runIntegrationTests() {
     assertEqual(!!(await db.productionEntries.get(eA)), false, 'הרישום של A נמחק');
   });
 
+  await testAsync('סנכרון — אצווה שנשמרה במכשיר ולא עלתה לענן נשלחת (בלי כפילות)', async () => {
+    await wait(500);
+    const cloud = installMockCloud();
+    try {
+      await flushSyncQueue();
+      await db.syncQueue.clear();
+      await saveLiveSyncSettings({ enabled: true, lastPullAt: null, lastError: null, missingRunsRepairVersion: 0 });
+      // אצווה תקינה שכבר בענן
+      const okRun = await db.productionRuns.add({ date: '2026-12-08', batchNumber: '130', status: 'completed', currentStepIndex: 0 });
+      await wait(60);
+      await flushSyncQueue();
+      // אצווה 129 + שלב + רישום — נכתבו בלי להיכנס לתור (כמו שקרה באייפון)
+      const before = cloud.posts.length;
+      await withSyncEnqueuePausedForTest(async () => {
+        const id = await db.productionRuns.add({ date: '2026-12-07', batchNumber: '129', flowName: 'פרסבורגר', status: 'active', currentStepIndex: 0 });
+        await db.runStepStates.add({ runId: id, stepIndex: 0, stepName: 'ערבוב', status: 'active' });
+        await db.productionEntries.add({ date: '2026-12-07', productId: 1, quantity: 10, runId: id });
+        // אצווה ישנה שהענן כבר מחזיק במזהה אחר (אותו מספר ותאריך) — לא נשלחת שוב
+        await db.productionRuns.add({ date: '2026-12-08', batchNumber: '130', status: 'completed', currentStepIndex: 0 });
+      });
+      assertEqual(cloud.posts.length, before, 'לא נשלח כלום מעצמו');
+      const res = await repairMissingCloudRuns();
+      assertEqual(res.runs.join(','), '129', 'רק 129 חסרה');
+      const runs = [...cloud.tableOf('sync_production_runs').values()];
+      assertEqual(runs.filter((r) => r.payload.batchNumber === '129').length, 1, '129 בענן');
+      assertEqual(runs.filter((r) => r.payload.batchNumber === '130').length, 1, '130 לא שוכפלה');
+      const run129 = runs.find((r) => r.payload.batchNumber === '129');
+      const steps = [...cloud.tableOf('sync_run_step_states').values()].filter((r) => r.payload.runId === run129.id);
+      const entries = [...cloud.tableOf('sync_production_entries').values()].filter((r) => r.payload.runId === run129.id);
+      assertEqual(`${steps.length}|${entries.length}`, '1|1', 'השלב והרישום עלו ומקושרים לאצווה');
+      // פעם אחת בלבד
+      const again = await repairMissingCloudRuns();
+      assertOk(again.skipped, 'לא רץ שוב');
+      const forced = await repairMissingCloudRuns({ force: true });
+      assertEqual(forced.runs.length, 0, 'אחרי התיקון — אין חסרות');
+      void okRun;
+    } finally {
+      cloud.restore();
+      noteServerClock(new Date().toUTCString());
+      await saveLiveSyncSettings({ lastPullAt: null });
+    }
+  });
+
   await testAsync('סנכרון — שני מכשירים רושמים על אותה אצווה באותו זמן: שום רישום לא נעלם', async () => {
     await wait(500);
     const cloud = installMockCloud();
@@ -1667,7 +1720,7 @@ export async function runIntegrationTests() {
     const packId = await addSupplierCategory('אריזות', { isPackaging: true });
     await addRawMaterial({ supplierCategoryId: dryId, name: 'קמח לחם', unit: 'ק"ג', unitPrice: 10 });
     await addRawMaterial({ supplierCategoryId: packId, name: 'קרטון עוגה', unit: 'חבילה', unitPrice: 2 });
-    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=594');
+    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=595');
     const subtitle = document.createElement('p');
     subtitle.id = 'page-subtitle';
     document.body.appendChild(subtitle);
@@ -1711,8 +1764,8 @@ export async function runIntegrationTests() {
       unitPrice: 80,
       packageWeightGrams: 25000,
     });
-    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=594');
-    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=594');
+    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=595');
+    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=595');
     await setInvoiceAiKey('test-key');
     const originalFetch = window.fetch;
     const calls = [];
@@ -1814,7 +1867,7 @@ export async function runIntegrationTests() {
     await initDB();
     const catId = await addSupplierCategory('חומרי גלם סריקה חדשה');
     await addSupplier({ categoryId: catId, name: 'כפר תבור' });
-    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=594');
+    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=595');
     const parsed = {
       supplierName: 'אביב שוקולד בע"מ',
       supplierVatId: '514123456',
@@ -1900,7 +1953,7 @@ export async function runIntegrationTests() {
     await initDB();
     const catId = await addSupplierCategory('חומרי גלם סריקה סירוב');
     await addSupplier({ categoryId: catId, name: 'כפר תבור' });
-    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=594');
+    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=595');
     const parsed = {
       supplierName: 'אביב שוקולד בע"מ',
       invoiceNumber: '1',
