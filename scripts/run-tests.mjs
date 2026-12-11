@@ -50,6 +50,8 @@ function findChrome() {
     '/usr/bin/google-chrome',
     '/usr/bin/chromium',
     '/usr/bin/chromium-browser',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
   ].filter(Boolean);
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
@@ -83,12 +85,19 @@ async function runSuite(browser, urlPath, label) {
 
 async function main() {
   const puppeteer = await import('puppeteer-core');
+  const executablePath = findChrome();
   const server = await startServer();
-  const browser = await puppeteer.launch({
-    executablePath: findChrome(),
-    headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
-  });
+  let browser;
+  try {
+    browser = await puppeteer.launch({
+      executablePath,
+      headless: true,
+      args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    });
+  } catch (err) {
+    server.close();
+    throw err;
+  }
   try {
     const unit = await runSuite(browser, '/tests/index.html', 'בדיקות יחידה');
     const integration = await runSuite(browser, '/tests/integration.html', 'בדיקות אינטגרציה');

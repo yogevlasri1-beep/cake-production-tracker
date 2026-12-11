@@ -1,0 +1,32 @@
+name: Tests
+
+# מריץ את כל הבדיקות (יחידה + אינטגרציה) בכל PR ובכל push ל-main.
+# הבדיקות רצות מול שרת מקומי בלבד — כל פנייה ל-Supabase חסומה בתוך הבדיקות.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install test dependencies
+        run: npm install --no-audit --no-fund --no-package-lock
+      - name: Run tests
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: npm test
