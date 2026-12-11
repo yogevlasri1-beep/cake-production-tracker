@@ -1,13 +1,13 @@
-import { exportAllData, importAllData } from './db.js?v=580';
+import { exportAllData, importAllData } from './db.js?v=581';
 import {
   financeRestoreWouldWipe,
   confirmFinanceRestoreWipe,
-} from './finance-db.js?v=580';
-import { APP_VERSION } from './version.js?v=580';
-import { defaultColorForIndex } from './chart.js?v=580';
-import { sanitizeMoney, sanitizeCategoryColor, roundMoney, sanitizeQuantity } from './validators.js?v=580';
-import { productLineValue, entryQuantityForProduct } from './calc.js?v=580';
-import { ValidationError } from './validators.js?v=580';
+} from './finance-db.js?v=581';
+import { APP_VERSION } from './version.js?v=581';
+import { defaultColorForIndex } from './chart.js?v=581';
+import { sanitizeMoney, sanitizeCategoryColor, roundMoney, sanitizeQuantity } from './validators.js?v=581';
+import { productLineValue, entryQuantityForProduct } from './calc.js?v=581';
+import { ValidationError } from './validators.js?v=581';
 
 export const BACKUP_VERSION = 3;
 
