@@ -11,33 +11,33 @@ import {
   getManagerShiftNotes, getManagerEmployees, getManagerResponsibilityAreas,
   getDepartmentCleaningLists, getDepartmentCleaningTasks, getTargets,
   getFlowAliasLookup, canonicalFlowIdForRun,
-} from '../db.js?v=575';
+} from '../db.js?v=576';
 import {
   todayISO, formatDate, formatDateHebrew, formatMoney, currentMonth,
   showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatDecimal, formatDuration, runDurationMs, stepDurationMs, formatDateTime, formatProductQuantity,
   addDaysISO,
-} from '../utils.js?v=575';
+} from '../utils.js?v=576';
 import {
   exportProductionExcel, exportProcessExcel, exportCombinedExcel,
   summarizeProcessLogs, monthRange, weekRange,
-} from '../export.js?v=575';
-import { openModal, closeModal } from '../modal.js?v=575';
+} from '../export.js?v=576';
+import { openModal, closeModal } from '../modal.js?v=576';
 import {
   renderSheetsStatusHTML, bindSheetsStatusEvents, exportReportToSheets,
   openSheetsSetupModal,
-} from '../sheets-flow.js?v=575';
-import { isSheetsConfigured } from '../google-sheets.js?v=575';
+} from '../sheets-flow.js?v=576';
+import { isSheetsConfigured } from '../google-sheets.js?v=576';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, productProductionCost,
   mapGetById, sortProductsForReport, compareReportProducts,
   productUnitCost, productLineValue, entryQuantityForProduct,
-  metricsProductionValueBreakdown,
-} from '../calc.js?v=575';
-import { defaultColorForIndex } from '../chart.js?v=575';
-import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=575';
+  metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT,
+} from '../calc.js?v=576';
+import { defaultColorForIndex } from '../chart.js?v=576';
+import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=576';
 import {
   getPurchaseCategories, getPurchaseItems, PURCHASE_STATUS_LABELS,
-} from '../purchasing-db.js?v=575';
+} from '../purchasing-db.js?v=576';
 
 const MANAGER_PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const MANAGER_TASK_STATUS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
@@ -649,8 +649,15 @@ function resolveReportContext(container, today, curYear, curMonth, catMap, produ
     weekAnchor = anchor;
   } else if (reportType === 'range' || reportType === 'products-general' || reportType === 'products-period'
     || reportType === 'portions' || reportType === 'portions-type' || reportType === 'portions-batches'
-    || reportType === 'pnl' || reportType === 'pnl-period' || reportType === 'pnl-daily' || reportType === 'pnl-product') {
+    || reportType === 'pnl' || reportType === 'pnl-period' || reportType === 'pnl-daily' || reportType === 'pnl-product'
+    || reportType === 'pnl-ranking') {
     applyRangeDefaults();
+    if (reportType === 'pnl-ranking' && !container.dataset.rangeFrom) {
+      // ברירת מחדל: 3 החודשים האחרונים, כדי לראות מגמה
+      const back = new Date(curYear, curMonth - 3, 1);
+      from = monthStartIso(back.getFullYear(), back.getMonth() + 1);
+      label = `${formatDate(from)} – ${formatDate(to)}`;
+    }
     if (reportType === 'products-general') reportTitle = 'דוח מוצרים · כללי';
     else if (reportType === 'products-period') reportTitle = 'דוח מוצרים · תקופה';
     else if (reportType === 'portions') reportTitle = 'דוח מנות · כללי';
@@ -660,6 +667,7 @@ function resolveReportContext(container, today, curYear, curMonth, catMap, produ
     else if (reportType === 'pnl-period') reportTitle = 'רווח והפסד · תקופה';
     else if (reportType === 'pnl-daily') reportTitle = 'רווח והפסד · יומי';
     else if (reportType === 'pnl-product') reportTitle = 'רווח והפסד · לפי מוצר';
+    else if (reportType === 'pnl-ranking') reportTitle = 'רווחיות לפי מוצר · דירוג';
     else reportTitle = 'דוח טווח תאריכים';
   } else if (reportType === 'category' || reportType === 'products-category') {
     applyRangeDefaults();
@@ -2085,7 +2093,121 @@ function renderPnlPeriodBreakdownHTML(rows, { mode = 'daily' } = {}) {
     </div>`;
 }
 
+const PROFIT_STATUS_LABELS = {
+  ok: '',
+  low: 'רווח נמוך',
+  suspect: 'עלות חשודה',
+  loss: 'מפסיד',
+  'missing-cost': 'חסרה עלות',
+  'missing-price': 'חסר מחיר',
+};
+
+function formatMarginPct(pct) {
+  return pct == null ? '—' : `${pct.toLocaleString('he-IL', { maximumFractionDigits: 1 })}%`;
+}
+
+function shortMonthLabel(ym) {
+  const [y, m] = String(ym).split('-').map(Number);
+  if (!y || !m) return ym;
+  return `${String(m).padStart(2, '0')}/${String(y).slice(2)}`;
+}
+
+/** דוח דירוג רווחיות: כל המוצרים בתקופה, מהרווחי ביותר, עם פירוק חודשי וסימון חסרי נתונים */
+export function renderProfitRankingHTML(result) {
+  const { rows, months, totals, incomplete, losing, suspect = [] } = result;
+  if (!rows.length) return '<p class="report-empty">אין ייצור בתקופה זו</p>';
+  const complete = rows.filter((r) => r.complete);
+  const lowCount = complete.filter((r) => r.status === 'low').length;
+  const showMonths = months.length > 1 && months.length <= 12;
+
+  const alerts = [];
+  if (losing.length) {
+    alerts.push(`<div class="report-profit-alert report-profit-alert--loss">🔴 <strong>${losing.length} מוצרים מפסידים</strong> — העלות גבוהה מהמחיר. בדוק שהמתכון והמחיר נכונים: ${losing.map((r) => escapeHtml(r.name)).join(', ')}</div>`);
+  }
+  if (suspect.length) {
+    alerts.push(`<div class="report-profit-alert report-profit-alert--missing">🔎 <strong>${suspect.length} מוצרים עם עלות נמוכה באופן חשוד</strong> (פחות מ-${SUSPECT_COST_PCT}% מהמחיר) — כנראה חסר משהו במתכון. בדוק: ${suspect.map((r) => escapeHtml(r.name)).join(', ')}</div>`);
+  }
+  if (lowCount) {
+    alerts.push(`<div class="report-profit-alert report-profit-alert--low">🟠 <strong>${lowCount} מוצרים ברווח נמוך</strong> (פחות מ-${LOW_MARGIN_PCT}%)</div>`);
+  }
+  if (incomplete.length) {
+    alerts.push(`<div class="report-profit-alert report-profit-alert--missing">⚠️ <strong>${incomplete.length} מוצרים בלי עלות או מחיר</strong> — הם לא נספרים בסיכום. כדאי להשלים במסך מוצרים: ${incomplete.map((r) => `${escapeHtml(r.name)} (${PROFIT_STATUS_LABELS[r.status]})`).join(', ')}</div>`);
+  }
+
+  const monthHead = showMonths ? months.map((m) => `<th>${shortMonthLabel(m)}</th>`).join('') : '';
+  const body = rows.map((r, i) => {
+    const cls = r.status === 'loss' ? 'report-pnl-negative' : r.complete ? 'report-pnl-positive' : '';
+    const badge = PROFIT_STATUS_LABELS[r.status]
+      ? ` <span class="report-profit-badge report-profit-badge--${r.status}">${PROFIT_STATUS_LABELS[r.status]}</span>`
+      : '';
+    const monthCells = showMonths
+      ? months.map((m) => {
+        const mm = r.months[m];
+        if (!mm || (!mm.qty && !mm.wasteQty)) return '<td class="report-cell-num">—</td>';
+        if (!r.complete) return `<td class="report-cell-num">${formatDecimal(mm.qty)} יח'</td>`;
+        return `<td class="report-cell-num ${mm.profit < 0 ? 'report-pnl-negative' : ''}">${formatMoney(mm.profit)}</td>`;
+      }).join('')
+      : '';
+    return `<tr class="report-profit-row report-profit-row--${r.status}">
+      <td class="report-cell-num">${r.complete ? i + 1 : ''}</td>
+      <td class="report-cell-text">${escapeHtml(r.name)}${badge}</td>
+      <td class="report-cell-num">${formatDecimal(r.qty)}${r.wasteQty ? `<span class="report-flow-date-note">פחת ${formatDecimal(r.wasteQty)}</span>` : ''}</td>
+      <td class="report-cell-num">${formatMoney(r.value)}</td>
+      <td class="report-cell-num">${r.cost > 0 ? formatMoney(r.cost) : '—'}</td>
+      <td class="report-cell-num ${cls}">${r.complete ? formatMoney(r.profit) : '—'}</td>
+      <td class="report-cell-num ${cls}">${r.complete ? formatMarginPct(r.marginPct) : '—'}</td>
+      ${monthCells}
+    </tr>`;
+  }).join('');
+
+  return `
+    <div class="stat-grid report-preview-stats">
+      <div class="stat-box"><div class="stat-value">${formatMoney(totals.value)}</div><div class="stat-label">הכנסה</div></div>
+      <div class="stat-box"><div class="stat-value">${formatMoney(totals.cost)}</div><div class="stat-label">עלות</div></div>
+      <div class="stat-box"><div class="stat-value ${totals.profit >= 0 ? 'report-pnl-positive' : 'report-pnl-negative'}">${formatMoney(totals.profit)}</div><div class="stat-label">רווח</div></div>
+      <div class="stat-box"><div class="stat-value">${formatMarginPct(totals.marginPct)}</div><div class="stat-label">אחוז רווח</div></div>
+    </div>
+    <p class="report-hint">רווח = מה שהמוצר שווה ללקוח פחות עלות חומרי גלם, אריזה ועלויות נוספות (כפי שמוגדרות במוצר). פחת נספר כעלות בלי הכנסה.${complete.length < rows.length ? ` הסיכום כולל רק ${complete.length} מוצרים עם נתונים מלאים.` : ''}</p>
+    ${alerts.join('')}
+    <div class="report-table-wrap">
+      <table class="report-table report-cost-table report-profit-table">
+        <thead><tr>
+          <th>#</th><th>מוצר</th><th>כמות</th><th>הכנסה</th><th>עלות</th><th>רווח</th><th>% רווח</th>
+          ${showMonths ? `${monthHead}` : ''}
+        </tr></thead>
+        <tbody>${body}</tbody>
+        <tfoot><tr>
+          <td colspan="3">סה"כ (נתונים מלאים)</td>
+          <td>${formatMoney(totals.value)}</td>
+          <td>${formatMoney(totals.cost)}</td>
+          <td class="${totals.profit >= 0 ? 'report-pnl-positive' : 'report-pnl-negative'}"><strong>${formatMoney(totals.profit)}</strong></td>
+          <td>${formatMarginPct(totals.marginPct)}</td>
+          ${showMonths ? months.map(() => '<td></td>').join('') : ''}
+        </tr></tfoot>
+      </table>
+    </div>
+    ${showMonths ? '<p class="report-hint">העמודות לפי חודש מראות את הרווח בכל חודש — כדי לראות אם מוצר משתפר או נשחק.</p>' : ''}`;
+}
+
+function missingCostWarningHTML(entries, productMap) {
+  const seen = new Map();
+  for (const e of entries || []) {
+    const p = mapGetById(productMap, e.productId);
+    if (!p || seen.has(p.id)) continue;
+    if (productUnitCost(p) <= 0) seen.set(p.id, p.name);
+  }
+  if (!seen.size) return '';
+  return `<div class="report-profit-alert report-profit-alert--missing">⚠️ ${seen.size} מוצרים בתקופה בלי עלות — הרווח שלהם מוצג כאילו לא עלו כלום, ולכן הרווח כאן גבוה מהאמת. ראה "🏆 רווחיות מוצרים" לפירוט.</div>`;
+}
+
 function buildPnlPreviewHTML(ctx, totals, rows, entries, productMap) {
+  if (ctx.reportType === 'pnl-ranking') {
+    return `
+    <div class="report-preview">
+      <p class="report-preview-meta">${escapeHtml(reportSubtitle(ctx))}</p>
+      ${renderProfitRankingHTML(computeProductProfitability(entries, productMap))}
+    </div>`;
+  }
   const margin = (Number(totals.totalValue) || 0) - (Number(totals.totalCost) || 0);
   let body = '';
   if (ctx.reportType === 'pnl-daily') {
@@ -2121,6 +2243,7 @@ function buildPnlPreviewHTML(ctx, totals, rows, entries, productMap) {
           <div class="stat-label">עלות פחת (נשארת)</div>
         </div>` : ''}
       </div>
+      ${missingCostWarningHTML(entries, productMap)}
       <h4 class="report-preview-heading">${ctx.reportType === 'pnl-daily' ? 'פירוט יומי' : ctx.reportType === 'pnl-monthly' ? 'פירוט חודשי' : 'פירוט מוצרים'}</h4>
       ${body}
     </div>`;
@@ -3060,6 +3183,7 @@ function renderReportFiltersCards(ctx, categories, products, today, defaultMonth
   const pnlBody = withActiveReport('pnl', `
     <div class="tabs tabs-wrap report-type-tabs report-pnl-tabs">
       ${tab('pnl', 'כללי מפורט', ['pnl'])}
+      ${tab('pnl-ranking', '🏆 רווחיות מוצרים', ['pnl-ranking'])}
       ${tab('pnl-product', 'מוצר', ['pnl-product'])}
       ${tab('pnl-daily', 'יומי', ['pnl-daily'])}
       ${tab('pnl-monthly', 'חודשי', ['pnl-monthly'])}
