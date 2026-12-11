@@ -1,15 +1,15 @@
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=572';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=573';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=572';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=572';
-import { logAuditEvent } from './audit.js?v=572';
-import { markMetaDeleted } from './sync/id-map.js?v=572';
+} from './validators.js?v=573';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=573';
+import { logAuditEvent } from './audit.js?v=573';
+import { markMetaDeleted } from './sync/id-map.js?v=573';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=572';
+} from './sync/recipe-catalog-repair.js?v=573';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -27,9 +27,12 @@ export function formatRecipeQuantity(qty) {
   return formatDecimal(qty);
 }
 
+// גרם: גרם/גרמים/גר/גר'/ג/ג' + g/gr/gram(s). מ"ל נספר כגרם (כמו שליטר נספר כק"ג).
+const RECIPE_UNIT_G_RE = /^(g|gr|grs?|grams?|גר(ם|מים)?|גר['׳]|ג['׳]?|מ["״']?ל|ml|מיליליטר|מיליליטרים)\.?$/;
+
 export function normalizeRecipeUnitKind(unit) {
   const u = String(unit || '').trim().toLowerCase();
-  if (u === 'g' || u === 'gr' || u === 'גרם' || u === "ג'" || u === 'ג׳') return 'g';
+  if (RECIPE_UNIT_G_RE.test(u)) return 'g';
   if (u === 'l' || u.includes('ליטר') || u === "ל'" || u === 'ל׳') return 'l';
   if (u === 'kg' || u.includes('ק') || u.includes('קג')) return 'kg';
   return 'kg';
