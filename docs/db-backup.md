@@ -10,23 +10,18 @@
 2. תן לאפליקציה להציע סיסמה חזקה ושמור.
 3. ⚠️ **בלי הסיסמה הזו אי אפשר לפתוח את הגיבויים.** אל תאבד אותה.
 
-### שלב 2: כתובת החיבור למסד מ-Supabase
-1. היכנס ל-[supabase.com/dashboard](https://supabase.com/dashboard) ופתח את הפרויקט.
-2. לחץ על הכפתור **Connect** למעלה.
-3. בחר **Session pooler** (לא "Direct connection", כי GitHub לא מצליח להתחבר אליו).
-4. העתק את הכתובת. היא נראית בערך כך:
-   `postgresql://postgres.ravhjceukjsjfigcqgob:[YOUR-PASSWORD]@aws-0-....pooler.supabase.com:5432/postgres`
-5. החלף את `[YOUR-PASSWORD]` (כולל הסוגריים) בסיסמת המסד.
-   - שכחת אותה? היכנס ל-**Project Settings**, אחר כך **Database**, ולחץ **Reset database password**.
-     זה לא מוחק דאטה, והאפליקציה לא משתמשת בסיסמה הזו.
+### שלב 2: סיסמת המסד
+1. באפליקציית **סיסמאות** צור רשומה `סיסמת מסד Supabase` עם **"סיסמה חזקה"**, והעתק אותה.
+2. ב-Supabase: **Project Settings** ← **Database** ← **Reset password** ← הדבק ← אישור.
+   (זה לא מוחק דאטה, והאפליקציה לא משתמשת בסיסמה הזו.)
 
 ### שלב 3: הדבקה ב-GitHub
 1. פתח את
    [github.com/yogevlasri1-beep/cake-production-tracker/settings/secrets/actions](https://github.com/yogevlasri1-beep/cake-production-tracker/settings/secrets/actions)
-2. לחץ **New repository secret**. בשדה Name כתוב `SUPABASE_DB_URL`, בשדה Secret הדבק את הכתובת משלב 2, ולחץ **Add secret**.
-3. לחץ שוב **New repository secret**. בשדה Name כתוב `BACKUP_PASSPHRASE`, בשדה Secret הדבק את הסיסמה משלב 1, ולחץ **Add secret**.
+2. **New repository secret** ← Name: `SUPABASE_DB_PASSWORD` ← Secret: סיסמת המסד משלב 2 ← **Add secret**.
+3. **New repository secret** ← Name: `BACKUP_PASSPHRASE` ← Secret: הסיסמה משלב 1 ← **Add secret**.
 
-GitHub לא מציג secrets אחרי השמירה, גם לא לך וגם לא ל-Claude.
+GitHub לא מציג secrets אחרי השמירה — גם לא לך וגם לא ל-Claude.
 
 ### שלב 4: הרצה ראשונה לבדיקה
 1. פתח את [Actions → Weekly DB backup](https://github.com/yogevlasri1-beep/cake-production-tracker/actions/workflows/db-backup.yml).
