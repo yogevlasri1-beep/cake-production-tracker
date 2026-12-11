@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>תצוגה: דוח עקיבות</title>
-  <link rel="stylesheet" href="../css/styles.css?v=585">
+  <link rel="stylesheet" href="../css/styles.css?v=586">
   <style>body { padding: 16px; max-width: 900px; margin: 0 auto; }</style>
 </head>
 <body>
@@ -12,8 +12,8 @@
   <div class="card" id="b"></div>
   <script src="../js/vendor/dexie.min.js"></script>
   <script type="module">
-    import { buildTraceGraph, traceQuery, batchReport } from '../js/trace-chain.js?v=585';
-    import { renderTraceQueryHTML, renderBatchReportHTML } from '../js/screens/trace-report.js?v=585';
+    import { buildTraceGraph, traceQuery, batchReport } from '../js/trace-chain.js?v=586';
+    import { renderTraceQueryHTML, renderBatchReportHTML } from '../js/screens/trace-report.js?v=586';
     const flows = [{ id: 1, flowKind: 'process', name: 'תפוחים מבושלים', materials: [{ id: 'm1', name: 'תפוח עץ' }, { id: 'm2', name: 'סוכר' }] }];
     const runs = [
       { id: 10, flowId: 1, flowKind: 'process', flowName: 'תפוחים מבושלים', processBatchCode: 'P-26335-01', date: '2026-12-01', startedAt: '2026-12-01T06:00:00Z', closedAt: '2026-12-01T09:30:00Z',
