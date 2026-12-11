@@ -8,8 +8,14 @@
     "api/parse-invoice.js": {
       "maxDuration": 30,
       "memory": 1024
+    },
+    "api/batch.js": {
+      "maxDuration": 10
     }
   },
+  "rewrites": [
+    { "source": "/b/:id", "destination": "/api/batch?id=:id" }
+  ],
   "headers": [
     {
       "source": "/index.html",
