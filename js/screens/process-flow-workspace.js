@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=583';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=583';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=583';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=584';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=584';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=584';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -11,16 +11,8 @@ import {
   processRemainingKg,
   removeProcessMaterial,
   updateProcessStep,
-} from '../process-materials.js?v=583';
-import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=583';
-
-function materialModeTabsHTML() {
-  return `
-    <div class="flow-scope-tabs process-kind-tabs" role="tablist" aria-label="סוג תזרים">
-      <button type="button" class="flow-scope-tab process-kind-tab" data-material-mode="products">מוצרים</button>
-      <button type="button" class="flow-scope-tab process-kind-tab active" data-material-mode="materials">חומרים בתהליך</button>
-    </div>`;
-}
+} from '../process-materials.js?v=584';
+import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=584';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -297,7 +289,6 @@ export async function renderProcessWorkspaceHTML() {
     <div class="section-header">
       <h2 style="font-size:1rem">חומרי גלם בתהליך</h2>
     </div>
-    ${materialModeTabsHTML()}
     <div class="flow-scope-tabs" role="tablist" aria-label="תצוגת חומרים">
       <button type="button" class="flow-scope-tab pm-screen${mode !== 'history' ? ' active' : ''}" data-pm-screen="list">תזרימים</button>
       <button type="button" class="flow-scope-tab pm-screen${mode === 'history' ? ' active' : ''}" data-pm-screen="history">היסטוריה</button>

@@ -3,35 +3,35 @@ import {
   getProductionTotals, getTarget, getEntriesInRange, getProcessLogsForDate,
   getProcessLogsForMonth, getEntriesForCategory, getCategoryGroups,
   getActiveProductionRuns, deleteProductionEntryFully, getSetting,
-} from '../db.js?v=583';
+} from '../db.js?v=584';
 import {
   progressBar, pct, progressBadge, formatMoney, currentMonth, monthLabel,
   todayISO, formatDateHebrew, escapeHtml, formatDate, showToast, formatProductQuantity,
   wrapDateInputWithToday, bindTodayDateButtons,
   formatPortionCount, formatDecimal,
-} from '../utils.js?v=583';
-import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=583';
+} from '../utils.js?v=584';
+import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=584';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, mapGetById,
   compareReportProducts,
-} from '../calc.js?v=583';
-import { requestAutoBackupNow } from '../backup-service.js?v=583';
-import { isProcessRun } from '../process-materials-math.js?v=583';
-import { findStaleOpenRuns } from '../calc.js?v=583';
-import { listExpiryNotices } from '../process-materials.js?v=583';
-import { bindExpiryBanner, expiryBannerHTML } from './process-materials-ui.js?v=583';
+} from '../calc.js?v=584';
+import { requestAutoBackupNow } from '../backup-service.js?v=584';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=584';
+import { findStaleOpenRuns } from '../calc.js?v=584';
+import { listExpiryNotices } from '../process-materials.js?v=584';
+import { bindExpiryBanner, expiryBannerHTML } from './process-materials-ui.js?v=584';
 import {
   computeHomeMaterialUsage,
   formatMaterialUsageQty,
-} from '../kitchen-db.js?v=583';
+} from '../kitchen-db.js?v=584';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
   dismissOrderReminderForCurrentWeek,
-} from '../order-reminder.js?v=583';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=583';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=583';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=583';
+} from '../order-reminder.js?v=584';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=584';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=584';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=584';
 
 function homeRunTitleParts(run, catMap, productMap, groupMap) {
   let targetName = 'תהליך';
@@ -93,22 +93,59 @@ function buildHomeFlowTimeline(run) {
     </div>`;
 }
 
-function buildStaleRunsBanner(activeRuns) {
-  const stale = findStaleOpenRuns(activeRuns);
-  if (!stale.length) return '';
+function staleRunItemHTML({ run, isProcess, days }) {
   return `
-    <div class="card home-stale-runs">
-      <div class="card-title">⏳ אצוות פתוחות יותר מיומיים (${stale.length})</div>
-      <p class="form-hint" style="margin-top:0">אצווה פתוחה מקלקלת את זמני העבודה בדוחות. פותחים, משלימים שלבים ולוחצים «סיים».</p>
-      <ul class="home-stale-runs-list">
-        ${stale.map(({ run, isProcess, days }) => `
           <li>
             <span><strong>${escapeHtml(String(run.processBatchCode || run.batchNumber || ''))}</strong> · ${escapeHtml(run.flowName || (isProcess ? 'חומר בתהליך' : 'תזרים'))}
               · <span class="home-stale-days">${days} ימים</span>${isProcess ? ' · חסר משקל אחרי עיבוד' : ''}</span>
             <button type="button" class="btn btn-primary btn-sm home-flow-open" data-run-id="${run.id}" data-run-date="${run.date}">פתח</button>
-          </li>`).join('')}
-      </ul>
+          </li>`;
+}
+
+function buildStaleRunsBanner(activeRuns) {
+  const stale = findStaleOpenRuns(activeRuns);
+  if (!stale.length) return '';
+  const products = stale.filter((x) => !x.isProcess);
+  const materials = stale.filter((x) => x.isProcess);
+  const group = (title, list) => (list.length ? `
+      <div class="home-stale-runs-group">${title} (${list.length})</div>
+      <ul class="home-stale-runs-list">${list.map(staleRunItemHTML).join('')}</ul>` : '');
+  return `
+    <div class="card home-stale-runs">
+      <div class="card-title">⏳ אצוות פתוחות יותר מיומיים (${stale.length})</div>
+      <p class="form-hint" style="margin-top:0">אצווה פתוחה מקלקלת את זמני העבודה בדוחות. פותחים ולוחצים «✓ סיימתי את האצווה».</p>
+      ${group('⚡ תזרימי מוצר', products)}
+      ${group('🥣 חומרים בתהליך', materials)}
     </div>`;
+}
+
+/** חומרים בתהליך שעדיין פתוחים: בעבודה, או מוכנים עם יתרה. */
+function buildActiveMaterialsSection(activeRuns) {
+  const list = (activeRuns || []).filter((run) => {
+    if (!isProcessRun(run) || run.closedManually) return false;
+    const remaining = processRemainingKg(run);
+    return remaining == null || remaining > 0;
+  });
+  if (!list.length) return '';
+  return `
+    <details class="card home-active-flows-collapse home-active-materials">
+      <summary class="home-active-flows-summary">
+        <span class="home-active-flows-summary-title">🥣 חומרים בתהליך פתוחים (${list.length})</span>
+      </summary>
+      <div class="home-active-flows-body">
+        <ul class="home-stale-runs-list">
+          ${list.map((run) => {
+            const remaining = processRemainingKg(run);
+            const state = remaining == null ? 'בעבודה' : `מוכן · נשאר ${formatDecimal(remaining)} ק״ג`;
+            return `
+          <li>
+            <span><strong>${escapeHtml(String(run.processBatchCode || run.batchNumber || ''))}</strong> · ${escapeHtml(run.flowName || 'חומר בתהליך')} · ${state}</span>
+            <button type="button" class="btn btn-secondary btn-sm home-flow-open" data-run-id="${run.id}" data-run-date="${run.date}">פתח</button>
+          </li>`;
+          }).join('')}
+        </ul>
+      </div>
+    </details>`;
 }
 
 function buildActiveFlowsSection(activeRuns, catMap, productMap, groupMap) {
@@ -117,7 +154,7 @@ function buildActiveFlowsSection(activeRuns, catMap, productMap, groupMap) {
   return `
     <details class="card home-active-flows-collapse">
       <summary class="home-active-flows-summary">
-        <span class="home-active-flows-summary-title">תזרימי יצור פעילים (${activeRuns.length})</span>
+        <span class="home-active-flows-summary-title">⚡ תזרימי מוצר פעילים (${activeRuns.length})</span>
       </summary>
       <div class="home-active-flows-body">
         ${activeRuns.map((run) => {
@@ -300,7 +337,7 @@ function productsForHomeCards(allProducts, byProduct) {
 
 async function pullProductionHistoryForHome() {
   try {
-    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=583');
+    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=584');
     await ensureProductionHistoryPull();
     return await pullRecentProductionHistory({ notify: true, force: false });
   } catch (err) {
@@ -704,6 +741,7 @@ export async function renderHome(container) {
     groupMap,
   );
   const staleRunsBanner = buildStaleRunsBanner(activeRuns);
+  const activeMaterialsSection = buildActiveMaterialsSection(activeRuns);
   let expiryBanner = '';
   try {
     expiryBanner = expiryBannerHTML(await listExpiryNotices(today));
@@ -779,6 +817,7 @@ export async function renderHome(container) {
     ${materialsSection}
 
     ${activeFlowsSection}
+    ${activeMaterialsSection}
 
     ${processSection}
 
@@ -824,7 +863,7 @@ export async function renderHome(container) {
 
   container.querySelector('[data-order-reminder-go]')?.addEventListener('click', async () => {
     sessionStorage.setItem('yitzurSupplierTab', 'order');
-    const { navigateToWorkspace } = await import('../app.js?v=583');
+    const { navigateToWorkspace } = await import('../app.js?v=584');
     navigateToWorkspace('suppliers', 'suppliers');
   });
   container.querySelector('[data-order-reminder-dismiss]')?.addEventListener('click', () => {
@@ -851,7 +890,7 @@ export async function renderHome(container) {
     if (btnOrCard.dataset.runDate) main.dataset.selectedDate = btnOrCard.dataset.runDate;
     main.dataset.view = 'run';
     main.dataset.runId = runId;
-    const { navigate } = await import('../app.js?v=583');
+    const { navigate } = await import('../app.js?v=584');
     navigate('process');
   };
 
@@ -876,7 +915,7 @@ export async function renderHome(container) {
   });
 
   document.getElementById('home-open-backup')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=583');
+    const { navigate } = await import('../app.js?v=584');
     navigate('backup');
   });
 

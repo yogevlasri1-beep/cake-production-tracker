@@ -14932,3 +14932,4 @@ details.card > summary.card-title {
 .run-finish-checks { list-style: none; padding: 0; margin: 0 0 12px; }
 .run-finish-checks li { padding: 6px 0; border-bottom: 1px solid var(--border, #eee); }
 .run-finish-checks li.is-warn { color: #8a4b00; font-weight: 600; }
+.home-stale-runs-group { font-weight: 700; font-size: 0.85rem; margin: 10px 0 4px; color: var(--text-muted); }
