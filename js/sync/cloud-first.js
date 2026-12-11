@@ -35,6 +35,26 @@ export function planLiveSyncAlwaysOn(enabled) {
 export const PRODUCTION_PULL_INTERVAL_MS = 5000;
 /** שאר הטבלאות (מוצרים, ספקים, מתכונים) נשארות בבדיקה איטית יותר. */
 export const FULL_PULL_INTERVAL_MS = 45000;
+/**
+ * בדיקת השלמה: שינוי בקטלוג נחתם בזמן העריכה, לא בזמן השליחה. טלפון שהיה בלי
+ * רשת ושלח באיחור — השורה «ישנה» מדי לבדיקה הרגילה (2 דקות אחורה) ומכשיר אחר
+ * לא רואה אותה. לכן מדי פעם בודקים חלון רחב, ובפתיחת האפליקציה — רחב עוד יותר.
+ * רק קורא מהענן; שורה שכבר קיימת אצלנו באותה גרסה מדולגת.
+ */
+export const CATCH_UP_INTERVAL_MS = 10 * 60 * 1000;
+export const CATCH_UP_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const CATCH_UP_STARTUP_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** מתי לבדוק השלמה, ומאיזה זמן. null = לא עכשיו. */
+export function planCatchUpPull({
+  now, serverNowMs = now, lastCatchUpAt = 0, hidden = false, online = true, frozen = false,
+} = {}) {
+  if (hidden || online === false || frozen) return null;
+  if (lastCatchUpAt && now - lastCatchUpAt < CATCH_UP_INTERVAL_MS) return null;
+  const windowMs = lastCatchUpAt ? CATCH_UP_WINDOW_MS : CATCH_UP_STARTUP_WINDOW_MS;
+  return { since: new Date(serverNowMs - windowMs).toISOString() };
+}
+
 /** ברקע שואלים את הענן רק כל כמה דקות. */
 export const HIDDEN_PULL_INTERVAL_MS = 180000;
 /** כמה לחכות לפני שליחה, כדי ששמירה אחת עם כמה כתיבות תצא ביחד. */

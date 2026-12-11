@@ -5,7 +5,7 @@
  */
 import {
   test, testAsync, assertEqual, assertOk, flushTests,
-} from './runner.js?v=589';
+} from './runner.js?v=590';
 import {
   db, initDB, addCategory, addProduct, addProductionEntry,
   getAllFlowsOverview, getFlowsForCategory, getFlowAliasLookup,
@@ -13,7 +13,7 @@ import {
   completeAllRunSteps as completeAllRunStepsForTest,
   getRunProductionEntries as getRunProductionEntriesForTest,
   deleteProductionRun as deleteProductionRunForTest,
-} from '../js/db.js?v=589';
+} from '../js/db.js?v=590';
 import {
   addSupplierCategory, addSupplier, addRawMaterial, updateRawMaterial, getRawMaterials,
   findRawMaterialsByBarcode, getMaterialBarcodes,
@@ -33,14 +33,14 @@ import {
   getMaterialsWithSameName, deleteRawMaterial, computePricePerKg, packageWeightGramsFromKg,
   assignMaterialToSupplier, findRawMaterialBySupplierAndName,
   syncProductCostFromComposition,
-} from '../js/kitchen-db.js?v=589';
-import { getMetaByLocal, upsertMeta, remapFksToSyncIds, remapFksToLocalIds } from '../js/sync/id-map.js?v=589';
-import { shouldApplyRemote } from '../js/sync/collections.js?v=589';
+} from '../js/kitchen-db.js?v=590';
+import { getMetaByLocal, upsertMeta, remapFksToSyncIds, remapFksToLocalIds } from '../js/sync/id-map.js?v=590';
+import { shouldApplyRemote } from '../js/sync/collections.js?v=590';
 import {
   installLiveSyncMiddleware, findLocalByFingerprint, repairOrphanSupplierCategoryLinks,
-  flushSyncQueue, pullAllCollections, saveLiveSyncSettings, getServerClockOffsetMs, noteServerClock,
-} from '../js/supabase-sync.js?v=589';
-import { addCategoryGroup } from '../js/db.js?v=589';
+  flushSyncQueue, pullAllCollections, pullCatchUp, getLiveSyncSettings as getLiveSyncSettingsForTest, saveLiveSyncSettings, getServerClockOffsetMs, noteServerClock,
+} from '../js/supabase-sync.js?v=590';
+import { addCategoryGroup } from '../js/db.js?v=590';
 
 function wait(ms) {
   return new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -1329,6 +1329,37 @@ export async function runIntegrationTests() {
     assertEqual(!!(await db.productionEntries.get(eA)), false, 'הרישום של A נמחק');
   });
 
+  await testAsync('סנכרון — שינוי בקטלוג שנשלח באיחור מגיע בבדיקת ההשלמה', async () => {
+    await wait(500);
+    const cloud = installMockCloud();
+    try {
+      await flushSyncQueue();
+      await db.syncQueue.clear();
+      await saveLiveSyncSettings({ enabled: true, lastPullAt: null, lastError: null });
+      await pullAllCollections({ full: true });
+      await pullAllCollections({ full: false });
+      const cursorBefore = (await getLiveSyncSettingsForTest()).lastPullAt;
+      // טלפון ערך לפני שעה בלי רשת, ושלח עכשיו — החותמת היא שעת העריכה
+      const lateId = crypto.randomUUID();
+      cloud.tableOf('sync_category_groups').set(lateId, {
+        id: lateId, kitchen_id: 'yitzur', payload: { name: 'נשלח באיחור', sortOrder: 98 },
+        updated_at: new Date(Date.now() - 60 * 60 * 1000).toISOString(), deleted_at: null, device_id: 'phone',
+      });
+      await pullAllCollections({ full: false });
+      assertEqual(await db.categoryGroups.filter((g) => g.name === 'נשלח באיחור').count(), 0, 'הבדיקה הרגילה מפספסת (זו הבעיה)');
+      const res = await pullCatchUp(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+      assertOk(!res.skipped, 'ההשלמה רצה');
+      assertEqual(await db.categoryGroups.filter((g) => g.name === 'נשלח באיחור').count(), 1, 'ההשלמה מביאה את השורה, פעם אחת');
+      const again = await pullCatchUp(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+      assertEqual(again.applied, 0, 'השלמה חוזרת לא מחילה שוב');
+      assertOk(Date.parse((await getLiveSyncSettingsForTest()).lastPullAt) >= Date.parse(cursorBefore), 'סמן המשיכה הרגיל לא זז אחורה');
+    } finally {
+      cloud.restore();
+      noteServerClock(new Date().toUTCString());
+      await saveLiveSyncSettings({ lastPullAt: null });
+    }
+  });
+
   await testAsync('סנכרון — מנה ורישום שלב מגיעים ממכשיר עם מספור אחר ומתורגמים נכון', async () => {
     await wait(100);
     await resetDatabase();
@@ -1566,7 +1597,7 @@ export async function runIntegrationTests() {
     const packId = await addSupplierCategory('אריזות', { isPackaging: true });
     await addRawMaterial({ supplierCategoryId: dryId, name: 'קמח לחם', unit: 'ק"ג', unitPrice: 10 });
     await addRawMaterial({ supplierCategoryId: packId, name: 'קרטון עוגה', unit: 'חבילה', unitPrice: 2 });
-    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=589');
+    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=590');
     const subtitle = document.createElement('p');
     subtitle.id = 'page-subtitle';
     document.body.appendChild(subtitle);
@@ -1610,8 +1641,8 @@ export async function runIntegrationTests() {
       unitPrice: 80,
       packageWeightGrams: 25000,
     });
-    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=589');
-    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=589');
+    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=590');
+    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=590');
     await setInvoiceAiKey('test-key');
     const originalFetch = window.fetch;
     const calls = [];
@@ -1713,7 +1744,7 @@ export async function runIntegrationTests() {
     await initDB();
     const catId = await addSupplierCategory('חומרי גלם סריקה חדשה');
     await addSupplier({ categoryId: catId, name: 'כפר תבור' });
-    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=589');
+    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=590');
     const parsed = {
       supplierName: 'אביב שוקולד בע"מ',
       supplierVatId: '514123456',
@@ -1799,7 +1830,7 @@ export async function runIntegrationTests() {
     await initDB();
     const catId = await addSupplierCategory('חומרי גלם סריקה סירוב');
     await addSupplier({ categoryId: catId, name: 'כפר תבור' });
-    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=589');
+    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=590');
     const parsed = {
       supplierName: 'אביב שוקולד בע"מ',
       invoiceNumber: '1',
