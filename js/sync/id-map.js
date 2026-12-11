@@ -1,6 +1,19 @@
-import { db } from '../db.js?v=588';
-import { COLLECTION_FKS, ARRAY_FKS, POLYMORPHIC_FKS, newSyncId } from './collections.js?v=588';
-import { pickStableSyncId } from './catalog-identity.js?v=588';
+import { db } from '../db.js?v=589';
+import { COLLECTION_FKS, ARRAY_FKS, POLYMORPHIC_FKS, newSyncId } from './collections.js?v=589';
+import { pickStableSyncId } from './catalog-identity.js?v=589';
+import { nestedRefsToCloud, nestedRefsToLocal } from './nested-refs.js?v=589';
+
+/** גישה למסד בשביל מספרים פנימיים ברשימות (nested-refs.js). */
+const nestedLookup = {
+  get: async (collection, id) => (db[collection] ? db[collection].get(Number(id)) : null),
+  syncIdOf: (collection, id) => ensureSyncId(collection, id),
+  localIdOf: async (syncId, collection) => {
+    const meta = await getMetaBySyncId(syncId);
+    if (!meta || meta.collection !== collection) return null;
+    const n = Number(meta.localKey);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  },
+};
 
 export function localKeyOf(collection, recordOrId) {
   if (collection === 'settings') {
@@ -126,7 +139,7 @@ export async function remapFksToSyncIds(collection, row) {
       }
     }
   }
-  return out;
+  return nestedRefsToCloud(collection, row, out, nestedLookup);
 }
 
 /**
@@ -193,5 +206,6 @@ export async function remapFksToLocalIds(collection, payload) {
       }
     }
   }
-  return { payload: out, unresolved };
+  // מספרים בתוך רשימות — לא חוסמים את השורה אם לא תורגמו (נשארים כמו שהגיעו)
+  return { payload: await nestedRefsToLocal(collection, out, nestedLookup), unresolved };
 }
