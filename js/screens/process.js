@@ -35,10 +35,10 @@ import {
   uniqueFlowsByName,
   idsEqual, mapGetById, findLayoutCategory, findLayoutGroup,
   getSetting,
-} from '../db.js?v=581';
+} from '../db.js?v=582';
 
 function wirePortionIngredientsButtons(root, { onSaved } = {}) {
-  import('../portion-ingredients.js?v=581').then(({ bindPortionIngredientsButtons }) => {
+  import('../portion-ingredients.js?v=582').then(({ bindPortionIngredientsButtons }) => {
     bindPortionIngredientsButtons(root, { onSaved });
   }).catch((err) => {
     console.warn('portion-ingredients load failed', err);
@@ -81,12 +81,14 @@ async function offerInventoryIssueForPortion(run, entry, {
       previewProductionStockIssue,
       issueStockFromProduction,
       formatProductionIssueConfirm,
-    } = await import('../inventory-db.js?v=581');
+    } = await import('../inventory-db.js?v=582');
+    const { resolvePortionEntry } = await import('../kitchen-db.js?v=582');
+    const refs = await resolvePortionEntry(entry);
     const preview = await previewProductionStockIssue({
-      portionPresetId: entry.presetId || null,
-      recipeId: entry.sourceRecipeId || null,
-      rawMaterialId: entry.sourceRawMaterialId || null,
-      portionWeightKg: entry.weight ?? null,
+      portionPresetId: refs.presetId || null,
+      recipeId: refs.recipeId || null,
+      rawMaterialId: refs.rawMaterialId || null,
+      portionWeightKg: refs.weightKg ?? entry.weight ?? null,
       portionCount: entry.count,
     });
     if (!preview.lines.length) {
@@ -122,7 +124,7 @@ async function offerInventoryIssueForPortion(run, entry, {
 async function reverseInventoryIssueForPortion(run, entry) {
   if (!entry?.inventoryIssued || !entry.inventoryIssueLines?.length) return;
   try {
-    const { reverseStockIssueLines } = await import('../inventory-db.js?v=581');
+    const { reverseStockIssueLines } = await import('../inventory-db.js?v=582');
     await reverseStockIssueLines(entry.inventoryIssueLines, {
       reasonLabel: `ביטול ניפוק · אצווה ${batchLabelForRun(run)} · ${entry.name || 'מנה'}`,
     });
@@ -148,12 +150,14 @@ async function resyncInventoryIssueForPortion(run, entry, {
     const {
       previewProductionStockIssue,
       issueStockFromProduction,
-    } = await import('../inventory-db.js?v=581');
+    } = await import('../inventory-db.js?v=582');
+    const { resolvePortionEntry } = await import('../kitchen-db.js?v=582');
+    const refs = await resolvePortionEntry(entry);
     const preview = await previewProductionStockIssue({
-      portionPresetId: entry.presetId || null,
-      recipeId: entry.sourceRecipeId || null,
-      rawMaterialId: entry.sourceRawMaterialId || null,
-      portionWeightKg: entry.weight ?? null,
+      portionPresetId: refs.presetId || null,
+      recipeId: refs.recipeId || null,
+      rawMaterialId: refs.rawMaterialId || null,
+      portionWeightKg: refs.weightKg ?? entry.weight ?? null,
       portionCount: entry.count,
     });
     if (!preview.lines.length) return;
@@ -177,19 +181,19 @@ async function resyncInventoryIssueForPortion(run, entry, {
     showToast(err.message || 'שגיאה בעדכון ניפוק');
   }
 }
-import { todayISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=581';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=581';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=581';
-import { productNameKey } from '../validators.js?v=581';
-import { metricsProductionValueBreakdown } from '../calc.js?v=581';
-import { openModal, closeModal } from '../modal.js?v=581';
-import { requestAutoBackupNow } from '../backup-service.js?v=581';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=581';
-import { bindFlowChecklistDragLists } from '../product-drag.js?v=581';
-import { materialMatchesSearch } from '../kitchen-db.js?v=581';
-import { getCurrentUserRole } from '../auth.js?v=581';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=581';
-import { isProcessFlow, isProcessRun } from '../process-materials-math.js?v=581';
+import { todayISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=582';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=582';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=582';
+import { productNameKey } from '../validators.js?v=582';
+import { metricsProductionValueBreakdown } from '../calc.js?v=582';
+import { openModal, closeModal } from '../modal.js?v=582';
+import { requestAutoBackupNow } from '../backup-service.js?v=582';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=582';
+import { bindFlowChecklistDragLists } from '../product-drag.js?v=582';
+import { materialMatchesSearch } from '../kitchen-db.js?v=582';
+import { getCurrentUserRole } from '../auth.js?v=582';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=582';
+import { isProcessFlow, isProcessRun } from '../process-materials-math.js?v=582';
 import {
   bindMaterialModeTabs,
   bindMaterialsWorkspace,
@@ -199,7 +203,7 @@ import {
   renderMaterialsWorkspaceHTML,
   renderProcessEndQuantityHTML,
   renderProcessSlotHTML,
-} from './process-materials-ui.js?v=581';
+} from './process-materials-ui.js?v=582';
 
 const FLOW_STEP_PORTIONS_ICON = `<span class="flow-step-portions-icon" aria-hidden="true"><svg class="flow-step-portions-scale" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h14"/><path d="M7 18l1.5-7h7L17 18"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg><span class="flow-step-portions-plus">+</span></span>`;
 
@@ -2142,18 +2146,15 @@ async function openRunPortionsWeightModal(run) {
   let portionSections = '<p class="form-hint">אין מנות מתועדות</p>';
 
   try {
-    const { getRecipe } = await import('../kitchen-db.js?v=581');
-    const { db } = await import('../db.js?v=581');
+    const { getRecipe } = await import('../kitchen-db.js?v=582');
+    const { db } = await import('../db.js?v=582');
     const blocks = [];
 
     for (const row of rows) {
       if (!row.count) continue;
 
-      let recipeId = row.sourceRecipeId ? Number(row.sourceRecipeId) : null;
-      if (!recipeId && row.presetId) {
-        const preset = await db.groupPortionPresets.get(Number(row.presetId));
-        recipeId = preset?.sourceRecipeId ? Number(preset.sourceRecipeId) : null;
-      }
+      const { resolvePortionEntry } = await import('../kitchen-db.js?v=582');
+      const recipeId = (await resolvePortionEntry(row)).recipeId;
 
       let ingredientsHtml = '';
       if (recipeId) {
@@ -3113,7 +3114,7 @@ async function renderRunView(container, runId, ctx) {
   let kitchenMaterials = [];
   let kitchenSuppliers = [];
   try {
-    const kitchen = await import('../kitchen-db.js?v=581');
+    const kitchen = await import('../kitchen-db.js?v=582');
     [kitchenMaterials, kitchenSuppliers] = await Promise.all([
       kitchen.getRawMaterials(),
       kitchen.getSuppliers(),
@@ -3496,7 +3497,7 @@ async function renderRunView(container, runId, ctx) {
   });
 
   document.getElementById('run-batch-report')?.addEventListener('click', async () => {
-    const { openBatchReport } = await import('./trace-report.js?v=581');
+    const { openBatchReport } = await import('./trace-report.js?v=582');
     openBatchReport(run.id);
   });
   document.getElementById('back-to-list')?.addEventListener('click', () => {
