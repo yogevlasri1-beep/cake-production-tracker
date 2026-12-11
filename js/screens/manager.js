@@ -17,20 +17,21 @@ import {
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=574';
+} from '../db.js?v=575';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
   weekStartISO, weekDayLabels, addDaysISO, progressBar, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=574';
-import { openModal, closeModal } from '../modal.js?v=574';
-import { renderTargets } from './targets.js?v=574';
-import { renderPurchasingInManager } from './purchasing.js?v=574';
-import { forceAppUpdate } from '../sw-register.js?v=574';
-import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=574';
+} from '../utils.js?v=575';
+import { openModal, closeModal } from '../modal.js?v=575';
+import { renderTargets } from './targets.js?v=575';
+import { renderPurchasingInManager } from './purchasing.js?v=575';
+import { forceAppUpdate } from '../sw-register.js?v=575';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=575';
+import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=575';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=574';
+} from '../daily-plan-export.js?v=575';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();
@@ -56,6 +57,7 @@ const TABS = [
   { id: 'incidents', label: 'תקלות', icon: '⚠️' },
   { id: 'notes', label: 'משמרות', icon: '📝' },
   { id: 'targets', label: 'יעדים', icon: '🎯' },
+  { id: 'apperrors', label: 'שגיאות באפליקציה', icon: '🐞' },
 ];
 
 const ACTIVE_RUNS_HIDDEN_KEY = 'yitzurActiveRunsHidden';
@@ -2886,6 +2888,93 @@ async function renderDepartmentCleaning(container) {
   }
 }
 
+function shortDevice(ua) {
+  const u = String(ua || '');
+  if (/iPhone/.test(u)) return 'אייפון';
+  if (/iPad/.test(u)) return 'אייפד';
+  if (/Android/.test(u)) return 'אנדרואיד';
+  if (/Macintosh/.test(u)) return 'מק';
+  if (/Windows/.test(u)) return 'ווינדוס';
+  return 'מכשיר';
+}
+
+function formatErrorTime(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return iso;
+  }
+}
+
+async function renderAppErrors(container) {
+  container.innerHTML = `
+    ${managerTabsHTML('apperrors')}
+    <div class="card"><p class="form-hint">טוען שגיאות…</p></div>`;
+  bindManagerTabs(container);
+
+  await flushClientErrors().catch(() => 0);
+  let result;
+  try {
+    result = await listRecentClientErrors({ days: 14 });
+  } catch {
+    result = { ok: false, reason: 'network', rows: [] };
+  }
+  if (container.dataset.managerTab !== 'apperrors') return;
+
+  const reasonText = {
+    'table-missing': 'מעקב השגיאות עוד לא הופעל במסד (צריך להחיל את המיגרציה client_errors).',
+    'not-signed-in': 'צריך להיות מחובר כדי לראות שגיאות.',
+    network: 'אין חיבור לאינטרנט — נסה שוב.',
+  };
+  const groups = result.ok ? groupClientErrors(result.rows) : [];
+
+  const body = !result.ok
+    ? `<div class="card"><p class="form-hint">${escapeHtml(reasonText[result.reason] || `לא הצלחתי לטעון (${result.reason})`)}</p></div>`
+    : groups.length
+      ? groups.map((g, idx) => `
+        <div class="card manager-incident-item manager-incident-major app-error-item">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+            <strong style="word-break:break-word">${escapeHtml(g.message)}</strong>
+            <span class="manager-tab-badge" title="כמה פעמים">${g.count}×</span>
+          </div>
+          <p class="form-hint" style="margin:6px 0 0">
+            לאחרונה: ${escapeHtml(formatErrorTime(g.lastAt))}
+            ${g.count > 1 ? ` · לראשונה: ${escapeHtml(formatErrorTime(g.firstAt))}` : ''}
+            · גרסה ${escapeHtml([...g.versions].join(', ') || '?')}
+            · ${escapeHtml([...new Set([...g.userAgents].map(shortDevice))].join(', ') || 'מכשיר')}
+            ${g.users.size ? ` · ${escapeHtml([...g.users].join(', '))}` : ''}
+          </p>
+          ${g.screens.size ? `<p class="form-hint" style="margin:2px 0 0">מסך: ${escapeHtml([...g.screens].slice(0, 3).join(' | '))}</p>` : ''}
+          ${g.stack ? `<details style="margin-top:6px"><summary class="form-hint">פרטים טכניים (ל-Claude)</summary>
+            <pre dir="ltr" style="white-space:pre-wrap;font-size:11px;max-height:220px;overflow:auto" data-stack="${idx}">${escapeHtml(g.stack)}</pre></details>` : ''}
+        </div>`).join('')
+      : '<div class="card"><p class="form-hint">🎉 אין שגיאות ב-14 הימים האחרונים</p></div>';
+
+  container.innerHTML = `
+    ${managerTabsHTML('apperrors')}
+    <div class="card">
+      <p class="form-hint" style="margin:0 0 8px">
+        שגיאות שקרו באפליקציה בכל המכשירים (אייפון, מחשב) ב-14 הימים האחרונים. שגיאה זהה מוצגת פעם אחת עם מספר הפעמים.
+        אם משהו כאן חוזר הרבה — העתק את ההודעה ל-Claude.
+      </p>
+      <div class="filter-row" style="margin-bottom:0">
+        <button type="button" class="btn btn-secondary btn-sm" id="app-errors-refresh">🔄 רענן</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="app-errors-test">🧪 שלח שגיאת בדיקה</button>
+      </div>
+    </div>
+    ${body}`;
+  bindManagerTabs(container);
+
+  container.querySelector('#app-errors-refresh')?.addEventListener('click', () => renderManager(container));
+  container.querySelector('#app-errors-test')?.addEventListener('click', async () => {
+    reportClientError(new Error(`שגיאת בדיקה ממסך המנהל ${new Date().toLocaleTimeString('he-IL')}`), { kind: 'test' });
+    const sent = await flushClientErrors().catch(() => 0);
+    showToast(sent ? 'שגיאת הבדיקה נשלחה' : 'נשמרה בתור — תישלח כשיהיה חיבור');
+    renderManager(container);
+  });
+}
+
 export async function renderManager(container) {
   await loadManagerDepartments();
   syncManagerPlanNavigation(container);
@@ -2922,6 +3011,7 @@ export async function renderManager(container) {
     }
     case 'incidents': return renderIncidents(container);
     case 'notes': return renderNotes(container);
+    case 'apperrors': return renderAppErrors(container);
     default: return renderOverview(container);
   }
 }
