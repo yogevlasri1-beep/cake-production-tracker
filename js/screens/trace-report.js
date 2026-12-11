@@ -1,11 +1,11 @@
 /**
  * דוחות עקיבות להצגה ולהדפסה: דוח לחיפוש (ריקול / ביקורת) ודוח אצווה.
  */
-import { escapeHtml, formatDate, formatDateTime, formatDecimal, formatMoney, showToast } from '../utils.js?v=578';
-import { openModal, closeModal } from '../modal.js?v=578';
-import { printReportElement } from '../report-page-export.js?v=578';
-import { loadTraceGraph } from '../lot-trace.js?v=578';
-import { batchReport, traceQuery } from '../trace-chain.js?v=578';
+import { escapeHtml, formatDate, formatDateTime, formatDecimal, formatMoney, showToast } from '../utils.js?v=579';
+import { openModal, closeModal } from '../modal.js?v=579';
+import { printReportElement } from '../report-page-export.js?v=579';
+import { loadTraceGraph } from '../lot-trace.js?v=579';
+import { batchReport, traceQuery } from '../trace-chain.js?v=579';
 
 const KIND_LABEL = { process: 'חומר בתהליך', product: 'ייצור מוצר' };
 const EDGE_LABEL = { use: 'נכנס למוצר', pull: 'נמשך לחומר אחר', mix: 'ערבוב' };

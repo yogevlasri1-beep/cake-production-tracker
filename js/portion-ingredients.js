@@ -1,7 +1,7 @@
 import {
   getPortionPresetIngredientsFormData,
   savePortionPresetIngredientSettings,
-} from './kitchen-db.js?v=578';
+} from './kitchen-db.js?v=579';
 import {
   saveRunPortionIngredientBatches,
   saveRunStepPortionIngredientBatches,
@@ -10,11 +10,11 @@ import {
   getStepPortionBatches,
   getSuggestedPackagingBatchNumbers,
   lookupPackagingBatchSuggestion,
-} from './db.js?v=578';
-import { escapeHtml, showToast, formatDecimal } from './utils.js?v=578';
-import { openModal, closeModal } from './modal.js?v=578';
-import { requestAutoBackupNow } from './backup-service.js?v=578';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from './lot-picker.js?v=578';
+} from './db.js?v=579';
+import { escapeHtml, showToast, formatDecimal } from './utils.js?v=579';
+import { openModal, closeModal } from './modal.js?v=579';
+import { requestAutoBackupNow } from './backup-service.js?v=579';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from './lot-picker.js?v=579';
 
 function supplierFieldHTML(row, index) {
   const { supplierOptions, rawMaterialId } = row;
@@ -72,7 +72,7 @@ function packagingNumberRowHTML({ name, rawMaterialId }, index, numIndex, value,
     aria-label="מספר מנה על האריזה — ${escapeHtml(name)}">`;
   return `
     <div class="portion-packaging-number-row">
-      ${renderLotPickerFieldHTML({ inputHtml, rawMaterialId })}
+      ${renderLotPickerFieldHTML({ inputHtml, rawMaterialId, materialName: name })}
       <button type="button" class="btn btn-secondary btn-sm portion-packaging-num-remove"
         data-index="${index}" title="הסר מספר" aria-label="הסר מספר"${removable ? '' : ' disabled'}>×</button>
     </div>`;
@@ -380,6 +380,7 @@ export async function openRunPortionIngredientBatchesModal({
         await saveRunPortionIngredientBatches(rid, lid, payload);
       }
       requestAutoBackupNow().catch(() => {});
+      import('./recent-lots.js?v=579').then((m) => m.clearRecentLotsCache()).catch(() => {});
       closeModal();
       showToast('רשימת מנות נשמרה ✓');
       onSaved?.();

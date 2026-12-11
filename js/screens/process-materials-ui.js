@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=578';
-import { getRecipes } from '../kitchen-db.js?v=578';
-import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=578';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=579';
+import { getRecipes } from '../kitchen-db.js?v=579';
+import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=579';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -25,9 +25,10 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=578';
-import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=578';
-import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=578';
+} from '../process-materials.js?v=579';
+import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=579';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=579';
+import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=579';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -311,13 +312,18 @@ export async function renderProcessEndQuantityHTML(run) {
   return processEndQuantityHTML(preview);
 }
 
+function lotRowHTML(material, lot = {}) {
+  const inputHtml = `<input type="text" class="pm-lot-code" value="${escapeHtml(lot.code || '')}" placeholder="מספר מנה מהאריזה" autocomplete="off" dir="ltr">`;
+  return `
+    <div class="pm-lot-row">
+      ${renderLotPickerFieldHTML({ inputHtml, rawMaterialId: material.rawMaterialId || null, materialName: material.name })}
+      <input type="number" class="pm-lot-kg" min="0.001" step="0.001" inputmode="decimal" value="${lot.kg ?? ''}" placeholder="ק״ג">
+    </div>`;
+}
+
 function lotRowsHTML(material, saved) {
   const lots = saved?.lots?.length ? saved.lots : [{ id: '', code: '', kg: '' }];
-  return lots.map((lot) => `
-    <div class="pm-lot-row" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
-      <input type="text" class="pm-lot-code" value="${escapeHtml(lot.code || '')}" placeholder="מספר מנה מהאריזה" style="flex:1;min-width:8rem">
-      <input type="number" class="pm-lot-kg" min="0.001" step="0.001" inputmode="decimal" value="${lot.kg ?? ''}" placeholder="ק״ג" style="width:6rem">
-    </div>`).join('');
+  return lots.map((lot) => lotRowHTML(material, lot)).join('');
 }
 
 async function renderProcessRunCardHTML(run) {
@@ -350,11 +356,19 @@ async function renderProcessRunCardHTML(run) {
       <p class="form-hint">שלבי העבודה למטה, כמו בתזרים מוצר: אדום לא בוצע, צהוב השלב הנוכחי, ירוק הושלם, ושעה על כל שלב. את כמות החומר רושמים בסוף.</p>
       ${materials.length ? `
         <div class="run-portions-subsection-title">חומרים ומספרי מנה</div>
-        <p class="form-hint">לכל חומר אפשר כמה מספרי מנה מהאריזה, כל אחד עם הכמות שלו.</p>
+        ${(() => {
+    const own = materials.filter((row) => row.kind !== 'process');
+    const missing = own.filter((m) => !(fresh.materialLots || []).some((g) => String(g.materialId) === String(m.id) && (g.lots || []).some((l) => String(l.code || '').trim())));
+    return missing.length
+      ? `<p class="pm-lots-warning">⚠ חסרים מספרי מנה ל־${missing.length} מתוך ${own.length} חומרים — בלי זה אין עקיבות בביקורת.</p>`
+      : (own.length ? '<p class="pm-lots-ok">✓ נרשמו מספרי מנה לכל החומרים</p>' : '');
+  })()}
+        <p class="form-hint">לוחצים על מספר מ«אחרונים» כדי למלא, או 📷 לסריקה. אפשר כמה מספרי מנה לכל חומר.</p>
+        <button type="button" class="btn btn-secondary btn-sm pm-fill-last">↺ כמו בפעם הקודמת — מלא ושמור את החסרים</button>
         ${materials.filter((row) => row.kind !== 'process').map((material) => {
           const saved = (fresh.materialLots || []).find((row) => String(row.materialId) === String(material.id));
           return `
-            <div class="pm-material-lots" data-material-id="${escapeHtml(material.id)}">
+            <div class="pm-material-lots" data-material-id="${escapeHtml(material.id)}" data-raw-material-id="${escapeHtml(material.rawMaterialId ?? '')}" data-material-name="${escapeHtml(material.name)}">
               <strong>${escapeHtml(material.name)}</strong>
               ${material.quantity ? `<p class="form-hint" style="margin:0">במתכון ${formatDecimal(material.quantity)} ${escapeHtml(material.unit || '')}</p>` : ''}
               ${lotRowsHTML(material, saved)}
@@ -539,20 +553,51 @@ export function bindProcessSlot(container, run, rerender) {
     rerender();
   });
 
+  bindLotPickerFields(root);
+
   root.querySelectorAll('.pm-add-lot').forEach((btn) => {
     btn.addEventListener('click', () => {
       const block = btn.closest('.pm-material-lots');
-      const row = document.createElement('div');
-      row.className = 'pm-lot-row';
-      row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px';
-      row.innerHTML = '<input type="text" class="pm-lot-code" placeholder="מספר מנה מהאריזה" style="flex:1;min-width:8rem"><input type="number" class="pm-lot-kg" min="0.001" step="0.001" inputmode="decimal" placeholder="ק״ג" style="width:6rem">';
+      const holder = document.createElement('div');
+      holder.innerHTML = lotRowHTML({ rawMaterialId: block?.dataset.rawMaterialId || null, name: block?.dataset.materialName || '' });
+      const row = holder.firstElementChild;
       btn.before(row);
+      bindLotPickerFields(row);
+      row.querySelector('.pm-lot-code')?.focus();
     });
+  });
+
+  root.querySelector('.pm-fill-last')?.addEventListener('click', async () => {
+    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=579');
+    const index = await loadRecentLots({ fresh: true });
+    let filled = 0;
+    let none = 0;
+    try {
+      for (const block of root.querySelectorAll('.pm-material-lots')) {
+        const codes = [...block.querySelectorAll('.pm-lot-code')].map((el) => String(el.value || '').trim()).filter(Boolean);
+        if (codes.length) continue;
+        const last = recentLotsFor(index, { rawMaterialId: block.dataset.rawMaterialId || null, name: block.dataset.materialName || '' }, 1)[0];
+        if (!last) { none += 1; continue; }
+        const kg = block.querySelector('.pm-lot-kg')?.value;
+        await saveMaterialLots(run.id, block.dataset.materialId, [{ code: last.code, kg }]);
+        filled += 1;
+      }
+      showToast(filled
+        ? `מולאו ${filled} חומרים${none ? ` · ל־${none} אין רישום קודם` : ''}`
+        : (none ? 'אין רישום קודם לחומרים החסרים' : 'כל החומרים כבר מולאו'));
+      if (filled) {
+        const { clearRecentLotsCache } = await import('../recent-lots.js?v=579');
+        clearRecentLotsCache();
+        rerender();
+      }
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
   });
 
   root.querySelectorAll('.pm-batch-report').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openBatchReport } = await import('./trace-report.js?v=578');
+      const { openBatchReport } = await import('./trace-report.js?v=579');
       openBatchReport(btn.dataset.runId);
     });
   });
@@ -566,6 +611,7 @@ export function bindProcessSlot(container, run, rerender) {
       }));
       try {
         await saveMaterialLots(run.id, block?.dataset.materialId, lots);
+        (await import('../recent-lots.js?v=579')).clearRecentLotsCache();
         showToast('מספרי המנה נשמרו');
         rerender();
       } catch (err) {
