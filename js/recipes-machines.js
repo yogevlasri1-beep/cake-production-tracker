@@ -6,9 +6,9 @@ import {
   MACHINE_TARGET_PRODUCT, MACHINE_TARGET_CATEGORY, MACHINE_TARGET_GROUP,
   getMachineMeasureLabel, getMachineUnitLabel, getRecipeForProduct,
   countEffectiveMachineProducts,
-} from './kitchen-db.js?v=596';
-import { escapeHtml, showToast } from './utils.js?v=596';
-import { openModal, closeModal } from './modal.js?v=596';
+} from './kitchen-db.js?v=597';
+import { escapeHtml, showToast } from './utils.js?v=597';
+import { openModal, closeModal } from './modal.js?v=597';
 
 function machineUnitOptionsHTML(measureKind, selected) {
   const kind = measureKind === MACHINE_MEASURE_LENGTH
