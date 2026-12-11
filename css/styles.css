@@ -15092,3 +15092,20 @@ details.card > summary.card-title {
 .pm-opening-fields input { padding: 9px 10px; border: 1px solid var(--border); border-radius: 9px; font: inherit; }
 .pm-opening-fields .btn { width: auto; flex: none; box-shadow: none; }
 .pm-start:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* ── עמדת תזרימי מוצר: הפעלה מהירה ── */
+.pf-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.pf-card-head .btn { width: auto; flex: none; }
+.pf-start-head { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 8px; }
+.pf-start-head h3 { margin: 0; font-size: 0.98rem; }
+.pf-start-head .btn { width: auto; flex: none; }
+.pf-quick-summary {
+  margin: 12px 0;
+  padding: 12px;
+  border: 2px solid var(--primary);
+  border-radius: 12px;
+  background: var(--primary-soft);
+}
+.pf-quick-summary-name { font-weight: 700; font-size: 1.05rem; }
+.pf-quick-summary-meta { font-size: 0.85rem; color: var(--text-muted, #5b6475); margin-top: 2px; }
+.pf-flow-picker-summary { cursor: pointer; font-weight: 600; color: var(--primary); padding: 4px 0; }
