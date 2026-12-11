@@ -1,61 +1,17 @@
 import {
   escapeHtml, formatDate, formatDateTime, showToast,
-} from '../utils.js?v=577';
-import { searchLotTrace, lotTraceEmptyHint } from '../lot-trace.js?v=577';
+} from '../utils.js?v=578';
+import { searchLotTrace } from '../lot-trace.js?v=578';
+import {
+  bindBatchReportButtons, recentTraceNodes, renderTraceQueryHTML, runTraceQuery,
+} from './trace-report.js?v=578';
+import { printReportElement } from '../report-page-export.js?v=578';
 
 export function lotsMeta() {
   return {
     title: 'מעקב אצוות',
-    subtitle: 'אצוות ייצור ↔ מספרי מנה של חומרי גלם',
+    subtitle: 'עקיבות: מספר מנה של ספק ← חומר בתהליך ← מוצר',
   };
-}
-
-function statusLabel(status) {
-  if (status === 'active') return 'פעיל';
-  if (status === 'completed') return 'הושלם';
-  return status || '—';
-}
-
-function productsHtml(lines) {
-  if (!lines?.length) return '<p class="form-hint" style="margin:0">אין רשומות ייצור מקושרות</p>';
-  return `<ul class="lots-list">${lines.map((l) => (
-    `<li>${escapeHtml(l.name)}${l.quantity ? ` · ${escapeHtml(String(l.quantity))}` : ''}</li>`
-  )).join('')}</ul>`;
-}
-
-function materialsHtml(materials) {
-  if (!materials?.length) {
-    return '<p class="form-hint" style="margin:0">לא נרשמו מספרי מנה על חומרי גלם בתזרים זה</p>';
-  }
-  return `<ul class="lots-list">${materials.map((m) => (
-    `<li class="${m.matched ? 'lots-hit' : ''}">
-      <span dir="ltr"><strong>${escapeHtml(m.packagingBatchNumber)}</strong></span>
-      — ${escapeHtml(m.ingredientName)}
-      ${m.supplierName ? ` · ${escapeHtml(m.supplierName)}` : ''}
-      ${m.portionName ? ` · מנה: ${escapeHtml(m.portionName)}` : ''}
-    </li>`
-  )).join('')}</ul>`;
-}
-
-function productionCard(hit) {
-  return `
-    <div class="card lots-card">
-      <div class="accounts-card-head">
-        <div>
-          <div class="card-title" style="margin-bottom:4px">אצווה <span dir="ltr">${escapeHtml(hit.batchNumber)}</span></div>
-          <p class="form-hint" style="margin:0">${escapeHtml(formatDate(hit.date))} · ${escapeHtml(hit.flowName)}${hit.scopeLabel ? ` · ${escapeHtml(hit.scopeLabel)}` : ''}</p>
-          <p class="form-hint" style="margin:4px 0 0">סטטוס: ${escapeHtml(statusLabel(hit.status))}
-            ${hit.portionCount ? ` · מנות: ${hit.portionCount}` : ''}
-            ${hit.productionQty ? ` · כמות יצור: ${hit.productionQty}` : ''}
-          </p>
-        </div>
-        <button type="button" class="btn btn-secondary lots-open-run" data-run-id="${hit.runId}">פתח תזרים</button>
-      </div>
-      <h4 class="lots-subhead">חומרי גלם (מספרי מנה)</h4>
-      ${materialsHtml(hit.materials)}
-      <h4 class="lots-subhead">מוצרים שיוצרו</h4>
-      ${productsHtml(hit.productLines)}
-    </div>`;
 }
 
 function inventoryCard(hit) {
@@ -74,23 +30,6 @@ function inventoryCard(hit) {
         <div class="accounts-actions">
           <button type="button" class="btn btn-secondary lots-open-run" data-run-id="${hit.productionRunId}">פתח תזרים</button>
         </div>` : ''}
-    </div>`;
-}
-
-function materialCard(hit) {
-  return `
-    <div class="card lots-card">
-      <div class="card-title" style="margin-bottom:4px">מספר מנה <span dir="ltr">${escapeHtml(hit.packagingBatchNumber)}</span></div>
-      <p class="form-hint" style="margin:0">${escapeHtml(hit.ingredientName)}${hit.supplierName ? ` · ${escapeHtml(hit.supplierName)}` : ''}</p>
-      <p class="form-hint">נכנס לתזרים: <strong>${escapeHtml(hit.flowName)}</strong>
-        ${hit.runBatchNumber ? ` · אצווה <span dir="ltr">${escapeHtml(hit.runBatchNumber)}</span>` : ' · בלי מספר אצווה'}
-        · ${escapeHtml(formatDate(hit.runDate))} · ${escapeHtml(statusLabel(hit.runStatus))}
-      </p>
-      ${hit.productLines?.length ? `<h4 class="lots-subhead">מוצרים באצווה זו</h4>${productsHtml(hit.productLines)}` : ''}
-      <div class="accounts-actions">
-        <button type="button" class="btn btn-secondary lots-open-run" data-run-id="${hit.runId}">פתח תזרים</button>
-        ${hit.runBatchNumber ? `<button type="button" class="btn btn-secondary lots-search-batch" data-batch="${escapeHtml(hit.runBatchNumber)}">חפש אצווה ${escapeHtml(hit.runBatchNumber)}</button>` : ''}
-      </div>
     </div>`;
 }
 
@@ -113,38 +52,44 @@ function activeLotCard(hit) {
 async function runSearch(container, query) {
   const resultsEl = container.querySelector('#lots-results');
   if (!resultsEl) return;
+  if (!String(query || '').trim()) {
+    resultsEl.innerHTML = '';
+    return;
+  }
   resultsEl.innerHTML = `<div class="card"><p class="form-hint">מחפש...</p></div>`;
   try {
-    const result = await searchLotTrace(query);
-    if (!result.query) {
-      resultsEl.innerHTML = `<div class="card"><p class="form-hint">${escapeHtml(lotTraceEmptyHint())}</p></div>`;
-      return;
-    }
+    const [trace, result] = await Promise.all([runTraceQuery(query), searchLotTrace(query)]);
     const invHits = result.inventoryHits || [];
     const activeLotHits = result.activeLotHits || [];
-    if (!result.productionHits.length && !result.materialHits.length && !invHits.length && !activeLotHits.length) {
+    const hasTrace = trace.lots.length || trace.runs.length;
+    if (!hasTrace && !invHits.length && !activeLotHits.length) {
       resultsEl.innerHTML = `
         <div class="card">
           <div class="card-title">לא נמצאו תוצאות</div>
-          <p class="form-hint">אין אצווה או מספר מנה שתואמים ל«${escapeHtml(result.query)}». ודא שנרשם מספר אצווה בתזרים או מספר מנה על חומר גלם.</p>
+          <p class="form-hint">אין אצווה או מספר מנה שתואמים ל«${escapeHtml(trace.query)}». ודא שנרשם מספר אצווה בתזרים או מספר מנה על חומר גלם.</p>
         </div>`;
       return;
     }
     resultsEl.innerHTML = `
-      <div class="card">
-        <p class="form-hint" style="margin:0">נמצאו
-          <strong>${activeLotHits.length}</strong> מנות במחסן ·
-          <strong>${result.productionHits.length}</strong> אצוות ייצור ·
-          <strong>${result.materialHits.length}</strong> שימושי חומר גלם ·
-          <strong>${invHits.length}</strong> תנועות מלאי
-          עבור «${escapeHtml(result.query)}»
-        </p>
-      </div>
+      ${hasTrace ? `
+        <div class="card trace-print-scope">
+          <div class="accounts-card-head">
+            <p class="form-hint" style="margin:0">
+              <strong>${trace.lots.length}</strong> מספרי מנה ·
+              <strong>${trace.runs.length}</strong> אצוות
+              עבור «${escapeHtml(trace.query)}»
+            </p>
+            <button type="button" class="btn btn-primary btn-sm" id="trace-print-query">🖨 הדפס / PDF</button>
+          </div>
+          ${renderTraceQueryHTML(trace)}
+        </div>` : ''}
       ${activeLotHits.length ? `<h3 class="accounts-section-title">מנות במחסן</h3>${activeLotHits.map(activeLotCard).join('')}` : ''}
-      ${result.productionHits.length ? `<h3 class="accounts-section-title">אצוות ייצור</h3>${result.productionHits.map(productionCard).join('')}` : ''}
-      ${result.materialHits.length ? `<h3 class="accounts-section-title">מספרי מנה (חומרי גלם) → לאן נכנסו</h3>${result.materialHits.map(materialCard).join('')}` : ''}
       ${invHits.length ? `<h3 class="accounts-section-title">תנועות מלאי מקושרות</h3>${invHits.map(inventoryCard).join('')}` : ''}
     `;
+    resultsEl.querySelector('#trace-print-query')?.addEventListener('click', () => {
+      printReportElement(resultsEl.querySelector('.trace-print-scope .trace-report')?.parentElement);
+    });
+    bindBatchReportButtons(resultsEl);
     bindResultActions(container, resultsEl);
   } catch (err) {
     resultsEl.innerHTML = `
@@ -152,6 +97,58 @@ async function runSearch(container, query) {
         <div class="card-title">שגיאה בחיפוש</div>
         <p>${escapeHtml(err.message || err)}</p>
       </div>`;
+  }
+}
+
+const RECENT_FILTERS = [
+  { id: 'all', label: 'הכל' },
+  { id: 'process', label: 'חומרים בתהליך' },
+  { id: 'product', label: 'מוצרים' },
+];
+
+async function renderRecent(container) {
+  const el = container.querySelector('#lots-recent');
+  if (!el) return;
+  const filter = container.dataset.lotsFilter || 'all';
+  try {
+    const nodes = (await recentTraceNodes(400))
+      .filter((n) => filter === 'all' || n.kind === filter)
+      .slice(0, 40);
+    el.innerHTML = `
+      <div class="card">
+        <div class="card-title">אצוות אחרונות</div>
+        <p class="form-hint">לחיצה על 📄 פותחת דוח אצווה מלא להדפסה. 🔎 מציג את כל השרשרת.</p>
+        <div class="trace-filter-row">
+          ${RECENT_FILTERS.map((f) => `<button type="button" class="btn btn-sm ${f.id === filter ? 'btn-primary' : 'btn-secondary'} lots-filter" data-filter="${f.id}">${f.label}</button>`).join('')}
+        </div>
+        ${nodes.length ? `<ul class="trace-recent-list">${nodes.map((n) => `
+          <li>
+            <div>
+              <strong>${n.code ? `<span dir="ltr">${escapeHtml(n.code)}</span>` : `#${n.runId}`}</strong>
+              · ${escapeHtml(n.name)} · ${escapeHtml(formatDate(n.date))}
+              ${n.supplierLots.length ? `<span class="trace-chip trace-chip--ok">${n.supplierLots.length} מנות ספק</span>` : '<span class="trace-chip trace-chip--warn">בלי מספרי מנה</span>'}
+              ${n.in.length ? '<span class="trace-chip">חומר בתהליך</span>' : ''}
+            </div>
+            <div class="trace-recent-actions">
+              <button type="button" class="btn btn-secondary btn-sm trace-batch-report-btn" data-run-id="${n.runId}">📄 דוח</button>
+              ${n.code ? `<button type="button" class="btn btn-secondary btn-sm lots-search-batch" data-batch="${escapeHtml(n.code)}">🔎</button>` : ''}
+            </div>
+          </li>`).join('')}</ul>` : '<p class="form-hint">אין אצוות</p>'}
+      </div>`;
+    el.querySelectorAll('.lots-filter').forEach((btn) => btn.addEventListener('click', () => {
+      container.dataset.lotsFilter = btn.dataset.filter;
+      renderRecent(container);
+    }));
+    bindBatchReportButtons(el);
+    el.querySelectorAll('.lots-search-batch').forEach((btn) => btn.addEventListener('click', () => {
+      const input = container.querySelector('#lots-query');
+      if (input) input.value = btn.dataset.batch || '';
+      container.dataset.lotsQuery = btn.dataset.batch || '';
+      runSearch(container, btn.dataset.batch || '');
+      container.querySelector('#lots-results')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+  } catch (err) {
+    el.innerHTML = `<div class="card"><p class="form-hint">${escapeHtml(err.message || err)}</p></div>`;
   }
 }
 
@@ -165,7 +162,7 @@ function bindResultActions(container, resultsEl) {
         main.dataset.runId = String(runId);
       }
       try {
-        const { navigateToWorkspace } = await import('../app.js?v=577');
+        const { navigateToWorkspace } = await import('../app.js?v=578');
         await navigateToWorkspace('production', 'process');
       } catch (err) {
         showToast(err.message || 'לא ניתן לפתוח תזרים');
@@ -175,7 +172,7 @@ function bindResultActions(container, resultsEl) {
   resultsEl.querySelectorAll('.lots-close-lot').forEach((btn) => {
     btn.addEventListener('click', async () => {
       try {
-        const { closeActiveLot } = await import('../inventory-db.js?v=577');
+        const { closeActiveLot } = await import('../inventory-db.js?v=578');
         await closeActiveLot(btn.dataset.lotId);
         showToast('המנה נסגרה ✓');
         const input = container.querySelector('#lots-query');
@@ -198,19 +195,19 @@ export async function renderLots(container) {
   const previous = container.dataset.lotsQuery || '';
   container.innerHTML = `
     <div class="card">
-      <div class="card-title">מעקב אצוות</div>
-      <p class="form-hint">${escapeHtml(lotTraceEmptyHint())}</p>
+      <div class="card-title">עקיבות — דוח לריקול או לביקורת</div>
+      <p class="form-hint">מקלידים <strong>מספר מנה מאריזה של ספק</strong> → רואים לאן הוא נכנס: חומרים בתהליך, אצוות ומוצרים.<br>
+        מקלידים <strong>מספר אצווה</strong> (למשל 56 או P-26335-01) → רואים ממה היא עשויה ולאן הלכה.</p>
       <form id="lots-search-form" class="lots-search-form">
         <div class="form-group" style="margin-bottom:10px">
-          <label for="lots-query">מספר אצווה / מספר מנה</label>
+          <label for="lots-query">מספר מנה / מספר אצווה</label>
           <input type="search" id="lots-query" value="${escapeHtml(previous)}" placeholder="לדוגמה 56 או LOT-123" autocomplete="off" dir="ltr">
         </div>
         <button type="submit" class="btn btn-primary">חפש</button>
       </form>
     </div>
-    <div id="lots-results">
-      <div class="card"><p class="form-hint">${escapeHtml(lotTraceEmptyHint())}</p></div>
-    </div>
+    <div id="lots-results"></div>
+    <div id="lots-recent"></div>
   `;
 
   container.querySelector('#lots-search-form')?.addEventListener('submit', (e) => {
@@ -221,4 +218,5 @@ export async function renderLots(container) {
   });
 
   if (previous) await runSearch(container, previous);
+  await renderRecent(container);
 }

@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=577';
-import { getRecipes } from '../kitchen-db.js?v=577';
-import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=577';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=578';
+import { getRecipes } from '../kitchen-db.js?v=578';
+import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=578';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -25,9 +25,9 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=577';
-import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=577';
-import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=577';
+} from '../process-materials.js?v=578';
+import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=578';
+import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=578';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -341,7 +341,10 @@ async function renderProcessRunCardHTML(run) {
   }
   return `
     <div class="card pm-run-card">
-      <div class="card-title">כרטיס אצווה ${escapeHtml(fresh.processBatchCode || fresh.batchNumber || '')}</div>
+      <div class="accounts-card-head">
+        <div class="card-title">כרטיס אצווה ${escapeHtml(fresh.processBatchCode || fresh.batchNumber || '')}</div>
+        <button type="button" class="btn btn-secondary btn-sm pm-batch-report" data-run-id="${fresh.id}">📄 דוח אצווה</button>
+      </div>
       <p class="form-hint" style="margin-top:0">${escapeHtml(fresh.flowName || '')} · ${escapeHtml(expiryLabel(fresh, today))}${fresh.closedManually ? ' · נגמר' : ''}${dur != null ? ` · זמן ${escapeHtml(formatDuration(dur))}` : ''}</p>
       ${fresh.mixedFrom?.length ? `<p class="form-hint">עורבב מ־${fresh.mixedFrom.map((code) => escapeHtml(code)).join(' + ')}</p>` : ''}
       <p class="form-hint">שלבי העבודה למטה, כמו בתזרים מוצר: אדום לא בוצע, צהוב השלב הנוכחי, ירוק הושלם, ושעה על כל שלב. את כמות החומר רושמים בסוף.</p>
@@ -544,6 +547,13 @@ export function bindProcessSlot(container, run, rerender) {
       row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px';
       row.innerHTML = '<input type="text" class="pm-lot-code" placeholder="מספר מנה מהאריזה" style="flex:1;min-width:8rem"><input type="number" class="pm-lot-kg" min="0.001" step="0.001" inputmode="decimal" placeholder="ק״ג" style="width:6rem">';
       btn.before(row);
+    });
+  });
+
+  root.querySelectorAll('.pm-batch-report').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const { openBatchReport } = await import('./trace-report.js?v=578');
+      openBatchReport(btn.dataset.runId);
     });
   });
 

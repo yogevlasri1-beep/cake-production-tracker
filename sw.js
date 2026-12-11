@@ -1,5 +1,5 @@
 /* Service Worker — offline: מטמון קודם ל-shell, רשת ברקע לעדכונים */
-const VERSION = '577';
+const VERSION = '578';
 const CACHE = `yitzur-v${VERSION}`;
 
 function v(path) {
@@ -46,6 +46,7 @@ const PRECACHE = [
   v('./js/screens/login.js'),
   v('./js/process-materials-math.js'),
   v('./js/process-materials.js'),
+  v('./js/trace-chain.js'),
   v('./js/screens/process-materials-ui.js'),
   './icons/icon-192.png',
   './icons/icon-512.png',
