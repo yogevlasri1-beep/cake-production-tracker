@@ -10,12 +10,12 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=587';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=587';
-import { defaultColorForIndex } from './chart.js?v=587';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=587';
-import { isProcessBatchCode } from './process-materials-math.js?v=587';
-import { logAuditEvent } from './audit.js?v=587';
+} from './validators.js?v=588';
+import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=588';
+import { defaultColorForIndex } from './chart.js?v=588';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=588';
+import { isProcessBatchCode } from './process-materials-math.js?v=588';
+import { logAuditEvent } from './audit.js?v=588';
 
 export { ValidationError };
 
@@ -3622,7 +3622,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=587');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=588');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3965,7 +3965,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=587');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=588');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -5336,6 +5336,15 @@ export async function deleteProductionEntryFully(id) {
   await db.productionEntries.delete(eid);
 }
 
+/**
+ * productionEntryIds בשלב הם מספרים מקומיים של המכשיר שרשם. במכשיר אחר אותו מספר
+ * יכול להיות רישום של אצווה אחרת — לכן רישום נחשב של האצווה רק אם runId שלו תואם.
+ */
+export function entryBelongsToRun(entry, runId) {
+  const rid = Number(runId);
+  return !!entry && Number.isFinite(rid) && rid > 0 && Number(entry.runId) === rid;
+}
+
 async function collectProductionEntryIdsForRun(runId) {
   const rid = sanitizeProductId(runId);
   if (!rid) return new Set();
@@ -5344,7 +5353,11 @@ async function collectProductionEntryIdsForRun(runId) {
   const run = await getProductionRun(rid, { normalize: false });
   if (run) {
     for (const step of run.steps) {
-      for (const id of step.productionEntryIds || []) entryIds.add(Number(id));
+      for (const id of step.productionEntryIds || []) {
+        // מחיקת אצווה לא מוחקת רישום של אצווה אחרת שמספרו המקומי זהה
+        const e = await db.productionEntries.get(Number(id));
+        if (entryBelongsToRun(e, rid)) entryIds.add(Number(id));
+      }
     }
   }
 
@@ -5409,7 +5422,7 @@ export async function getRunProductionEntries(runId) {
       for (const eid of step.productionEntryIds || []) {
         if (seen.has(eid)) continue;
         const e = await db.productionEntries.get(eid);
-        if (e) {
+        if (entryBelongsToRun(e, rid)) {
           seen.add(e.id);
           entries.push(e);
         }
@@ -6938,7 +6951,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=587');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=588');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
