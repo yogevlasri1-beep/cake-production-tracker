@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>תצוגה: בחירת מספרי מנה</title>
-  <link rel="stylesheet" href="../css/styles.css?v=613">
+  <link rel="stylesheet" href="../css/styles.css?v=614">
   <style>body { padding: 16px; max-width: 640px; margin: 0 auto; }</style>
 </head>
 <body>
   <div class="card pm-run-card" id="root"><p>טוען…</p></div>
   <script src="../js/vendor/dexie.min.js"></script>
   <script type="module">
-    import { renderLotPickerFieldHTML, bindLotPickerFields } from '../js/lot-picker.js?v=613';
-    import { collectRecentLots, primeRecentLots } from '../js/recent-lots.js?v=613';
+    import { renderLotPickerFieldHTML, bindLotPickerFields } from '../js/lot-picker.js?v=614';
+    import { collectRecentLots, primeRecentLots } from '../js/recent-lots.js?v=614';
     // נתוני תצוגה בזיכרון בלבד — לא נכתב כלום למסד
     const flows = [{ id: 1, materials: [{ id: 'm1', name: 'תפוח עץ', rawMaterialId: 900001 }, { id: 'm2', name: 'סוכר לבן' }] }];
     primeRecentLots(collectRecentLots([

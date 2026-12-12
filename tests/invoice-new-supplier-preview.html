@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>תצוגה — ספק חדש מסריקת חשבונית</title>
-  <link rel="stylesheet" href="../css/styles.css?v=613">
+  <link rel="stylesheet" href="../css/styles.css?v=614">
   <style>
     body { margin: 0; background: #f0f4f8; font-family: -apple-system, sans-serif; }
     .preview-wrap { max-width: 430px; margin: 0 auto; padding: 16px; }
@@ -16,9 +16,9 @@
   </div>
   <script src="../js/vendor/dexie.min.js"></script>
   <script type="module">
-    import { initDB } from '../js/db.js?v=613';
-    import { addSupplierCategory, addSupplier, addRawMaterial, getSuppliers, getRawMaterials } from '../js/kitchen-db.js?v=613';
-    import { renderInvoiceReview } from '../js/screens/invoice-scan.js?v=613';
+    import { initDB } from '../js/db.js?v=614';
+    import { addSupplierCategory, addSupplier, addRawMaterial, getSuppliers, getRawMaterials } from '../js/kitchen-db.js?v=614';
+    import { renderInvoiceReview } from '../js/screens/invoice-scan.js?v=614';
 
     if (indexedDB.databases) {
       const dbs = await indexedDB.databases();
