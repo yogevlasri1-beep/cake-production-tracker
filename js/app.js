@@ -1,16 +1,16 @@
-import { initDB, runDeferredDbMaintenance } from './db.js?v=624';
-import { renderHome, homeMeta } from './screens/home.js?v=624';
-import { getSavedWorkspace, saveWorkspace, WORKSPACES, MANAGER_TAB_KEY } from './workspaces.js?v=624';
-import { initIOSInstallPrompt } from './ios-install.js?v=624';
-import { initNetworkCheck } from './network.js?v=624';
-import { registerServiceWorker } from './sw-register.js?v=624';
-import { APP_VERSION } from './version.js?v=624';
-import { showToast } from './utils.js?v=624';
-import { loadCatalogOrder } from './catalog-order.js?v=624';
-import { getCurrentUserRole, getCurrentWorkspaceAccess, signOut } from './auth.js?v=624';
-import { allowedWorkspaces, canAccessWorkspace, PERMISSION_DENIED_MESSAGE } from './permissions.js?v=624';
-import './modal.js?v=624';
-import { installErrorReporter } from './error-reporter.js?v=624';
+import { initDB, runDeferredDbMaintenance } from './db.js?v=625';
+import { renderHome, homeMeta } from './screens/home.js?v=625';
+import { getSavedWorkspace, saveWorkspace, WORKSPACES, MANAGER_TAB_KEY } from './workspaces.js?v=625';
+import { initIOSInstallPrompt } from './ios-install.js?v=625';
+import { initNetworkCheck } from './network.js?v=625';
+import { registerServiceWorker } from './sw-register.js?v=625';
+import { APP_VERSION } from './version.js?v=625';
+import { showToast } from './utils.js?v=625';
+import { loadCatalogOrder } from './catalog-order.js?v=625';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, signOut } from './auth.js?v=625';
+import { allowedWorkspaces, canAccessWorkspace, PERMISSION_DENIED_MESSAGE } from './permissions.js?v=625';
+import './modal.js?v=625';
+import { installErrorReporter } from './error-reporter.js?v=625';
 
 installErrorReporter();
 
@@ -40,23 +40,23 @@ async function resolveScreen(entry) {
 const PRODUCTION_SCREENS = {
   home: { render: renderHome, meta: homeMeta },
   process: lazyScreen(async () => {
-    const m = await import('./screens/process.js?v=624');
+    const m = await import('./screens/process.js?v=625');
     return { render: m.renderProductFlowsScreen, meta: m.processMeta };
   }),
   materials: lazyScreen(async () => {
-    const m = await import('./screens/process.js?v=624');
+    const m = await import('./screens/process.js?v=625');
     return { render: m.renderMaterialFlowsScreen, meta: m.materialsMeta };
   }),
   products: lazyScreen(async () => {
-    const m = await import('./screens/products.js?v=624');
+    const m = await import('./screens/products.js?v=625');
     return { render: m.renderProducts, meta: m.productsMeta };
   }),
   reports: lazyScreen(async () => {
-    const m = await import('./screens/reports.js?v=624');
+    const m = await import('./screens/reports.js?v=625');
     return { render: m.renderReports, meta: m.reportsMeta };
   }),
   backup: lazyScreen(async () => {
-    const m = await import('./screens/backup.js?v=624');
+    const m = await import('./screens/backup.js?v=625');
     return {
       render: (container) => m.renderBackup(container, { navigate, openFinance: openFinanceScreen }),
       meta: m.backupMeta,
@@ -68,55 +68,55 @@ const WORKSPACE_SCREENS = {
   production: PRODUCTION_SCREENS,
   suppliers: {
     suppliers: lazyScreen(async () => {
-      const m = await import('./screens/suppliers.js?v=624');
+      const m = await import('./screens/suppliers.js?v=625');
       return { render: m.renderSuppliers, meta: m.suppliersMeta };
     }),
   },
   recipes: {
     recipes: lazyScreen(async () => {
-      const m = await import('./screens/recipes.js?v=624');
+      const m = await import('./screens/recipes.js?v=625');
       return { render: m.renderRecipes, meta: m.recipesMeta };
     }),
   },
   manager: {
     manager: lazyScreen(async () => {
-      const m = await import('./screens/manager.js?v=624');
+      const m = await import('./screens/manager.js?v=625');
       return { render: m.renderManager, meta: m.managerMeta };
     }),
   },
   haccp: {
     haccp: lazyScreen(async () => {
-      const m = await import('./screens/haccp.js?v=624');
+      const m = await import('./screens/haccp.js?v=625');
       return { render: m.renderHaccp, meta: m.haccpMeta };
     }),
   },
   accounts: {
     accounts: lazyScreen(async () => {
-      const m = await import('./screens/accounts.js?v=624');
+      const m = await import('./screens/accounts.js?v=625');
       return { render: m.renderAccounts, meta: m.accountsMeta };
     }),
   },
   lots: {
     lots: lazyScreen(async () => {
-      const m = await import('./screens/lots.js?v=624');
+      const m = await import('./screens/lots.js?v=625');
       return { render: m.renderLots, meta: m.lotsMeta };
     }),
   },
   inventory: {
     inventory: lazyScreen(async () => {
-      const m = await import('./screens/inventory.js?v=624');
+      const m = await import('./screens/inventory.js?v=625');
       return { render: m.renderInventory, meta: m.inventoryMeta };
     }),
   },
   productCatalog: {
     productCatalog: lazyScreen(async () => {
-      const m = await import('./screens/product-catalog.js?v=624');
+      const m = await import('./screens/product-catalog.js?v=625');
       return { render: m.renderProductCatalog, meta: m.productCatalogMeta };
     }),
   },
   finance: {
     finance: lazyScreen(async () => {
-      const m = await import('./screens/finance.js?v=624');
+      const m = await import('./screens/finance.js?v=625');
       return {
         render: (container) => m.renderFinance(container, { navigate, openBackup: openBackupScreen }),
         meta: m.financeMeta,
@@ -125,7 +125,7 @@ const WORKSPACE_SCREENS = {
   },
   plant: {
     plant: lazyScreen(async () => {
-      const m = await import('./screens/plant.js?v=624');
+      const m = await import('./screens/plant.js?v=625');
       return { render: m.renderPlant, meta: m.plantMeta };
     }),
   },
@@ -136,12 +136,12 @@ let suppliersNavReady = false;
 
 async function ensureWorkspaceNav(workspaceId) {
   if (workspaceId === 'recipes' && !recipesNavReady) {
-    const { initRecipesSubNav } = await import('./screens/recipes.js?v=624');
+    const { initRecipesSubNav } = await import('./screens/recipes.js?v=625');
     initRecipesSubNav();
     recipesNavReady = true;
   }
   if (workspaceId === 'suppliers' && !suppliersNavReady) {
-    const { initSuppliersSubNav } = await import('./screens/suppliers.js?v=624');
+    const { initSuppliersSubNav } = await import('./screens/suppliers.js?v=625');
     initSuppliersSubNav();
     suppliersNavReady = true;
   }
@@ -149,8 +149,8 @@ async function ensureWorkspaceNav(workspaceId) {
 
 function prefetchCommonScreens() {
   const run = () => {
-    import('./screens/process.js?v=624').catch(() => {});
-    import('./screens/products.js?v=624').catch(() => {});
+    import('./screens/process.js?v=625').catch(() => {});
+    import('./screens/products.js?v=625').catch(() => {});
   };
   if (typeof requestIdleCallback === 'function') {
     requestIdleCallback(run, { timeout: 2500 });
@@ -217,7 +217,7 @@ function openWorkspaceDrawer() {
   drawer.setAttribute('aria-hidden', 'false');
   btn?.setAttribute('aria-expanded', 'true');
   syncWorkspaceDrawerChrome(true);
-  import('./plant-db.js?v=624')
+  import('./plant-db.js?v=625')
     .then((mod) => mod.refreshPlantMenuHint())
     .catch(() => {});
   // מונע סגירה מיידית מאותו קליק/טאץ' (בעיקר במובייל)
@@ -395,10 +395,10 @@ document.querySelectorAll('.nav-btn').forEach((btn) => {
 });
 
 async function boot() {
-  const { getValidSession } = await import('./auth.js?v=624');
+  const { getValidSession } = await import('./auth.js?v=625');
   const session = await getValidSession({ allowStale: true });
   if (!session) {
-    const { renderLoginGate } = await import('./screens/login.js?v=624');
+    const { renderLoginGate } = await import('./screens/login.js?v=625');
     renderLoginGate(() => startApp());
     return;
   }
@@ -413,13 +413,13 @@ async function openRecipeFromUrl() {
   params.delete('recipe');
   const rest = params.toString();
   history.replaceState(null, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
-  const { getMetaBySyncId } = await import('./sync/id-map.js?v=624');
+  const { getMetaBySyncId } = await import('./sync/id-map.js?v=625');
   const meta = await getMetaBySyncId(syncId);
   if (!meta || meta.collection !== 'recipes' || meta.deletedAt) {
     showToast('המתכון לא נמצא במכשיר הזה — אולי עוד לא סונכרן');
     return;
   }
-  const { requestOpenRecipe } = await import('./screens/recipes.js?v=624');
+  const { requestOpenRecipe } = await import('./screens/recipes.js?v=625');
   requestOpenRecipe(Number(meta.localKey));
   await navigateToWorkspace('recipes', 'recipes');
 }
@@ -432,11 +432,11 @@ async function startApp() {
       versionEl.title = 'לחץ לבדיקת עדכון';
       versionEl.style.cursor = 'pointer';
       versionEl.addEventListener('click', async () => {
-        const { forceAppUpdate } = await import('./sw-register.js?v=624');
+        const { forceAppUpdate } = await import('./sw-register.js?v=625');
         showToast('מעדכן...');
         await forceAppUpdate();
       });
-      import('./sw-register.js?v=624').then(async ({ detectRemoteVersion }) => {
+      import('./sw-register.js?v=625').then(async ({ detectRemoteVersion }) => {
         const remote = await detectRemoteVersion();
         if (remote && remote !== APP_VERSION) {
           versionEl.textContent = `גרסה ${APP_VERSION} ← ${remote} זמין`;
@@ -460,7 +460,7 @@ async function startApp() {
       ensureLiveSyncDefaults,
       onLiveSyncStatus,
       armReaderSync,
-    } = await import('./supabase-sync.js?v=624');
+    } = await import('./supabase-sync.js?v=625');
     armReaderSync(getCurrentUserRole());
     onLiveSyncStatus((patch) => {
       const statusEl = document.getElementById('sync-status');
@@ -481,7 +481,7 @@ async function startApp() {
     await initDB();
     await ensureLiveSyncDefaults();
 
-    const { initAutoBackupSystem, promptRestoreIfNeeded } = await import('./backup-service.js?v=624');
+    const { initAutoBackupSystem, promptRestoreIfNeeded } = await import('./backup-service.js?v=625');
     initAutoBackupSystem();
     await promptRestoreIfNeeded(navigate);
 
@@ -496,12 +496,12 @@ async function startApp() {
     await navigate(ws.defaultScreen);
     openRecipeFromUrl().catch((err) => console.warn('recipe link', err));
     startLiveSync().catch((err) => console.warn('live sync start', err));
-    const { installPullToRefresh } = await import('./pull-to-refresh.js?v=624');
+    const { installPullToRefresh } = await import('./pull-to-refresh.js?v=625');
     installPullToRefresh({
       scroller: document.getElementById('main-content'),
       surface: document.getElementById('app'),
       onRefresh: async () => {
-        const { runManualLiveSync, formatManualLiveSyncToast } = await import('./supabase-sync.js?v=624');
+        const { runManualLiveSync, formatManualLiveSyncToast } = await import('./supabase-sync.js?v=625');
         try {
           const result = await runManualLiveSync();
           showToast(formatManualLiveSyncToast(result));

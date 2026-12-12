@@ -1,6 +1,6 @@
 /** חישובים טהורים לחומר גלם בתהליך. בלי גישה למסד. */
 
-import { flowNameKey } from './sync/collections.js?v=624';
+import { flowNameKey } from './sync/collections.js?v=625';
 
 export function roundQty(n, digits = 3) {
   const x = Number(n);
@@ -245,4 +245,89 @@ export function expiryStatus(expiresAt, today) {
   const tomorrow = addDaysToISO(today, 1);
   if (expiresAt === tomorrow) return 'tomorrow';
   return 'ok';
+}
+
+/* ───── שלבי תזרים מתוך «דרך הכנה» של המתכון ───── */
+
+/** שדות נוספים לשלב: זמן, טמפ׳, לחות */
+export const PROCESS_STEP_PARAM_FIELDS = [
+  { key: 'minutes', label: 'זמן', unit: 'דק׳', max: 2880 },
+  { key: 'tempC', label: 'טמפ׳', unit: '°', max: 300 },
+  { key: 'humidityPct', label: 'לחות', unit: '%', max: 100 },
+];
+
+export function sanitizeStepParams(raw = {}) {
+  const out = {};
+  for (const f of PROCESS_STEP_PARAM_FIELDS) {
+    const v = raw?.[f.key];
+    if (v === '' || v == null) { out[f.key] = null; continue; }
+    const n = Number(String(v).replace(',', '.'));
+    out[f.key] = Number.isFinite(n) && n >= 0 && n <= f.max ? Math.round(n * 10) / 10 : null;
+  }
+  return out;
+}
+
+/** «⏱ 8 דק׳ · 🌡 26° · 💧 80%» — לשלב בתזרים ובאצווה */
+export function formatStepParams(step) {
+  const p = sanitizeStepParams(step || {});
+  const parts = [];
+  if (p.minutes != null) parts.push(`⏱ ${p.minutes >= 60 && p.minutes % 30 === 0 ? `${p.minutes / 60} שע׳` : `${p.minutes} דק׳`}`);
+  if (p.tempC != null) parts.push(`🌡 ${p.tempC}°`);
+  if (p.humidityPct != null) parts.push(`💧 ${p.humidityPct}%`);
+  return parts.join(' · ');
+}
+
+/** סוג שלב לפי הטקסט: אפייה / בישול / מיקסר / טחינה / שלב */
+export function inferProcessStepType(text) {
+  const t = String(text || '');
+  if (/אפי|לאפות|תנור/.test(t)) return 'bake';
+  if (/בישול|לבשל|להרתיח|רתיחה|מבושל/.test(t)) return 'cook';
+  if (/טחינ|לטחון/.test(t)) return 'grind';
+  if (/לוש|לישה|מיקסר|לערבב|ערבוב|להקציף|הקצפה/.test(t)) return 'mix';
+  return 'plain';
+}
+
+/** שם קצר לשלב (עד 60 תווים, חיתוך בין מילים); הטקסט המלא נשמר בפירוט */
+export function shortStepName(text, max = 60) {
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  const sp = cut.lastIndexOf(' ');
+  return `${(sp > 20 ? cut.slice(0, sp) : cut).replace(/[\s,.;:—-]+$/, '')}…`;
+}
+
+/**
+ * שלבי תזרים מתוך דרך ההכנה: כל שלב במתכון = שלב בתזרים.
+ * הפרמטרים של המתכון נכנסים לשלבים המתאימים (לישה / מנוחה / התפחה).
+ */
+export function buildStepsFromRecipePrep(recipe) {
+  const prep = Array.isArray(recipe?.prepSteps) ? recipe.prepSteps.filter((s) => String(s || '').trim()) : [];
+  const params = recipe?.processParams || {};
+  const steps = prep.map((text) => {
+    const full = String(text).replace(/\s+/g, ' ').trim();
+    const name = shortStepName(full);
+    return {
+      name,
+      detail: name === full ? '' : full,
+      processType: inferProcessStepType(full),
+      minutes: null,
+      tempC: null,
+      humidityPct: null,
+    };
+  });
+  const firstIdx = (re) => prep.findIndex((t) => re.test(String(t)));
+  const mixIdx = steps.findIndex((s) => s.processType === 'mix');
+  if (mixIdx >= 0) {
+    if (params.mixMinutes != null) steps[mixIdx].minutes = Number(params.mixMinutes);
+    if (params.doughTempC != null) steps[mixIdx].tempC = Number(params.doughTempC);
+  }
+  const restIdx = firstIdx(/מנוח|לנוח/);
+  if (restIdx >= 0 && params.restMinutes != null) steps[restIdx].minutes = Number(params.restMinutes);
+  const proofIdx = firstIdx(/התפח|להתפיח|תופח/);
+  if (proofIdx >= 0) {
+    if (params.proofMinutes != null) steps[proofIdx].minutes = Number(params.proofMinutes);
+    if (params.proofTempC != null) steps[proofIdx].tempC = Number(params.proofTempC);
+    if (params.proofHumidity != null) steps[proofIdx].humidityPct = Number(params.proofHumidity);
+  }
+  return steps;
 }

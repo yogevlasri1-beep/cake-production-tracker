@@ -1,4 +1,4 @@
-import { APP_VERSION } from './version.js?v=624';
+import { APP_VERSION } from './version.js?v=625';
 
 const SW_URL = './sw.js';
 
