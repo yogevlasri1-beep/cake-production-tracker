@@ -42,24 +42,24 @@ import {
   sanitizeSkuVariants,
   findRawMaterialsByAlias,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=615';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=615';
-import { sanitizeProductId } from '../validators.js?v=615';
+} from '../kitchen-db.js?v=616';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=616';
+import { sanitizeProductId } from '../validators.js?v=616';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=615';
+} from '../supplier-import.js?v=616';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=615';
-import { openModal, closeModal } from '../modal.js?v=615';
-import { requestAutoBackupNow } from '../backup-service.js?v=615';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=615';
-import { openBarcodeScanner } from '../barcode-scan.js?v=615';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=615';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=615';
+} from '../utils.js?v=616';
+import { openModal, closeModal } from '../modal.js?v=616';
+import { requestAutoBackupNow } from '../backup-service.js?v=616';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=616';
+import { openBarcodeScanner } from '../barcode-scan.js?v=616';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=616';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=616';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -67,7 +67,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=615';
+} from '../order-reminder.js?v=616';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 const PENDING_MATERIAL_KEY = 'yitzurOpenSupplierMaterial';
@@ -232,7 +232,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=615');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=616');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -2658,6 +2658,7 @@ async function renderEditTab(body, container, categories, selectedMatCat, select
     <div class="card">
       <div class="filter-row" style="margin-bottom:8px">
         <div class="card-title" style="margin:0;flex:1">עריכת ספקים וחומרי גלם</div>
+        <button type="button" class="btn btn-secondary btn-sm" id="material-allergens-btn">⚠️ אלרגנים</button>
         <button type="button" class="btn btn-secondary btn-sm" id="supplier-import-btn">📊 Excel</button>
         <button type="button" class="btn btn-secondary btn-sm" id="add-sup-cat-edit">+ קטגוריה</button>
       </div>
@@ -2668,6 +2669,13 @@ async function renderEditTab(body, container, categories, selectedMatCat, select
 
   bindImportUndoButton(body, container);
 
+  document.getElementById('material-allergens-btn')?.addEventListener('click', async () => {
+    try {
+      (await import('./material-allergens-ui.js?v=616')).openMaterialAllergenReview();
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
+  });
   document.getElementById('supplier-import-btn')?.addEventListener('click', () => {
     document.getElementById('supplier-excel-file')?.click();
   });
@@ -4433,7 +4441,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=615');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=616');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -4455,7 +4463,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=615');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=616');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -4473,7 +4481,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=615');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=616');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -4724,7 +4732,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=615');
+    const inv = await import('../inventory-db.js?v=616');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];

@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=615';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=615';
+import { resolvePortionRefs } from './portion-resolve.js?v=616';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=616';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=615';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=615';
-import { logAuditEvent } from './audit.js?v=615';
-import { markMetaDeleted } from './sync/id-map.js?v=615';
+} from './validators.js?v=616';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=616';
+import { logAuditEvent } from './audit.js?v=616';
+import { markMetaDeleted } from './sync/id-map.js?v=616';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=615';
+} from './sync/recipe-catalog-repair.js?v=616';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -3638,6 +3638,40 @@ export const ALLERGEN_NAME_HINTS = {
   sulphites: ['סולפיט', 'גופרית'],
 };
 
+/** שמות קצרים למדבקה (לפי הנוהג בישראל: «מכיל: ...») */
+const ALLERGEN_LABEL_SHORT = {
+  gluten: 'גלוטן (חיטה)', milk: 'חלב', eggs: 'ביצים', peanuts: 'בוטנים', tree_nuts: 'אגוזים',
+  sesame: 'שומשום', soy: 'סויה', mustard: 'חרדל', celery: 'סלרי', lupin: 'תורמוס',
+  fish: 'דגים', crustaceans: 'סרטנים', molluscs: 'רכיכות', sulphites: 'סולפיטים',
+};
+
+/** שורת «מכיל:» למדבקה, או '' אם אין אלרגנים */
+export function formatAllergenLabelLine(ids) {
+  const list = sanitizeProductAllergenIds(ids);
+  const order = PRODUCT_ALLERGENS.map((a) => a.id).filter((id) => list.includes(id));
+  return order.length ? `מכיל: ${order.map((id) => ALLERGEN_LABEL_SHORT[id] || productAllergenLabel(id)).join(', ')}` : '';
+}
+
+/**
+ * אלרגנים למדבקה של מוצר — רק כשהם מאושרים:
+ * ידני (סומן במוצר), או אוטומטי כשכל חומרי הגלם ברכב המוצר נבדקו.
+ * @returns {{ ok: boolean, line: string, reason: string, unreviewed: string[] }}
+ */
+export function resolveLabelAllergens(product, computed) {
+  const mode = sanitizeProductAllergensMode(product?.allergensMode);
+  if (mode === 'manual') {
+    const ids = sanitizeProductAllergenIds(product?.allergens);
+    return { ok: true, line: formatAllergenLabelLine(ids), reason: '', unreviewed: [] };
+  }
+  if (!computed || !(computed.ingredientCount > 0)) {
+    return { ok: false, line: '', reason: 'אין מתכון מקושר למוצר', unreviewed: [] };
+  }
+  if (computed.unreviewed?.length) {
+    return { ok: false, line: '', reason: `${computed.unreviewed.length} חומרי גלם בלי סימון אלרגנים`, unreviewed: computed.unreviewed };
+  }
+  return { ok: true, line: formatAllergenLabelLine(computed.allergenIds), reason: '', unreviewed: [] };
+}
+
 export function productAllergenLabel(id) {
   return PRODUCT_ALLERGENS.find((a) => a.id === id)?.label || id || '—';
 }
@@ -3680,6 +3714,12 @@ export async function computeProductAllergensFromComposition(productId) {
   const byNameKey = buildMaterialsByNameKey(materials);
   const found = new Set();
   const sources = [];
+  const unreviewed = new Set();
+  let ingredientCount = 0;
+  const noteReview = (mat, name) => {
+    ingredientCount += 1;
+    if (!mat?.allergensReviewedAt) unreviewed.add(String(mat?.name || name || '?'));
+  };
 
   const addFromName = (label, name, extraIds = []) => {
     const inferred = [
@@ -3697,6 +3737,7 @@ export async function computeProductAllergensFromComposition(productId) {
     const ings = await getRecipeCostingIngredients(recipe);
     for (const ing of ings) {
       const { mat } = resolveRecipeIngredientMaterial(ing, { matById, byNameKey });
+      noteReview(mat, ing.name);
       const matAllergens = sanitizeProductAllergenIds(mat?.allergens);
       addFromName(recipe.name, ing.name || mat?.name, matAllergens);
     }
@@ -3705,12 +3746,15 @@ export async function computeProductAllergensFromComposition(productId) {
   for (const comp of portionComps) {
     const mat = matById.get(Number(comp.rawMaterialId));
     if (!mat) continue;
+    noteReview(mat, mat.name);
     addFromName(mat.name, mat.name, sanitizeProductAllergenIds(mat.allergens));
   }
 
   return {
     allergenIds: PRODUCT_ALLERGENS.map((a) => a.id).filter((id) => found.has(id)),
     sources,
+    ingredientCount,
+    unreviewed: [...unreviewed],
   };
 }
 
@@ -5123,6 +5167,10 @@ export async function updateRawMaterial(id, patch) {
   if ('kgPerLiter' in data) data.kgPerLiter = sanitizeKgPerLiter(data.kgPerLiter);
   if ('synonyms' in data) data.synonyms = sanitizeMaterialSynonyms(data.synonyms);
   if ('allergens' in data) data.allergens = sanitizeProductAllergenIds(data.allergens);
+  if ('allergensReviewedAt' in data) {
+    const t = Date.parse(data.allergensReviewedAt || '');
+    data.allergensReviewedAt = Number.isFinite(t) ? new Date(t).toISOString() : null;
+  }
   if ('barcodes' in data || 'barcode' in data) {
     const current = await db.rawMaterials.get(mid);
     if ('barcodes' in data) {
