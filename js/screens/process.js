@@ -36,10 +36,10 @@ import {
   idsEqual, mapGetById, findLayoutCategory, findLayoutGroup,
   getSetting,
   db,
-} from '../db.js?v=615';
+} from '../db.js?v=616';
 
 function wirePortionIngredientsButtons(root, { onSaved } = {}) {
-  import('../portion-ingredients.js?v=615').then(({ bindPortionIngredientsButtons }) => {
+  import('../portion-ingredients.js?v=616').then(({ bindPortionIngredientsButtons }) => {
     bindPortionIngredientsButtons(root, { onSaved });
   }).catch((err) => {
     console.warn('portion-ingredients load failed', err);
@@ -82,8 +82,8 @@ async function offerInventoryIssueForPortion(run, entry, {
       previewProductionStockIssue,
       issueStockFromProduction,
       formatProductionIssueConfirm,
-    } = await import('../inventory-db.js?v=615');
-    const { resolvePortionEntry } = await import('../kitchen-db.js?v=615');
+    } = await import('../inventory-db.js?v=616');
+    const { resolvePortionEntry } = await import('../kitchen-db.js?v=616');
     const refs = await resolvePortionEntry(entry);
     const preview = await previewProductionStockIssue({
       portionPresetId: refs.presetId || null,
@@ -125,7 +125,7 @@ async function offerInventoryIssueForPortion(run, entry, {
 async function reverseInventoryIssueForPortion(run, entry) {
   if (!entry?.inventoryIssued || !entry.inventoryIssueLines?.length) return;
   try {
-    const { reverseStockIssueLines } = await import('../inventory-db.js?v=615');
+    const { reverseStockIssueLines } = await import('../inventory-db.js?v=616');
     await reverseStockIssueLines(entry.inventoryIssueLines, {
       reasonLabel: `ביטול ניפוק · אצווה ${batchLabelForRun(run)} · ${entry.name || 'מנה'}`,
     });
@@ -151,8 +151,8 @@ async function resyncInventoryIssueForPortion(run, entry, {
     const {
       previewProductionStockIssue,
       issueStockFromProduction,
-    } = await import('../inventory-db.js?v=615');
-    const { resolvePortionEntry } = await import('../kitchen-db.js?v=615');
+    } = await import('../inventory-db.js?v=616');
+    const { resolvePortionEntry } = await import('../kitchen-db.js?v=616');
     const refs = await resolvePortionEntry(entry);
     const preview = await previewProductionStockIssue({
       portionPresetId: refs.presetId || null,
@@ -182,20 +182,20 @@ async function resyncInventoryIssueForPortion(run, entry, {
     showToast(err.message || 'שגיאה בעדכון ניפוק');
   }
 }
-import { todayISO, localDateTimeISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=615';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=615';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=615';
-import { productNameKey } from '../validators.js?v=615';
-import { metricsProductionValueBreakdown } from '../calc.js?v=615';
-import { openModal, closeModal } from '../modal.js?v=615';
-import { requestAutoBackupNow } from '../backup-service.js?v=615';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=615';
-import { bindFlowChecklistDragLists } from '../product-drag.js?v=615';
-import { materialMatchesSearch } from '../kitchen-db.js?v=615';
-import { getCurrentUserRole } from '../auth.js?v=615';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=615';
-import { isProcessFlow, isProcessRun } from '../process-materials-math.js?v=615';
-import { suggestRunFinishTime } from '../calc.js?v=615';
+import { todayISO, localDateTimeISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=616';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=616';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=616';
+import { productNameKey } from '../validators.js?v=616';
+import { metricsProductionValueBreakdown } from '../calc.js?v=616';
+import { openModal, closeModal } from '../modal.js?v=616';
+import { requestAutoBackupNow } from '../backup-service.js?v=616';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=616';
+import { bindFlowChecklistDragLists } from '../product-drag.js?v=616';
+import { materialMatchesSearch } from '../kitchen-db.js?v=616';
+import { getCurrentUserRole } from '../auth.js?v=616';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=616';
+import { isProcessFlow, isProcessRun } from '../process-materials-math.js?v=616';
+import { suggestRunFinishTime } from '../calc.js?v=616';
 import {
   bindMaterialModeTabs,
   bindMaterialsWorkspace,
@@ -205,7 +205,7 @@ import {
   renderMaterialsWorkspaceHTML,
   renderProcessEndQuantityHTML,
   renderProcessSlotHTML,
-} from './process-materials-ui.js?v=615';
+} from './process-materials-ui.js?v=616';
 
 const FLOW_STEP_PORTIONS_ICON = `<span class="flow-step-portions-icon" aria-hidden="true"><svg class="flow-step-portions-scale" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h14"/><path d="M7 18l1.5-7h7L17 18"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg><span class="flow-step-portions-plus">+</span></span>`;
 
@@ -875,8 +875,8 @@ function portionPresetHasRecipe(p) {
 /** כתובת דף האצווה הציבורי (לפי מזהה הענן), או '' אם האצווה עוד לא סונכרנה. */
 async function runPublicUrl(run) {
   const [{ getMetaByLocal }, { batchPublicUrl }] = await Promise.all([
-    import('../sync/id-map.js?v=615'),
-    import('../app-qr.js?v=615'),
+    import('../sync/id-map.js?v=616'),
+    import('../app-qr.js?v=616'),
   ]);
   const meta = await getMetaByLocal('productionRuns', run.id);
   return meta?.syncId ? batchPublicUrl(meta.syncId) : '';
@@ -885,10 +885,12 @@ async function runPublicUrl(run) {
 /** מדבקות 100×70 לאצווה: מוצר לכל מדבקה, תמונה + ezpx, שיתוף / הדפסה. */
 async function openRunLabelModal(run, listProducts, runEntries) {
   const isProcess = isProcessRun(run);
-  const [labelLib, { createQrDataUrl }, { resolveProductShelfLifeFields }] = await Promise.all([
-    import('../batch-label.js?v=615'),
-    import('../app-qr.js?v=615'),
-    import('../kitchen-db.js?v=615'),
+  const [labelLib, { createQrDataUrl }, {
+    resolveProductShelfLifeFields, computeProductAllergensFromComposition, resolveLabelAllergens,
+  }] = await Promise.all([
+    import('../batch-label.js?v=616'),
+    import('../app-qr.js?v=616'),
+    import('../kitchen-db.js?v=616'),
   ]);
   const url = await runPublicUrl(run);
   const qrDataUrl = url ? await createQrDataUrl(url, { cellSize: 8, margin: 1 }) : '';
@@ -922,11 +924,25 @@ async function openRunLabelModal(run, listProducts, runEntries) {
   });
 
   let current = [];
-  const selectedProducts = () => {
+  const allergenCache = new Map();
+  const allergenInfo = async (p) => {
+    const key = Number(p.id);
+    if (!allergenCache.has(key)) {
+      let computed = null;
+      try { computed = await computeProductAllergensFromComposition(key); } catch { computed = null; }
+      allergenCache.set(key, resolveLabelAllergens(p, computed));
+    }
+    return allergenCache.get(key);
+  };
+  const selectedProducts = async () => {
     if (isProcess || !listProducts.length) return [];
     const ids = new Set([...document.querySelectorAll('.run-label-product input:checked')].map((i) => Number(i.value)));
-    return listProducts.filter((p) => ids.has(Number(p.id))).map((p) => ({
+    const chosen = listProducts.filter((p) => ids.has(Number(p.id)));
+    const infos = await Promise.all(chosen.map(allergenInfo));
+    return chosen.map((p, i) => ({
       name: p.name,
+      allergens: infos[i].ok ? infos[i].line : '',
+      allergenWarn: infos[i].ok ? '' : infos[i].reason,
       shelf: resolveProductShelfLifeFields(p),
     }));
   };
@@ -939,7 +955,7 @@ async function openRunLabelModal(run, listProducts, runEntries) {
   const refresh = async () => {
     const box = document.getElementById('run-label-previews');
     if (!box) return;
-    const products = selectedProducts();
+    const products = await selectedProducts();
     if (!isProcess && listProducts.length && !products.length) {
       current = [];
       box.innerHTML = '<p class="form-hint">סמן לפחות מוצר אחד.</p>';
@@ -951,7 +967,10 @@ async function openRunLabelModal(run, listProducts, runEntries) {
       const canvas = await labelLib.renderLabelCanvas(label, qrDataUrl);
       return { label, canvas, dataUrl: canvas.toDataURL('image/png') };
     }));
-    box.innerHTML = current.map((c) => `<img class="run-label-img" src="${c.dataUrl}" alt="${escapeHtml(c.label.title)}">`).join('');
+    const warns = products.filter((p) => p.allergenWarn);
+    box.innerHTML = current.map((c) => `<img class="run-label-img" src="${c.dataUrl}" alt="${escapeHtml(c.label.title)}">`).join('')
+      + (warns.length ? `<p class="form-hint run-label-allergen-warn">⚠️ בלי שורת אלרגנים: ${warns.map((p) => `${escapeHtml(p.name)} (${escapeHtml(p.allergenWarn)})`).join(' · ')}.
+        מסמנים ב«ספקים → עריכה → ⚠️ אלרגנים», או ידנית בכרטיס המוצר.</p>` : '');
     setButtons(true);
   };
   document.querySelectorAll('.run-label-product input').forEach((input) => input.addEventListener('change', () => {
@@ -980,8 +999,8 @@ async function openRunLabelModal(run, listProducts, runEntries) {
 /** ברקוד QR לאצווה → דף ציבורי לתצוגה בלבד, נפתח בכל מכשיר. */
 async function openRunQrModal(run) {
   const [{ getMetaByLocal }, { createQrDataUrl, batchPublicUrl, copyTextToClipboard }] = await Promise.all([
-    import('../sync/id-map.js?v=615'),
-    import('../app-qr.js?v=615'),
+    import('../sync/id-map.js?v=616'),
+    import('../app-qr.js?v=616'),
   ]);
   const meta = await getMetaByLocal('productionRuns', run.id);
   const code = run.processBatchCode || run.batchNumber || '';
@@ -1017,7 +1036,7 @@ async function openRunQrModal(run) {
   });
   document.getElementById('run-qr-open')?.addEventListener('click', () => window.open(url, '_blank', 'noopener'));
   document.getElementById('run-qr-print')?.addEventListener('click', async () => {
-    const { printReportElement } = await import('../report-page-export.js?v=615');
+    const { printReportElement } = await import('../report-page-export.js?v=616');
     printReportElement(document.getElementById('run-qr-label'));
   });
 }
@@ -2465,14 +2484,14 @@ async function openRunPortionsWeightModal(run) {
   let portionSections = '<p class="form-hint">אין מנות מתועדות</p>';
 
   try {
-    const { getRecipe } = await import('../kitchen-db.js?v=615');
-    const { db } = await import('../db.js?v=615');
+    const { getRecipe } = await import('../kitchen-db.js?v=616');
+    const { db } = await import('../db.js?v=616');
     const blocks = [];
 
     for (const row of rows) {
       if (!row.count) continue;
 
-      const { resolvePortionEntry } = await import('../kitchen-db.js?v=615');
+      const { resolvePortionEntry } = await import('../kitchen-db.js?v=616');
       const recipeId = (await resolvePortionEntry(row)).recipeId;
 
       let ingredientsHtml = '';
@@ -3436,7 +3455,7 @@ async function renderRunView(container, runId, ctx) {
   let kitchenMaterials = [];
   let kitchenSuppliers = [];
   try {
-    const kitchen = await import('../kitchen-db.js?v=615');
+    const kitchen = await import('../kitchen-db.js?v=616');
     [kitchenMaterials, kitchenSuppliers] = await Promise.all([
       kitchen.getRawMaterials(),
       kitchen.getSuppliers(),
@@ -3845,7 +3864,7 @@ async function renderRunView(container, runId, ctx) {
     input?.focus();
   });
   document.getElementById('run-batch-report')?.addEventListener('click', async () => {
-    const { openBatchReport } = await import('./trace-report.js?v=615');
+    const { openBatchReport } = await import('./trace-report.js?v=616');
     openBatchReport(run.id);
   });
   // כפתור הניווט התחתון לפי סוג האצווה (גם כשנפתחה מהבית / ממעקב אצוות)
@@ -3856,7 +3875,7 @@ async function renderRunView(container, runId, ctx) {
   document.getElementById('back-to-list')?.addEventListener('click', async () => {
     container.dataset.view = 'list';
     delete container.dataset.runId;
-    const { navigate } = await import('../app.js?v=615');
+    const { navigate } = await import('../app.js?v=616');
     navigate(isProcessRun(run) ? 'materials' : 'process');
   });
 

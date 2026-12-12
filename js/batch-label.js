@@ -32,7 +32,7 @@ export function labelExpiryISO(prodISO, shelf) {
 /**
  * פרטי המדבקות לאצווה: מדבקה לכל מוצר שנבחר, או אחת לחומר בתהליך / בלי מוצר.
  * @param {object} run
- * @param {{ products?: Array<{name:string, shelf?:{value:number,unit:string}}>, url?: string, isProcess?: boolean }} opts
+ * @param {{ products?: Array<{name:string, shelf?:{value:number,unit:string}, allergens?: string}>, url?: string, isProcess?: boolean }} opts
  */
 export function buildBatchLabels(run, { products = [], url = '', isProcess = false } = {}) {
   const flowName = String(run?.flowName || (isProcess ? 'חומר בתהליך' : 'תזרים')).trim();
@@ -47,6 +47,7 @@ export function buildBatchLabels(run, { products = [], url = '', isProcess = fal
     title: String(p.name || '').trim() || flowName,
     subtitle: flowName,
     expiry: labelDate(labelExpiryISO(prodISO, p.shelf)),
+    allergens: String(p.allergens || '').trim(),
   }));
 }
 
@@ -66,6 +67,20 @@ function xmlEsc(value) {
  * המבנה נבנה בלי תבנית רשמית של GoLabel; אחרי בדיקה מול GoLabel אמיתי
  * מעדכנים כאן לפי קובץ שנשמר בתוכנה.
  */
+/** שורת האלרגנים ב-ezpx: עד 2 שורות קצרות כדי שלא תחרוג מהרוחב */
+export function allergenEzpxLines(text) {
+  const t = String(text || '').trim();
+  if (!t) return [];
+  if (t.length <= 30) return [{ y: 38.5, size: 3, bold: true, text: t }];
+  const words = t.split(/\s+/);
+  let first = '';
+  while (words.length && `${first} ${words[0]}`.trim().length <= 30) first = `${first} ${words.shift()}`.trim();
+  return [
+    { y: 37, size: 2.6, bold: true, text: first },
+    { y: 40.3, size: 2.6, bold: true, text: words.join(' ') },
+  ];
+}
+
 export function buildEzpx(label) {
   const mm = (v) => Math.round(v * DOTS_PER_MM);
   const lines = [
@@ -73,6 +88,7 @@ export function buildEzpx(label) {
     label.subtitle ? { y: 15, size: 3.2, bold: false, text: label.subtitle } : null,
     { y: 24, size: 4, bold: false, text: `תאריך ייצור: ${label.prodDate || '—'}` },
     label.expiry ? { y: 32, size: 4, bold: true, text: `תאריך תפוגה: ${label.expiry}` } : null,
+    ...allergenEzpxLines(label.allergens),
     { y: 44, size: 7, bold: true, text: `אצווה ${label.batch || '—'}` },
   ].filter(Boolean);
   const textObjects = lines.map((l, i) => `
@@ -113,6 +129,23 @@ function fitFont(ctx, text, maxWidth, size, weight) {
     ctx.font = `${weight} ${s}px Arial, "Segoe UI", sans-serif`;
   }
   return s;
+}
+
+/** פיצול טקסט לשורות לפי רוחב */
+function wrapText(ctx, text, maxWidth, size, weight) {
+  ctx.font = `${weight} ${size}px Arial, "Segoe UI", sans-serif`;
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (cur && ctx.measureText(next).width > maxWidth) {
+      lines.push(cur);
+      cur = w;
+    } else cur = next;
+  }
+  if (cur) lines.push(cur);
+  return lines;
 }
 
 function loadImage(src) {
@@ -158,6 +191,13 @@ export async function renderLabelCanvas(label, qrDataUrl = '') {
     fitFont(ctx, `תאריך תפוגה: ${label.expiry}`, textWidth, 32, 'bold');
     ctx.fillText(`תאריך תפוגה: ${label.expiry}`, right, y, textWidth);
     y += 46;
+  }
+  if (label.allergens) {
+    y += 4;
+    for (const line of wrapText(ctx, label.allergens, textWidth, 32, 'bold').slice(0, 2)) {
+      ctx.fillText(line, right, y, textWidth);
+      y += 40;
+    }
   }
   const batchText = `אצווה ${label.batch || '—'}`;
   fitFont(ctx, batchText, textWidth, 60, 'bold');

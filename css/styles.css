@@ -15193,3 +15193,14 @@ details.card > summary.card-title {
 .report-profit-fix ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 6px; }
 .report-profit-fix li .btn { margin-inline-start: 6px; }
 @media print { .report-no-print { display: none !important; } }
+
+/* אלרגנים בחומרי גלם */
+.mat-allergen-list { display: grid; gap: 8px; max-height: 55vh; overflow: auto; }
+.mat-allergen-row { border: 1px solid #dbe3ea; border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; }
+.mat-allergen-row.is-done { background: #f0fdf4; border-color: #bbf7d0; }
+.mat-allergen-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.mat-allergen-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.mat-allergen-chip { display: inline-flex; align-items: center; gap: 3px; border: 1px solid #e2e8f0; border-radius: 999px; padding: 2px 8px; font-size: 0.85rem; cursor: pointer; }
+.mat-allergen-chip:has(input:checked) { background: #fef3c7; border-color: #f59e0b; font-weight: 600; }
+.mat-allergen-row .mat-allergen-save { justify-self: start; }
+.run-label-allergen-warn { color: #b45309; }
