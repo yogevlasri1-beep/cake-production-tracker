@@ -182,6 +182,22 @@ export function invoiceLineReceiveQty(line = {}) {
   return { qty: quantity, unit: String(line.unit || "יח'").trim().slice(0, 24) };
 }
 
+/**
+ * חשבונית שכבר נסרקה: אותו מספר חשבונית מאותו ספק (לפי מזהה ספק, אחרת לפי שם).
+ * @returns {object|null} הסריקה הקודמת
+ */
+export function findDuplicateInvoiceScan(scans = [], { supplierId = null, supplierName = '', invoiceNumber = '' } = {}) {
+  const num = String(invoiceNumber || '').replace(/[^\dA-Za-z]/g, '').replace(/^0+/, '').toLowerCase();
+  if (!num) return null;
+  const name = looseInvoiceName(supplierName);
+  return (scans || []).find((s) => {
+    const sNum = String(s?.invoiceNumber || '').replace(/[^\dA-Za-z]/g, '').replace(/^0+/, '').toLowerCase();
+    if (sNum !== num) return false;
+    if (supplierId && s.supplierId) return String(s.supplierId) === String(supplierId);
+    return !!name && looseInvoiceName(s.supplierName) === name;
+  }) || null;
+}
+
 export function compareInvoicePrice(line, material, { pct = 0.02, abs = 0.1 } = {}) {
   const c = invoiceComparablePrices(line, material);
   const pairs = [];

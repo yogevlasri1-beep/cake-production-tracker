@@ -2,19 +2,20 @@ import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight, findMaterialSkuLineForInvoice, sanitizeSkuVariants,
-} from '../kitchen-db.js?v=610';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=610';
-import { openModal, closeModal } from '../modal.js?v=610';
+} from '../kitchen-db.js?v=611';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=611';
+import { openModal, closeModal } from '../modal.js?v=611';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
   isUnknownInvoiceSupplier, proposeSupplierFromInvoice, collectMaterialUpgradeFromLine,
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
   guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate, isNewSkuForMaterial, invoiceLineReceiveQty,
-} from '../invoice-match.js?v=610';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=610';
-import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=610';
-import { requestAutoBackupNow } from '../backup-service.js?v=610';
+  findDuplicateInvoiceScan,
+} from '../invoice-match.js?v=611';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=611';
+import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=611';
+import { requestAutoBackupNow } from '../backup-service.js?v=611';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -445,6 +446,9 @@ export async function renderInvoiceReview(container, ctx) {
     const wizardMat = wizard ? materials.find((m) => Number(m.id) === Number(wizard.materialId)) : null;
     const wizardHist = wizardMat ? await getCombinedPriceHistory(wizardMat.id) : [];
     const wizardUnknown = wizard && !wizard.materialId;
+    const duplicate = findDuplicateInvoiceScan(await listInvoiceScans(), {
+      supplierId, supplierName: parsed.supplierName, invoiceNumber: parsed.invoiceNumber,
+    });
 
     host.innerHTML = `
       <h3 class="card-title">בדיקה לפני שמירה</h3>
@@ -457,6 +461,7 @@ export async function renderInvoiceReview(container, ctx) {
           <button type="button" class="btn btn-secondary" id="new-sup-reopen" style="width:100%;margin-top:8px">צור ספק חדש מהחשבונית</button>` : ''}
       </div>
       <p class="form-hint">חשבונית ${escapeHtml(parsed.invoiceNumber || '—')} · ${escapeHtml(parsed.invoiceDate || '—')}</p>
+      ${duplicate ? `<div class="invoice-duplicate-warning">⚠️ החשבונית הזו כבר נסרקה ב-${escapeHtml(formatDateTime(duplicate.scannedAt))}${duplicate.supplierName ? ` (${escapeHtml(duplicate.supplierName)})` : ''}. שמירה נוספת תעדכן מחירים ותקלוט למחסן שוב.</div>` : ''}
       ${wizard ? `
         <div class="invoice-wizard">
           <h4>${wizardUnknown ? 'חומר לא מוכר' : 'סריקה ראשונה'} ${wizardIndex + 1} / ${firstQueue.length}</h4>
@@ -475,7 +480,7 @@ export async function renderInvoiceReview(container, ctx) {
       <div class="invoice-lines">
         ${drafts.map((line, idx) => renderLineCard(line, idx, materials, suppliers)).join('')}
       </div>
-      <button type="button" class="btn btn-primary" id="invoice-save" style="width:100%;margin-top:12px">שמור סריקה והחל שינויים</button>
+      <button type="button" class="btn btn-primary" id="invoice-save" style="width:100%;margin-top:12px">${duplicate ? 'שמור בכל זאת' : 'שמור סריקה והחל שינויים'}</button>
       ${(ctx.queueRest || []).length ? `<button type="button" class="btn btn-secondary" id="invoice-skip-invoice" style="width:100%;margin-top:8px">דלג על החשבונית הזו (${ctx.queueRest.length} נשארו)</button>` : ''}
     `;
 
@@ -611,7 +616,7 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=610');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=611');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
@@ -658,8 +663,8 @@ export async function renderInvoiceReview(container, ctx) {
 async function renderReceivePanel(host, {
   items, supplierId, supplierName, invoiceNumber, invoiceDate, onDone,
 }) {
-  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=610');
-  const { db } = await import('../db.js?v=610');
+  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=611');
+  const { db } = await import('../db.js?v=611');
   const rows = [];
   for (const { line, materialId } of items) {
     const mat = await db.rawMaterials.get(Number(materialId));
@@ -715,7 +720,7 @@ async function renderReceivePanel(host, {
     const status = host.querySelector(`.receive-label-status[data-i="${i}"]`);
     if (status) status.textContent = 'קורא את המדבקה...';
     try {
-      const { parseLabelImage } = await import('../label-scan.js?v=610');
+      const { parseLabelImage } = await import('../label-scan.js?v=611');
       const label = await parseLabelImage(file);
       const lotEl = host.querySelector(`.receive-lot[data-i="${i}"]`);
       const expEl = host.querySelector(`.receive-exp[data-i="${i}"]`);

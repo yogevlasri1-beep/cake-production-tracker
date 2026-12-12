@@ -15159,3 +15159,14 @@ details.card > summary.card-title {
 .label-burst-progress { text-align: center; padding: 24px 0; }
 .receive-label-btn { margin-top: 6px; }
 @media (max-width: 520px) { .label-burst-card { grid-template-columns: 1fr; } .label-burst-card-img { width: 100%; height: 140px; } }
+
+/* ספירת מלאי */
+.count-row { border-bottom: 1px solid #e2e8f0; padding: 8px 0; }
+.count-row.is-counted { background: #f0fdf4; }
+.count-row-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.count-input-wrap { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.count-input-wrap input { width: 96px; }
+.count-lots { margin-top: 4px; display: grid; gap: 2px; }
+.count-lot { display: flex; align-items: center; gap: 6px; }
+.count-save-bar { position: sticky; bottom: 0; background: var(--card-bg, #fff); padding-top: 10px; }
+.invoice-duplicate-warning { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-weight: 600; color: #92400e; }
