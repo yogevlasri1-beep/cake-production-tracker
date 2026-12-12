@@ -15456,3 +15456,40 @@ body.kitchen-mode-open { overflow: hidden; }
 #main-content .inventory-supplier-groups { gap: 8px; }
 #main-content .inventory-supplier-toggle { padding: 8px 12px; }
 #main-content .inventory-supplier-body { padding: 0 8px 8px; }
+
+/* ═════ קטלוג מוצרים — תצוגה צפופה (גרסה 629). להחזרה: למחוק את הבלוק הזה ═════
+   כרטיס: תמונה קטנה + פרטים ברצף; «הצג בקטלוג» ו«תמונה» בצד הכרטיס. מילים לא נשברות. */
+#main-content .pcat-grid { gap: 6px; }
+#main-content .pcat-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border-radius: 12px;
+  word-break: normal; overflow-wrap: normal; hyphens: none;
+}
+#main-content .pcat-card-main { gap: 9px; padding: 7px 9px; align-items: center; min-width: 0; }
+#main-content .pcat-card-img { width: 54px; height: 54px; border-radius: 10px; }
+#main-content .pcat-card-img--placeholder { font-size: 1.3rem; }
+#main-content .pcat-card-body { min-width: 0; }
+#main-content .pcat-card-title { margin: 0 0 2px; line-height: 1.25; }
+/* הקבוצה והקטגוריה כבר בכותרות שמעל */
+#main-content .pcat-section .pcat-card-cat { display: none; }
+#main-content .pcat-card-meta { line-height: 1.35; }
+#main-content .pcat-card-meta li { display: inline; }
+#main-content .pcat-card-meta li + li::before { content: ' · '; color: var(--text-muted, #64748b); font-weight: 400; }
+#main-content .pcat-card .accounts-status { margin-top: 3px; padding: 1px 7px; }
+#main-content .pcat-card-manage {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 5px;
+  margin: 0;
+  padding: 6px 8px;
+  border-top: 0;
+  border-inline-start: 1px solid var(--border, #e2e8f0);
+  align-self: stretch;
+}
+#main-content .pcat-toggle { gap: 5px; font-size: 0.8rem; white-space: nowrap; }
+#main-content .pcat-image-btn { padding: 4px 8px; min-height: 0; font-size: 0.8rem; text-align: center; }
+#main-content .pcat-section-title { margin: 10px 4px 4px; }
+#main-content .pcat-category-title { margin: 6px 4px 4px; }
