@@ -1,4 +1,4 @@
-import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=625';
+import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=626';
 import {
   getCategories, getProducts, getEntriesForDate, getEntriesForMonth,
   getEntriesInRange, getProductionTotals, getProcessLogsInRange,
@@ -12,34 +12,34 @@ import {
   getManagerShiftNotes, getManagerEmployees, getManagerResponsibilityAreas,
   getDepartmentCleaningLists, getDepartmentCleaningTasks, getTargets,
   getFlowAliasLookup, canonicalFlowIdForRun,
-} from '../db.js?v=625';
+} from '../db.js?v=626';
 import {
   todayISO, formatDate, formatDateHebrew, formatMoney, currentMonth,
   showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatDecimal, formatDuration, runDurationMs, stepDurationMs, formatDateTime, formatProductQuantity,
   addDaysISO,
-} from '../utils.js?v=625';
+} from '../utils.js?v=626';
 import {
   exportProductionExcel, exportProcessExcel, exportCombinedExcel,
   summarizeProcessLogs, monthRange, weekRange,
-} from '../export.js?v=625';
-import { openModal, closeModal } from '../modal.js?v=625';
+} from '../export.js?v=626';
+import { openModal, closeModal } from '../modal.js?v=626';
 import {
   renderSheetsStatusHTML, bindSheetsStatusEvents, exportReportToSheets,
   openSheetsSetupModal,
-} from '../sheets-flow.js?v=625';
-import { isSheetsConfigured } from '../google-sheets.js?v=625';
+} from '../sheets-flow.js?v=626';
+import { isSheetsConfigured } from '../google-sheets.js?v=626';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, productProductionCost,
   mapGetById, sortProductsForReport, compareReportProducts,
   productUnitCost, productLineValue, entryQuantityForProduct,
   metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT,
-} from '../calc.js?v=625';
-import { defaultColorForIndex } from '../chart.js?v=625';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=625';
-import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=625';
+} from '../calc.js?v=626';
+import { defaultColorForIndex } from '../chart.js?v=626';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=626';
+import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=626';
 import {
   getPurchaseCategories, getPurchaseItems, PURCHASE_STATUS_LABELS,
-} from '../purchasing-db.js?v=625';
+} from '../purchasing-db.js?v=626';
 
 const MANAGER_PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const MANAGER_TASK_STATUS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
@@ -2203,8 +2203,8 @@ async function bindProfitCostFix(container) {
   const ids = String(host.dataset.ids || '').split(',').map(Number).filter(Boolean);
   if (!ids.length) return;
   try {
-    const { db } = await import('../db.js?v=625');
-    const kd = await import('../kitchen-db.js?v=625');
+    const { db } = await import('../db.js?v=626');
+    const kd = await import('../kitchen-db.js?v=626');
     const [rc, pc] = await Promise.all([
       db.productRecipeComponents ? db.productRecipeComponents.toArray() : [],
       db.productPortionComponents ? db.productPortionComponents.toArray() : [],
