@@ -15436,3 +15436,23 @@ body.kitchen-mode-open { overflow: hidden; }
 #modal-overlay .modal-product-detail .product-profile-completeness-list { gap: 2px; margin-top: 6px; }
 #modal-overlay .modal-product-detail .product-profile-completeness-list li { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; padding: 1px 0; }
 #modal-overlay .modal-product-detail .product-profile-completeness-list li > .form-hint { margin: 0; text-align: end; }
+
+/* ═════ מלאי — תצוגה צפופה (גרסה 628). להחזרה: למחוק את הבלוק הזה ═════
+   כרטיס חומר: שם + מצב, כמות, ושלושת הכפתורים בשורה אחת קטנה. מילים לא נשברות. */
+#main-content .inventory-card { word-break: normal; overflow-wrap: normal; hyphens: none; padding: 8px 10px; margin-bottom: 0; }
+#main-content .inventory-card .accounts-card-head { gap: 8px; align-items: center; }
+#main-content .inventory-card .card-title { margin-bottom: 1px !important; font-size: 1rem; line-height: 1.25; }
+#main-content .inventory-card .form-hint { line-height: 1.3; }
+#main-content .inventory-card .accounts-card-head p.form-hint + p.form-hint { margin-top: 1px !important; }
+/* בתוך רשימה לפי סוג — שם הסוג כבר בכותרת («חומרי גלם (3)») */
+#main-content .inventory-kind-list .inventory-card .accounts-card-head > div > p.form-hint:first-of-type { display: none; }
+#main-content .inventory-card .accounts-status { padding: 2px 8px; flex-shrink: 0; }
+#main-content .inventory-card .accounts-actions { flex-wrap: nowrap; gap: 6px; margin-top: 6px; }
+#main-content .inventory-card .accounts-actions .btn { flex: 1 1 auto; width: auto; min-height: 32px; padding: 5px 8px; font-size: 0.85rem; white-space: nowrap; }
+#main-content .inventory-card .accounts-actions .inventory-show-moves { flex: 0 0 auto; }
+#main-content .inventory-kind-list { gap: 6px; }
+#main-content .inventory-kind-section { margin-top: 6px; padding-top: 6px; }
+#main-content .inventory-kind-title { margin: 0 4px 5px; }
+#main-content .inventory-supplier-groups { gap: 8px; }
+#main-content .inventory-supplier-toggle { padding: 8px 12px; }
+#main-content .inventory-supplier-body { padding: 0 8px 8px; }

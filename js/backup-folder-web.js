@@ -1,7 +1,7 @@
 /**
  * Web / Chrome — בחירת תיקייה עם File System Access API
  */
-import { getSetting, setSetting } from './db.js?v=627';
+import { getSetting, setSetting } from './db.js?v=628';
 
 const DIR_KEY = 'backupDirectoryHandle';
 
