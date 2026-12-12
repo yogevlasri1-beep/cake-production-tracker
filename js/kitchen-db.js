@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=605';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=605';
+import { resolvePortionRefs } from './portion-resolve.js?v=606';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=606';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=605';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=605';
-import { logAuditEvent } from './audit.js?v=605';
-import { markMetaDeleted } from './sync/id-map.js?v=605';
+} from './validators.js?v=606';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=606';
+import { logAuditEvent } from './audit.js?v=606';
+import { markMetaDeleted } from './sync/id-map.js?v=606';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=605';
+} from './sync/recipe-catalog-repair.js?v=606';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4840,6 +4840,15 @@ export function materialSkuKey(sku) {
 }
 
 /** מק״טים נוספים על אותה שורת ספק — משקל ומחיר יכולים להיות שונים. לא שורה נפרדת. */
+/** פרטי קנייה אחרונה לשורת מק״ט (מסריקת חשבונית) */
+export function sanitizeSkuPurchaseInfo(item = {}) {
+  const invoiceName = String(item?.invoiceName ?? '').trim().slice(0, 120) || null;
+  const d = String(item?.lastPurchaseAt ?? '').trim().slice(0, 10);
+  const lastPurchaseAt = /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
+  const lastInvoiceNumber = String(item?.lastInvoiceNumber ?? '').trim().slice(0, 40) || null;
+  return { invoiceName, lastPurchaseAt, lastInvoiceNumber };
+}
+
 export function sanitizeSkuVariants(raw) {
   const list = Array.isArray(raw) ? raw : [];
   const seen = new Set();
@@ -4857,7 +4866,7 @@ export function sanitizeSkuVariants(raw) {
     const key = `${materialSkuKey(sku)}|${packageWeightGrams || ''}|${barcode || ''}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ sku, packageWeightGrams, unitPrice, processedPricePerKg, barcode });
+    out.push({ sku, packageWeightGrams, unitPrice, processedPricePerKg, barcode, ...sanitizeSkuPurchaseInfo(item) });
     if (out.length >= 12) break;
   }
   return out;
@@ -4871,6 +4880,7 @@ export function getMaterialSkuLines(material) {
     unitPrice: Number(material?.unitPrice) || 0,
     processedPricePerKg: sanitizeProcessedPricePerKg(material?.processedPricePerKg),
     barcode: sanitizeBarcode(material?.barcode) || null,
+    ...sanitizeSkuPurchaseInfo(material),
     primary: true,
   };
   const primaryKey = `${materialSkuKey(primary.sku)}|${primary.packageWeightGrams || ''}`;
@@ -5144,6 +5154,10 @@ export async function updateRawMaterial(id, patch) {
   if ('active' in data) data.active = !!data.active;
   if ('sku' in data) data.sku = sanitizeSku(data.sku);
   if ('skuVariants' in data) data.skuVariants = sanitizeSkuVariants(data.skuVariants);
+  if ('invoiceName' in data || 'lastPurchaseAt' in data || 'lastInvoiceNumber' in data) {
+    const info = sanitizeSkuPurchaseInfo(data);
+    for (const k of ['invoiceName', 'lastPurchaseAt', 'lastInvoiceNumber']) if (k in data) data[k] = info[k];
+  }
   if ('notes' in data) data.notes = sanitizeMaterialNotes(data.notes);
   if ('minOrderQty' in data) data.minOrderQty = sanitizeMinOrderQty(data.minOrderQty);
   if ('packagingKind' in data || 'packUnitsCount' in data || 'packProductsPerUnit' in data
@@ -6324,6 +6338,81 @@ export async function addRawMaterialPriceEntry(rawMaterialId, { price, effective
   });
   await syncRawMaterialLatestPrice(mid);
   return id;
+}
+
+/**
+ * איזו שורת מק״ט של החומר מתאימה לשורת חשבונית: מק״ט זהה, אחרת השורה הראשית.
+ * @returns {{ primary: boolean, index: number }} index = מיקום ב-skuVariants (‎-1 לראשית)
+ */
+export function findMaterialSkuLineForInvoice(material, { sku } = {}) {
+  const key = materialSkuKey(sku);
+  if (key) {
+    if (materialSkuKey(material?.sku) === key) return { primary: true, index: -1 };
+    const variants = sanitizeSkuVariants(material?.skuVariants);
+    const idx = variants.findIndex((v) => materialSkuKey(v.sku) === key);
+    if (idx >= 0) return { primary: false, index: idx };
+  }
+  return { primary: true, index: -1 };
+}
+
+/** רושם על שורת המק״ט את השם בחשבונית, תאריך ומספר חשבונית אחרונים. */
+export async function recordInvoicePurchaseOnMaterial(materialId, { sku, invoiceName, date, invoiceNumber } = {}) {
+  const mid = sanitizeProductId(materialId);
+  if (!mid) return null;
+  const mat = await db.rawMaterials.get(mid);
+  if (!mat) return null;
+  const info = sanitizeSkuPurchaseInfo({ invoiceName, lastPurchaseAt: date || todayISO(), lastInvoiceNumber: invoiceNumber });
+  const hit = findMaterialSkuLineForInvoice(mat, { sku });
+  if (hit.primary) {
+    const patch = {};
+    for (const [k, v] of Object.entries(info)) if (v != null) patch[k] = v;
+    if (Object.keys(patch).length) await db.rawMaterials.update(mid, patch);
+    return { primary: true, index: -1 };
+  }
+  const variants = sanitizeSkuVariants(mat.skuVariants);
+  const cur = variants[hit.index];
+  variants[hit.index] = { ...cur, ...Object.fromEntries(Object.entries(info).filter(([, v]) => v != null)) };
+  await db.rawMaterials.update(mid, { skuVariants: sanitizeSkuVariants(variants) });
+  return { primary: false, index: hit.index };
+}
+
+/** עדכון מחיר של מק״ט נוסף (לא הראשי) — בלי לגעת במחיר שבמתכונים. */
+export async function setSkuVariantPrice(materialId, index, unitPrice) {
+  const mid = sanitizeProductId(materialId);
+  const mat = mid ? await db.rawMaterials.get(mid) : null;
+  if (!mat) return false;
+  const variants = sanitizeSkuVariants(mat.skuVariants);
+  if (!variants[index]) return false;
+  variants[index] = { ...variants[index], unitPrice: sanitizeMoney(unitPrice) };
+  await db.rawMaterials.update(mid, { skuVariants: sanitizeSkuVariants(variants) });
+  return true;
+}
+
+/**
+ * הופך מק״ט נוסף לראשי (המחיר שבמתכונים); הראשי הקודם עובר לרשימת הנוספים.
+ * שינוי המחיר נרשם בהיסטוריה כמו כל עדכון מחיר.
+ */
+export async function promoteSkuVariantToPrimary(materialId, index) {
+  const mid = sanitizeProductId(materialId);
+  const mat = mid ? await db.rawMaterials.get(mid) : null;
+  if (!mat) throw new ValidationError('חומר לא נמצא');
+  const variants = sanitizeSkuVariants(mat.skuVariants);
+  const chosen = variants[index];
+  if (!chosen) throw new ValidationError('מק״ט לא נמצא');
+  const previous = getMaterialSkuLines(mat)[0];
+  const { primary: _p, ...prevLine } = previous;
+  const rest = variants.filter((_, i) => i !== index);
+  await updateRawMaterial(mid, {
+    sku: chosen.sku || '',
+    packageWeightGrams: chosen.packageWeightGrams,
+    processedPricePerKg: chosen.processedPricePerKg,
+    invoiceName: chosen.invoiceName,
+    lastPurchaseAt: chosen.lastPurchaseAt,
+    lastInvoiceNumber: chosen.lastInvoiceNumber,
+    skuVariants: [...rest, prevLine],
+    unitPrice: chosen.unitPrice,
+  });
+  return true;
 }
 
 export async function setRawMaterialPrice(rawMaterialId, price, effectiveDate) {
