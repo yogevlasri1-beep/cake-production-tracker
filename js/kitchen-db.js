@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=621';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=621';
+import { resolvePortionRefs } from './portion-resolve.js?v=622';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=622';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=621';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=621';
-import { logAuditEvent } from './audit.js?v=621';
-import { markMetaDeleted } from './sync/id-map.js?v=621';
+} from './validators.js?v=622';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=622';
+import { logAuditEvent } from './audit.js?v=622';
+import { markMetaDeleted } from './sync/id-map.js?v=622';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=621';
+} from './sync/recipe-catalog-repair.js?v=622';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -65,7 +65,37 @@ export const RECIPE_PROCESS_FIELDS = [
   { key: 'proofMinutes', label: 'התפחה', unit: 'דק׳', max: 2880 },
   { key: 'proofTempC', label: 'טמפ׳ התפחה', unit: '°', max: 60 },
   { key: 'proofHumidity', label: 'לחות התפחה', unit: '%', max: 100 },
+  { key: 'bakeLossPct', label: 'איבוד באפייה', unit: '%', max: 60 },
 ];
+
+/** פי כמה להכפיל את המתכון לפי כמות הקמח שיש (ק״ג) */
+export function scaleFactorFromFlour(ingredients, flourKg) {
+  const have = Number(String(flourKg ?? '').replace(',', '.'));
+  if (!(have > 0)) return null;
+  const inRecipe = (ingredients || [])
+    .filter((ing) => /קמח/.test(String(ing?.name || '')))
+    .reduce((s, ing) => s + recipeIngredientKg(ing), 0);
+  return inRecipe > 0 ? have / inRecipe : null;
+}
+
+/** משקל אחרי אפייה (ק״ג) לפי אחוז האיבוד */
+export function weightAfterBakeKg(totalKg, lossPct) {
+  const t = Number(totalKg);
+  const l = Number(lossPct);
+  if (!(t > 0) || !(l > 0) || l >= 100) return null;
+  return Math.round(t * (1 - l / 100) * 100) / 100;
+}
+
+/**
+ * דף ליקוט: { recipeId: מנות } → רשומות לחישוב שימוש חומרי הגלם הקיים (מנות × מתכון)
+ */
+export function pickListRecords(counts = {}, recipes = []) {
+  const byId = new Map((recipes || []).map((r) => [Number(r.id), r]));
+  return Object.entries(counts || {})
+    .map(([id, n]) => ({ id: Number(id), n: Number(n) }))
+    .filter(({ id, n }) => id && n > 0 && byId.has(id))
+    .map(({ id, n }) => ({ name: byId.get(id).name, count: n, sourceRecipeId: id, presetId: null, sourceRawMaterialId: null, weight: null, date: '' }));
+}
 
 export function sanitizeProcessParams(raw) {
   if (!raw || typeof raw !== 'object') return null;

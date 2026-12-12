@@ -36,21 +36,21 @@ import {
   materialMatchesSearch, getMaterialSynonyms, getMaterialEffectivePricePerKg, isFreeMaterial,
   sanitizeProcessedPricePerKg,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=621';
-import { getProducts, getProductsCatalogLayout } from '../db.js?v=621';
-import { parseRecipesFromDocxFile } from '../recipe-import.js?v=621';
-import { renderRecipesMachines } from '../recipes-machines.js?v=621';
-import { renderRecipesPortions } from '../recipes-portions.js?v=621';
-import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=621';
-import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=621';
-import { escapeHtml, showToast, formatMoney } from '../utils.js?v=621';
-import { openModal, closeModal } from '../modal.js?v=621';
-import { getCurrentUserRole } from '../auth.js?v=621';
-import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=621';
+} from '../kitchen-db.js?v=622';
+import { getProducts, getProductsCatalogLayout } from '../db.js?v=622';
+import { parseRecipesFromDocxFile } from '../recipe-import.js?v=622';
+import { renderRecipesMachines } from '../recipes-machines.js?v=622';
+import { renderRecipesPortions } from '../recipes-portions.js?v=622';
+import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=622';
+import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=622';
+import { escapeHtml, showToast, formatMoney } from '../utils.js?v=622';
+import { openModal, closeModal } from '../modal.js?v=622';
+import { getCurrentUserRole } from '../auth.js?v=622';
+import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=622';
 import {
   bindRecipeDragLists, bindCategoryDragList, bindCategoryGroupDragList,
-} from '../product-drag.js?v=621';
-import { defaultColorForIndex } from '../chart.js?v=621';
+} from '../product-drag.js?v=622';
+import { defaultColorForIndex } from '../chart.js?v=622';
 
 const EXPANDED_RECIPE_GROUPS_KEY = 'yitzurExpandedRecipeGroups';
 const EXPANDED_RECIPE_CATS_KEY = 'yitzurExpandedRecipeCategories';
@@ -496,6 +496,7 @@ async function renderRecipesBrowse(container, { layout, productCatalog }) {
       <button type="button" class="btn btn-secondary btn-sm" id="recipe-book-btn">📖 ספר</button>
       <button type="button" class="btn btn-secondary btn-sm" id="recipe-print-book">🖨️</button>
       <button type="button" class="btn btn-secondary btn-sm" id="recipe-health-btn" title="בדיקת תקינות מתכונים">🩺 בדיקה</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="recipe-pick-btn" title="דף ליקוט חומרי גלם להיום">🧺 ליקוט</button>
     </div>
     ${hasResults
     ? renderRecipeCatalogHTML(filtered, 'browse')
@@ -517,6 +518,10 @@ async function renderRecipesBrowse(container, { layout, productCatalog }) {
     renderRecipes(container);
   });
 
+  document.getElementById('recipe-pick-btn')?.addEventListener('click', async () => {
+    const { openRecipePickList } = await import('./recipe-kitchen.js?v=622');
+    openRecipePickList().catch((err) => showToast(err.message || 'שגיאה'));
+  });
   document.getElementById('recipe-health-btn')?.addEventListener('click', () => {
     openRecipeHealthCheck(container, { layout, productCatalog }).catch((err) => showToast(err.message || 'שגיאה'));
   });
@@ -1935,7 +1940,7 @@ function formatRecipeProductLinkLabel(recipe, productCatalog) {
 
 /** בדיקת תקינות לכל המתכונים — מה מונע עלות נכונה */
 async function openRecipeHealthCheck(container, { layout, productCatalog }) {
-  const kd = await import('../kitchen-db.js?v=621');
+  const kd = await import('../kitchen-db.js?v=622');
   const [list, mats] = await Promise.all([getRecipes(null), getRawMaterials()]);
   const full = [];
   for (const r of list) {
@@ -1985,12 +1990,12 @@ async function openRecipeHealthCheck(container, { layout, productCatalog }) {
 async function buildRecipeBookPages(recipesList, { groups, allSubs, productMap, productCatalog }) {
   const [bakingProfiles, book, { formatRecipeBookProductLinks }, kd, mats, { getMetaByLocal }, qrLib] = await Promise.all([
     getBakingProfiles(),
-    import('../recipe-book-a4.js?v=621'),
-    import('../recipe-import.js?v=621'),
-    import('../kitchen-db.js?v=621'),
+    import('../recipe-book-a4.js?v=622'),
+    import('../recipe-import.js?v=622'),
+    import('../kitchen-db.js?v=622'),
     getRawMaterials(),
-    import('../sync/id-map.js?v=621'),
-    import('../app-qr.js?v=621'),
+    import('../sync/id-map.js?v=622'),
+    import('../app-qr.js?v=622'),
   ]);
   const profileMap = new Map(bakingProfiles.map((p) => [p.id, p]));
   const now = new Date();
@@ -2737,9 +2742,9 @@ async function openIngredientMaterialInSuppliers(mat) {
     return;
   }
   try {
-    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=621');
+    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=622');
     requestOpenSupplierMaterial(mat.id);
-    const { navigateToWorkspace } = await import('../app.js?v=621');
+    const { navigateToWorkspace } = await import('../app.js?v=622');
     await navigateToWorkspace('suppliers', 'suppliers');
   } catch (err) {
     showToast(err.message || 'לא ניתן לפתוח בספקים');
@@ -4387,6 +4392,7 @@ async function openRecipeView(container, recipe, { productCatalog, layout }) {
     }),
     footerHTML: `
       <button type="button" class="btn btn-secondary modal-cancel">סגור</button>
+      <button type="button" class="btn btn-secondary" id="recipe-view-kitchen">👨‍🍳 מטבח</button>
       <button type="button" class="btn btn-secondary" id="recipe-view-notes">📝 דרך הכנה</button>
       ${!recipe.parentRecipeId && recipe.processParams?.doughTempC ? '<button type="button" class="btn btn-secondary" id="recipe-view-water">🌡️ מים</button>' : ''}
       <button type="button" class="btn btn-secondary" id="recipe-view-ratio">⚖️ יחס</button>
@@ -4416,6 +4422,11 @@ async function openRecipeView(container, recipe, { productCatalog, layout }) {
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
+  });
+  document.getElementById('recipe-view-kitchen')?.addEventListener('click', async () => {
+    const { openRecipeKitchenMode } = await import('./recipe-kitchen.js?v=622');
+    closeModal();
+    openRecipeKitchenMode(recipe);
   });
   document.getElementById('recipe-view-water')?.addEventListener('click', () => {
     openWaterTempCalculator(recipe, recipe.ingredients || []);
