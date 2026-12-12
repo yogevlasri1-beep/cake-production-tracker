@@ -15342,3 +15342,24 @@ body.kitchen-mode-open { overflow: hidden; }
 #modal-overlay .modal-recipe-view .recipe-sheet-table .col-num { width: 1.6rem; }
 #modal-overlay .modal-recipe-view .recipe-sheet-table thead th { white-space: normal; line-height: 1.15; }
 #modal-overlay .modal-recipe-view .recipe-baker-pct { margin-inline-start: 3px; padding: 0 3px; font-size: 10.5px; }
+
+/* תזרים חומר — שלבים לפי דרך הכנה + זמן/טמפ׳/לחות (גרסה 625) */
+.pm-follow-prep { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--border, #ddd); border-radius: 10px; background: var(--surface-2, #f7f7f9); cursor: pointer; }
+.pm-follow-prep input { width: auto; margin-top: 3px; flex: none; }
+.pm-follow-prep span { flex: 1; min-width: 0; white-space: normal; font-weight: normal; }
+.pm-follow-prep small { color: var(--text-muted, #666); white-space: normal; }
+.pm-steps-readonly { margin: 4px 0 10px; padding-inline-start: 1.4em; }
+.pm-steps-readonly li { margin-bottom: 6px; line-height: 1.35; }
+.pm-step-type-chip { font-size: 0.78em; padding: 1px 6px; border-radius: 8px; background: var(--surface-2, #eef); color: var(--text-muted, #555); }
+.pm-step-params { display: inline-block; font-size: 0.85em; color: var(--text-muted, #555); margin-inline-start: 4px; }
+.pm-step-detail { font-size: 0.85em; color: var(--text-muted, #555); }
+.pm-step-row { border: 1px solid var(--border, #e3e3e3); border-radius: 10px; padding: 6px; margin-bottom: 6px; display: grid; gap: 6px; }
+.pm-step-line { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.pm-step-line .pm-step-name { flex: 1; min-width: 8rem; }
+.pm-step-params-edit label { display: flex; flex-direction: column; font-size: 0.8em; color: var(--text-muted, #555); flex: 1; min-width: 4.5rem; }
+.pm-step-params-edit input { width: 100%; }
+.flow-step-target { font-size: 0.85em; font-weight: 600; color: var(--primary, #8a4b2a); margin-top: 2px; }
+.flow-step-detail { font-size: 0.82em; color: var(--text-muted, #555); margin-top: 2px; line-height: 1.35; }
+.pm-prep-link { display: grid; gap: 6px; margin-top: 8px; }
+.pm-prep-link .pm-follow-prep { margin-top: 0; }
+.recipe-prep-from-flow { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: #fff6e5; border: 1px solid #f0d29a; font-size: 0.9em; }

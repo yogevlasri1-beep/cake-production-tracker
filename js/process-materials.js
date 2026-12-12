@@ -1,14 +1,15 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=624';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=624';
-import { todayISO } from './utils.js?v=624';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=625';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=625';
+import { todayISO } from './utils.js?v=625';
 import {
   getRecipe,
   getRecipes,
+  updateRecipe,
   getRecipeCostingIngredients,
   recipeTotalWeightGrams,
   scaleIngredientsToTargetGrams,
   computeRecipeMaterialsCostFiltered,
-} from './kitchen-db.js?v=624';
+} from './kitchen-db.js?v=625';
 import {
   addDaysToISO,
   expiryStatus,
@@ -33,7 +34,10 @@ import {
   resolveEndQuantities,
   yieldOutsideBand,
   yieldPercent,
-} from './process-materials-math.js?v=624';
+  buildStepsFromRecipePrep,
+  buildRecipePrepFromSteps,
+  sanitizeStepParams,
+} from './process-materials-math.js?v=625';
 
 export {
   expiryStatus,
@@ -109,6 +113,7 @@ export async function createProcessFlow({
   shelfLifeDays = null,
   expectedYieldPct = null,
   linkedProductFlowIds = [],
+  followRecipePrep = null,
 } = {}) {
   const cleanName = sanitizeName(name, 60);
   if (!String(name || '').trim()) throw new ValidationError('שם החומר לא תקין');
@@ -135,8 +140,106 @@ export async function createProcessFlow({
     expectedYieldPct: Number.isFinite(expected) && expected > 0 ? roundQty(expected, 1) : null,
     linkedProductFlowIds: links,
     materials,
+    // ברירת מחדל: מתכון עם דרך הכנה → התזרים עוקב אחריה
+    followRecipePrep: !!recipe && (followRecipePrep == null ? (recipe.prepSteps || []).length > 0 : !!followRecipePrep),
   });
+  await syncProcessFlowStepsFromRecipe(flowId);
   return flowId;
+}
+
+/** עדכון בלי לגעת בשם ובמתכון — רק אם התזרים עוקב אחרי המתכון */
+function yieldFromBakeLoss(recipe) {
+  const loss = Number(recipe?.processParams?.bakeLossPct);
+  return loss > 0 && loss < 100 ? roundQty(100 - loss, 1) : null;
+}
+
+/**
+ * שלבי התזרים = דרך ההכנה של המתכון (כשמסומן «לפי דרך ההכנה»).
+ * מעדכן שלבים קיימים במקום, מוסיף חסרים ומוריד עודפים. אצוות שכבר התחילו לא מושפעות — הן שומרות עותק של השלבים.
+ * @returns {Promise<number|null>} מספר השלבים, או null כשהתזרים לא עוקב / אין דרך הכנה
+ */
+export async function syncProcessFlowStepsFromRecipe(flowId) {
+  const flow = await db.flows.get(Number(flowId));
+  if (!flow || !isProcessFlow(flow) || !flow.followRecipePrep || !flow.recipeId) return null;
+  const recipe = await getRecipe(Number(flow.recipeId));
+  const wanted = buildStepsFromRecipePrep(recipe);
+  if (!wanted.length) return null;
+  const existing = await getFlowStepsForFlow(flow.id);
+  await db.transaction('rw', db.flowSteps, db.flows, async () => {
+    for (let i = 0; i < wanted.length; i += 1) {
+      const w = wanted[i];
+      const type = processStepType(w.processType) || processStepType('plain');
+      const fields = {
+        name: sanitizeName(w.name, 80) || type.label,
+        detail: String(w.detail || '').slice(0, 300),
+        processType: type.id,
+        tracksYield: type.losesWeight,
+        ...sanitizeStepParams(w),
+        sortOrder: i + 1,
+        fromRecipePrep: true,
+      };
+      if (existing[i]) await db.flowSteps.update(existing[i].id, fields);
+      else {
+        await db.flowSteps.add({
+          flowId: flow.id,
+          categoryId: flow.categoryId || null,
+          categoryGroupId: flow.categoryGroupId || null,
+          tracksPortions: false,
+          tracksProduction: false,
+          portionUnit: null,
+          portionSize: null,
+          ...fields,
+        });
+      }
+    }
+    for (const extra of existing.slice(wanted.length)) await db.flowSteps.delete(extra.id);
+    const y = yieldFromBakeLoss(recipe);
+    if (y && !(Number(flow.expectedYieldPct) > 0)) await db.flows.update(flow.id, { expectedYieldPct: y });
+  });
+  return wanted.length;
+}
+
+/**
+ * הכיוון ההפוך: שלבי התזרים → «דרך הכנה» של המתכון (כשמסומן «המתכון לפי התזרים»).
+ * @returns {Promise<boolean>} true אם המתכון עודכן
+ */
+export async function pushProcessFlowStepsToRecipe(flowId) {
+  const flow = await db.flows.get(Number(flowId));
+  if (!flow || !isProcessFlow(flow) || !flow.pushToRecipePrep || !flow.recipeId) return false;
+  const recipe = await getRecipe(Number(flow.recipeId));
+  if (!recipe) return false;
+  const steps = await getFlowStepsForFlow(flow.id);
+  if (!steps.length) return false;
+  const { prepSteps, params } = buildRecipePrepFromSteps(steps);
+  const keep = recipe.processParams?.bakeLossPct != null ? { bakeLossPct: recipe.processParams.bakeLossPct } : {};
+  await updateRecipe(recipe.id, { prepSteps, processParams: { ...keep, ...params } });
+  await syncProcessFlowsForRecipe(recipe.id);
+  return true;
+}
+
+/** תזרים שמזין מתכון — למסך המתכון («דרך ההכנה מגיעה מהתזרים …») */
+export async function processFlowFeedingRecipe(recipeId) {
+  const rid = Number(recipeId);
+  if (!rid) return null;
+  return (await listProcessFlows()).find((f) => f.pushToRecipePrep && Number(f.recipeId) === rid) || null;
+}
+
+async function afterStepsChanged(flowId) {
+  try {
+    await pushProcessFlowStepsToRecipe(flowId);
+  } catch (err) {
+    console.warn('העברת השלבים לדרך ההכנה במתכון נכשלה', err);
+  }
+}
+
+/** אחרי שמירת דרך הכנה במתכון — מעדכן את כל תזרימי החומר שעוקבים אחריו */
+export async function syncProcessFlowsForRecipe(recipeId) {
+  const rid = Number(recipeId);
+  if (!rid) return 0;
+  const flows = (await listProcessFlows()).filter((f) => f.followRecipePrep && Number(f.recipeId) === rid);
+  let n = 0;
+  for (const f of flows) if ((await syncProcessFlowStepsFromRecipe(f.id)) != null) n += 1;
+  return n;
 }
 
 export async function updateProcessFlow(flowId, patch = {}) {
@@ -177,7 +280,19 @@ export async function updateProcessFlow(flowId, patch = {}) {
   if ('linkedProductFlowIds' in patch) {
     next.linkedProductFlowIds = [...new Set((patch.linkedProductFlowIds || []).map((id) => Number(id)).filter(Boolean))];
   }
+  if ('followRecipePrep' in patch) next.followRecipePrep = !!patch.followRecipePrep;
+  if ('pushToRecipePrep' in patch) next.pushToRecipePrep = !!patch.pushToRecipePrep;
+  if (next.followRecipePrep && next.pushToRecipePrep) throw new ValidationError('אפשר לבחור רק כיוון אחד: התזרים לפי המתכון, או המתכון לפי התזרים');
+  if (next.followRecipePrep) next.pushToRecipePrep = false;
+  if (next.pushToRecipePrep) next.followRecipePrep = false;
+  const recipeAfter = 'recipeId' in next ? next.recipeId : flow.recipeId;
+  if (!recipeAfter) { next.followRecipePrep = false; next.pushToRecipePrep = false; }
   if (Object.keys(next).length) await db.flows.update(fid, next);
+  const followAfter = 'followRecipePrep' in next ? next.followRecipePrep : !!flow.followRecipePrep;
+  const recipeChanged = 'recipeId' in next && Number(next.recipeId) !== Number(flow.recipeId);
+  if (followAfter && (recipeChanged || !flow.followRecipePrep)) await syncProcessFlowStepsFromRecipe(fid);
+  const pushAfter = 'pushToRecipePrep' in next ? next.pushToRecipePrep : !!flow.pushToRecipePrep;
+  if (pushAfter && (recipeChanged || !flow.pushToRecipePrep)) await pushProcessFlowStepsToRecipe(fid);
   return fid;
 }
 
@@ -193,7 +308,7 @@ export async function addProcessStep(flowId, { name, processType = 'plain' } = {
   const type = processStepType(processType) || processStepType('plain');
   const clean = sanitizeName(name, 80) || type.label;
   const existing = await getFlowStepsForFlow(flow.id);
-  return db.flowSteps.add({
+  const newId = await db.flowSteps.add({
     flowId: flow.id,
     categoryId: flow.categoryId || null,
     categoryGroupId: flow.categoryGroupId || null,
@@ -206,9 +321,11 @@ export async function addProcessStep(flowId, { name, processType = 'plain' } = {
     portionUnit: null,
     portionSize: null,
   });
+  await afterStepsChanged(flow.id);
+  return newId;
 }
 
-export async function updateProcessStep(stepId, { name, processType } = {}) {
+export async function updateProcessStep(stepId, { name, processType, detail, minutes, tempC, humidityPct } = {}) {
   const step = await db.flowSteps.get(Number(stepId));
   const flow = step ? await db.flows.get(step.flowId) : null;
   if (!step || !isProcessFlow(flow)) throw new ValidationError('שלב לא נמצא');
@@ -223,7 +340,14 @@ export async function updateProcessStep(stepId, { name, processType } = {}) {
     patch.processType = type.id;
     patch.tracksYield = type.losesWeight;
   }
-  if (Object.keys(patch).length) await db.flowSteps.update(step.id, patch);
+  if (detail !== undefined) patch.detail = String(detail || '').trim().slice(0, 300);
+  if (minutes !== undefined || tempC !== undefined || humidityPct !== undefined) {
+    Object.assign(patch, sanitizeStepParams({ minutes, tempC, humidityPct }));
+  }
+  if (Object.keys(patch).length) {
+    await db.flowSteps.update(step.id, patch);
+    await afterStepsChanged(flow.id);
+  }
   return step.id;
 }
 
@@ -232,6 +356,7 @@ export async function deleteProcessStep(stepId) {
   const flow = step ? await db.flows.get(step.flowId) : null;
   if (!step || !isProcessFlow(flow)) return;
   await db.flowSteps.delete(step.id);
+  await afterStepsChanged(flow.id);
 }
 
 export async function moveProcessStep(stepId, direction) {
@@ -246,6 +371,7 @@ export async function moveProcessStep(stepId, direction) {
   const otherOrder = steps[swap].sortOrder ?? swap + 1;
   await db.flowSteps.update(steps[index].id, { sortOrder: otherOrder });
   await db.flowSteps.update(steps[swap].id, { sortOrder: currentOrder === otherOrder ? currentOrder + (direction < 0 ? -1 : 1) : currentOrder });
+  await afterStepsChanged(flow.id);
 }
 
 async function saveMaterials(flow, materials) {
@@ -388,6 +514,8 @@ export async function startProcessRun({
         runId: id,
         stepIndex: i,
         stepName: step.name,
+        stepDetail: step.detail || '',
+        ...sanitizeStepParams(step),
         status: i === 0 ? 'active' : 'pending',
         startedAt: i === 0 ? startedAt : null,
         completedAt: null,

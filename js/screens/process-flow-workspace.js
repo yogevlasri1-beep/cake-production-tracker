@@ -1,7 +1,7 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=624';
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=624';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=624';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=624';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=625';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=625';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=625';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=625';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -12,8 +12,10 @@ import {
   processRemainingKg,
   removeProcessMaterial,
   updateProcessStep,
-} from '../process-materials.js?v=624';
-import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=624';
+} from '../process-materials.js?v=625';
+import {
+  PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, isProcessFlow, formatStepParams, processStepLabel,
+} from '../process-materials-math.js?v=625';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -314,6 +316,16 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
             ${recipes.map((recipe) => `<option value="${recipe.id}"${Number(flow.recipeId) === Number(recipe.id) ? ' selected' : ''}>${escapeHtml(recipe.name)}</option>`).join('')}
           </select>
           <p class="form-hint">בחירת מתכון ממלאת את פירוט החומרים. אפשר להוסיף אחר כך חומרים מהספק.</p>
+          <div class="pm-prep-link">
+            <label class="pm-follow-prep">
+              <input type="checkbox" class="pm-edit-follow-prep"${flow.followRecipePrep ? ' checked' : ''}${flow.recipeId ? '' : ' disabled'}>
+              <span><strong>⬇ התזרים לפי «דרך הכנה» של המתכון</strong><br><small>השלבים, הזמנים והטמפ׳ נלקחים מהמתכון ומתעדכנים כשמשנים אותו שם.</small></span>
+            </label>
+            <label class="pm-follow-prep">
+              <input type="checkbox" class="pm-edit-push-prep"${flow.pushToRecipePrep ? ' checked' : ''}${flow.recipeId ? '' : ' disabled'} data-recipe-has-prep="${recipes.find((r) => Number(r.id) === Number(flow.recipeId))?.prepSteps?.length ? '1' : ''}">
+              <span><strong>⬆ «דרך הכנה» של המתכון לפי התזרים</strong><br><small>בונים את השלבים כאן — והם נכתבים לדרך ההכנה במתכון (גם לדף A4) בכל שינוי.</small></span>
+            </label>
+          </div>
         </div>
         <div class="form-group">
           <label>ימי תוקף (רשות)</label>
@@ -324,21 +336,38 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
           <input type="number" class="pm-edit-yield" min="1" max="100" step="0.1" value="${flow.expectedYieldPct || ''}" placeholder="למשל 60">
         </div>
         <div class="run-portions-subsection-title">שלבים</div>
-        <p class="form-hint">בישול ואפייה מבקשים משקל אחרי העיבוד. מיקסר וטחינה שומרים את אותה כמות.</p>
+        ${flow.followRecipePrep && flow.recipeId ? `
+          <p class="form-hint">📋 השלבים מגיעים מ«דרך הכנה» של המתכון «${escapeHtml(flow.recipeName || '')}». לשינוי — עורכים במתכון (📝 דרך הכנה), או מורידים את הסימון למעלה.</p>
+          ${steps.length ? `<ol class="pm-steps-readonly">${steps.map((step) => `
+            <li><strong>${escapeHtml(step.name)}</strong> <span class="pm-step-type-chip">${escapeHtml(processStepLabel(step.processType) || '')}</span>
+              ${formatStepParams(step) ? `<span class="pm-step-params">${escapeHtml(formatStepParams(step))}</span>` : ''}
+              ${step.detail ? `<div class="pm-step-detail">${escapeHtml(step.detail)}</div>` : ''}</li>`).join('')}</ol>`
+            : '<p class="form-hint">⚠️ במתכון עוד אין שלבי הכנה — מוסיפים אותם במתכון (📝 דרך הכנה).</p>'}
+        ` : `
+        ${flow.pushToRecipePrep && flow.recipeId ? `<p class="form-hint">📤 כל שינוי בשלבים כאן נכתב לדרך ההכנה של המתכון «${escapeHtml(flow.recipeName || '')}».</p>` : ''}
+        <p class="form-hint">בישול ואפייה מבקשים משקל אחרי העיבוד. מיקסר וטחינה שומרים את אותה כמות. זמן / טמפ׳ / לחות — רשות.</p>
         ${steps.map((step) => `
-          <div class="pm-step-row" data-step-id="${step.id}" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
-            <input type="text" class="pm-step-name" value="${escapeHtml(step.name)}" style="flex:1;min-width:8rem">
-            <select class="pm-step-type">${stepOptions(step.processType || (step.tracksYield ? 'cook' : 'plain'))}</select>
-            <button type="button" class="btn btn-secondary btn-sm pm-step-up" data-step-id="${step.id}">למעלה</button>
-            <button type="button" class="btn btn-secondary btn-sm pm-step-down" data-step-id="${step.id}">למטה</button>
-            <button type="button" class="btn btn-secondary btn-sm pm-step-save" data-step-id="${step.id}">שמור שלב</button>
-            <button type="button" class="btn btn-danger btn-sm pm-step-delete" data-step-id="${step.id}">מחק</button>
+          <div class="pm-step-row" data-step-id="${step.id}">
+            <div class="pm-step-line">
+              <input type="text" class="pm-step-name" value="${escapeHtml(step.name)}">
+              <select class="pm-step-type">${stepOptions(step.processType || (step.tracksYield ? 'cook' : 'plain'))}</select>
+            </div>
+            <div class="pm-step-line pm-step-params-edit">
+              ${PROCESS_STEP_PARAM_FIELDS.map((f) => `<label>${f.label} <small>(${f.unit})</small><input type="number" inputmode="decimal" min="0" max="${f.max}" step="0.5" class="pm-step-param" data-param="${f.key}" value="${step[f.key] ?? ''}"></label>`).join('')}
+            </div>
+            <input type="text" class="pm-step-detail-input" maxlength="300" placeholder="פירוט (רשות) — מה בדיוק עושים" value="${escapeHtml(step.detail || '')}">
+            <div class="pm-step-line">
+              <button type="button" class="btn btn-secondary btn-sm pm-step-up" data-step-id="${step.id}">למעלה</button>
+              <button type="button" class="btn btn-secondary btn-sm pm-step-down" data-step-id="${step.id}">למטה</button>
+              <button type="button" class="btn btn-secondary btn-sm pm-step-save" data-step-id="${step.id}">שמור שלב</button>
+              <button type="button" class="btn btn-danger btn-sm pm-step-delete" data-step-id="${step.id}">מחק</button>
+            </div>
           </div>`).join('')}
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
           <input type="text" class="pm-new-step-name" placeholder="שם השלב" style="flex:1;min-width:8rem">
           <select class="pm-new-step-type">${stepOptions('cook')}</select>
           <button type="button" class="btn btn-secondary btn-sm pm-add-step" data-flow-id="${flow.id}">הוסף שלב</button>
-        </div>
+        </div>`}
         <div class="run-portions-subsection-title">פירוט חומרים</div>
         ${materials.length ? materials.map((row) => `
           <p class="form-hint" style="margin:0 0 6px">
@@ -552,9 +581,13 @@ export function bindProcessFlowBuilder(container, rerender) {
     btn.addEventListener('click', async () => {
       const row = btn.closest('.pm-step-row');
       try {
+        const params = {};
+        row?.querySelectorAll('.pm-step-param').forEach((inp) => { params[inp.dataset.param] = inp.value; });
         await updateProcessStep(btn.dataset.stepId, {
           name: row?.querySelector('.pm-step-name')?.value,
           processType: row?.querySelector('.pm-step-type')?.value,
+          detail: row?.querySelector('.pm-step-detail-input')?.value,
+          ...params,
         });
         showToast('השלב נשמר');
         rerender();
