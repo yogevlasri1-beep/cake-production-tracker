@@ -15204,3 +15204,5 @@ details.card > summary.card-title {
 .mat-allergen-chip:has(input:checked) { background: #fef3c7; border-color: #f59e0b; font-weight: 600; }
 .mat-allergen-row .mat-allergen-save { justify-self: start; }
 .run-label-allergen-warn { color: #b45309; }
+.run-label-may { margin: 6px 0 10px; }
+.run-label-may summary { cursor: pointer; font-weight: 600; }

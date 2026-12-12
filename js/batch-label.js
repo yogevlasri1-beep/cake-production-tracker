@@ -48,6 +48,7 @@ export function buildBatchLabels(run, { products = [], url = '', isProcess = fal
     subtitle: flowName,
     expiry: labelDate(labelExpiryISO(prodISO, p.shelf)),
     allergens: String(p.allergens || '').trim(),
+    mayContain: String(p.mayContain || '').trim(),
   }));
 }
 
@@ -68,16 +69,16 @@ function xmlEsc(value) {
  * מעדכנים כאן לפי קובץ שנשמר בתוכנה.
  */
 /** שורת האלרגנים ב-ezpx: עד 2 שורות קצרות כדי שלא תחרוג מהרוחב */
-export function allergenEzpxLines(text) {
+export function allergenEzpxLines(text, y0 = 37) {
   const t = String(text || '').trim();
   if (!t) return [];
-  if (t.length <= 30) return [{ y: 38.5, size: 3, bold: true, text: t }];
+  if (t.length <= 30) return [{ y: y0 + 1.5, size: 3, bold: true, text: t }];
   const words = t.split(/\s+/);
   let first = '';
   while (words.length && `${first} ${words[0]}`.trim().length <= 30) first = `${first} ${words.shift()}`.trim();
   return [
-    { y: 37, size: 2.6, bold: true, text: first },
-    { y: 40.3, size: 2.6, bold: true, text: words.join(' ') },
+    { y: y0, size: 2.6, bold: true, text: first },
+    { y: y0 + 3.3, size: 2.6, bold: true, text: words.join(' ') },
   ];
 }
 
@@ -89,7 +90,8 @@ export function buildEzpx(label) {
     { y: 24, size: 4, bold: false, text: `תאריך ייצור: ${label.prodDate || '—'}` },
     label.expiry ? { y: 32, size: 4, bold: true, text: `תאריך תפוגה: ${label.expiry}` } : null,
     ...allergenEzpxLines(label.allergens),
-    { y: 44, size: 7, bold: true, text: `אצווה ${label.batch || '—'}` },
+    ...allergenEzpxLines(label.mayContain, 43.6),
+    { y: label.mayContain ? 51 : 44, size: 7, bold: true, text: `אצווה ${label.batch || '—'}` },
   ].filter(Boolean);
   const textObjects = lines.map((l, i) => `
       <Object Type="Text" Name="Text${i + 1}">
@@ -197,6 +199,13 @@ export async function renderLabelCanvas(label, qrDataUrl = '') {
     for (const line of wrapText(ctx, label.allergens, textWidth, 32, 'bold').slice(0, 2)) {
       ctx.fillText(line, right, y, textWidth);
       y += 40;
+    }
+  }
+  if (label.mayContain) {
+    y += 2;
+    for (const line of wrapText(ctx, label.mayContain, textWidth, 28, 'bold').slice(0, 2)) {
+      ctx.fillText(line, right, y, textWidth);
+      y += 36;
     }
   }
   const batchText = `אצווה ${label.batch || '—'}`;

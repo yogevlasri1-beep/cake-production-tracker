@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=616';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=616';
+import { resolvePortionRefs } from './portion-resolve.js?v=617';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=617';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=616';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=616';
-import { logAuditEvent } from './audit.js?v=616';
-import { markMetaDeleted } from './sync/id-map.js?v=616';
+} from './validators.js?v=617';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=617';
+import { logAuditEvent } from './audit.js?v=617';
+import { markMetaDeleted } from './sync/id-map.js?v=617';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=616';
+} from './sync/recipe-catalog-repair.js?v=617';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -3653,6 +3653,16 @@ export function formatAllergenLabelLine(ids) {
 }
 
 /**
+ * שורת «עלול להכיל:» (הגדרה כללית למפעל), בלי מה שכבר מופיע ב«מכיל».
+ */
+export function formatMayContainLine(mayIds, containIds = []) {
+  const contains = new Set(sanitizeProductAllergenIds(containIds));
+  const list = sanitizeProductAllergenIds(mayIds).filter((id) => !contains.has(id));
+  const order = PRODUCT_ALLERGENS.map((a) => a.id).filter((id) => list.includes(id));
+  return order.length ? `עלול להכיל: ${order.map((id) => ALLERGEN_LABEL_SHORT[id] || productAllergenLabel(id)).join(', ')}` : '';
+}
+
+/**
  * אלרגנים למדבקה של מוצר — רק כשהם מאושרים:
  * ידני (סומן במוצר), או אוטומטי כשכל חומרי הגלם ברכב המוצר נבדקו.
  * @returns {{ ok: boolean, line: string, reason: string, unreviewed: string[] }}
@@ -3661,7 +3671,7 @@ export function resolveLabelAllergens(product, computed) {
   const mode = sanitizeProductAllergensMode(product?.allergensMode);
   if (mode === 'manual') {
     const ids = sanitizeProductAllergenIds(product?.allergens);
-    return { ok: true, line: formatAllergenLabelLine(ids), reason: '', unreviewed: [] };
+    return { ok: true, line: formatAllergenLabelLine(ids), ids, reason: '', unreviewed: [] };
   }
   if (!computed || !(computed.ingredientCount > 0)) {
     return { ok: false, line: '', reason: 'אין מתכון מקושר למוצר', unreviewed: [] };
@@ -3669,7 +3679,7 @@ export function resolveLabelAllergens(product, computed) {
   if (computed.unreviewed?.length) {
     return { ok: false, line: '', reason: `${computed.unreviewed.length} חומרי גלם בלי סימון אלרגנים`, unreviewed: computed.unreviewed };
   }
-  return { ok: true, line: formatAllergenLabelLine(computed.allergenIds), reason: '', unreviewed: [] };
+  return { ok: true, line: formatAllergenLabelLine(computed.allergenIds), ids: sanitizeProductAllergenIds(computed.allergenIds), reason: '', unreviewed: [] };
 }
 
 export function productAllergenLabel(id) {
