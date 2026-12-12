@@ -1,8 +1,8 @@
 /**
  * API אחיד — בחירת תיקייה ב«קבצים» (iOS native) או Chrome/Mac
  */
-import { getSetting, setSetting } from './db.js?v=618';
-import { isProtectedBackupFileName } from './backup-guard.js?v=618';
+import { getSetting, setSetting } from './db.js?v=619';
+import { isProtectedBackupFileName } from './backup-guard.js?v=619';
 
 const SETTINGS_KEY = 'backupSettings';
 

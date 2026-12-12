@@ -1,10 +1,10 @@
-import { loadFFlate } from './docx-loader.js?v=618';
+import { loadFFlate } from './docx-loader.js?v=619';
 import {
   formatRecipeIngredientsTotal, formatRecipeQuantity,
   getRecipeProductYieldInfo,
   formatSubdivisionWeight,
   resolveRecipeBaking, formatOvenBakeParamsLine, getRecipeOvenLabel,
-} from './kitchen-db.js?v=618';
+} from './kitchen-db.js?v=619';
 
 const UNIT_KG = /^(ק"ג|ק״ג|קג|kg|קילו)$/i;
 const UNIT_G = /^(גרם|גרמים|גר|גר['׳]|ג|ג['׳]|gr|grs?|grams?|g|מ["״']?ל|ml|מיליליטר|מיליליטרים)\.?$/i;
@@ -722,7 +722,7 @@ function sortProductIdsByCatalogOrder(productIds, productCatalog) {
   return [...productIds].sort((a, b) => (orderMap.get(a) ?? 999999) - (orderMap.get(b) ?? 999999));
 }
 
-function formatRecipeBookProductLinks(recipe, { productCatalog, productMap } = {}) {
+export function formatRecipeBookProductLinks(recipe, { productCatalog, productMap } = {}) {
   if (!recipe) return '';
   const groupIds = recipe.linkedProductGroupIds?.length
     ? recipe.linkedProductGroupIds
