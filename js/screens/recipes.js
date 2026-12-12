@@ -22,6 +22,7 @@ import {
   getRecipeOvenLabel,
   formatBakingProfileOvensSummary, formatOvenBakeParamsLine, getEnabledBakingOvens,
   computeBakerPercents, bakerPercentFor, formatBakerPercent,
+  RECIPE_PROCESS_FIELDS, formatProcessParams, computeWaterTemp, computeIceSplit, recipeWaterKg,
   getBakingProfiles, getBakingProfile, addBakingProfile, updateBakingProfile, deleteBakingProfile,
   getProductsForBakingProfile, getRecipesForBakingProfile, getBakingProfileScopes,
   linkProductToBakingProfile, unlinkProductFromBakingProfile,
@@ -35,21 +36,21 @@ import {
   materialMatchesSearch, getMaterialSynonyms, getMaterialEffectivePricePerKg, isFreeMaterial,
   sanitizeProcessedPricePerKg,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=620';
-import { getProducts, getProductsCatalogLayout } from '../db.js?v=620';
-import { parseRecipesFromDocxFile } from '../recipe-import.js?v=620';
-import { renderRecipesMachines } from '../recipes-machines.js?v=620';
-import { renderRecipesPortions } from '../recipes-portions.js?v=620';
-import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=620';
-import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=620';
-import { escapeHtml, showToast, formatMoney } from '../utils.js?v=620';
-import { openModal, closeModal } from '../modal.js?v=620';
-import { getCurrentUserRole } from '../auth.js?v=620';
-import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=620';
+} from '../kitchen-db.js?v=621';
+import { getProducts, getProductsCatalogLayout } from '../db.js?v=621';
+import { parseRecipesFromDocxFile } from '../recipe-import.js?v=621';
+import { renderRecipesMachines } from '../recipes-machines.js?v=621';
+import { renderRecipesPortions } from '../recipes-portions.js?v=621';
+import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=621';
+import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=621';
+import { escapeHtml, showToast, formatMoney } from '../utils.js?v=621';
+import { openModal, closeModal } from '../modal.js?v=621';
+import { getCurrentUserRole } from '../auth.js?v=621';
+import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=621';
 import {
   bindRecipeDragLists, bindCategoryDragList, bindCategoryGroupDragList,
-} from '../product-drag.js?v=620';
-import { defaultColorForIndex } from '../chart.js?v=620';
+} from '../product-drag.js?v=621';
+import { defaultColorForIndex } from '../chart.js?v=621';
 
 const EXPANDED_RECIPE_GROUPS_KEY = 'yitzurExpandedRecipeGroups';
 const EXPANDED_RECIPE_CATS_KEY = 'yitzurExpandedRecipeCategories';
@@ -169,8 +170,8 @@ function recipeListMetaText(r) {
   if (r.portionWeightGrams) {
     meta += ` · חלוקה: ${formatSubdivisionWeight(r.portionWeightGrams)}`;
   }
-  if (String(r.notes || '').trim()) {
-    meta += ' · 📝 הערות';
+  if (String(r.notes || '').trim() || r.prepSteps?.length) {
+    meta += ' · 📝 הכנה';
   }
   return meta;
 }
@@ -1934,7 +1935,7 @@ function formatRecipeProductLinkLabel(recipe, productCatalog) {
 
 /** בדיקת תקינות לכל המתכונים — מה מונע עלות נכונה */
 async function openRecipeHealthCheck(container, { layout, productCatalog }) {
-  const kd = await import('../kitchen-db.js?v=620');
+  const kd = await import('../kitchen-db.js?v=621');
   const [list, mats] = await Promise.all([getRecipes(null), getRawMaterials()]);
   const full = [];
   for (const r of list) {
@@ -1984,12 +1985,12 @@ async function openRecipeHealthCheck(container, { layout, productCatalog }) {
 async function buildRecipeBookPages(recipesList, { groups, allSubs, productMap, productCatalog }) {
   const [bakingProfiles, book, { formatRecipeBookProductLinks }, kd, mats, { getMetaByLocal }, qrLib] = await Promise.all([
     getBakingProfiles(),
-    import('../recipe-book-a4.js?v=620'),
-    import('../recipe-import.js?v=620'),
-    import('../kitchen-db.js?v=620'),
+    import('../recipe-book-a4.js?v=621'),
+    import('../recipe-import.js?v=621'),
+    import('../kitchen-db.js?v=621'),
     getRawMaterials(),
-    import('../sync/id-map.js?v=620'),
-    import('../app-qr.js?v=620'),
+    import('../sync/id-map.js?v=621'),
+    import('../app-qr.js?v=621'),
   ]);
   const profileMap = new Map(bakingProfiles.map((p) => [p.id, p]));
   const now = new Date();
@@ -2736,9 +2737,9 @@ async function openIngredientMaterialInSuppliers(mat) {
     return;
   }
   try {
-    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=620');
+    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=621');
     requestOpenSupplierMaterial(mat.id);
-    const { navigateToWorkspace } = await import('../app.js?v=620');
+    const { navigateToWorkspace } = await import('../app.js?v=621');
     await navigateToWorkspace('suppliers', 'suppliers');
   } catch (err) {
     showToast(err.message || 'לא ניתן לפתוח בספקים');
@@ -4344,10 +4345,14 @@ function buildRecipeViewHTML(recipe, { categoryPath, linkedNames, productCategor
       </section>
       ${buildRecipeBakingViewHTML(recipe, profileMap)}
       <section class="recipe-sheet-section recipe-sheet-notes-block">
-        <h2 class="recipe-sheet-section-title">הערות / דרך הכנה</h2>
+        <h2 class="recipe-sheet-section-title">דרך הכנה</h2>
+        ${formatProcessParams(recipe.processParams).length ? `
+          <div class="recipe-params-chips">${formatProcessParams(recipe.processParams).map((c) => `<span class="recipe-param-chip">${escapeHtml(c.label)} <strong>${escapeHtml(c.value)}</strong></span>`).join('')}</div>` : ''}
+        ${recipe.prepSteps?.length ? `
+          <ol class="recipe-steps-view">${recipe.prepSteps.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ol>` : ''}
         ${recipe.notes?.trim()
           ? `<p class="recipe-sheet-notes">${escapeHtml(recipe.notes.trim())}</p>`
-          : `<p class="recipe-sheet-notes-empty">אין הערות עדיין — אפשר להוסיף דרך הכנה, טיפים או הערות (אופציונלי).</p>`}
+          : (!recipe.prepSteps?.length && !recipe.processParams ? `<p class="recipe-sheet-notes-empty">עוד אין דרך הכנה — לוחצים «📝 דרך הכנה» ומוסיפים שלבים, זמנים וטמפ׳.</p>` : '')}
         ${additionNotesHtml ? `
           <div class="recipe-after-prep-notes">
             <h3>הערות לתוספות לאחר הכנה</h3>
@@ -4382,7 +4387,8 @@ async function openRecipeView(container, recipe, { productCatalog, layout }) {
     }),
     footerHTML: `
       <button type="button" class="btn btn-secondary modal-cancel">סגור</button>
-      <button type="button" class="btn btn-secondary" id="recipe-view-notes">📝 הערות / הכנה</button>
+      <button type="button" class="btn btn-secondary" id="recipe-view-notes">📝 דרך הכנה</button>
+      ${!recipe.parentRecipeId && recipe.processParams?.doughTempC ? '<button type="button" class="btn btn-secondary" id="recipe-view-water">🌡️ מים</button>' : ''}
       <button type="button" class="btn btn-secondary" id="recipe-view-ratio">⚖️ יחס</button>
       ${!recipe.parentRecipeId ? '<button type="button" class="btn btn-secondary" id="recipe-view-print-a4">🖨 A4</button>' : ''}
       ${!recipe.parentRecipeId ? '<button type="button" class="btn btn-secondary" id="recipe-add-sub">+ תוספת לאחר הכנה</button>' : ''}
@@ -4410,6 +4416,9 @@ async function openRecipeView(container, recipe, { productCatalog, layout }) {
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
+  });
+  document.getElementById('recipe-view-water')?.addEventListener('click', () => {
+    openWaterTempCalculator(recipe, recipe.ingredients || []);
   });
   document.getElementById('recipe-view-print-a4')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
@@ -4453,15 +4462,58 @@ async function openRecipeView(container, recipe, { productCatalog, layout }) {
   });
 }
 
+function prepStepRowHTML(text = '', i = 0) {
+  return `
+    <div class="recipe-step-row">
+      <span class="recipe-step-num">${i + 1}</span>
+      <textarea class="recipe-step-input" rows="2" maxlength="300" placeholder="מה עושים בשלב הזה…">${escapeHtml(text)}</textarea>
+      <div class="recipe-step-actions">
+        <button type="button" class="btn btn-secondary btn-sm recipe-step-up" title="למעלה">↑</button>
+        <button type="button" class="btn btn-secondary btn-sm recipe-step-del" title="מחק שלב">✕</button>
+      </div>
+    </div>`;
+}
+
 function openRecipeNotesEditor(container, recipe, { productCatalog, layout }) {
+  const params = recipe.processParams || {};
+  const steps = Array.isArray(recipe.prepSteps) && recipe.prepSteps.length ? recipe.prepSteps : [''];
   openModal({
-    title: `הערות / דרך הכנה — ${recipe.name}`,
+    title: `דרך הכנה — ${recipe.name}`,
+    modalClass: 'modal-recipe-prep',
     bodyHTML: `
-      <p class="form-hint" style="margin-top:0">אופציונלי — דרך הכנה, טיפים או הערות למתכון זה.</p>
+      <h4 class="recipe-prep-h">⏱️ פרמטרים <span class="field-optional">(ממלאים רק מה שרלוונטי)</span></h4>
+      <div class="recipe-params-grid">
+        ${RECIPE_PROCESS_FIELDS.map((f) => `
+          <label class="recipe-param-field">
+            <span>${escapeHtml(f.label)} <small>(${escapeHtml(f.unit)})</small></span>
+            <input type="number" inputmode="decimal" min="0" max="${f.max}" step="0.5" data-param="${f.key}" value="${params[f.key] ?? ''}">
+          </label>`).join('')}
+      </div>
+      <h4 class="recipe-prep-h">🔢 שלבי הכנה</h4>
+      <div id="recipe-steps-list">${steps.map((t, i) => prepStepRowHTML(t, i)).join('')}</div>
+      <button type="button" class="btn btn-secondary btn-sm" id="recipe-step-add">+ שלב</button>
+      <h4 class="recipe-prep-h">📝 הערות וטיפים</h4>
       ${recipeNotesFieldHTML(recipe.notes)}`,
     footerHTML: `
       <button type="button" class="btn btn-secondary modal-cancel">ביטול</button>
       <button type="button" class="btn btn-primary" id="recipe-notes-save">שמור</button>`,
+  });
+  const list = document.getElementById('recipe-steps-list');
+  const renumber = () => list.querySelectorAll('.recipe-step-num').forEach((el, i) => { el.textContent = String(i + 1); });
+  list.addEventListener('click', (e) => {
+    const row = e.target.closest('.recipe-step-row');
+    if (!row) return;
+    if (e.target.closest('.recipe-step-del')) {
+      if (list.children.length > 1) row.remove();
+      else row.querySelector('textarea').value = '';
+    } else if (e.target.closest('.recipe-step-up') && row.previousElementSibling) {
+      list.insertBefore(row, row.previousElementSibling);
+    }
+    renumber();
+  });
+  document.getElementById('recipe-step-add')?.addEventListener('click', () => {
+    list.insertAdjacentHTML('beforeend', prepStepRowHTML('', list.children.length));
+    list.lastElementChild?.querySelector('textarea')?.focus();
   });
   document.querySelector('.modal-cancel')?.addEventListener('click', () => {
     closeModal();
@@ -4469,16 +4521,71 @@ function openRecipeNotesEditor(container, recipe, { productCatalog, layout }) {
   });
   document.getElementById('recipe-notes-save')?.addEventListener('click', async () => {
     const notes = document.getElementById('recipe-notes')?.value?.trim() || '';
+    const prepSteps = [...list.querySelectorAll('.recipe-step-input')].map((t) => t.value);
+    const processParams = {};
+    document.querySelectorAll('.recipe-params-grid [data-param]').forEach((inp) => { processParams[inp.dataset.param] = inp.value; });
     try {
-      await updateRecipe(recipe.id, { notes });
+      await updateRecipe(recipe.id, { notes, prepSteps, processParams });
       const updated = await getRecipe(recipe.id, { versionId: recipe.activeVersionId || null });
       closeModal();
-      showToast('הערות נשמרו ✓');
+      showToast('דרך ההכנה נשמרה ✓');
       openRecipeView(container, updated || { ...recipe, notes }, { productCatalog, layout });
     } catch (err) {
       showToast(err.message || 'שגיאה בשמירה');
     }
   });
+}
+
+/** מחשבון טמפ׳ מים — ערכי המטבח (קמח/חדר/חיכוך/ברז) נשמרים במכשיר */
+const WATER_CALC_KEY = 'yitzurWaterCalc';
+function openWaterTempCalculator(recipe, ingredients) {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(WATER_CALC_KEY) || '{}'); } catch { saved = {}; }
+  const waterKg = recipeWaterKg(ingredients);
+  const field = (id, label, value, hint = '') => `
+    <label class="recipe-param-field"><span>${label}${hint ? ` <small>${hint}</small>` : ''}</span>
+      <input type="number" inputmode="decimal" step="0.5" id="${id}" value="${value ?? ''}"></label>`;
+  openModal({
+    title: `🌡️ טמפ׳ מים — ${recipe.name}`,
+    bodyHTML: `
+      <p class="form-hint" style="margin-top:0">מודדים קמח וחדר במדחום, והמחשבון אומר באיזו טמפ׳ לשים את המים כדי שהבצק ייצא בטמפ׳ הנכונה.</p>
+      <div class="recipe-params-grid">
+        ${field('wc-ddt', 'טמפ׳ בצק רצויה °', recipe.processParams?.doughTempC ?? saved.ddt ?? 26)}
+        ${field('wc-flour', 'טמפ׳ קמח °', saved.flour ?? '')}
+        ${field('wc-room', 'טמפ׳ חדר °', saved.room ?? '')}
+        ${field('wc-friction', 'חיכוך מיקסר °', saved.friction ?? 12, '(לפי ניסיון)')}
+        ${field('wc-pre', 'טמפ׳ מחמצת °', '', '(אם יש)')}
+        ${field('wc-tap', 'טמפ׳ מים מהברז °', saved.tap ?? 22)}
+      </div>
+      <div id="wc-result" class="recipe-water-result"></div>`,
+    footerHTML: '<button type="button" class="btn btn-primary modal-cancel">סגור</button>',
+  });
+  document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  const val = (id) => document.getElementById(id)?.value;
+  const update = () => {
+    const out = document.getElementById('wc-result');
+    const waterC = computeWaterTemp({
+      doughTempC: val('wc-ddt'), flourC: val('wc-flour'), roomC: val('wc-room'),
+      frictionC: val('wc-friction'), prefermentC: val('wc-pre') === '' ? null : val('wc-pre'),
+    });
+    try {
+      localStorage.setItem(WATER_CALC_KEY, JSON.stringify({
+        ddt: val('wc-ddt'), flour: val('wc-flour'), room: val('wc-room'), friction: val('wc-friction'), tap: val('wc-tap'),
+      }));
+    } catch { /* ignore */ }
+    if (waterC == null || val('wc-flour') === '' || val('wc-room') === '') {
+      out.innerHTML = '<p class="form-hint">ממלאים טמפ׳ קמח וחדר…</p>';
+      return;
+    }
+    const split = computeIceSplit({ totalWaterKg: waterKg, waterC, tapC: val('wc-tap') });
+    out.innerHTML = `
+      <div class="recipe-water-big">מים ב-<strong>${waterC}°</strong></div>
+      ${waterC < 0 ? '<p class="form-hint">⚠️ צריך מים קרים מ-0° — מחליפים חלק מהמים בקרח:</p>' : ''}
+      ${split ? `<p>במקום ${formatRecipeQuantity(waterKg)} ק״ג מים: <strong>${formatRecipeQuantity(split.iceKg)} ק״ג קרח</strong> + <strong>${formatRecipeQuantity(split.waterKg)} ק״ג מים מהברז</strong></p>` : ''}
+      ${!waterKg ? '<p class="form-hint">לא מצאתי «מים» או «קרח» במתכון, אז אין חישוב קרח.</p>' : ''}`;
+  };
+  document.querySelectorAll('.modal input').forEach((inp) => inp.addEventListener('input', update));
+  update();
 }
 
 function openRatioCalculatorPicker(layout) {
