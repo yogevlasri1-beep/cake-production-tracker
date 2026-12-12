@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=602';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=603';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=602';
+} from './supabase-backup.js?v=603';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -31,7 +31,7 @@ import {
   OWNED_CHILD_COLLECTIONS,
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
-} from './sync/collections.js?v=602';
+} from './sync/collections.js?v=603';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -87,19 +87,19 @@ import {
   shouldRepushRecentProductionRow,
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
-} from './sync/cloud-first.js?v=602';
+} from './sync/cloud-first.js?v=603';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=602';
+} from './sync/catalog-identity.js?v=603';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=602';
+} from './sync/category-groups-repair.js?v=603';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -110,7 +110,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=602';
+} from './sync/recipe-catalog-repair.js?v=603';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -122,7 +122,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=602';
+} from './sync/restore-lock.js?v=603';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -132,18 +132,20 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=602';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=602';
-import { createRealtimeDoorbell } from './sync/realtime.js?v=602';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=602';
+} from './sync/id-map.js?v=603';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=603';
+import { shouldRescueDeferredUpsert, uniqueDeferredOps } from './sync/remote-race.js?v=603';
+import { reportClientError } from './error-reporter.js?v=603';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=603';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=603';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
   isTransientAuthError,
   forceRefreshSession,
   getCurrentUserRole,
-} from './auth.js?v=602';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=602';
+} from './auth.js?v=603';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=603';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -267,6 +269,13 @@ const DEDUPE_VERSION = 24;
 const REPAIR_VERSION = 16;
 
 let applyingRemote = false;
+/** תקלת סנכרון — נרשמת גם במסך המנהל («תקלות אחרונות»), לא רק בקונסול. */
+function reportSyncError(context, err) {
+  console.warn(context, err);
+  try { reportClientError(err, { kind: 'sync', context }); } catch { /* לעולם לא מפריע לסנכרון */ }
+}
+/** שחזור גיבוי — שם באמת לא שולחים כלום לענן (בניגוד למשיכה רגילה). */
+let pausedForRestore = false;
 let flushTimer = null;
 let pullTimer = null;
 let started = false;
@@ -584,7 +593,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=602');
+    const { showToast } = await import('./utils.js?v=603');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -611,13 +620,26 @@ export function isApplyingRemoteSync() {
   return applyingRemote;
 }
 
-/** Skip live-sync enqueue (same as applying a remote pull) while restoring a backup. */
-export async function withSyncEnqueuePaused(fn) {
+/** לבדיקות בלבד: מדמה משיכה מהענן שרצה (applyingRemote דלוק), לא שחזור. */
+export async function withRemoteApplyForTest(fn) {
+  const prev = applyingRemote;
   applyingRemote = true;
   try {
     return await fn();
   } finally {
+    applyingRemote = prev;
+  }
+}
+
+/** Skip live-sync enqueue (same as applying a remote pull) while restoring a backup. */
+export async function withSyncEnqueuePaused(fn) {
+  applyingRemote = true;
+  pausedForRestore = true;
+  try {
+    return await fn();
+  } finally {
     applyingRemote = false;
+    pausedForRestore = false;
   }
 }
 
@@ -777,7 +799,7 @@ export async function enqueueDelete(collection, localKey) {
 function scheduleFlush() {
   if (flushTimer) clearTimeout(flushTimer);
   flushTimer = setTimeout(() => {
-    flushSyncQueue().catch((err) => console.warn('sync flush', err));
+    flushSyncQueue().catch((err) => reportSyncError('sync flush', err));
   }, FLUSH_DEBOUNCE_MS);
 }
 
@@ -3989,7 +4011,7 @@ function flushPendingOpsSoon() {
       try {
         await enqueueOp(op.type, op.collection, op.localKey);
       } catch (err) {
-        console.warn('live sync enqueue', err);
+        reportSyncError('live sync enqueue', err);
       }
     }
   }, 0);
@@ -4017,6 +4039,66 @@ function queueSyncOp(op) {
   buffered.push(op);
 }
 
+/**
+ * שמירות בטבלאות הייצור שקרו בזמן משיכה מהענן (applyingRemote דלוק).
+ * נבדקות אחרי שהמשיכה נגמרת — ראו js/sync/remote-race.js.
+ */
+const RACE_RESCUE_COLLECTIONS = new Set(PRODUCTION_HISTORY_COLLECTIONS);
+const deferredDuringRemote = [];
+let deferredRescueTimer = null;
+let deferredRescueRunning = false;
+
+function deferWhileApplyingRemote(tableName, req, res) {
+  if (pausedForRestore || !RACE_RESCUE_COLLECTIONS.has(tableName)) return;
+  let keys = [];
+  if (req.type === 'add') keys = (res.results || []).map((k) => localKeyOf(tableName, { id: k, key: k }));
+  else if (req.type === 'put') keys = (req.values || []).map((v) => localKeyOf(tableName, v));
+  else if (req.type === 'update') keys = (req.keys || []).map((k) => localKeyOf(tableName, k));
+  else return; // מחיקות — כמו קודם (משיכה מוחקת שורות שנמחקו בענן)
+  const ops = keys.map((localKey) => ({ collection: tableName, localKey }));
+  const push = () => { deferredDuringRemote.push(...ops); scheduleDeferredRescue(); };
+  // בתוך טרנזקציה — בודקים רק אחרי שהיא נשמרה (אחרת השורה עוד לא קיימת לקריאה)
+  const tx = (typeof Dexie !== 'undefined' && Dexie.currentTransaction) || null;
+  if (tx && typeof tx.on === 'function') tx.on('complete', push);
+  else push();
+}
+
+function scheduleDeferredRescue(delay = 250) {
+  if (deferredRescueTimer) return;
+  deferredRescueTimer = setTimeout(() => {
+    deferredRescueTimer = null;
+    rescueDeferredOps().catch((err) => reportSyncError('sync race rescue', err));
+  }, delay);
+}
+
+async function rescueDeferredOps() {
+  if (deferredRescueRunning) return;
+  if (applyingRemote) { scheduleDeferredRescue(500); return; }
+  deferredRescueRunning = true;
+  try {
+    const ops = uniqueDeferredOps(deferredDuringRemote.splice(0, deferredDuringRemote.length));
+    let rescued = 0;
+    for (const op of ops) {
+      if (applyingRemote) { deferredDuringRemote.push(op); continue; }
+      const [row, meta] = await Promise.all([
+        readLocalRecord(op.collection, op.localKey),
+        getMetaByLocal(op.collection, op.localKey),
+      ]);
+      if (!shouldRescueDeferredUpsert({ row, meta })) continue;
+      await enqueueOp('upsert', op.collection, op.localKey);
+      rescued++;
+    }
+    if (rescued) {
+      console.info(`sync: ${rescued} שמירות שקרו בזמן משיכה נכנסו לתור`);
+      // לא תקלה — סימן שהתיקון עבד. נרשם כדי לראות במסך המנהל כמה פעמים זה קורה.
+      try { reportClientError(new Error('שמירה בזמן משיכה מהענן נכנסה לתור (תוקן אוטומטית)'), { kind: 'sync-rescue' }); } catch { /* */ }
+    }
+    if (deferredDuringRemote.length) scheduleDeferredRescue(500);
+  } finally {
+    deferredRescueRunning = false;
+  }
+}
+
 /** Install Dexie middleware to enqueue local mutations. */
 export function installLiveSyncMiddleware() {
   if (db._liveSyncInstalled) return;
@@ -4035,7 +4117,10 @@ export function installLiveSyncMiddleware() {
             ...table,
             mutate(req) {
               return table.mutate(req).then((res) => {
-                if (applyingRemote) return res;
+                if (applyingRemote) {
+                  try { deferWhileApplyingRemote(tableName, req, res); } catch (err) { reportSyncError('sync race defer', err); }
+                  return res;
+                }
                 invalidateFingerprintCache(tableName);
                 try {
                   if (req.type === 'add') {
@@ -4073,7 +4158,7 @@ export function installLiveSyncMiddleware() {
                     // Full re-seed on next pull/push cycle is safer; skip
                   }
                 } catch (err) {
-                  console.warn('live sync enqueue', err);
+                  reportSyncError('live sync enqueue', err);
                 }
                 return res;
               });
@@ -4545,7 +4630,7 @@ export async function startLiveSync() {
   liveSyncVisibilityHandler = () => {
     if (authHalted) return;
     if (document.visibilityState === 'hidden') {
-      flushIfNotRestoreFrozen().catch((err) => console.warn('sync flush', err));
+      flushIfNotRestoreFrozen().catch((err) => reportSyncError('sync flush', err));
       return;
     }
     doorbell?.wake();
@@ -4554,7 +4639,7 @@ export async function startLiveSync() {
   window.addEventListener('online', liveSyncOnlineHandler);
   document.addEventListener('visibilitychange', liveSyncVisibilityHandler);
   window.addEventListener('pagehide', () => {
-    if (!authHalted) flushIfNotRestoreFrozen().catch((err) => console.warn('sync flush', err));
+    if (!authHalted) flushIfNotRestoreFrozen().catch((err) => reportSyncError('sync flush', err));
   });
   ensureRecentProductionRepush().catch((err) => console.warn('recent production repush', err));
   repairMissingCategoryGroups().catch((err) => console.warn('restore missing category groups', err));
