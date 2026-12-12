@@ -1,7 +1,7 @@
-# גיבוי שבועי אוטומטי של המסד
+# גיבוי לילי אוטומטי של המסד
 
-כל יום ראשון בלילה GitHub מגבה את כל מסד ה-Supabase: מבנה, דאטה, משתמשים, HACCP ויומן פעולות.
-הגיבוי **מוצפן** לפני שהוא נשמר (הריפו ציבורי), ונשמר 90 יום. לא צריך טרמינל.
+כל לילה (03:00–04:00) GitHub מגבה את כל מסד ה-Supabase: מבנה, דאטה, משתמשים, HACCP ויומן פעולות.
+הגיבוי **מוצפן** לפני שהוא נשמר (הריפו ציבורי), גיבוי של יום ראשון נשמר 90 יום, ושל שאר הימים 30 יום. לא צריך טרמינל.
 
 ## הגדרה חד-פעמית (כ-5 דקות, באתר בלבד)
 
@@ -24,7 +24,7 @@
 GitHub לא מציג secrets אחרי השמירה — גם לא לך וגם לא ל-Claude.
 
 ### שלב 4: הרצה ראשונה לבדיקה
-1. פתח את [Actions → Weekly DB backup](https://github.com/yogevlasri1-beep/cake-production-tracker/actions/workflows/db-backup.yml).
+1. פתח את [Actions → Nightly DB backup](https://github.com/yogevlasri1-beep/cake-production-tracker/actions/workflows/db-backup.yml).
 2. לחץ **Run workflow** ואז **Run workflow** הירוק.
 3. אחרי 1–3 דקות אמור להופיע ✓ ירוק. אם מופיע ✗ אדום, תגיד ל-Claude והוא יבדוק.
 
