@@ -1,4 +1,4 @@
-import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=611';
+import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=612';
 
 export { roundMoney };
 
@@ -560,12 +560,15 @@ export function computeProductProfitability(entries, productMap) {
   };
 }
 
+/** אצוות מוצר לוקחות 3–5 ימים → התראה אחרי 6. חומר בתהליך — אחרי יומיים (כמו קודם). */
+export const STALE_PRODUCT_RUN_DAYS = 6;
+export const STALE_PROCESS_RUN_DAYS = 2;
+
 /**
- * אצוות שנשארו פתוחות יותר מ-days ימים.
- * מוצר: status=active. חומר בתהליך: לא נסגר ידנית ועדיין בלי משקל אחרי עיבוד.
+ * אצוות שנשארו פתוחות יותר מדי ימים.
+ * מוצר: status=active, אחרי days ימים. חומר בתהליך: לא נסגר ידנית ועדיין בלי משקל אחרי עיבוד, אחרי processDays.
  */
-export function findStaleOpenRuns(runs = [], nowMs = Date.now(), days = 2) {
-  const limit = days * 86400000;
+export function findStaleOpenRuns(runs = [], nowMs = Date.now(), days = STALE_PRODUCT_RUN_DAYS, processDays = STALE_PROCESS_RUN_DAYS) {
   const out = [];
   for (const run of runs || []) {
     if (!run) continue;
@@ -574,6 +577,7 @@ export function findStaleOpenRuns(runs = [], nowMs = Date.now(), days = 2) {
       ? !run.closedManually && !(Number(run.outputKg) > 0) && run.status !== 'completed'
       : run.status === 'active';
     if (!open) continue;
+    const limit = (isProcess ? processDays : days) * 86400000;
     const startMs = Date.parse(run.startedAt || (run.date ? `${run.date}T00:00:00` : ''));
     if (!Number.isFinite(startMs) || nowMs - startMs < limit) continue;
     out.push({ run, isProcess, days: Math.floor((nowMs - startMs) / 86400000) });
