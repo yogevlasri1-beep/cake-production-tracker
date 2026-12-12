@@ -6,8 +6,8 @@
 import {
   formatRecipeQuantity, formatRecipeIngredientsTotal, getRecipeProductYieldInfo, formatSubdivisionWeight,
   resolveRecipeBaking, formatOvenBakeParamsLine, getRecipeOvenLabel,
-  computeBakerPercents, bakerPercentFor, formatBakerPercent,
-} from './kitchen-db.js?v=620';
+  computeBakerPercents, bakerPercentFor, formatBakerPercent, formatProcessParams,
+} from './kitchen-db.js?v=621';
 
 function esc(str) {
   return String(str ?? '')
@@ -70,6 +70,9 @@ export function recipePageLineCount(page) {
   if (page.allergens) n += 1;
   const notes = String(page.notes || '').trim();
   if (notes) n += 1 + Math.ceil(notes.length / 70) + (notes.match(/\n/g) || []).length;
+  if (page.params?.length) n += 1.5 * Math.ceil(page.params.length / 4);
+  const steps = page.steps || [];
+  if (steps.length) n += 1.5 + steps.reduce((s, t) => s + 0.3 + Math.ceil(String(t).length / 50), 0);
   return n;
 }
 
@@ -117,7 +120,9 @@ export function renderRecipePageHTML(page) {
       ${(page.subs || []).map((s) => `
         <h2 class="rb-sub-title">תוספת לאחר הכנה: ${esc(s.name)}</h2>
         ${matrixTableHTML(s.matrix, { small: true })}`).join('')}
-      ${notes ? `<div class="rb-notes"><h2>דרך הכנה / הערות</h2><p>${esc(notes)}</p></div>` : ''}
+      ${page.params?.length ? `<div class="rb-params">${page.params.map((c) => `<span>${esc(c.label)} <strong>${esc(c.value)}</strong></span>`).join('')}</div>` : ''}
+      ${page.steps?.length ? `<div class="rb-steps"><h2>שלבי הכנה</h2><ol>${page.steps.map((t) => `<li><span class="rb-check"></span>${esc(t)}</li>`).join('')}</ol></div>` : ''}
+      ${notes ? `<div class="rb-notes"><h2>${page.steps?.length ? 'הערות' : 'דרך הכנה / הערות'}</h2><p>${esc(notes)}</p></div>` : ''}
       <div class="rb-lines"><span>הערות</span></div>
       <footer class="rb-foot"><span>ספר מתכונים</span><span>${esc(page.printedAt || '')}</span><span>מתכון ${page.number}</span></footer>
     </section>`;
@@ -167,9 +172,9 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Ne
 .rb-chip { border: 1px solid #cbd5e1; border-radius: 2.5mm; padding: 1.2mm 3mm; font-size: 0.82em; background: #f8fafc; }
 .rb-chip span { color: #64748b; margin-inline-end: 1.5mm; }
 .rb-table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid #cbd5e1; border-radius: 3mm; overflow: hidden; margin-top: 1mm; }
-.rb-table th { background: #2563eb; color: #fff; font-weight: 700; text-align: right; padding: 1.8mm 2.5mm; font-size: 0.85em; }
+.rb-table th { background: #2563eb; color: #fff; font-weight: 700; text-align: right; padding: 0.45em 0.65em; font-size: 0.85em; }
 .rb-table th.rb-default { background: #1d4ed8; }
-.rb-table td { padding: 1.5mm 2.5mm; border-top: 1px solid #e2e8f0; vertical-align: middle; }
+.rb-table td { padding: 0.32em 0.65em; border-top: 1px solid #e2e8f0; vertical-align: middle; }
 .rb-table tbody tr:nth-child(even) td { background: #f1f5f9; }
 .rb-table tfoot td { background: #eff6ff; font-weight: 700; border-top: 2px solid #93c5fd; font-size: 0.9em; }
 .rb-num { width: 2.2em; color: #94a3b8; text-align: center !important; font-size: 0.8em; }
@@ -187,9 +192,21 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Ne
 .rb-table-sub { font-size: 0.9em; }
 .rb-table-sub th { background: #0ea5e9; }
 .rb-sub-title { font-size: 1em; margin: 3mm 0 1mm; color: #0369a1; }
+.rb-params { display: flex; flex-wrap: wrap; gap: 1.5mm; margin-top: 3mm; }
+.rb-params span { border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 10mm; padding: 0.6mm 3mm; font-size: 0.82em; color: #475569; }
+.rb-params strong { color: #0f172a; }
+.rb-steps { margin-top: 3mm; }
+.rb-steps h2 { font-size: 0.95em; margin: 0 0 1mm; color: #1d4ed8; }
+.rb-steps ol { margin: 0; padding-inline-start: 6mm; }
+.rb-steps li { margin: 0 0 1mm; padding-inline-start: 1mm; }
+.rb-steps li::marker { font-weight: 800; color: #2563eb; }
+.rb-check { display: inline-block; width: 3mm; height: 3mm; border: 1px solid #94a3b8; border-radius: 0.6mm; margin-inline-end: 1.5mm; vertical-align: -0.3mm; }
 .rb-notes { margin-top: 3mm; border-inline-start: 1.2mm solid #2563eb; padding: 1mm 3mm; background: #f8fafc; border-radius: 1.5mm; }
 .rb-notes h2 { font-size: 0.95em; margin: 0 0 1mm; color: #1d4ed8; }
 .rb-notes p { margin: 0; white-space: pre-wrap; }
+.rb-page.rb-long { height: auto; min-height: 297mm; overflow: visible; }
+.rb-long .rb-lines { display: none; }
+.rb-long .rb-steps li, .rb-long tr { break-inside: avoid; }
 .rb-lines { flex: 1; min-height: 12mm; margin-top: 3mm; border: 1px dashed #cbd5e1; border-radius: 2.5mm; padding: 1.5mm 3mm;
   background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 8.5mm, #e2e8f0 8.5mm, #e2e8f0 8.8mm); background-origin: content-box; }
 .rb-lines span { color: #94a3b8; font-size: 0.75em; }
@@ -212,6 +229,18 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Ne
 }
 `;
 
+/** בטחון: אם עמוד בכל זאת גולש — מקטינים כתב בשלבים עד שהוא נכנס בעמוד אחד */
+const FIT_PAGES_SCRIPT = `(function(){
+  var T=[16,14,12.5,11,10,9.5,8.5];
+  function over(p){return p.scrollHeight>p.clientHeight+1;}
+  function fit(){document.querySelectorAll('.rb-page').forEach(function(p){
+    p.classList.remove('rb-long');
+    for(var i=0;i<T.length;i++){p.style.setProperty('--rb-base',T[i]+'pt');if(!over(p))return;}
+    p.classList.add('rb-long');
+  });}
+  fit(); if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);
+})();`;
+
 /** מסמך HTML מלא — להדפסה, ל-PDF או לשמירה */
 export function buildRecipeBookA4Document(pages, { title = 'ספר מתכונים', withToc = true } = {}) {
   return `<!DOCTYPE html>
@@ -221,6 +250,7 @@ export function buildRecipeBookA4Document(pages, { title = 'ספר מתכוני�
 <body>
 ${withToc && pages.length > 1 ? tocHTML(pages, title) : ''}
 ${pages.map(renderRecipePageHTML).join('')}
+<script>${FIT_PAGES_SCRIPT}</script>
 </body></html>`;
 }
 
@@ -327,6 +357,8 @@ export async function collectRecipeBookPages({
       subs,
       info,
       notes: def?.notes || r.notes || '',
+      params: formatProcessParams(r.processParams),
+      steps: Array.isArray(r.prepSteps) ? r.prepSteps : [],
       printedAt,
     });
   }

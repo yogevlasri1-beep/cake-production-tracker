@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=620';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=620';
+import { resolvePortionRefs } from './portion-resolve.js?v=621';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=621';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=620';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=620';
-import { logAuditEvent } from './audit.js?v=620';
-import { markMetaDeleted } from './sync/id-map.js?v=620';
+} from './validators.js?v=621';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=621';
+import { logAuditEvent } from './audit.js?v=621';
+import { markMetaDeleted } from './sync/id-map.js?v=621';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=620';
+} from './sync/recipe-catalog-repair.js?v=621';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -55,6 +55,87 @@ export function computeBakerPercents(ingredients = []) {
     out.set(key, (out.get(key) || 0) + (recipeIngredientKg(ing) / flourKg) * 100);
   }
   return out;
+}
+
+/** פרמטרים של תהליך — מספרים בלבד, נשמרים על המתכון */
+export const RECIPE_PROCESS_FIELDS = [
+  { key: 'mixMinutes', label: 'זמן לישה', unit: 'דק׳', max: 120 },
+  { key: 'doughTempC', label: 'טמפ׳ בצק רצויה', unit: '°', max: 60 },
+  { key: 'restMinutes', label: 'מנוחה', unit: 'דק׳', max: 2880 },
+  { key: 'proofMinutes', label: 'התפחה', unit: 'דק׳', max: 2880 },
+  { key: 'proofTempC', label: 'טמפ׳ התפחה', unit: '°', max: 60 },
+  { key: 'proofHumidity', label: 'לחות התפחה', unit: '%', max: 100 },
+];
+
+export function sanitizeProcessParams(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  for (const f of RECIPE_PROCESS_FIELDS) {
+    const v = raw[f.key];
+    if (v === '' || v == null) continue;
+    const n = Number(String(v).replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0 || n > f.max) continue;
+    out[f.key] = Math.round(n * 10) / 10;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** שלבי הכנה: מערך טקסטים (או טקסט עם שורה לכל שלב) → עד 40 שלבים, 300 תווים כל אחד */
+export function sanitizePrepSteps(raw) {
+  const list = Array.isArray(raw) ? raw : String(raw || '').split(/\r?\n/);
+  const out = list
+    .map((x) => String(x ?? '').replace(/^\s*\d+[.)]\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 300))
+    .filter(Boolean)
+    .slice(0, 40);
+  return out.length ? out : null;
+}
+
+/** צ'יפים להצגה: [{ label, value }] */
+export function formatProcessParams(params) {
+  const p = sanitizeProcessParams(params);
+  if (!p) return [];
+  const minutes = (m) => (m >= 60 && m % 30 === 0 ? `${m / 60} שע׳` : `${m} דק׳`);
+  return RECIPE_PROCESS_FIELDS.filter((f) => p[f.key] != null).map((f) => ({
+    key: f.key,
+    label: f.label,
+    value: f.unit === 'דק׳' ? minutes(p[f.key]) : `${p[f.key]}${f.unit}`,
+  }));
+}
+
+/**
+ * טמפ׳ מים לבצק: טמפ׳ רצויה × מספר הגורמים − קמח − חדר − חיכוך (− מחמצת אם יש).
+ * @returns {number|null}
+ */
+export function computeWaterTemp({ doughTempC, flourC, roomC, frictionC = 0, prefermentC = null }) {
+  const raw = [doughTempC, flourC, roomC];
+  if (raw.some((v) => v == null || String(v).trim() === '')) return null;
+  const nums = raw.map(Number);
+  if (nums.some((n) => !Number.isFinite(n))) return null;
+  const hasPre = prefermentC !== null && prefermentC !== '' && Number.isFinite(Number(prefermentC));
+  const factor = hasPre ? 4 : 3;
+  const w = nums[0] * factor - nums[1] - nums[2] - (Number(frictionC) || 0) - (hasPre ? Number(prefermentC) : 0);
+  return Math.round(w * 10) / 10;
+}
+
+/**
+ * כשהמים צריכים להיות קרים מהברז — כמה קרח להחליף: קרח = מים × (ברז − רצוי) / (ברז + 80)
+ * @returns {{ iceKg:number, waterKg:number }|null}
+ */
+export function computeIceSplit({ totalWaterKg, waterC, tapC }) {
+  const total = Number(totalWaterKg);
+  const target = Number(waterC);
+  const tap = Number(tapC);
+  if (!(total > 0) || !Number.isFinite(target) || !Number.isFinite(tap) || target >= tap) return null;
+  const ice = Math.min(total, (total * (tap - Math.max(target, 0))) / (tap + 80));
+  const r = (x) => Math.round(x * 100) / 100;
+  return { iceKg: r(ice), waterKg: r(total - ice) };
+}
+
+/** סך המים והקרח במתכון בק״ג */
+export function recipeWaterKg(ingredients = []) {
+  return (ingredients || [])
+    .filter((ing) => /^(מים|קרח)/.test(String(ing?.name || '').trim()))
+    .reduce((s, ing) => s + recipeIngredientKg(ing), 0);
 }
 
 /** קישור שפותח מתכון באפליקציה (לפי מזהה הענן, זהה בכל המכשירים) */
@@ -1999,6 +2080,8 @@ export async function updateRecipe(id, patch) {
     Object.assign(data, normalizeRecipeBakingFields(data));
   }
   if ('notes' in data) data.notes = String(data.notes || '').trim().slice(0, 4000);
+  if ('prepSteps' in data) data.prepSteps = sanitizePrepSteps(data.prepSteps);
+  if ('processParams' in data) data.processParams = sanitizeProcessParams(data.processParams);
   if (Object.keys(data).length) await db.recipes.update(rid, data);
   await syncRecipePortionPresets(rid);
   const next = await db.recipes.get(rid);

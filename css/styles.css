@@ -15220,3 +15220,20 @@ details.card > summary.card-title {
 .recipe-health-item ul { margin: 6px 0 0; padding-inline-start: 18px; font-size: 0.9rem; }
 .recipe-health-unlinked, .recipe-health-empty { color: #b91c1c; }
 .recipe-health-no-price, .recipe-health-qty { color: #b45309; }
+
+/* מתכונים — דרך הכנה, פרמטרים ומחשבון מים */
+.recipe-prep-h { margin: 14px 0 6px; font-size: 0.98rem; }
+.recipe-params-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.recipe-param-field { display: grid; gap: 3px; font-size: 0.85rem; color: #475569; }
+.recipe-param-field small { color: #94a3b8; }
+.recipe-param-field input { width: 100%; font-size: 1.05rem; padding: 8px; border: 1px solid #cbd5e1; border-radius: 8px; }
+.recipe-step-row { display: grid; grid-template-columns: 28px 1fr auto; gap: 6px; align-items: start; margin-bottom: 6px; }
+.recipe-step-num { width: 26px; height: 26px; border-radius: 50%; background: #2563eb; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 0.85rem; margin-top: 4px; }
+.recipe-step-input { width: 100%; resize: vertical; font: inherit; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px; }
+.recipe-step-actions { display: flex; flex-direction: column; gap: 4px; }
+.recipe-params-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.recipe-param-chip { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 999px; padding: 3px 10px; font-size: 0.85rem; color: #1e3a8a; }
+.recipe-steps-view { margin: 0 0 8px; padding-inline-start: 22px; line-height: 1.6; }
+.recipe-steps-view li::marker { color: #2563eb; font-weight: 700; }
+.recipe-water-result { margin-top: 12px; }
+.recipe-water-big { font-size: 1.6rem; text-align: center; padding: 10px; background: #eff6ff; border-radius: 12px; color: #1e3a8a; }
