@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=625';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=625';
-import { todayISO } from './utils.js?v=625';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=626';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=626';
+import { todayISO } from './utils.js?v=626';
 import {
   getRecipe,
   getRecipes,
@@ -9,7 +9,7 @@ import {
   recipeTotalWeightGrams,
   scaleIngredientsToTargetGrams,
   computeRecipeMaterialsCostFiltered,
-} from './kitchen-db.js?v=625';
+} from './kitchen-db.js?v=626';
 import {
   addDaysToISO,
   expiryStatus,
@@ -37,7 +37,7 @@ import {
   buildStepsFromRecipePrep,
   buildRecipePrepFromSteps,
   sanitizeStepParams,
-} from './process-materials-math.js?v=625';
+} from './process-materials-math.js?v=626';
 
 export {
   expiryStatus,
