@@ -10,12 +10,12 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=617';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=617';
-import { defaultColorForIndex } from './chart.js?v=617';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=617';
-import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=617';
-import { logAuditEvent } from './audit.js?v=617';
+} from './validators.js?v=618';
+import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=618';
+import { defaultColorForIndex } from './chart.js?v=618';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=618';
+import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=618';
+import { logAuditEvent } from './audit.js?v=618';
 
 export { ValidationError };
 
@@ -3622,7 +3622,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=617');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=618');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3650,6 +3650,22 @@ export async function getRunSettings() {
 export async function setRunSettings(patch) {
   const current = await getRunSettings();
   await setSetting(RUN_SETTINGS_KEY, { ...current, ...patch });
+}
+
+/** ימים להתראה על אצווה פתוחה: מספר שלם 1–60, אחרת ברירת מחדל */
+export function sanitizeStaleDays(raw, fallback) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 1 || n > 60) return fallback;
+  return Math.round(n);
+}
+
+/** ימים להתראה במסך הבית (מוצר / חומר בתהליך) — לפי ההגדרה, ברירת מחדל 6 / 2 */
+export async function getStaleAlertDays() {
+  const s = await getRunSettings();
+  return {
+    productDays: sanitizeStaleDays(s.staleProductDays, 6),
+    processDays: sanitizeStaleDays(s.staleProcessDays, 2),
+  };
 }
 
 /** מחלץ מספר אצווה מספרי ממחרוזת (למשל "55" או "אצווה 55"). */
@@ -3970,7 +3986,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=617');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=618');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -6957,7 +6973,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=617');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=618');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
