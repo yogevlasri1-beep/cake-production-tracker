@@ -2,19 +2,19 @@ import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight, findMaterialSkuLineForInvoice, sanitizeSkuVariants,
-} from '../kitchen-db.js?v=608';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=608';
-import { openModal, closeModal } from '../modal.js?v=608';
+} from '../kitchen-db.js?v=609';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=609';
+import { openModal, closeModal } from '../modal.js?v=609';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
   isUnknownInvoiceSupplier, proposeSupplierFromInvoice, collectMaterialUpgradeFromLine,
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
   guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate, isNewSkuForMaterial,
-} from '../invoice-match.js?v=608';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=608';
-import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=608';
-import { requestAutoBackupNow } from '../backup-service.js?v=608';
+} from '../invoice-match.js?v=609';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=609';
+import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=609';
+import { requestAutoBackupNow } from '../backup-service.js?v=609';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -82,7 +82,14 @@ function lineDraftFromParsed(line, materials, suppliers, supplierId) {
   };
 }
 
-export async function renderInvoiceScan(container) {
+/** כמה קבצים → תור חשבוניות: כל תמונה חשבונית נפרדת, או כולם עמודים של חשבונית אחת */
+export function buildInvoiceQueue(files = [], { separate = true } = {}) {
+  const list = [...(files || [])].filter(Boolean);
+  if (!list.length) return [];
+  return separate ? list.map((f) => [f]) : [list];
+}
+
+export async function renderInvoiceScan(container, { pendingQueue = [], pendingTotal = 0 } = {}) {
   const [suppliers, materials, categories, scans] = await Promise.all([
     getSuppliers(),
     getRawMaterials(),
@@ -100,11 +107,19 @@ export async function renderInvoiceScan(container) {
       </p>
       <div class="invoice-scan-upload">
         <label class="btn btn-primary invoice-file-btn">
-          📷 בחר / צלם חשבונית
-          <input type="file" id="invoice-files" accept="image/*,application/pdf" multiple capture="environment" hidden>
+          📷 צלם
+          <input type="file" id="invoice-camera" accept="image/*" capture="environment" hidden>
+        </label>
+        <label class="btn btn-primary invoice-file-btn">
+          🖼 מהגלריה / קבצים
+          <input type="file" id="invoice-files" accept="image/*,application/pdf" multiple hidden>
         </label>
         <button type="button" class="btn btn-secondary" id="invoice-paste-btn">הדבק טקסט</button>
       </div>
+      <div id="invoice-file-list" class="invoice-file-list"></div>
+      <label class="form-hint invoice-pages-toggle" id="invoice-pages-row" hidden>
+        <input type="checkbox" id="invoice-same-invoice"> כל הקבצים הם עמודים של אותה חשבונית
+      </label>
       <p class="form-hint" id="invoice-file-names" style="margin-top:8px"></p>
       <button type="button" class="btn btn-primary" id="invoice-parse-btn" style="width:100%;margin-top:8px" disabled>חלץ מהמסמך</button>
       <p class="form-hint" id="invoice-parse-status" style="margin-top:8px;line-height:1.5"></p>
@@ -127,6 +142,10 @@ export async function renderInvoiceScan(container) {
     </section>`;
 
   const fileInput = document.getElementById('invoice-files');
+  const cameraInput = document.getElementById('invoice-camera');
+  const listEl = document.getElementById('invoice-file-list');
+  const pagesRow = document.getElementById('invoice-pages-row');
+  const sameBox = document.getElementById('invoice-same-invoice');
   const parseBtn = document.getElementById('invoice-parse-btn');
   const namesEl = document.getElementById('invoice-file-names');
   const statusEl = document.getElementById('invoice-parse-status');
@@ -138,11 +157,28 @@ export async function renderInvoiceScan(container) {
     showToast('מפתח נשמר במכשיר');
   });
 
-  fileInput?.addEventListener('change', () => {
-    chosenFiles = [...(fileInput.files || [])];
-    namesEl.textContent = chosenFiles.map((f) => f.name).join(' · ') || '';
+  const refreshChosen = () => {
+    listEl.innerHTML = chosenFiles.map((f, i) => `
+      <span class="invoice-file-chip">${escapeHtml(f.name || `קובץ ${i + 1}`)}
+        <button type="button" class="invoice-file-remove" data-i="${i}" aria-label="הסר">✕</button></span>`).join('');
+    listEl.querySelectorAll('.invoice-file-remove').forEach((b) => b.addEventListener('click', () => {
+      chosenFiles.splice(Number(b.dataset.i), 1);
+      refreshChosen();
+    }));
+    pagesRow.hidden = chosenFiles.length < 2;
+    const n = buildInvoiceQueue(chosenFiles, { separate: !sameBox.checked }).length;
+    namesEl.textContent = chosenFiles.length > 1 ? `${n} ${n === 1 ? 'חשבונית' : 'חשבוניות'} · אפשר להוסיף עוד צילומים` : '';
     parseBtn.disabled = !chosenFiles.length;
-  });
+    parseBtn.textContent = n > 1 ? `חלץ ${n} חשבוניות (אחת אחרי השנייה)` : 'חלץ מהמסמך';
+  };
+  const addFiles = (input) => {
+    chosenFiles = [...chosenFiles, ...(input.files || [])].slice(0, 20);
+    input.value = '';
+    refreshChosen();
+  };
+  fileInput?.addEventListener('change', () => addFiles(fileInput));
+  cameraInput?.addEventListener('change', () => addFiles(cameraInput));
+  sameBox?.addEventListener('change', refreshChosen);
 
   document.getElementById('invoice-paste-btn')?.addEventListener('click', () => {
     openModal({
@@ -163,12 +199,21 @@ export async function renderInvoiceScan(container) {
     });
   });
 
+  let queue = pendingQueue.length ? pendingQueue : [];
+  let queueTotal = queue.length;
   parseBtn?.addEventListener('click', async () => {
-    if (!chosenFiles.length) return;
+    if (!queue.length) {
+      if (!chosenFiles.length) return;
+      queue = buildInvoiceQueue(chosenFiles, { separate: !sameBox?.checked });
+      queueTotal = queue.length;
+    }
+    const current = queue[0];
+    const rest = queue.slice(1);
+    const position = queueTotal > 1 ? `חשבונית ${queueTotal - rest.length} מתוך ${queueTotal} · ` : '';
     parseBtn.disabled = true;
-    statusEl.textContent = 'מפענח את החשבונית, זה יכול לקחת רגע...';
+    statusEl.textContent = `${position}מפענח את החשבונית, זה יכול לקחת רגע...`;
     try {
-      const parsed = await parseInvoiceFiles(chosenFiles, {
+      const parsed = await parseInvoiceFiles(current, {
         suppliers,
         materials,
         onStatus: (msg) => { statusEl.textContent = msg; },
@@ -179,16 +224,28 @@ export async function renderInvoiceScan(container) {
       const supplierId = supplierHits[0]?.score >= 80 ? supplierHits[0].supplier.id : null;
       const drafts = parsed.lines.map((line) => lineDraftFromParsed(line, materials, suppliers, supplierId));
       await renderReview(container, {
-        parsed, drafts, suppliers, materials, categories, supplierId, files: chosenFiles,
+        parsed, drafts, suppliers, materials, categories, supplierId, files: current,
+        queueRest: rest, queueTotal,
       });
-      statusEl.textContent = `נמצאו ${drafts.length} שורות · ספק: ${parsed.supplierName || 'לא זוהה'}`;
+      statusEl.textContent = `${position}נמצאו ${drafts.length} שורות · ספק: ${parsed.supplierName || 'לא זוהה'}`;
     } catch (err) {
-      statusEl.textContent = err.message || 'הפענוח נכשל';
+      statusEl.textContent = `${position}${err.message || 'הפענוח נכשל'}`;
       showToast(err.message || 'הפענוח נכשל');
+      if (rest.length) {
+        // החשבונית הזו נכשלה — אפשר להמשיך לבאה
+        queue = rest;
+        parseBtn.textContent = `המשך לחשבונית הבאה (${rest.length} נשארו)`;
+      }
     } finally {
-      parseBtn.disabled = !chosenFiles.length;
+      parseBtn.disabled = !(queue.length || chosenFiles.length);
     }
   });
+  if (pendingQueue.length) {
+    namesEl.textContent = `נשארו ${pendingQueue.length} ${pendingQueue.length === 1 ? 'חשבונית' : 'חשבוניות'}`;
+    parseBtn.disabled = false;
+    queueTotal = Math.max(pendingTotal, pendingQueue.length);
+    parseBtn.click();
+  }
 
   container.querySelectorAll('[data-open-scan]')?.forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -419,6 +476,7 @@ export async function renderInvoiceReview(container, ctx) {
         ${drafts.map((line, idx) => renderLineCard(line, idx, materials, suppliers)).join('')}
       </div>
       <button type="button" class="btn btn-primary" id="invoice-save" style="width:100%;margin-top:12px">שמור סריקה והחל שינויים</button>
+      ${(ctx.queueRest || []).length ? `<button type="button" class="btn btn-secondary" id="invoice-skip-invoice" style="width:100%;margin-top:8px">דלג על החשבונית הזו (${ctx.queueRest.length} נשארו)</button>` : ''}
     `;
 
     host.querySelector('#invoice-supplier')?.addEventListener('change', (e) => {
@@ -524,6 +582,9 @@ export async function renderInvoiceReview(container, ctx) {
         drafts[Number(box.dataset.idx)].updatePrice = box.checked;
       });
     });
+    host.querySelector('#invoice-skip-invoice')?.addEventListener('click', () => {
+      renderInvoiceScan(container, { pendingQueue: ctx.queueRest || [], pendingTotal: ctx.queueTotal || 0 });
+    });
     host.querySelector('#invoice-save')?.addEventListener('click', async () => {
       supplierDraft = readSupplierDraftFromForm(supplierDraft);
       readWizardEdits(wizard, materials);
@@ -548,7 +609,7 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=608');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=609');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
@@ -564,8 +625,9 @@ export async function renderInvoiceReview(container, ctx) {
           lines: drafts,
         });
         requestAutoBackupNow().catch(() => {});
-        showToast('הסריקה נשמרה');
-        await renderInvoiceScan(container);
+        const rest = ctx.queueRest || [];
+        showToast(rest.length ? `הסריקה נשמרה · עוברים לחשבונית הבאה (${rest.length} נשארו)` : 'הסריקה נשמרה');
+        await renderInvoiceScan(container, { pendingQueue: rest, pendingTotal: ctx.queueTotal || 0 });
       } catch (err) {
         showToast(err.message || 'שמירה נכשלה');
       }

@@ -15129,3 +15129,9 @@ details.card > summary.card-title {
   .sku-table td.sku-action-cell { justify-content: flex-end; padding-top: 6px; }
   .sku-table td.sku-action-cell:empty { display: none; }
 }
+
+/* סריקת כמה חשבוניות */
+.invoice-file-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.invoice-file-chip { display: inline-flex; align-items: center; gap: 4px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 999px; padding: 3px 4px 3px 10px; font-size: 0.82rem; max-width: 100%; }
+.invoice-file-remove { border: 0; background: transparent; cursor: pointer; font-size: 0.8rem; padding: 2px 6px; }
+.invoice-pages-toggle { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
