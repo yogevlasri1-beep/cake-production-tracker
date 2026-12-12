@@ -22,6 +22,19 @@ const PROMPT = `אתה מפענח חשבוניות ספקים בעברית למ�
 מבנה:
 {"supplierName":"","supplierVatId":"","supplierPhone":"","supplierAddress":"","supplierEmail":"","invoiceNumber":"","invoiceDate":"YYYY-MM-DD","currency":"ILS","notes":"","lines":[{"name":"","sku":"","quantity":0,"unit":"","packageWeightKg":null,"unitPrice":0,"lineTotal":0,"priceBasis":"per_kg","synonymHint":"","notes":""}]}`;
 
+const LABEL_PROMPT = `אתה קורא מדבקה או הדפסה על אריזת חומר גלם במאפייה (שק, קרטון, דלי, בקבוק).
+המדבקות שונות מאוד: לפעמים מדבקה מודפסת, לפעמים הטבעה/הדפסת דיו על האריזה עצמה.
+חלץ JSON בלבד, בלי markdown:
+{"productName":"","supplierName":"","sku":"","barcode":"","lot":"","expiresAt":"YYYY-MM-DD","productionDate":"YYYY-MM-DD","packageWeightKg":null,"confidence":"high|medium|low","notes":""}
+חשוב:
+- lot: מספר אצווה/מנה. מופיע כ-LOT, L, Lot No, Batch, אצווה, מנה, או רצף ליד תאריך. העתק בדיוק, כולל אותיות.
+- expiresAt: תאריך תפוגה (EXP, BBE, Best before, יפוג, ת.תפוגה, לשימוש עד, בתוקף עד). המר ל-YYYY-MM-DD.
+  אם יש רק חודש ושנה — היום האחרון בחודש. תאריך ייצור (PROD, MFG, ת.ייצור) נכנס ל-productionDate, לא לתוקף.
+  פורמט ישראלי/אירופי: יום/חודש/שנה.
+- barcode: רק ספרות שמופיעות מתחת לברקוד (EAN/UPC), אם קריאות.
+- sku: מק״ט/קוד פריט של הספק אם כתוב.
+- אל תמציא. שדה לא קריא — מחרוזת ריקה. ציין ב-notes מה לא היה ברור.`;
+
 // ציבוריים ממילא (נמצאים גם בקוד הלקוח, js/supabase-backup.js) — משמשים רק לאימות המשתמש.
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://ravhjceukjsjfigcqgob.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_sqjU-cQOQnQiqh7-_5Fi4g_6azXKnad';
@@ -117,9 +130,9 @@ async function fetchGeminiModel(apiKey, model, parts) {
   }
 }
 
-async function parseGemini(files, catalog, apiKey) {
+async function parseGemini(files, catalog, apiKey, prompt = PROMPT) {
   const parts = [
-    { text: PROMPT },
+    { text: prompt },
     { text: `קטלוג מקומי לעזרה:\n${JSON.stringify(catalog || {}).slice(0, 12000)}` },
   ];
   for (const file of files || []) {
@@ -168,9 +181,9 @@ async function parseGemini(files, catalog, apiKey) {
   throw lastErr || new Error('הסריקה עמוסה אצל Google כרגע. נסו שוב בעוד כמה שניות.');
 }
 
-async function parseOpenAi(files, catalog, apiKey) {
+async function parseOpenAi(files, catalog, apiKey, prompt = PROMPT) {
   const content = [
-    { type: 'text', text: PROMPT },
+    { type: 'text', text: prompt },
     { type: 'text', text: `קטלוג מקומי לעזרה:\n${JSON.stringify(catalog || {}).slice(0, 12000)}` },
   ];
   for (const file of files || []) {
@@ -222,10 +235,14 @@ export default async function handler(req, res) {
       json(res, 400, { error: 'לא נשלח מסמך' });
       return;
     }
-    const invoice = geminiKey
-      ? await parseGemini(files, body.catalog, geminiKey)
-      : await parseOpenAi(files, body.catalog, openAiKey);
-    json(res, 200, { invoice, source: geminiKey ? 'gemini' : 'openai' });
+    const isLabel = body.mode === 'label';
+    const prompt = isLabel ? LABEL_PROMPT : PROMPT;
+    const result = geminiKey
+      ? await parseGemini(files, body.catalog, geminiKey, prompt)
+      : await parseOpenAi(files, body.catalog, openAiKey, prompt);
+    json(res, 200, isLabel
+      ? { label: result, source: geminiKey ? 'gemini' : 'openai' }
+      : { invoice: result, source: geminiKey ? 'gemini' : 'openai' });
   } catch (err) {
     json(res, 500, {
       error: err.message || 'פענוח נכשל',

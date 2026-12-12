@@ -167,6 +167,21 @@ export function planInvoicePriceUpdate(line = {}, material = {}) {
   return { unitPrice: c.invoicePackage || null, perKg: null, explain: '' };
 }
 
+/**
+ * כמה נכנס למחסן משורת חשבונית — בק״ג כשאפשר (2 שקים × 25 ק״ג = 50 ק״ג).
+ * @returns {{ qty: number, unit: string } | null}
+ */
+export function invoiceLineReceiveQty(line = {}) {
+  const quantity = Number(String(line.quantity ?? '').replace(',', '.'));
+  if (!(quantity > 0)) return null;
+  const unit = looseInvoiceName(line.unit);
+  const kgUnit = 'ק"ג';
+  if (/קג|קילו|kg/.test(unit)) return { qty: Math.round(quantity * 1000) / 1000, unit: kgUnit };
+  const packKg = Number(line.packageWeightKg) > 0 ? Number(line.packageWeightKg) : extractPackageKgFromName(line.name);
+  if (packKg) return { qty: Math.round(quantity * packKg * 1000) / 1000, unit: kgUnit };
+  return { qty: quantity, unit: String(line.unit || "יח'").trim().slice(0, 24) };
+}
+
 export function compareInvoicePrice(line, material, { pct = 0.02, abs = 0.1 } = {}) {
   const c = invoiceComparablePrices(line, material);
   const pairs = [];

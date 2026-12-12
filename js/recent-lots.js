@@ -86,7 +86,7 @@ let cacheAt = 0;
 /** אינדקס מנות אחרונות מהמסד המקומי (נשמר 30 שניות). */
 export async function loadRecentLots({ fresh = false } = {}) {
   if (cache && !fresh && Date.now() - cacheAt < 30000) return cache;
-  const { db } = await import('./db.js?v=609');
+  const { db } = await import('./db.js?v=610');
   const [runs, steps, flows] = await Promise.all([
     db.productionRuns.toArray(),
     db.runStepStates.toArray(),

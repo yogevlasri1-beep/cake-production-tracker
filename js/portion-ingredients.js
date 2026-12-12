@@ -1,7 +1,7 @@
 import {
   getPortionPresetIngredientsFormData,
   savePortionPresetIngredientSettings,
-} from './kitchen-db.js?v=609';
+} from './kitchen-db.js?v=610';
 import {
   saveRunPortionIngredientBatches,
   saveRunStepPortionIngredientBatches,
@@ -10,11 +10,11 @@ import {
   getStepPortionBatches,
   getSuggestedPackagingBatchNumbers,
   lookupPackagingBatchSuggestion,
-} from './db.js?v=609';
-import { escapeHtml, showToast, formatDecimal } from './utils.js?v=609';
-import { openModal, closeModal } from './modal.js?v=609';
-import { requestAutoBackupNow } from './backup-service.js?v=609';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from './lot-picker.js?v=609';
+} from './db.js?v=610';
+import { escapeHtml, showToast, formatDecimal } from './utils.js?v=610';
+import { openModal, closeModal } from './modal.js?v=610';
+import { requestAutoBackupNow } from './backup-service.js?v=610';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from './lot-picker.js?v=610';
 
 function supplierFieldHTML(row, index) {
   const { supplierOptions, rawMaterialId } = row;
@@ -72,7 +72,7 @@ function packagingNumberRowHTML({ name, rawMaterialId }, index, numIndex, value,
     aria-label="מספר מנה על האריזה — ${escapeHtml(name)}">`;
   return `
     <div class="portion-packaging-number-row">
-      ${renderLotPickerFieldHTML({ inputHtml, rawMaterialId, materialName: name })}
+      ${renderLotPickerFieldHTML({ inputHtml, rawMaterialId, materialName: name, suggestEarliest: true })}
       <button type="button" class="btn btn-secondary btn-sm portion-packaging-num-remove"
         data-index="${index}" title="הסר מספר" aria-label="הסר מספר"${removable ? '' : ' disabled'}>×</button>
     </div>`;
@@ -268,7 +268,7 @@ export async function openRunPortionIngredientBatchesModal({
   const rid = Number(runId);
   // המספר נשמר במכשיר שרשם; כאן מוודאים לפי שם שזו אותה מנה
   try {
-    const { resolvePortionEntry } = await import('./kitchen-db.js?v=609');
+    const { resolvePortionEntry } = await import('./kitchen-db.js?v=610');
     const refs = await resolvePortionEntry({ name: portionName, presetId: pid });
     if (refs.presetId) pid = refs.presetId;
   } catch { /* נשאר עם המספר המקורי */ }
@@ -386,7 +386,7 @@ export async function openRunPortionIngredientBatchesModal({
         await saveRunPortionIngredientBatches(rid, lid, payload);
       }
       requestAutoBackupNow().catch(() => {});
-      import('./recent-lots.js?v=609').then((m) => m.clearRecentLotsCache()).catch(() => {});
+      import('./recent-lots.js?v=610').then((m) => m.clearRecentLotsCache()).catch(() => {});
       closeModal();
       showToast('רשימת מנות נשמרה ✓');
       onSaved?.();
