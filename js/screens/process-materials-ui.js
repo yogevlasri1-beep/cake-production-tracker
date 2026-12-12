@@ -148,15 +148,32 @@ export function bindMaterialsWorkspace(container, rerender) {
   container.querySelectorAll('.pm-edit-recipe').forEach((select) => {
     select.addEventListener('change', () => {
       const card = select.closest('[data-pm-flow]');
-      const follow = card?.querySelector('.pm-edit-follow-prep');
-      if (follow) {
-        follow.disabled = !select.value;
-        if (!select.value) follow.checked = false;
-      }
+      card?.querySelectorAll('.pm-edit-follow-prep, .pm-edit-push-prep').forEach((box) => {
+        box.disabled = !select.value;
+        if (!select.value) box.checked = false;
+      });
+      const push = card?.querySelector('.pm-edit-push-prep');
+      if (push) push.dataset.recipeHasPrep = '';
       const nameField = card?.querySelector('.pm-edit-name');
       const picked = select.selectedOptions?.[0];
       if (!picked?.value || !nameField) return;
       nameField.value = picked.textContent.trim();
+    });
+  });
+
+  // רק כיוון אחד: התזרים לפי המתכון, או המתכון לפי התזרים
+  container.querySelectorAll('.pm-edit-follow-prep, .pm-edit-push-prep').forEach((box) => {
+    const wasChecked = box.checked;
+    box.addEventListener('change', () => {
+      const card = box.closest('[data-pm-flow]');
+      if (box.classList.contains('pm-edit-push-prep') && box.checked && !wasChecked && box.dataset.recipeHasPrep === '1'
+        && !confirm('במתכון כבר יש דרך הכנה. היא תוחלף בשלבים של התזרים הזה. להמשיך?')) {
+        box.checked = false;
+        return;
+      }
+      if (!box.checked) return;
+      const other = card?.querySelector(box.classList.contains('pm-edit-push-prep') ? '.pm-edit-follow-prep' : '.pm-edit-push-prep');
+      if (other) other.checked = false;
     });
   });
 
@@ -169,6 +186,7 @@ export function bindMaterialsWorkspace(container, rerender) {
           categoryGroupId: card.querySelector('.pm-edit-category')?.value,
           recipeId: card.querySelector('.pm-edit-recipe')?.value,
           followRecipePrep: !!card.querySelector('.pm-edit-follow-prep')?.checked,
+          pushToRecipePrep: !!card.querySelector('.pm-edit-push-prep')?.checked,
           shelfLifeDays: card.querySelector('.pm-edit-days')?.value,
           expectedYieldPct: card.querySelector('.pm-edit-yield')?.value,
           linkedProductFlowIds: [...card.querySelectorAll('.pm-link-flow:checked')].map((input) => input.value),

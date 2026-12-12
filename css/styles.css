@@ -15360,3 +15360,6 @@ body.kitchen-mode-open { overflow: hidden; }
 .pm-step-params-edit input { width: 100%; }
 .flow-step-target { font-size: 0.85em; font-weight: 600; color: var(--primary, #8a4b2a); margin-top: 2px; }
 .flow-step-detail { font-size: 0.82em; color: var(--text-muted, #555); margin-top: 2px; line-height: 1.35; }
+.pm-prep-link { display: grid; gap: 6px; margin-top: 8px; }
+.pm-prep-link .pm-follow-prep { margin-top: 0; }
+.recipe-prep-from-flow { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: #fff6e5; border: 1px solid #f0d29a; font-size: 0.9em; }

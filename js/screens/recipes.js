@@ -4510,6 +4510,15 @@ function openRecipeNotesEditor(container, recipe, { productCatalog, layout }) {
       <button type="button" class="btn btn-secondary modal-cancel">ביטול</button>
       <button type="button" class="btn btn-primary" id="recipe-notes-save">שמור</button>`,
   });
+  // תזרים חומר שמזין את דרך ההכנה הזו — אזהרה שהשינוי כאן יידרס
+  import('../process-materials.js?v=625')
+    .then(({ processFlowFeedingRecipe }) => processFlowFeedingRecipe(recipe.id))
+    .then((flow) => {
+      if (!flow) return;
+      document.getElementById('recipe-steps-list')?.insertAdjacentHTML('beforebegin',
+        `<p class="recipe-prep-from-flow">📤 שלבי ההכנה כאן מגיעים מתזרים החומר «${escapeHtml(flow.name)}». כדאי לערוך אותם שם — שינוי כאן יוחלף בשינוי הבא בתזרים.</p>`);
+    })
+    .catch(() => {});
   const list = document.getElementById('recipe-steps-list');
   const renumber = () => list.querySelectorAll('.recipe-step-num').forEach((el, i) => { el.textContent = String(i + 1); });
   list.addEventListener('click', (e) => {

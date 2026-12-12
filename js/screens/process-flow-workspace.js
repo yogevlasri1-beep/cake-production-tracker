@@ -316,10 +316,16 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
             ${recipes.map((recipe) => `<option value="${recipe.id}"${Number(flow.recipeId) === Number(recipe.id) ? ' selected' : ''}>${escapeHtml(recipe.name)}</option>`).join('')}
           </select>
           <p class="form-hint">בחירת מתכון ממלאת את פירוט החומרים. אפשר להוסיף אחר כך חומרים מהספק.</p>
-          <label class="pm-follow-prep">
-            <input type="checkbox" class="pm-edit-follow-prep"${flow.followRecipePrep ? ' checked' : ''}${flow.recipeId ? '' : ' disabled'}>
-            <span><strong>שלבים לפי «דרך הכנה» של המתכון</strong><br><small>השלבים, הזמנים והטמפ׳ נלקחים מהמתכון ומתעדכנים כשמשנים אותו שם.</small></span>
-          </label>
+          <div class="pm-prep-link">
+            <label class="pm-follow-prep">
+              <input type="checkbox" class="pm-edit-follow-prep"${flow.followRecipePrep ? ' checked' : ''}${flow.recipeId ? '' : ' disabled'}>
+              <span><strong>⬇ התזרים לפי «דרך הכנה» של המתכון</strong><br><small>השלבים, הזמנים והטמפ׳ נלקחים מהמתכון ומתעדכנים כשמשנים אותו שם.</small></span>
+            </label>
+            <label class="pm-follow-prep">
+              <input type="checkbox" class="pm-edit-push-prep"${flow.pushToRecipePrep ? ' checked' : ''}${flow.recipeId ? '' : ' disabled'} data-recipe-has-prep="${recipes.find((r) => Number(r.id) === Number(flow.recipeId))?.prepSteps?.length ? '1' : ''}">
+              <span><strong>⬆ «דרך הכנה» של המתכון לפי התזרים</strong><br><small>בונים את השלבים כאן — והם נכתבים לדרך ההכנה במתכון (גם לדף A4) בכל שינוי.</small></span>
+            </label>
+          </div>
         </div>
         <div class="form-group">
           <label>ימי תוקף (רשות)</label>
@@ -338,6 +344,7 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
               ${step.detail ? `<div class="pm-step-detail">${escapeHtml(step.detail)}</div>` : ''}</li>`).join('')}</ol>`
             : '<p class="form-hint">⚠️ במתכון עוד אין שלבי הכנה — מוסיפים אותם במתכון (📝 דרך הכנה).</p>'}
         ` : `
+        ${flow.pushToRecipePrep && flow.recipeId ? `<p class="form-hint">📤 כל שינוי בשלבים כאן נכתב לדרך ההכנה של המתכון «${escapeHtml(flow.recipeName || '')}».</p>` : ''}
         <p class="form-hint">בישול ואפייה מבקשים משקל אחרי העיבוד. מיקסר וטחינה שומרים את אותה כמות. זמן / טמפ׳ / לחות — רשות.</p>
         ${steps.map((step) => `
           <div class="pm-step-row" data-step-id="${step.id}">

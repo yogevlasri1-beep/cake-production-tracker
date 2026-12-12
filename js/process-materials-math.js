@@ -331,3 +331,42 @@ export function buildStepsFromRecipePrep(recipe) {
   }
   return steps;
 }
+
+/* ───── הכיוון ההפוך: «דרך הכנה» של המתכון מתוך שלבי התזרים ───── */
+
+/**
+ * שלבי תזרים → שלבי הכנה (טקסט) + פרמטרים למתכון.
+ * זמן/טמפ׳ של שלב הלישה, המנוחה וההתפחה הולכים לפרמטרים של המתכון; כל השאר נכתב בסוגריים בטקסט.
+ */
+export function buildRecipePrepFromSteps(steps) {
+  const list = (steps || []).filter((s) => String(s?.name || s?.detail || '').trim());
+  const params = {};
+  const used = list.map(() => new Set());
+  const text = (s) => `${s.name || ''} ${s.detail || ''}`;
+  const mixIdx = list.findIndex((s) => (s.processType || inferProcessStepType(text(s))) === 'mix');
+  if (mixIdx >= 0) {
+    const p = sanitizeStepParams(list[mixIdx]);
+    if (p.minutes != null && p.minutes <= 120) { params.mixMinutes = p.minutes; used[mixIdx].add('minutes'); }
+    if (p.tempC != null && p.tempC <= 60) { params.doughTempC = p.tempC; used[mixIdx].add('tempC'); }
+  }
+  const restIdx = list.findIndex((s) => /מנוח|לנוח/.test(text(s)));
+  if (restIdx >= 0) {
+    const p = sanitizeStepParams(list[restIdx]);
+    if (p.minutes != null) { params.restMinutes = p.minutes; used[restIdx].add('minutes'); }
+  }
+  const proofIdx = list.findIndex((s) => /התפח|להתפיח|תופח/.test(text(s)));
+  if (proofIdx >= 0) {
+    const p = sanitizeStepParams(list[proofIdx]);
+    if (p.minutes != null) { params.proofMinutes = p.minutes; used[proofIdx].add('minutes'); }
+    if (p.tempC != null && p.tempC <= 60) { params.proofTempC = p.tempC; used[proofIdx].add('tempC'); }
+    if (p.humidityPct != null) { params.proofHumidity = p.humidityPct; used[proofIdx].add('humidityPct'); }
+  }
+  const prepSteps = list.map((s, i) => {
+    const base = String(s.detail || s.name || '').replace(/\s+/g, ' ').trim();
+    const rest = { ...sanitizeStepParams(s) };
+    for (const k of used[i]) rest[k] = null;
+    const extra = formatStepParams(rest).replace(/[⏱🌡💧]\s?/gu, '').replace(/([\d.]+)%/, 'לחות $1%');
+    return extra ? `${base} (${extra})` : base;
+  });
+  return { prepSteps, params };
+}

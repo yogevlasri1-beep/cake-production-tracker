@@ -5375,6 +5375,57 @@ export async function runAllTests() {
     }
   });
 
+  test('תזרים חומר → «דרך הכנה» של המתכון (הכיוון ההפוך)', async () => {
+    const M = await import('../js/process-materials-math.js?v=625');
+    const out = M.buildRecipePrepFromSteps([
+      { name: 'ללוש', processType: 'mix', minutes: 8, tempC: 26 },
+      { name: 'מנוחה', processType: 'plain', minutes: 20 },
+      { name: 'להתפיח', processType: 'plain', minutes: 60, tempC: 32, humidityPct: 80 },
+      { name: 'לבשל', detail: 'לבשל על אש קטנה', processType: 'cook', minutes: 15, tempC: 90 },
+      { name: 'לקרר', processType: 'plain', humidityPct: 70 },
+    ]);
+    assertEqual(out.prepSteps.join('|'), 'ללוש|מנוחה|להתפיח|לבשל על אש קטנה (15 דק׳ · 90°)|לקרר (לחות 70%)');
+    assertEqual(JSON.stringify(out.params), '{"mixMinutes":8,"doughTempC":26,"restMinutes":20,"proofMinutes":60,"proofTempC":32,"proofHumidity":80}');
+    // הלוך-חזור: מהטקסט והפרמטרים חוזרים אותם זמנים
+    const back = M.buildStepsFromRecipePrep({ prepSteps: out.prepSteps, processParams: out.params });
+    assertEqual(`${back[0].minutes}/${back[0].tempC}/${back[2].humidityPct}`, '8/26/80');
+
+    const { db, getFlowStepsForFlow } = await import('../js/db.js?v=625');
+    const K = await import('../js/kitchen-db.js?v=625');
+    const P = await import('../js/process-materials.js?v=625');
+    const rid = await db.recipes.add({ name: 'בדיקת מתכון מתזרים', categoryId: 1, processParams: { bakeLossPct: 12 } });
+    const ids = [];
+    try {
+      const fid = await P.createProcessFlow({ name: 'בדיקת מתכון מתזרים', recipeId: rid });
+      ids.push(fid);
+      assertEqual((await db.flows.get(fid)).followRecipePrep, false, 'בלי דרך הכנה — לא מסומן');
+      await P.addProcessStep(fid, { name: 'לבשל', processType: 'cook' });
+      await P.updateProcessFlow(fid, { pushToRecipePrep: true });
+      let r = await K.getRecipe(rid);
+      assertEqual(r.prepSteps.join('|'), 'לבשל', 'הסימון מעביר את השלבים');
+      const s2 = await P.addProcessStep(fid, { name: 'לקרר', processType: 'plain' });
+      await P.updateProcessStep(s2, { minutes: 30, tempC: 4 });
+      r = await K.getRecipe(rid);
+      assertEqual(r.prepSteps.join('|'), 'לבשל|לקרר (30 דק׳ · 4°)');
+      assertEqual(r.processParams.bakeLossPct, 12, 'איבוד באפייה נשמר');
+      assertEqual((await P.processFlowFeedingRecipe(rid))?.id, fid);
+      assertEqual((await getFlowStepsForFlow(fid)).length, 2, 'השלבים בתזרים נשארים כמו שבנית');
+      await P.moveProcessStep(s2, -1);
+      assertEqual((await K.getRecipe(rid)).prepSteps[0], 'לקרר (30 דק׳ · 4°)');
+      let threw = false;
+      try { await P.updateProcessFlow(fid, { followRecipePrep: true, pushToRecipePrep: true }); } catch { threw = true; }
+      assertOk(threw, 'שני הכיוונים יחד — שגיאה');
+      await P.updateProcessFlow(fid, { followRecipePrep: true });
+      assertEqual((await db.flows.get(fid)).pushToRecipePrep, false, 'סימון כיוון אחד מוריד את השני');
+    } finally {
+      for (const id of ids) {
+        await db.flowSteps.where('flowId').equals(id).delete();
+        await db.flows.delete(id);
+      }
+      await db.recipes.delete(rid);
+    }
+  });
+
   test('מתכונים — אחוזי אופה, בדיקת תקינות ואלרגנים', async () => {
     const K = await import('../js/kitchen-db.js?v=625');
     const ings = [
