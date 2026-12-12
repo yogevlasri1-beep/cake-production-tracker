@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=619';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=619';
+import { resolvePortionRefs } from './portion-resolve.js?v=620';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=620';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=619';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=619';
-import { logAuditEvent } from './audit.js?v=619';
-import { markMetaDeleted } from './sync/id-map.js?v=619';
+} from './validators.js?v=620';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=620';
+import { logAuditEvent } from './audit.js?v=620';
+import { markMetaDeleted } from './sync/id-map.js?v=620';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=619';
+} from './sync/recipe-catalog-repair.js?v=620';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -26,6 +26,51 @@ function roundQty(n) {
 
 export function formatRecipeQuantity(qty) {
   return formatDecimal(qty);
+}
+
+/** משקל רכיב בק״ג (ליטר נספר כק״ג, כמו בשאר חישובי המתכון) */
+export function recipeIngredientKg(ing) {
+  const q = Number(ing?.scaledQuantity ?? ing?.quantity) || 0;
+  const kind = ing?.unitKind || normalizeRecipeUnitKind(ing?.unit);
+  return kind === 'g' ? q / 1000 : q;
+}
+
+function bakerKey(name) {
+  return String(name || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('he');
+}
+
+/**
+ * אחוזי אופה: סך הקמח = 100%, כל רכיב ביחס אליו.
+ * @returns {Map<string, number>|null} לפי שם (מנורמל), או null כשאין קמח במתכון
+ */
+export function computeBakerPercents(ingredients = []) {
+  const flourKg = (ingredients || [])
+    .filter((ing) => /קמח/.test(String(ing?.name || '')))
+    .reduce((s, ing) => s + recipeIngredientKg(ing), 0);
+  if (!(flourKg > 0)) return null;
+  const out = new Map();
+  for (const ing of ingredients || []) {
+    const key = bakerKey(ing?.name);
+    if (!key) continue;
+    out.set(key, (out.get(key) || 0) + (recipeIngredientKg(ing) / flourKg) * 100);
+  }
+  return out;
+}
+
+/** קישור שפותח מתכון באפליקציה (לפי מזהה הענן, זהה בכל המכשירים) */
+export function recipeAppUrl(syncId) {
+  return `https://yogevcakee.vercel.app/?recipe=${encodeURIComponent(syncId)}`;
+}
+
+/** תצוגת אחוז אופה: מתחת ל-10 עם ספרה אחרי הנקודה */
+export function formatBakerPercent(pct) {
+  if (pct == null || !Number.isFinite(pct)) return '';
+  const v = pct < 10 ? Math.round(pct * 10) / 10 : Math.round(pct);
+  return `${v}%`;
+}
+
+export function bakerPercentFor(map, name) {
+  return map ? map.get(bakerKey(name)) ?? null : null;
 }
 
 // גרם: גרם/גרמים/גר/גר'/ג/ג' + g/gr/gram(s). מ"ל נספר כגרם (כמו שליטר נספר כק"ג).
@@ -2683,6 +2728,77 @@ export function resolveRecipeIngredientMaterial(ing, { matById, byNameKey }) {
     priceSource: 'max',
     usedRecipeDefault: !!preferred && mat && preferred.id === mat.id,
   };
+}
+
+/**
+ * אלרגנים של רשימת רכיבים (מתכון) — מהסימון בחומרי הגלם. unreviewed = חומרים שעוד לא נבדקו.
+ */
+export function computeIngredientsAllergens(ingredients = [], materials = []) {
+  const matById = new Map((materials || []).map((m) => [Number(m.id), m]));
+  const byNameKey = buildMaterialsByNameKey(materials);
+  const found = new Set();
+  const unreviewed = new Set();
+  for (const ing of ingredients || []) {
+    const { mat } = resolveRecipeIngredientMaterial(ing, { matById, byNameKey });
+    if (!mat?.allergensReviewedAt) unreviewed.add(String(mat?.name || ing?.name || '?'));
+    for (const id of sanitizeProductAllergenIds(mat?.allergens)) found.add(id);
+  }
+  return {
+    allergenIds: PRODUCT_ALLERGENS.map((a) => a.id).filter((id) => found.has(id)),
+    unreviewed: [...unreviewed],
+    count: (ingredients || []).length,
+  };
+}
+
+/** חומרים בלי מחיר — פעם אחת לכל חומר, עם מספר המתכונים שהוא בהם */
+export function summarizeNoPriceMaterials(audit = []) {
+  const map = new Map();
+  for (const r of audit || []) {
+    for (const i of r.issues || []) {
+      if (i.kind !== 'no-price') continue;
+      const row = map.get(i.materialId) || { materialId: i.materialId, name: i.materialName, recipes: [] };
+      if (!row.recipes.includes(r.name)) row.recipes.push(r.name);
+      map.set(i.materialId, row);
+    }
+  }
+  return [...map.values()].sort((a, b) => b.recipes.length - a.recipes.length || a.name.localeCompare(b.name, 'he'));
+}
+
+/**
+ * בדיקת תקינות מתכונים: רכיב בלי חומר גלם, חומר בלי מחיר, כמות 0, רכיב כפול, מתכון ריק.
+ * @param {Array<{ id:number, name:string, ingredients:Array }>} recipes
+ * @returns {Array<{ recipeId:number, name:string, issues:Array<{kind:string, text:string}> }>}
+ */
+export function auditRecipes(recipes = [], materials = []) {
+  const matById = new Map((materials || []).map((m) => [Number(m.id), m]));
+  const byNameKey = buildMaterialsByNameKey(materials);
+  const out = [];
+  for (const r of recipes || []) {
+    const issues = [];
+    const ings = r.ingredients || [];
+    if (!ings.length) issues.push({ kind: 'empty', text: 'אין חומרי גלם במתכון' });
+    const seen = new Map();
+    for (const ing of ings) {
+      const name = String(ing.name || '').trim();
+      const key = normalizeMaterialKey(name);
+      seen.set(key, (seen.get(key) || 0) + 1);
+      if (!(Number(ing.quantity) > 0)) issues.push({ kind: 'qty', text: `«${name}» — בלי כמות` });
+      const { mat } = resolveRecipeIngredientMaterial(ing, { matById, byNameKey });
+      if (!mat) {
+        issues.push({ kind: 'unlinked', text: `«${name}» — לא משויך לחומר גלם אצל ספק (העלות שלו 0)` });
+      } else if (!isFreeMaterial(mat) && !((getMaterialEffectivePricePerKg(mat) || 0) > 0) && !(Number(mat.unitPrice) > 0)) {
+        issues.push({ kind: 'no-price', text: `«${name}» — לחומר «${mat.name}» אין מחיר`, materialId: mat.id, materialName: mat.name });
+      }
+    }
+    for (const [key, n] of seen) {
+      if (key && n > 1) {
+        const name = ings.find((i) => normalizeMaterialKey(i.name) === key)?.name || key;
+        issues.push({ kind: 'dup', text: `«${name}» מופיע ${n} פעמים` });
+      }
+    }
+    if (issues.length) out.push({ recipeId: r.id, name: r.name, issues });
+  }
+  return out.sort((a, b) => b.issues.length - a.issues.length || a.name.localeCompare(b.name, 'he'));
 }
 
 /** מסמן / מבטל הצעת ספק כברירת מחדל למתכונים (רק אחת לכל שם חומר) */

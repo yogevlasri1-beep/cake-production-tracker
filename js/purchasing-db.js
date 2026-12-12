@@ -1,5 +1,5 @@
-import { db, ValidationError } from './db.js?v=619';
-import { sanitizeName, sanitizeMoney, sanitizeQuantity } from './validators.js?v=619';
+import { db, ValidationError } from './db.js?v=620';
+import { sanitizeName, sanitizeMoney, sanitizeQuantity } from './validators.js?v=620';
 
 export const PURCHASE_CATEGORY_KEYS = {
   accessories: 'accessories',

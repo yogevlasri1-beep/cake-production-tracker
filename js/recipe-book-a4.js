@@ -6,7 +6,8 @@
 import {
   formatRecipeQuantity, formatRecipeIngredientsTotal, getRecipeProductYieldInfo, formatSubdivisionWeight,
   resolveRecipeBaking, formatOvenBakeParamsLine, getRecipeOvenLabel,
-} from './kitchen-db.js?v=619';
+  computeBakerPercents, bakerPercentFor, formatBakerPercent,
+} from './kitchen-db.js?v=620';
 
 function esc(str) {
   return String(str ?? '')
@@ -37,6 +38,13 @@ export function buildVersionMatrix(versions = []) {
       }
       if (!row.cells[ci]) row.cells[ci] = { quantity: Number(ing.quantity) || 0, unit: ing.unit || '' };
     }
+    const pcts = computeBakerPercents(v.ingredients || []);
+    if (pcts) {
+      for (const row of rows) {
+        const cell = row.cells[ci];
+        if (cell) cell.pct = bakerPercentFor(pcts, row.name);
+      }
+    }
   });
   return {
     columns: cols.map((v) => ({ name: String(v.name || '').trim(), isDefault: !!v.isDefault, total: v.total || '' })),
@@ -59,6 +67,7 @@ export function recipePageLineCount(page) {
   let n = (page.matrix?.rows.length || 0) + 2;
   for (const sub of page.subs || []) n += (sub.matrix?.rows.length || 0) + 2.5;
   n += Math.ceil((page.info?.length || 0) / 2);
+  if (page.allergens) n += 1;
   const notes = String(page.notes || '').trim();
   if (notes) n += 1 + Math.ceil(notes.length / 70) + (notes.match(/\n/g) || []).length;
   return n;
@@ -66,7 +75,8 @@ export function recipePageLineCount(page) {
 
 function cellHTML(cell) {
   if (!cell) return '<td class="rb-qty rb-empty"></td>';
-  return `<td class="rb-qty"><strong>${esc(formatRecipeQuantity(cell.quantity))}</strong> <span class="rb-unit">${esc(cell.unit)}</span></td>`;
+  const pct = cell.pct != null ? `<span class="rb-pct">${esc(formatBakerPercent(cell.pct))}</span>` : '';
+  return `<td class="rb-qty"><strong>${esc(formatRecipeQuantity(cell.quantity))}</strong> <span class="rb-unit">${esc(cell.unit)}</span>${pct}</td>`;
 }
 
 function matrixTableHTML(matrix, { small = false } = {}) {
@@ -99,7 +109,9 @@ export function renderRecipePageHTML(page) {
           <h1 class="rb-title">${esc(page.name)}</h1>
         </div>
         <div class="rb-badge">מתכון<strong>${page.number}</strong></div>
+        ${page.qr ? `<div class="rb-qr"><img src="${page.qr}" alt=""><span>לגרסה העדכנית</span></div>` : ''}
       </header>
+      ${page.allergens ? `<div class="rb-allergens">${esc(page.allergens)}</div>` : ''}
       ${info.length ? `<div class="rb-info">${info.map((x) => `<div class="rb-chip"><span>${esc(x.label)}</span><strong>${esc(x.value)}</strong></div>`).join('')}</div>` : ''}
       ${matrixTableHTML(page.matrix)}
       ${(page.subs || []).map((s) => `
@@ -165,6 +177,10 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Ne
 .rb-qty { white-space: nowrap; text-align: right; }
 .rb-qty strong { font-size: 1.12em; }
 .rb-unit { color: #475569; font-size: 0.85em; }
+.rb-pct { display: inline-block; margin-inline-start: 1.5mm; color: #2563eb; font-size: 0.72em; font-weight: 600; background: #eff6ff; border-radius: 1mm; padding: 0 1mm; }
+.rb-qr { text-align: center; font-size: 6.5pt; color: #64748b; line-height: 1.1; }
+.rb-qr img { display: block; width: 19mm; height: 19mm; image-rendering: pixelated; margin: 0 auto 0.5mm; }
+.rb-allergens { margin: 2.5mm 0 0; padding: 1.5mm 3mm; border: 1.5px solid #f59e0b; background: #fffbeb; border-radius: 2mm; font-weight: 700; font-size: 0.85em; color: #92400e; }
 .rb-multi .rb-qty { border-inline-start: 1px solid #e2e8f0; }
 .rb-table:not(.rb-multi) .rb-qty { width: 32%; }
 .rb-empty { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(148,163,184,.12) 6px 7px); }
@@ -233,7 +249,7 @@ function totalText(ingredients, recipe) {
  */
 export async function collectRecipeBookPages({
   recipes, groups = [], subCategories = [], getRecipe, listRecipeVersions, profileMap = new Map(),
-  productLinks = () => '', printedAt = '',
+  productLinks = () => '', printedAt = '', qrFor = null, allergensFor = null,
 }) {
   const subById = new Map(subCategories.map((s) => [Number(s.id), s]));
   const groupById = new Map(groups.map((g) => [Number(g.id), g]));
@@ -290,7 +306,17 @@ export async function collectRecipeBookPages({
     }
     const sub = subById.get(Number(r.categoryId));
     const group = groupById.get(Number(sub?.groupId));
+    let qr = '';
+    if (qrFor) { try { qr = await qrFor(r) || ''; } catch { qr = ''; } }
+    let allergens = '';
+    if (allergensFor) {
+      const allIngs = [...defIngs];
+      for (const child of childrenOf(r.id)) allIngs.push(...((await getRecipe(child.id))?.ingredients || []));
+      try { allergens = allergensFor(allIngs) || ''; } catch { allergens = ''; }
+    }
     pages.push({
+      qr,
+      allergens,
       number: pages.length + 1,
       id: r.id,
       name: r.name,
