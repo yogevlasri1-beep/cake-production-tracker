@@ -10,12 +10,12 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=603';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=603';
-import { defaultColorForIndex } from './chart.js?v=603';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=603';
-import { isProcessBatchCode } from './process-materials-math.js?v=603';
-import { logAuditEvent } from './audit.js?v=603';
+} from './validators.js?v=604';
+import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=604';
+import { defaultColorForIndex } from './chart.js?v=604';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=604';
+import { isProcessBatchCode } from './process-materials-math.js?v=604';
+import { logAuditEvent } from './audit.js?v=604';
 
 export { ValidationError };
 
@@ -3622,7 +3622,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=603');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=604');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3965,7 +3965,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=603');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=604');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -6952,7 +6952,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=603');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=604');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);

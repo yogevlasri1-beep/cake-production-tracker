@@ -1,7 +1,7 @@
-import { parseImportFile, previewText } from './import.js?v=603';
-import { importProductionRows } from './db.js?v=603';
-import { showToast, escapeHtml } from './utils.js?v=603';
-import { openModal, closeModal } from './modal.js?v=603';
+import { parseImportFile, previewText } from './import.js?v=604';
+import { importProductionRows } from './db.js?v=604';
+import { showToast, escapeHtml } from './utils.js?v=604';
+import { openModal, closeModal } from './modal.js?v=604';
 
 export async function openProductionImportModal(file, { onComplete }) {
   const parsed = await parseImportFile(file);
