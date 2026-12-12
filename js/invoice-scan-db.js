@@ -1,15 +1,15 @@
-import { db } from './db.js?v=607';
+import { db } from './db.js?v=608';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
   findMaterialSkuLineForInvoice, sanitizeSkuVariants, setSkuVariantPrice, recordInvoicePurchaseOnMaterial,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
-} from './kitchen-db.js?v=607';
+} from './kitchen-db.js?v=608';
 import {
-  planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate,
+  planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, isNewSkuForMaterial,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
-} from './invoice-match.js?v=607';
-import { todayISO } from './utils.js?v=607';
+} from './invoice-match.js?v=608';
+import { todayISO } from './utils.js?v=608';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -165,8 +165,23 @@ export async function applyInvoiceLine(line, {
   if (Object.keys(patch).length) await updateRawMaterial(materialId, patch);
 
   let variantPriceUpdated = null;
+  let skuVariantAdded = null;
   const skuHit = findMaterialSkuLineForInvoice(material, { sku: line.sku });
-  if (updatePrice && !skuHit.primary) {
+  if (action === 'link' && line.addAsSkuVariant !== false && isNewSkuForMaterial(line, material)) {
+    // מק״ט חדש לחומר קיים → שורת מק״ט נוספת (המחיר שבמתכונים לא משתנה)
+    const plan = planInvoicePriceUpdate(line, {});
+    const packKg = Number(line.packageWeightKg) > 0 ? Number(line.packageWeightKg) : null;
+    const fresh = (await db.rawMaterials.get(materialId)) || material;
+    const variants = sanitizeSkuVariants(fresh.skuVariants);
+    variants.push({
+      sku: String(line.sku || '').trim(),
+      packageWeightGrams: plan.packageWeightGrams || (packKg ? Math.round(packKg * 1000) : null),
+      unitPrice: Number(plan.unitPrice) || Number(line.unitPrice) || 0,
+      invoiceName: line.name,
+    });
+    await updateRawMaterial(materialId, { skuVariants: variants });
+    skuVariantAdded = { sku: String(line.sku || '').trim() };
+  } else if (updatePrice && !skuHit.primary) {
     // מק״ט נוסף (לא זה שבמתכונים) — מעדכנים את המחיר שלו בלבד
     const variant = sanitizeSkuVariants(material.skuVariants)[skuHit.index];
     const plan = planInvoicePriceUpdate(line, variant || {});
@@ -196,5 +211,5 @@ export async function applyInvoiceLine(line, {
     });
   } catch { /* פרטי קנייה — לא מפילים שמירה */ }
 
-  return { materialId, categoryId: catId, kind: resolved.kind, variantPriceUpdated };
+  return { materialId, categoryId: catId, kind: resolved.kind, variantPriceUpdated, skuVariantAdded };
 }

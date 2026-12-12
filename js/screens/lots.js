@@ -1,11 +1,11 @@
 import {
   escapeHtml, formatDate, formatDateTime, showToast,
-} from '../utils.js?v=607';
-import { searchLotTrace } from '../lot-trace.js?v=607';
+} from '../utils.js?v=608';
+import { searchLotTrace } from '../lot-trace.js?v=608';
 import {
   bindBatchReportButtons, recentTraceNodes, renderTraceQueryHTML, runTraceQuery,
-} from './trace-report.js?v=607';
-import { printReportElement } from '../report-page-export.js?v=607';
+} from './trace-report.js?v=608';
+import { printReportElement } from '../report-page-export.js?v=608';
 
 export function lotsMeta() {
   return {
@@ -158,7 +158,7 @@ function bindResultActions(container, resultsEl) {
         main.dataset.runId = String(runId);
       }
       try {
-        const { navigateToWorkspace } = await import('../app.js?v=607');
+        const { navigateToWorkspace } = await import('../app.js?v=608');
         await navigateToWorkspace('production', 'process');
       } catch (err) {
         showToast(err.message || 'לא ניתן לפתוח תזרים');
@@ -168,7 +168,7 @@ function bindResultActions(container, resultsEl) {
   resultsEl.querySelectorAll('.lots-close-lot').forEach((btn) => {
     btn.addEventListener('click', async () => {
       try {
-        const { closeActiveLot } = await import('../inventory-db.js?v=607');
+        const { closeActiveLot } = await import('../inventory-db.js?v=608');
         await closeActiveLot(btn.dataset.lotId);
         showToast('המנה נסגרה ✓');
         const input = container.querySelector('#lots-query');
