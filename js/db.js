@@ -10,12 +10,12 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=601';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=601';
-import { defaultColorForIndex } from './chart.js?v=601';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=601';
-import { isProcessBatchCode } from './process-materials-math.js?v=601';
-import { logAuditEvent } from './audit.js?v=601';
+} from './validators.js?v=602';
+import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=602';
+import { defaultColorForIndex } from './chart.js?v=602';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=602';
+import { isProcessBatchCode } from './process-materials-math.js?v=602';
+import { logAuditEvent } from './audit.js?v=602';
 
 export { ValidationError };
 
@@ -3622,7 +3622,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=601');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=602');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3965,7 +3965,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=601');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=602');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -6894,9 +6894,10 @@ function mapFlowsToCatalogLayout(flows = [], steps = [], categories = [], groups
   const stepCounts = new Map();
   for (const s of steps) {
     if (s.flowId == null || s.flowId === '') continue;
-    const keys = [s.flowId, String(s.flowId)];
+    // Set — מזהה מספרי לא נספר פעמיים (פעם כמו שהוא ופעם אחרי Number)
+    const keys = new Set([s.flowId, String(s.flowId)]);
     const n = Number(s.flowId);
-    if (Number.isFinite(n) && n) keys.push(n);
+    if (Number.isFinite(n) && n) keys.add(n);
     for (const key of keys) {
       stepCounts.set(key, (stepCounts.get(key) || 0) + 1);
     }
@@ -6951,7 +6952,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=601');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=602');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
