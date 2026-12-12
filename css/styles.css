@@ -15210,3 +15210,13 @@ details.card > summary.card-title {
 /* ספר מתכונים A4 — תצוגה מקדימה */
 .recipe-book-a4-preview { background: #e2e8f0; border-radius: 12px; padding: 4px; }
 .recipe-book-a4-preview iframe { width: 100%; border: 0; display: block; background: #e2e8f0; }
+
+/* מתכונים — אחוז אופה ובדיקת תקינות */
+.recipe-baker-pct { margin-inline-start: 6px; font-size: 0.75em; color: #2563eb; background: #eff6ff; border-radius: 4px; padding: 0 4px; font-weight: 600; }
+.recipe-health-list { display: grid; gap: 8px; }
+.recipe-health-mats { max-height: 35vh; overflow: auto; }
+.recipe-health-item { border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 10px; }
+.recipe-health-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.recipe-health-item ul { margin: 6px 0 0; padding-inline-start: 18px; font-size: 0.9rem; }
+.recipe-health-unlinked, .recipe-health-empty { color: #b91c1c; }
+.recipe-health-no-price, .recipe-health-qty { color: #b45309; }
