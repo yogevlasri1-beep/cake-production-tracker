@@ -1,4 +1,4 @@
-import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=604';
+import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=605';
 
 export { roundMoney };
 

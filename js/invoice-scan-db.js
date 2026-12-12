@@ -1,14 +1,14 @@
-import { db } from './db.js?v=604';
+import { db } from './db.js?v=605';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
-} from './kitchen-db.js?v=604';
+} from './kitchen-db.js?v=605';
 import {
-  planMaterialUpgrade, invoiceComparablePrices,
+  planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
-} from './invoice-match.js?v=604';
-import { todayISO } from './utils.js?v=604';
+} from './invoice-match.js?v=605';
+import { todayISO } from './utils.js?v=605';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -162,13 +162,18 @@ export async function applyInvoiceLine(line, {
   if (Object.keys(patch).length) await updateRawMaterial(materialId, patch);
 
   if (updatePrice) {
-    const stored = Number(material.unitPrice) || 0;
-    const priced = invoiceComparablePrices(line, material);
-    const next = simplePrice
-      ? (Number(line.unitPrice) || Number(priced.invoicePackage) || 0)
-      : Number(priced.invoicePackage);
-    if (next > 0 && Math.abs(next - stored) > 0.05) {
-      await setRawMaterialPrice(materialId, next, todayISO());
+    const fresh = (await db.rawMaterials.get(materialId)) || material;
+    const stored = Number(fresh.unitPrice) || 0;
+    if (simplePrice) {
+      const priced = invoiceComparablePrices(line, fresh);
+      const next = Number(line.unitPrice) || Number(priced.invoicePackage) || 0;
+      if (next > 0 && Math.abs(next - stored) > 0.05) await setRawMaterialPrice(materialId, next, todayISO());
+    } else {
+      // מחיר לק״ג נשמר נכון גם כשגודל האריזה בחשבונית שונה מהשמור
+      const plan = planInvoicePriceUpdate(line, fresh);
+      if (plan.packageWeightGrams) await updateRawMaterial(materialId, { packageWeightGrams: plan.packageWeightGrams });
+      const next = Number(plan.unitPrice) || 0;
+      if (next > 0 && Math.abs(next - stored) > 0.05) await setRawMaterialPrice(materialId, next, todayISO());
     }
   }
 
