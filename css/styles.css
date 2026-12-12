@@ -15237,3 +15237,42 @@ details.card > summary.card-title {
 .recipe-steps-view li::marker { color: #2563eb; font-weight: 700; }
 .recipe-water-result { margin-top: 12px; }
 .recipe-water-big { font-size: 1.6rem; text-align: center; padding: 10px; background: #eff6ff; border-radius: 12px; color: #1e3a8a; }
+
+/* מתכונים — מצב מטבח */
+body.kitchen-mode-open { overflow: hidden; }
+.kitchen-mode { position: fixed; inset: 0; z-index: 3000; background: #fff; display: flex; flex-direction: column; overflow: hidden; font-size: 20px; }
+.km-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; padding-top: max(12px, env(safe-area-inset-top)); background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; }
+.kitchen-mode .km-head h1 { flex: 1; margin: 0; font-size: 1.4em; color: #fff; }
+.km-close { width: 48px; height: 48px; border-radius: 12px; border: 0; background: rgba(255,255,255,.2); color: #fff; font-size: 1.3em; }
+.km-factor { font-weight: 800; font-size: 1.2em; background: #fff; color: #1d4ed8; border-radius: 10px; padding: 2px 10px; }
+.km-factor:empty { display: none; }
+.km-scale { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 16px; background: #eff6ff; border-bottom: 1px solid #bfdbfe; font-size: 0.8em; }
+.km-quick { display: flex; gap: 6px; }
+.km-f { min-width: 52px; height: 44px; border-radius: 10px; border: 1px solid #93c5fd; background: #fff; font-weight: 700; font-size: 1.05em; }
+.km-f.is-on { background: #2563eb; color: #fff; border-color: #2563eb; }
+.km-scale label { display: flex; align-items: center; gap: 6px; }
+.km-scale input { width: 90px; height: 44px; font-size: 1.1em; border: 1px solid #93c5fd; border-radius: 10px; padding: 0 8px; }
+.km-body { flex: 1; overflow: auto; padding: 12px 16px 40px; padding-bottom: max(40px, env(safe-area-inset-bottom)); }
+.km-body h2 { font-size: 1em; color: #1d4ed8; margin: 16px 0 6px; }
+.km-ings ul, .km-steps ol { margin: 0; padding: 0; }
+.km-ings li { list-style: none; display: flex; justify-content: space-between; gap: 12px; padding: 12px 10px; border-bottom: 1px solid #e2e8f0; cursor: pointer; }
+.km-ings li:nth-child(odd) { background: #f8fafc; }
+.km-qty strong { font-size: 1.25em; }
+.km-ings li.is-done, .km-steps li.is-done { opacity: .35; text-decoration: line-through; }
+.km-total { margin: 10px 0 0; color: #475569; font-weight: 600; }
+.km-params { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.km-params span { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 999px; padding: 4px 12px; font-size: 0.8em; }
+.km-steps ol { padding-inline-start: 28px; }
+.km-steps li { padding: 10px 4px; border-bottom: 1px solid #e2e8f0; cursor: pointer; line-height: 1.45; }
+.km-steps li::marker { color: #2563eb; font-weight: 800; }
+.km-notes { margin-top: 14px; padding: 10px 12px; background: #f8fafc; border-inline-start: 4px solid #2563eb; border-radius: 6px; white-space: pre-wrap; font-size: 0.85em; }
+
+/* מתכונים — דף ליקוט */
+.pick-filter { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 8px; font-size: 1rem; }
+.pick-recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; max-height: 32vh; overflow: auto; }
+.pick-recipe { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 8px; font-size: 0.9rem; }
+.pick-recipe.is-on { background: #eff6ff; border-color: #93c5fd; font-weight: 600; }
+.pick-recipe input { width: 64px; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 1rem; }
+.pick-cat h5 { margin: 10px 0 4px; color: #1d4ed8; font-size: 0.9rem; }
+.pick-item { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid #f1f5f9; }
+.pick-item.is-done { opacity: .45; text-decoration: line-through; }
