@@ -1,12 +1,12 @@
 /**
  * סריקת מדבקות ברצף: מצלמים כמה חומרי גלם, ובסוף מאשרים כל אחד בנפרד → קליטה למחסן עם lot ותוקף.
  */
-import { openModal, closeModal } from '../modal.js?v=610';
-import { escapeHtml, showToast } from '../utils.js?v=610';
-import { getRawMaterials, updateRawMaterial, findRawMaterialsByBarcode, sanitizeBarcode } from '../kitchen-db.js?v=610';
-import { readLabel, defaultLabelReceiveQty } from '../label-scan.js?v=610';
-import { receiveInventoryLot } from '../inventory-db.js?v=610';
-import { requestAutoBackupNow } from '../backup-service.js?v=610';
+import { openModal, closeModal } from '../modal.js?v=611';
+import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=611';
+import { getRawMaterials, updateRawMaterial, findRawMaterialsByBarcode, sanitizeBarcode } from '../kitchen-db.js?v=611';
+import { readLabel, defaultLabelReceiveQty } from '../label-scan.js?v=611';
+import { receiveInventoryLot } from '../inventory-db.js?v=611';
+import { requestAutoBackupNow } from '../backup-service.js?v=611';
 
 const MAX_PHOTOS = 20;
 
@@ -100,9 +100,9 @@ export async function openLabelBurstScanner({ onDone } = {}) {
           <div class="form-group"><label>חומר ${r.match.reason ? `<span class="recipe-default-badge">${escapeHtml(r.match.reason)}</span>` : ''}</label>
             <select class="lb-mat" data-i="${i}">${materialOptions(materials, mat?.id)}</select></div>
           <div class="receive-row-fields">
-            <div class="form-group"><label>lot</label><input type="text" class="lb-lot" data-i="${i}" value="${escapeHtml(r.label.lot)}" dir="ltr"></div>
+            <div class="form-group"><label>lot</label><input type="text" class="lb-lot" data-i="${i}" value="${escapeAttr(r.label.lot)}" dir="ltr"></div>
             <div class="form-group"><label>תוקף</label><input type="date" class="lb-exp" data-i="${i}" value="${r.label.expiresAt || ''}"></div>
-            <div class="form-group"><label>כמות (${escapeHtml(def.unit)})</label><input type="number" step="0.001" min="0" class="lb-qty" data-i="${i}" data-unit="${escapeHtml(def.unit)}" value="${r.qtyOverride ?? def.qty}"></div>
+            <div class="form-group"><label>כמות (${escapeHtml(def.unit)})</label><input type="number" step="0.001" min="0" class="lb-qty" data-i="${i}" data-unit="${escapeAttr(def.unit)}" value="${r.qtyOverride ?? def.qty}"></div>
           </div>
           ${canSaveBarcode ? `<label class="form-hint"><input type="checkbox" class="lb-save-barcode" data-i="${i}" checked> שמור ברקוד ${escapeHtml(barcode)} לחומר — בפעם הבאה יזוהה מיד</label>` : ''}
           ${!r.done && !r.skipped ? `

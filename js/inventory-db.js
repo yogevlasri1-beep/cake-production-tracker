@@ -1,4 +1,4 @@
-import { db, ValidationError } from './db.js?v=610';
+import { db, ValidationError } from './db.js?v=611';
 import {
   getRawMaterials,
   getSupplierCategories,
@@ -11,9 +11,9 @@ import {
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=610';
-import { localDateTimeISO, roundDecimal } from './utils.js?v=610';
-import { logAuditEvent } from './audit.js?v=610';
+} from './kitchen-db.js?v=611';
+import { localDateTimeISO, roundDecimal } from './utils.js?v=611';
+import { logAuditEvent } from './audit.js?v=611';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -25,7 +25,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=610');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=611');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
@@ -801,3 +801,40 @@ export async function reverseStockIssueLines(lines, { reasonLabel = 'ביטול 
 }
 
 export { sanitizeStockQty };
+
+/**
+ * ספירת מלאי: קובע את הכמות בפועל לחומר אחד.
+ * ירידה מורידה מה-lots לפי התוקף הקרוב (כמו ניפוק); lots שסומנו «נגמר» נסגרים.
+ * @returns {{ delta: number, qtyOnHand: number }}
+ */
+export async function applyStockCount({ rawMaterialId, countedQty, unit = '', closeLotIds = [] }) {
+  const mid = Number(rawMaterialId);
+  if (!mid) throw new ValidationError('חומר גלם לא תקין');
+  const counted = sanitizeStockQty(countedQty, { allowNegative: false });
+  if (counted == null) throw new ValidationError('כמות ספירה לא תקינה');
+  const bal = await getInventoryBalanceForMaterial(mid);
+  const current = bal ? Number(bal.qtyOnHand) || 0 : 0;
+  const delta = Math.round((counted - current) * 1000) / 1000;
+  const reason = 'ספירת מלאי';
+  if (delta !== 0) {
+    await adjustInventoryStock({ rawMaterialId: mid, delta, unit, reason });
+  }
+  for (const id of closeLotIds || []) {
+    const lot = await db.activeLots.get(Number(id));
+    if (lot && lot.status !== 'closed' && Number(lot.rawMaterialId) === mid) {
+      await db.activeLots.update(lot.id, { status: 'closed', closedAt: localDateTimeISO(), qtyOnHand: 0 });
+    }
+  }
+  const after = await getInventoryBalanceForMaterial(mid);
+  const stamp = localDateTimeISO();
+  if (after) {
+    await db.inventoryBalances.update(after.id, { lastCountedAt: stamp });
+  } else {
+    // ספירה של 0 לחומר בלי יתרה — יוצרים שורה כדי לזכור שנספר
+    await db.inventoryBalances.add({
+      rawMaterialId: mid, qtyOnHand: counted, minQty: null, unit: String(unit || '').trim().slice(0, 24),
+      notes: '', lastAdjustedAt: stamp, lastAdjustmentDelta: 0, lastAdjustmentReason: reason, lastCountedAt: stamp,
+    });
+  }
+  return { delta, qtyOnHand: counted };
+}

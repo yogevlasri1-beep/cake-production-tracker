@@ -1,5 +1,5 @@
-import { escapeHtml, formatDecimal } from './utils.js?v=610';
-import { openBarcodeScanner } from './barcode-scan.js?v=610';
+import { escapeHtml, escapeAttr, formatDecimal } from './utils.js?v=611';
+import { openBarcodeScanner } from './barcode-scan.js?v=611';
 
 let uid = 0;
 
@@ -10,7 +10,7 @@ let uid = 0;
 export function renderLotPickerFieldHTML({ inputHtml, rawMaterialId = null, materialName = '', suggestEarliest = false }) {
   const wid = `lot-picker-${++uid}`;
   return `
-    <div class="lot-picker-field" data-lot-picker-id="${wid}" data-raw-material-id="${rawMaterialId ?? ''}" data-material-name="${escapeHtml(materialName || '')}"${suggestEarliest ? ' data-suggest-earliest="1"' : ''}>
+    <div class="lot-picker-field" data-lot-picker-id="${wid}" data-raw-material-id="${rawMaterialId ?? ''}" data-material-name="${escapeAttr(materialName || '')}"${suggestEarliest ? ' data-suggest-earliest="1"' : ''}>
       <div class="lot-picker-input-row">
         ${inputHtml}
         <button type="button" class="btn btn-secondary btn-sm btn-icon lot-picker-scan-btn" title="סרוק מספר מנה">📷</button>
@@ -36,16 +36,16 @@ export async function bindLotPickerFields(root) {
     .map((w) => (w.dataset.rawMaterialId ? Number(w.dataset.rawMaterialId) : null))
     .filter(Boolean);
   if (materialIds.length) {
-    ({ listActiveLots } = await import('./inventory-db.js?v=610'));
+    ({ listActiveLots } = await import('./inventory-db.js?v=611'));
   }
 
   let recentIndex = null;
   try {
-    const { loadRecentLots } = await import('./recent-lots.js?v=610');
+    const { loadRecentLots } = await import('./recent-lots.js?v=611');
     recentIndex = await loadRecentLots();
   } catch { recentIndex = null; }
   let recentLotsFor = null;
-  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=610'));
+  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=611'));
 
   for (const wrap of wrappers) {
     const input = wrap.querySelector('input');
@@ -64,7 +64,7 @@ export async function bindLotPickerFields(root) {
         recentSlot.innerHTML = `
           <div class="lot-picker-recent">
             <span class="lot-picker-recent-label">אחרונים:</span>
-            ${recent.map((r) => `<button type="button" class="lot-picker-chip" data-code="${escapeHtml(r.code)}" dir="ltr">${escapeHtml(r.code)}</button>`).join('')}
+            ${recent.map((r) => `<button type="button" class="lot-picker-chip" data-code="${escapeAttr(r.code)}" dir="ltr">${escapeHtml(r.code)}</button>`).join('')}
           </div>`;
         recentSlot.querySelectorAll('.lot-picker-chip').forEach((chip) => {
           chip.addEventListener('click', () => setInputValue(input, chip.dataset.code));
@@ -90,7 +90,7 @@ export async function bindLotPickerFields(root) {
       slot.innerHTML = `
         <select class="lot-picker-active-select">
           <option value="">בחר ממנות פעילות...</option>
-          ${lots.map((l) => `<option value="${escapeHtml(l.packagingBatchNumber)}" ${suggest === l ? 'selected' : ''}>${escapeHtml(l.packagingBatchNumber)}${expLabel(l)} · נותרו ${formatDecimal(l.qtyOnHand)}${l.unit ? ` ${escapeHtml(l.unit)}` : ''}${l.supplierName ? ` · ${escapeHtml(l.supplierName)}` : ''}</option>`).join('')}
+          ${lots.map((l) => `<option value="${escapeAttr(l.packagingBatchNumber)}" ${suggest === l ? 'selected' : ''}>${escapeHtml(l.packagingBatchNumber)}${expLabel(l)} · נותרו ${formatDecimal(l.qtyOnHand)}${l.unit ? ` ${escapeHtml(l.unit)}` : ''}${l.supplierName ? ` · ${escapeHtml(l.supplierName)}` : ''}</option>`).join('')}
         </select>
         ${suggest ? '<p class="form-hint lot-picker-suggest-hint">הוצע אוטומטית: התוקף הקרוב ביותר</p>' : ''}`;
       if (suggest) {

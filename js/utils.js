@@ -1,4 +1,4 @@
-import { pct, pctDisplay, progressClass, progressBadge } from './calc.js?v=610';
+import { pct, pctDisplay, progressClass, progressBadge } from './calc.js?v=611';
 
 export function formatDate(iso) {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '—';
@@ -270,6 +270,11 @@ export function escapeHtml(str) {
   const div = document.createElement('div');
   div.textContent = str;
   return div.innerHTML;
+}
+
+/** לתוך ערך של מאפיין HTML (value="..."): גם מרכאות — אחרת ק"ג נחתך ל«ק» */
+export function escapeAttr(str) {
+  return escapeHtml(str == null ? '' : String(str)).replace(/"/g, '&quot;');
 }
 
 export function showToast(msg) {

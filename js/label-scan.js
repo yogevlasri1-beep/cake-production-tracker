@@ -2,8 +2,8 @@
  * סריקת מדבקות של חומרי גלם: ברקוד / מק״ט → שיוך אוטומטי לחומר, ו-AI שקורא lot ותוקף.
  * מצב «רצף»: מצלמים כמה מדבקות ברצף, ובסוף מאשרים כל אחת בנפרד.
  */
-import { sanitizeBarcode, getMaterialBarcodes, sanitizeSkuVariants } from './kitchen-db.js?v=610';
-import { normalizeSku, suggestMaterialMatches, extractPackageKgFromName } from './invoice-match.js?v=610';
+import { sanitizeBarcode, getMaterialBarcodes, sanitizeSkuVariants } from './kitchen-db.js?v=611';
+import { normalizeSku, suggestMaterialMatches, extractPackageKgFromName } from './invoice-match.js?v=611';
 
 export const PARSE_LABEL_PATH = '/api/parse-invoice';
 
@@ -100,7 +100,7 @@ export async function decodeBarcodeFromFile(file) {
   } catch { /* fallback below */ }
   let url = '';
   try {
-    const { loadZXing } = await import('./barcode-scan.js?v=610');
+    const { loadZXing } = await import('./barcode-scan.js?v=611');
     const ZXing = await loadZXing();
     const reader = new ZXing.BrowserMultiFormatReader();
     url = URL.createObjectURL(file);
@@ -114,7 +114,7 @@ export async function decodeBarcodeFromFile(file) {
 }
 
 async function parseLabelViaServer(part, catalog) {
-  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=610');
+  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=611');
   const accessToken = await resolveSupabaseUserAccessToken();
   const res = await fetch(PARSE_LABEL_PATH, {
     method: 'POST',
@@ -144,7 +144,7 @@ async function parseLabelViaServer(part, catalog) {
 
 /** קריאת מדבקה ב-AI: שרת, ואם אין — מפתח Gemini מקומי */
 export async function parseLabelImage(file, { materials = [], onStatus } = {}) {
-  const ai = await import('./invoice-ai.js?v=610');
+  const ai = await import('./invoice-ai.js?v=611');
   const part = await ai.compressInvoiceFile(file, { maxEdge: 1600, quality: 0.8 });
   const catalog = {
     materials: (materials || []).slice(0, 250).map((m) => ({ id: m.id, name: m.name, sku: m.sku || '' })),
