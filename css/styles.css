@@ -15526,3 +15526,21 @@ body.kitchen-mode-open { overflow: hidden; }
 #main-content[data-screen="reports"] .stat-grid { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
 #main-content[data-screen="reports"] .stat-box .stat-value { font-size: 1.15rem; line-height: 1.2; white-space: nowrap; }
 #main-content[data-screen="reports"] .stat-box .stat-label { font-size: 0.78rem; line-height: 1.25; }
+
+/* ═════ מעקב אצוות — תצוגה צפופה (גרסה 631). להחזרה: למחוק את הבלוק הזה ═════
+   רק במסך מעקב אצוות (#main-content[data-screen="lots"]). מילים לא נשברות. */
+#main-content[data-screen="lots"] { word-break: normal; overflow-wrap: normal; hyphens: none; }
+#main-content[data-screen="lots"] .card { padding: 10px 12px; margin-bottom: 8px; }
+#main-content[data-screen="lots"] .card-title { margin-bottom: 6px; }
+#main-content[data-screen="lots"] .card > .form-hint { margin: 0 0 6px; line-height: 1.35; }
+/* חיפוש: השדה וכפתור «חפש» באותה שורה */
+#main-content[data-screen="lots"] .lots-search-form { display: flex; align-items: flex-end; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+#main-content[data-screen="lots"] .lots-search-form .form-group { flex: 1 1 12rem; margin-bottom: 0; }
+#main-content[data-screen="lots"] .lots-search-form label { margin-bottom: 3px; }
+#main-content[data-screen="lots"] .lots-search-form input { padding: 8px 10px; min-height: 0; }
+#main-content[data-screen="lots"] .lots-search-form .btn { width: auto; flex: 0 0 auto; padding: 9px 16px; min-height: 0; }
+#main-content[data-screen="lots"] .card .btn-primary:not(.lots-search-form .btn) { width: auto; padding: 8px 16px; min-height: 0; }
+#main-content[data-screen="lots"] .trace-recent-list li { padding: 5px 0; gap: 6px; }
+#main-content[data-screen="lots"] .trace-recent-list li > div:first-child { line-height: 1.35; min-width: 0; }
+#main-content[data-screen="lots"] .trace-chip { padding: 0 6px; font-size: 0.75rem; }
+#main-content[data-screen="lots"] .trace-recent-actions .btn { padding: 4px 9px; min-height: 30px; }
