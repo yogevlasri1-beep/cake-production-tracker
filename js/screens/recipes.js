@@ -1,4 +1,4 @@
-import { compareRecipesByCatalog } from '../catalog-order.js?v=627';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=628';
 import {
   getRecipeGroups, getRecipeSubCategories, getRecipes, getRecipe, getRecipesCatalogLayout,
   addRecipeGroup, addRecipeSubCategory, updateRecipeGroup, updateRecipeSubCategory,
@@ -37,21 +37,21 @@ import {
   materialMatchesSearch, getMaterialSynonyms, getMaterialEffectivePricePerKg, isFreeMaterial,
   sanitizeProcessedPricePerKg,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=627';
-import { getProducts, getProductsCatalogLayout } from '../db.js?v=627';
-import { parseRecipesFromDocxFile } from '../recipe-import.js?v=627';
-import { renderRecipesMachines } from '../recipes-machines.js?v=627';
-import { renderRecipesPortions } from '../recipes-portions.js?v=627';
-import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=627';
-import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=627';
-import { escapeHtml, showToast, formatMoney } from '../utils.js?v=627';
-import { openModal, closeModal } from '../modal.js?v=627';
-import { getCurrentUserRole } from '../auth.js?v=627';
-import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=627';
+} from '../kitchen-db.js?v=628';
+import { getProducts, getProductsCatalogLayout } from '../db.js?v=628';
+import { parseRecipesFromDocxFile } from '../recipe-import.js?v=628';
+import { renderRecipesMachines } from '../recipes-machines.js?v=628';
+import { renderRecipesPortions } from '../recipes-portions.js?v=628';
+import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=628';
+import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=628';
+import { escapeHtml, showToast, formatMoney } from '../utils.js?v=628';
+import { openModal, closeModal } from '../modal.js?v=628';
+import { getCurrentUserRole } from '../auth.js?v=628';
+import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=628';
 import {
   bindRecipeDragLists, bindCategoryDragList, bindCategoryGroupDragList,
-} from '../product-drag.js?v=627';
-import { defaultColorForIndex } from '../chart.js?v=627';
+} from '../product-drag.js?v=628';
+import { defaultColorForIndex } from '../chart.js?v=628';
 
 const EXPANDED_RECIPE_GROUPS_KEY = 'yitzurExpandedRecipeGroups';
 const EXPANDED_RECIPE_CATS_KEY = 'yitzurExpandedRecipeCategories';
@@ -520,7 +520,7 @@ async function renderRecipesBrowse(container, { layout, productCatalog }) {
   });
 
   document.getElementById('recipe-pick-btn')?.addEventListener('click', async () => {
-    const { openRecipePickList } = await import('./recipe-kitchen.js?v=627');
+    const { openRecipePickList } = await import('./recipe-kitchen.js?v=628');
     openRecipePickList().catch((err) => showToast(err.message || 'שגיאה'));
   });
   document.getElementById('recipe-health-btn')?.addEventListener('click', () => {
@@ -1941,7 +1941,7 @@ function formatRecipeProductLinkLabel(recipe, productCatalog) {
 
 /** בדיקת תקינות לכל המתכונים — מה מונע עלות נכונה */
 async function openRecipeHealthCheck(container, { layout, productCatalog }) {
-  const kd = await import('../kitchen-db.js?v=627');
+  const kd = await import('../kitchen-db.js?v=628');
   const [list, mats] = await Promise.all([getRecipes(null), getRawMaterials()]);
   const full = [];
   for (const r of list) {
@@ -1991,12 +1991,12 @@ async function openRecipeHealthCheck(container, { layout, productCatalog }) {
 async function buildRecipeBookPages(recipesList, { groups, allSubs, productMap, productCatalog }) {
   const [bakingProfiles, book, { formatRecipeBookProductLinks }, kd, mats, { getMetaByLocal }, qrLib] = await Promise.all([
     getBakingProfiles(),
-    import('../recipe-book-a4.js?v=627'),
-    import('../recipe-import.js?v=627'),
-    import('../kitchen-db.js?v=627'),
+    import('../recipe-book-a4.js?v=628'),
+    import('../recipe-import.js?v=628'),
+    import('../kitchen-db.js?v=628'),
     getRawMaterials(),
-    import('../sync/id-map.js?v=627'),
-    import('../app-qr.js?v=627'),
+    import('../sync/id-map.js?v=628'),
+    import('../app-qr.js?v=628'),
   ]);
   const profileMap = new Map(bakingProfiles.map((p) => [p.id, p]));
   const now = new Date();
@@ -2743,9 +2743,9 @@ async function openIngredientMaterialInSuppliers(mat) {
     return;
   }
   try {
-    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=627');
+    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=628');
     requestOpenSupplierMaterial(mat.id);
-    const { navigateToWorkspace } = await import('../app.js?v=627');
+    const { navigateToWorkspace } = await import('../app.js?v=628');
     await navigateToWorkspace('suppliers', 'suppliers');
   } catch (err) {
     showToast(err.message || 'לא ניתן לפתוח בספקים');
@@ -4425,7 +4425,7 @@ async function openRecipeView(container, recipe, { productCatalog, layout }) {
     }
   });
   document.getElementById('recipe-view-kitchen')?.addEventListener('click', async () => {
-    const { openRecipeKitchenMode } = await import('./recipe-kitchen.js?v=627');
+    const { openRecipeKitchenMode } = await import('./recipe-kitchen.js?v=628');
     closeModal();
     openRecipeKitchenMode(recipe);
   });
@@ -4511,7 +4511,7 @@ function openRecipeNotesEditor(container, recipe, { productCatalog, layout }) {
       <button type="button" class="btn btn-primary" id="recipe-notes-save">שמור</button>`,
   });
   // תזרים חומר שמזין את דרך ההכנה הזו — אזהרה שהשינוי כאן יידרס
-  import('../process-materials.js?v=627')
+  import('../process-materials.js?v=628')
     .then(({ processFlowFeedingRecipe }) => processFlowFeedingRecipe(recipe.id))
     .then((flow) => {
       if (!flow) return;
@@ -4550,7 +4550,7 @@ function openRecipeNotesEditor(container, recipe, { productCatalog, layout }) {
       const updated = await getRecipe(recipe.id, { versionId: recipe.activeVersionId || null });
       let flowsUpdated = 0;
       try {
-        const { syncProcessFlowsForRecipe } = await import('../process-materials.js?v=627');
+        const { syncProcessFlowsForRecipe } = await import('../process-materials.js?v=628');
         flowsUpdated = await syncProcessFlowsForRecipe(recipe.id);
       } catch (err) {
         console.warn('עדכון תזרימי חומר מדרך ההכנה נכשל', err);
