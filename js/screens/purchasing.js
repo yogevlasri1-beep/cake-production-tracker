@@ -2,10 +2,10 @@ import {
   getPurchaseCategoryByKey, getPurchaseItems,
   addPurchaseItem, updatePurchaseItem, deletePurchaseItem,
   PURCHASE_CATEGORY_KEYS, PURCHASE_STATUS, PURCHASE_STATUS_LABELS, isPurchaseDone,
-} from '../purchasing-db.js?v=629';
-import { escapeHtml, showToast, formatMoney, formatDecimal } from '../utils.js?v=629';
-import { openModal, closeModal } from '../modal.js?v=629';
-import { requestAutoBackupNow } from '../backup-service.js?v=629';
+} from '../purchasing-db.js?v=630';
+import { escapeHtml, showToast, formatMoney, formatDecimal } from '../utils.js?v=630';
+import { openModal, closeModal } from '../modal.js?v=630';
+import { requestAutoBackupNow } from '../backup-service.js?v=630';
 
 const PURCHASING_TAB_KEY = 'yitzurPurchasingTab';
 
