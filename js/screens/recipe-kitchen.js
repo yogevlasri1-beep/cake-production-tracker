@@ -2,14 +2,14 @@
  * מתכונים — מצב מטבח (מסך מלא לטאבלט) ודף ליקוט יומי.
  * שום דבר כאן לא נשמר בדאטה: סימונים והכמויות לליקוט נשמרים רק במכשיר.
  */
-import { compareRecipesByCatalog } from '../catalog-order.js?v=630';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=631';
 import {
   getRecipe, getRecipes, getRecipeSubRecipes, formatRecipeQuantity,
   formatProcessParams, scaleFactorFromFlour, recipeScaleRatioForProductCount,
   recipeTotalWeightGrams, weightAfterBakeKg, pickListRecords, computePortionMaterialUsage,
-} from '../kitchen-db.js?v=630';
-import { escapeHtml, showToast } from '../utils.js?v=630';
-import { openModal, closeModal } from '../modal.js?v=630';
+} from '../kitchen-db.js?v=631';
+import { escapeHtml, showToast } from '../utils.js?v=631';
+import { openModal, closeModal } from '../modal.js?v=631';
 
 const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
@@ -226,7 +226,7 @@ export async function openRecipePickList() {
   });
   document.getElementById('pick-print')?.addEventListener('click', async () => {
     if (!last) { showToast('בחרו קודם מתכונים'); return; }
-    const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=630');
+    const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=631');
     printRecipeBookDocument(pickPrintHTML(last.result, last.records));
   });
   recalc();
