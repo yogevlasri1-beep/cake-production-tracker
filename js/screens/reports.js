@@ -1,3 +1,4 @@
+import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=624';
 import {
   getCategories, getProducts, getEntriesForDate, getEntriesForMonth,
   getEntriesInRange, getProductionTotals, getProcessLogsInRange,
@@ -11,34 +12,34 @@ import {
   getManagerShiftNotes, getManagerEmployees, getManagerResponsibilityAreas,
   getDepartmentCleaningLists, getDepartmentCleaningTasks, getTargets,
   getFlowAliasLookup, canonicalFlowIdForRun,
-} from '../db.js?v=623';
+} from '../db.js?v=624';
 import {
   todayISO, formatDate, formatDateHebrew, formatMoney, currentMonth,
   showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatDecimal, formatDuration, runDurationMs, stepDurationMs, formatDateTime, formatProductQuantity,
   addDaysISO,
-} from '../utils.js?v=623';
+} from '../utils.js?v=624';
 import {
   exportProductionExcel, exportProcessExcel, exportCombinedExcel,
   summarizeProcessLogs, monthRange, weekRange,
-} from '../export.js?v=623';
-import { openModal, closeModal } from '../modal.js?v=623';
+} from '../export.js?v=624';
+import { openModal, closeModal } from '../modal.js?v=624';
 import {
   renderSheetsStatusHTML, bindSheetsStatusEvents, exportReportToSheets,
   openSheetsSetupModal,
-} from '../sheets-flow.js?v=623';
-import { isSheetsConfigured } from '../google-sheets.js?v=623';
+} from '../sheets-flow.js?v=624';
+import { isSheetsConfigured } from '../google-sheets.js?v=624';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, productProductionCost,
   mapGetById, sortProductsForReport, compareReportProducts,
   productUnitCost, productLineValue, entryQuantityForProduct,
   metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT,
-} from '../calc.js?v=623';
-import { defaultColorForIndex } from '../chart.js?v=623';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=623';
-import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=623';
+} from '../calc.js?v=624';
+import { defaultColorForIndex } from '../chart.js?v=624';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=624';
+import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=624';
 import {
   getPurchaseCategories, getPurchaseItems, PURCHASE_STATUS_LABELS,
-} from '../purchasing-db.js?v=623';
+} from '../purchasing-db.js?v=624';
 
 const MANAGER_PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const MANAGER_TASK_STATUS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
@@ -995,7 +996,7 @@ function metricsProductionRows(metrics, productMap) {
       product: mapGetById(productMap, pid),
       qty,
     }))
-    .sort((a, b) => (a.product?.name || '').localeCompare(b.product?.name || '', 'he')
+    .sort((a, b) => compareProductsByCatalog(a, b, { id: (r) => r.productId, name: (r) => r.product?.name })
       || a.productId - b.productId);
 }
 
@@ -1169,7 +1170,7 @@ async function buildFlowsReportHTML(productionRuns, productMap, flowsOverview) {
       metrics: aggregateRunsMetrics(items),
       items,
     };
-  }).sort((a, b) => (a.meta?.name || '').localeCompare(b.meta?.name || '', 'he'));
+  }).sort((a, b) => compareFlowsByCatalog(a.meta || {}, b.meta || {}));
 
   const grand = aggregateRunsMetrics(runsWithEntries);
 
@@ -1247,11 +1248,10 @@ async function buildFlowsDetailReportHTML(productionRuns, ctx, catMap, productMa
   const { byFlow, noFlowRuns } = groupRunsByFlow(productionRuns, lookup);
   const flowMap = new Map(flowsOverview.map((f) => [f.id, f]));
 
-  const flowIds = [...byFlow.keys()].sort((a, b) => {
-    const nameA = flowMap.get(a)?.name || byFlow.get(a)?.[0]?.flowName || '';
-    const nameB = flowMap.get(b)?.name || byFlow.get(b)?.[0]?.flowName || '';
-    return nameA.localeCompare(nameB, 'he');
-  });
+  const flowIds = [...byFlow.keys()].sort((a, b) => compareFlowsByCatalog(
+    flowMap.get(a) || { name: byFlow.get(a)?.[0]?.flowName || '' },
+    flowMap.get(b) || { name: byFlow.get(b)?.[0]?.flowName || '' },
+  ));
 
   const sections = [];
   for (const flowId of flowIds) {
@@ -1387,7 +1387,7 @@ async function computeFlowForecast(flowMeta, runsForFlow, productMap) {
       };
     })
     .filter((r) => r.avgQty != null && r.avgQty > 0)
-    .sort((a, b) => a.name.localeCompare(b.name, 'he'));
+    .sort((a, b) => compareProductsByCatalog(a, b, { id: (r) => r.productId, name: (r) => r.name }));
 
   const byPortion = [...portionTotals.values()]
     .map((row) => ({
@@ -1484,7 +1484,10 @@ async function buildFlowsForecasts(productionRuns, flowsOverview, productMap, { 
       ...[...byFlow.keys()].map(Number),
       ...(flowsOverview || []).map((f) => Number(f.id)),
     ]);
-    flowIds = [...ids].filter(Boolean);
+    flowIds = [...ids].filter(Boolean).sort((a, b) => compareFlowsByCatalog(
+      flowMap.get(a) || { name: byFlow.get(a)?.[0]?.flowName || '' },
+      flowMap.get(b) || { name: byFlow.get(b)?.[0]?.flowName || '' },
+    ));
   }
 
   const forecasts = [];
@@ -1499,7 +1502,6 @@ async function buildFlowsForecasts(productionRuns, flowsOverview, productMap, { 
     forecasts.push(await computeFlowForecast(meta, runs, productMap));
   }
 
-  forecasts.sort((a, b) => a.flowName.localeCompare(b.flowName, 'he'));
   return forecasts;
 }
 
@@ -2201,8 +2203,8 @@ async function bindProfitCostFix(container) {
   const ids = String(host.dataset.ids || '').split(',').map(Number).filter(Boolean);
   if (!ids.length) return;
   try {
-    const { db } = await import('../db.js?v=623');
-    const kd = await import('../kitchen-db.js?v=623');
+    const { db } = await import('../db.js?v=624');
+    const kd = await import('../kitchen-db.js?v=624');
     const [rc, pc] = await Promise.all([
       db.productRecipeComponents ? db.productRecipeComponents.toArray() : [],
       db.productPortionComponents ? db.productPortionComponents.toArray() : [],

@@ -1,3 +1,4 @@
+import { compareProductsByCatalog, compareFlowsByCatalog, flowCatalogRank } from './catalog-order.js?v=624';
 import {
   ValidationError,
   isValidISODate,
@@ -10,12 +11,12 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=623';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=623';
-import { defaultColorForIndex } from './chart.js?v=623';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=623';
-import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=623';
-import { logAuditEvent } from './audit.js?v=623';
+} from './validators.js?v=624';
+import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=624';
+import { defaultColorForIndex } from './chart.js?v=624';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=624';
+import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=624';
+import { logAuditEvent } from './audit.js?v=624';
 
 export { ValidationError };
 
@@ -3622,7 +3623,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=623');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=624');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3986,7 +3987,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=623');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=624');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -6482,7 +6483,7 @@ function compareFlowSteps(a, b) {
 }
 
 function compareFlows(a, b) {
-  return (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id;
+  return (flowCatalogRank(a) - flowCatalogRank(b)) || (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id;
 }
 
 function flowNameKey(name) {
@@ -6783,7 +6784,7 @@ export function uniqueHistoryFlowOptions(liveFlows = [], runs = [], lookup = nul
   }
   return [...byId.values()].sort((a, b) => {
     if (a.deleted !== b.deleted) return a.deleted ? 1 : -1;
-    return a.name.localeCompare(b.name, 'he');
+    return compareFlowsByCatalog(a, b);
   });
 }
 
@@ -6962,6 +6963,8 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
   const { mapped, layout } = mapFlowsToCatalogLayout(flows, steps, categories, groups);
   return buildFlowAliasLookup(mapped, { runs, runCounts, layout }).unique.slice()
     .sort((a, b) => {
+      const r = flowCatalogRank(a) - flowCatalogRank(b);
+      if (r) return r;
       const gCmp = (a.groupName || '').localeCompare(b.groupName || '', 'he');
       if (gCmp) return gCmp;
       const tCmp = (a.targetLabel || '').localeCompare(b.targetLabel || '', 'he');
@@ -6973,7 +6976,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=623');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=624');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
@@ -7193,6 +7196,32 @@ export async function duplicateFlow(sourceFlowId, { name, categoryId, categoryGr
 
     return newFlowId;
   });
+}
+
+/**
+ * הזזת תזרים למעלה/למטה בין התזרימים של אותה קטגוריה (או אותה קבוצה). כותב רק sortOrder.
+ * @returns {Promise<boolean>} false כשאין לאן לזוז
+ */
+export async function moveFlowOrder(flowId, direction) {
+  const fid = sanitizeProductId(flowId);
+  if (!fid) throw new ValidationError('תזרים לא תקין');
+  const flow = await db.flows.get(fid);
+  if (!flow) throw new ValidationError('תזרים לא נמצא');
+  const siblings = flow.categoryId
+    ? await getFlowsForCategory(flow.categoryId)
+    : await getFlowsForGroup(flow.categoryGroupId);
+  const idx = siblings.findIndex((f) => Number(f.id) === fid);
+  const j = idx + (Number(direction) < 0 ? -1 : 1);
+  if (idx < 0 || j < 0 || j >= siblings.length) return false;
+  const order = [...siblings];
+  [order[idx], order[j]] = [order[j], order[idx]];
+  await db.transaction('rw', db.flows, async () => {
+    for (let i = 0; i < order.length; i += 1) {
+      if ((order[i].sortOrder ?? null) !== i + 1) await db.flows.update(order[i].id, { sortOrder: i + 1 });
+    }
+  });
+  logAuditEvent({ entityTable: 'flows', entityId: fid, action: 'update', snapshot: { name: flow.name, sortOrder: j + 1 } });
+  return true;
 }
 
 export async function updateFlow(flowId, { name, isDefault } = {}) {
@@ -10684,7 +10713,7 @@ export async function getCandidateProductsForFlow(flowId) {
     if (product?.id) linkedIds.push(product.id);
   }
   return uniqueProductsByName(products, { preferIds: linkedIds })
-    .sort((a, b) => a.name.localeCompare(b.name, 'he') || (Number(a.id) - Number(b.id)));
+    .sort((a, b) => compareProductsByCatalog(a, b) || (Number(a.id) - Number(b.id)));
 }
 
 /** תזרים ברירת מחדל למוצר — שיוך ישיר קודם, אחרת לפי קטגוריה / קבוצה */
