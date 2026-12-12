@@ -6,9 +6,9 @@ import {
   getRecipe, getRecipes, getRecipeSubRecipes, formatRecipeQuantity,
   formatProcessParams, scaleFactorFromFlour, recipeScaleRatioForProductCount,
   recipeTotalWeightGrams, weightAfterBakeKg, pickListRecords, computePortionMaterialUsage,
-} from '../kitchen-db.js?v=622';
-import { escapeHtml, showToast } from '../utils.js?v=622';
-import { openModal, closeModal } from '../modal.js?v=622';
+} from '../kitchen-db.js?v=623';
+import { escapeHtml, showToast } from '../utils.js?v=623';
+import { openModal, closeModal } from '../modal.js?v=623';
 
 const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
@@ -225,7 +225,7 @@ export async function openRecipePickList() {
   });
   document.getElementById('pick-print')?.addEventListener('click', async () => {
     if (!last) { showToast('בחרו קודם מתכונים'); return; }
-    const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=622');
+    const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=623');
     printRecipeBookDocument(pickPrintHTML(last.result, last.records));
   });
   recalc();

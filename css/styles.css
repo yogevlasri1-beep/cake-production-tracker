@@ -15276,3 +15276,69 @@ body.kitchen-mode-open { overflow: hidden; }
 .pick-cat h5 { margin: 10px 0 4px; color: #1d4ed8; font-size: 0.9rem; }
 .pick-item { display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid #f1f5f9; }
 .pick-item.is-done { opacity: .45; text-decoration: line-through; }
+
+/* ═════ מתכונים — תצוגה צפופה (גרסה 623). להחזרה: למחוק את הבלוק הזה ═════
+   רק בעמדת מתכונים (#app.has-recipes-sub-nav) ובחלון המתכון. מילים לא נשברות — שבירה רק בין מילים. */
+#app.has-recipes-sub-nav #main-content,
+#modal-overlay .modal-recipe-view,
+#modal-overlay .modal-recipe-prep { word-break: normal; overflow-wrap: normal; hyphens: none; }
+
+/* מסך עיון */
+#app.has-recipes-sub-nav #main-content .recipe-browse-toolbar { gap: 6px; margin-bottom: 8px; }
+#app.has-recipes-sub-nav #main-content .recipe-browse-search { padding: 7px 10px; }
+#app.has-recipes-sub-nav #main-content .btn-sm { padding: 6px 10px; white-space: nowrap; }
+#app.has-recipes-sub-nav #main-content .product-drag-hint { margin-bottom: 6px; }
+#app.has-recipes-sub-nav #main-content .category-group-list { gap: 8px; }
+#app.has-recipes-sub-nav #main-content .card { padding: 10px 12px; margin-bottom: 8px; }
+#app.has-recipes-sub-nav #main-content .section-header { padding: 0 0 4px 2px; gap: 6px; margin-bottom: 4px; }
+/* «מתכונים (8)» ו«לחץ על מתכון…» כפולים לכותרת הקטגוריה — מוסתרים בתצוגה הצפופה */
+#app.has-recipes-sub-nav #main-content .category-products-area > .product-drag-hint,
+#app.has-recipes-sub-nav #main-content .category-products-toolbar:not(:has(button, input, select)) { display: none; }
+#app.has-recipes-sub-nav #main-content .category-group-body { padding: 6px; }
+#app.has-recipes-sub-nav #main-content .category-list { gap: 6px; }
+#app.has-recipes-sub-nav #main-content .category-list .card { padding: 6px 10px; margin-bottom: 0; }
+#app.has-recipes-sub-nav #main-content .category-products-area { padding-top: 4px; margin-top: 2px; }
+#app.has-recipes-sub-nav #main-content .category-products-toolbar { margin-bottom: 2px; }
+#app.has-recipes-sub-nav #main-content .recipe-list .list-item { padding: 7px 2px; gap: 6px; }
+#app.has-recipes-sub-nav #main-content .recipe-list .list-item-name { line-height: 1.25; }
+#app.has-recipes-sub-nav #main-content .recipe-list .list-item-meta { margin-top: 1px; line-height: 1.3; }
+#app.has-recipes-sub-nav #main-content .recipe-browse-chevron { font-size: 16px; }
+#app.has-recipes-sub-nav #main-content .category-group-chip { padding: 3px 9px; }
+
+/* חלון מתכון */
+#modal-overlay .modal-recipe-view .modal-body { padding: 0 10px 10px; }
+#modal-overlay .modal-recipe-view .recipe-sheet { gap: 10px; }
+#modal-overlay .modal-recipe-view .recipe-sheet-header { padding: 2px 0 8px; }
+#modal-overlay .modal-recipe-view .recipe-sheet-breadcrumb { margin-bottom: 2px; }
+#modal-overlay .modal-recipe-view .recipe-sheet-title { margin-bottom: 6px; font-size: 22px; }
+#modal-overlay .modal-recipe-view .recipe-sheet-meta { gap: 5px; }
+#modal-overlay .modal-recipe-view .recipe-meta-pill { padding: 3px 9px; }
+#modal-overlay .modal-recipe-view .recipe-versions-bar { padding: 6px 8px; margin-bottom: 8px; }
+#modal-overlay .modal-recipe-view .inventory-tabs { gap: 5px; }
+#modal-overlay .modal-recipe-view .login-gate-tab { padding: 5px 8px; }
+#modal-overlay .modal-recipe-view .recipe-sheet-section { padding: 10px; margin-bottom: 10px; }
+#modal-overlay .modal-recipe-view .recipe-sheet-section-title { margin-bottom: 6px; }
+#modal-overlay .modal-recipe-view .recipe-yield-stats { gap: 6px; }
+#modal-overlay .modal-recipe-view .recipe-yield-stat { padding: 6px 10px; gap: 2px; }
+#modal-overlay .modal-recipe-view .recipe-production-calc { padding-top: 8px; margin-top: 8px; }
+#modal-overlay .modal-recipe-view .recipe-target-products-input { padding: 7px 10px; }
+#modal-overlay .modal-recipe-view .recipe-sheet-table th,
+#modal-overlay .modal-recipe-view .recipe-sheet-table td { padding: 6px 5px; }
+#modal-overlay .modal-recipe-view .recipe-sheet-table .col-name { white-space: normal; }
+#modal-overlay .modal-recipe-view .recipe-qty-value { padding: 2px 5px; font-size: 15.5px; }
+#modal-overlay .modal-recipe-view .recipe-cost-total-label,
+#modal-overlay .modal-recipe-view .recipe-after-prep-weight { padding: 6px 8px; }
+#modal-overlay .modal-recipe-view .recipe-after-prep-weight { white-space: normal; line-height: 1.25; }
+#modal-overlay .modal-recipe-view .recipe-weight-summary { padding: 8px 10px; margin-top: 8px; }
+#modal-overlay .modal-recipe-view .recipe-weight-main { gap: 8px; }
+#modal-overlay .modal-recipe-view .recipe-portion-weight-line { padding-top: 6px; margin-top: 6px; }
+#modal-overlay .modal-recipe-view .recipe-unit-yield-line { padding-top: 5px; margin-top: 5px; }
+#modal-overlay .modal-recipe-view .recipe-sheet-notes-empty { padding: 6px 10px; }
+#modal-overlay .modal-recipe-view .modal-footer { padding: 8px 10px; gap: 6px; flex-wrap: wrap; justify-content: center; }
+#modal-overlay .modal-recipe-view .modal-footer .btn { padding: 7px 10px; min-height: 38px; font-size: 14px; white-space: nowrap; flex: 1 0 auto; width: auto; }
+#modal-overlay .modal-recipe-view .recipe-sheet-table .col-num { padding-inline: 4px; }
+#modal-overlay .modal-recipe-view .recipe-sheet-table .col-unit { padding-inline: 4px; width: 2.6rem; }
+#modal-overlay .modal-recipe-view .recipe-sheet-table .col-cost { width: 4.5rem; }
+#modal-overlay .modal-recipe-view .recipe-sheet-table .col-num { width: 1.6rem; }
+#modal-overlay .modal-recipe-view .recipe-sheet-table thead th { white-space: normal; line-height: 1.15; }
+#modal-overlay .modal-recipe-view .recipe-baker-pct { margin-inline-start: 3px; padding: 0 3px; font-size: 10.5px; }
