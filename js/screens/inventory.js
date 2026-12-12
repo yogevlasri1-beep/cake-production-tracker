@@ -1,6 +1,6 @@
-import { escapeHtml, showToast, formatDateTime, weekStartISO, todayISO } from '../utils.js?v=609';
-import { openModal, closeModal } from '../modal.js?v=609';
-import { requestAutoBackupNow } from '../backup-service.js?v=609';
+import { escapeHtml, showToast, formatDateTime, weekStartISO, todayISO } from '../utils.js?v=610';
+import { openModal, closeModal } from '../modal.js?v=610';
+import { requestAutoBackupNow } from '../backup-service.js?v=610';
 import {
   getInventoryStockRows,
   getInventoryMovements,
@@ -10,11 +10,11 @@ import {
   inventoryMovementKindLabel,
   computeWeeklyInventoryGaps,
   formatWhatsAppGapOrderText,
-} from '../inventory-db.js?v=609';
-import { getSupplierCategories, findRawMaterialsByBarcode } from '../kitchen-db.js?v=609';
-import { getCurrentUserRole } from '../auth.js?v=609';
-import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=609';
-import { openBarcodeScanner } from '../barcode-scan.js?v=609';
+} from '../inventory-db.js?v=610';
+import { getSupplierCategories, findRawMaterialsByBarcode } from '../kitchen-db.js?v=610';
+import { getCurrentUserRole } from '../auth.js?v=610';
+import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=610';
+import { openBarcodeScanner } from '../barcode-scan.js?v=610';
 
 const TAB_SUBTITLES = {
   stock: 'יתרות חומרי גלם והתאמות מלאי',
@@ -235,7 +235,7 @@ async function openReceiveByBarcodeModal(onDone) {
 
 async function openAdjustModal(row, onDone, { receiveHint = false, scannedBarcode = '' } = {}) {
   const m = row.material;
-  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=609');
+  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=610');
   openModal({
     title: receiveHint ? `קבלה בסריקה — ${m.name}` : `התאמת מלאי — ${m.name}`,
     bodyHTML: `
@@ -290,7 +290,7 @@ async function openAdjustModal(row, onDone, { receiveHint = false, scannedBarcod
       }
       const unit = row.unit || m.unit || '';
       if (!hasSet && packagingBatchNumber && Number(deltaVal) > 0) {
-        const { receiveInventoryLot } = await import('../inventory-db.js?v=609');
+        const { receiveInventoryLot } = await import('../inventory-db.js?v=610');
         await receiveInventoryLot({
           rawMaterialId: m.id, qty: deltaVal, unit, packagingBatchNumber, reason,
         });
@@ -362,8 +362,11 @@ async function renderStockTab(container) {
         <p class="form-hint">מקובץ לפי ספק · בכל ספק: חומרי גלם ואז אריזות. אפשר למזער ספק בלחיצה על הכותרת.</p>
         <p class="form-hint" style="margin:0">מוצגים: <strong>${rows.length}</strong> · ספקים: <strong>${groups.length}</strong>${lowCount ? ` · מתחת למינימום: <strong style="color:var(--danger)">${lowCount}</strong>` : ''}</p>
         ${allowAdjust ? `
-        <button type="button" class="btn btn-secondary btn-sm" id="inv-scan-receive" style="margin-top:10px;width:100%">
-          📷 סרוק ברקוד לקבלה למלאי
+        <button type="button" class="btn btn-primary btn-sm" id="inv-label-burst" style="margin-top:10px;width:100%">
+          📷 סריקת מדבקות (כמה ברצף) — lot ותוקף
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" id="inv-scan-receive" style="margin-top:8px;width:100%">
+          סרוק ברקוד לקבלה למלאי
         </button>` : ''}
         <form id="inv-filter-form" class="lots-search-form" style="margin-top:12px">
           <div class="form-group">
@@ -636,6 +639,11 @@ export async function renderInventory(container) {
         showToast(err.message || 'שגיאה');
       }
     });
+  });
+
+  container.querySelector('#inv-label-burst')?.addEventListener('click', async () => {
+    const { openLabelBurstScanner } = await import('./label-burst.js?v=610');
+    openLabelBurstScanner({ onDone: () => renderInventory(container) });
   });
 
   container.querySelector('#inv-scan-receive')?.addEventListener('click', () => {

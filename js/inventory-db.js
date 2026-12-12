@@ -1,4 +1,4 @@
-import { db, ValidationError } from './db.js?v=609';
+import { db, ValidationError } from './db.js?v=610';
 import {
   getRawMaterials,
   getSupplierCategories,
@@ -11,9 +11,9 @@ import {
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=609';
-import { localDateTimeISO, roundDecimal } from './utils.js?v=609';
-import { logAuditEvent } from './audit.js?v=609';
+} from './kitchen-db.js?v=610';
+import { localDateTimeISO, roundDecimal } from './utils.js?v=610';
+import { logAuditEvent } from './audit.js?v=610';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -25,7 +25,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=609');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=610');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
@@ -137,13 +137,29 @@ export async function getInventoryMovements({
   return rows;
 }
 
+/** תאריך תוקף YYYY-MM-DD או null */
+export function sanitizeExpiryDate(v) {
+  const s = String(v ?? '').trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+}
+
+/** תוקף קרוב קודם; בלי תוקף — אחרי כולם, לפי תאריך קבלה */
+export function compareLotsByExpiry(a, b) {
+  const ea = sanitizeExpiryDate(a?.expiresAt);
+  const eb = sanitizeExpiryDate(b?.expiresAt);
+  if (ea && eb && ea !== eb) return ea.localeCompare(eb);
+  if (ea && !eb) return -1;
+  if (!ea && eb) return 1;
+  return String(a?.receivedAt || '').localeCompare(String(b?.receivedAt || ''));
+}
+
 /** מפחית ניפוק ממנות פעילות (FIFO — הישנה ביותר קודם), סוגר מנה שהגיעה ל-0. בלי מנות תואמות — לא קורה כלום. */
 async function consumeActiveLotsFifo(rawMaterialId, qtyToConsume) {
   if (!(qtyToConsume > 0) || !db.activeLots) return;
   let remaining = qtyToConsume;
   const lots = (await db.activeLots.where('rawMaterialId').equals(rawMaterialId).toArray())
     .filter((l) => l.status !== 'closed' && (Number(l.qtyOnHand) || 0) > 0)
-    .sort((a, b) => String(a.receivedAt || '').localeCompare(String(b.receivedAt || '')));
+    .sort(compareLotsByExpiry);
   for (const lot of lots) {
     if (remaining <= 0) break;
     const onHand = Number(lot.qtyOnHand) || 0;
@@ -310,8 +326,10 @@ export async function adjustInventoryStock({
 /** קליטת חומר גלם עם מספר מנה — עוטף adjustInventoryStock ופותח שורת "מנה פעילה" אם ניתן מספר */
 export async function receiveInventoryLot({
   rawMaterialId, qty, unit = '', packagingBatchNumber = '', supplierName = '', reason = '',
+  expiresAt = null, supplierId = null, invoiceNumber = '', invoiceDate = null,
 }) {
   const pkg = String(packagingBatchNumber || '').trim().slice(0, 80);
+  const expiry = sanitizeExpiryDate(expiresAt);
   const balance = await adjustInventoryStock({
     rawMaterialId,
     delta: qty,
@@ -319,7 +337,7 @@ export async function receiveInventoryLot({
     reason: reason || (pkg ? `קליטה · מנה ${pkg}` : 'קליטה'),
     lotMeta: pkg ? { packagingBatchNumber: pkg } : null,
   });
-  if (pkg) {
+  if (pkg || expiry) {
     const qtyNum = sanitizeStockQty(qty, { allowNegative: false }) ?? 0;
     await db.activeLots.add({
       rawMaterialId: Number(rawMaterialId),
@@ -329,6 +347,10 @@ export async function receiveInventoryLot({
       unit: String(unit || balance?.unit || '').trim().slice(0, 24),
       receivedAt: localDateTimeISO(),
       supplierName: String(supplierName || '').trim().slice(0, 80),
+      supplierId: supplierId != null && supplierId !== '' ? Number(supplierId) || null : null,
+      expiresAt: expiry,
+      invoiceNumber: String(invoiceNumber || '').trim().slice(0, 40) || null,
+      invoiceDate: sanitizeExpiryDate(invoiceDate),
       status: 'open',
       notes: '',
       closedAt: null,
@@ -343,7 +365,7 @@ export async function listActiveLots({ rawMaterialId = null, includeClosed = fal
     ? await db.activeLots.where('rawMaterialId').equals(Number(rawMaterialId)).toArray()
     : await db.activeLots.toArray();
   if (!includeClosed) rows = rows.filter((r) => r.status !== 'closed');
-  return rows.sort((a, b) => String(a.receivedAt || '').localeCompare(String(b.receivedAt || '')));
+  return rows.sort(compareLotsByExpiry);
 }
 
 export async function closeActiveLot(id) {

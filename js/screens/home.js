@@ -3,35 +3,35 @@ import {
   getProductionTotals, getTarget, getEntriesInRange, getProcessLogsForDate,
   getProcessLogsForMonth, getEntriesForCategory, getCategoryGroups,
   getActiveProductionRuns, deleteProductionEntryFully, getSetting,
-} from '../db.js?v=609';
+} from '../db.js?v=610';
 import {
   progressBar, pct, progressBadge, formatMoney, currentMonth, monthLabel,
   todayISO, formatDateHebrew, escapeHtml, formatDate, showToast, formatProductQuantity,
   wrapDateInputWithToday, bindTodayDateButtons,
   formatPortionCount, formatDecimal,
-} from '../utils.js?v=609';
-import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=609';
+} from '../utils.js?v=610';
+import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=610';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, mapGetById,
   compareReportProducts,
-} from '../calc.js?v=609';
-import { requestAutoBackupNow } from '../backup-service.js?v=609';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=609';
-import { findStaleOpenRuns } from '../calc.js?v=609';
-import { listExpiryNotices } from '../process-materials.js?v=609';
-import { bindExpiryBanner, expiryBannerHTML } from './process-materials-ui.js?v=609';
+} from '../calc.js?v=610';
+import { requestAutoBackupNow } from '../backup-service.js?v=610';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=610';
+import { findStaleOpenRuns } from '../calc.js?v=610';
+import { listExpiryNotices } from '../process-materials.js?v=610';
+import { bindExpiryBanner, expiryBannerHTML } from './process-materials-ui.js?v=610';
 import {
   computeHomeMaterialUsage,
   formatMaterialUsageQty,
-} from '../kitchen-db.js?v=609';
+} from '../kitchen-db.js?v=610';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
   dismissOrderReminderForCurrentWeek,
-} from '../order-reminder.js?v=609';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=609';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=609';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=609';
+} from '../order-reminder.js?v=610';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=610';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=610';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=610';
 
 function homeRunTitleParts(run, catMap, productMap, groupMap) {
   let targetName = 'תהליך';
@@ -337,7 +337,7 @@ function productsForHomeCards(allProducts, byProduct) {
 
 async function pullProductionHistoryForHome() {
   try {
-    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=609');
+    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=610');
     await ensureProductionHistoryPull();
     return await pullRecentProductionHistory({ notify: true, force: false });
   } catch (err) {
@@ -864,7 +864,7 @@ export async function renderHome(container) {
 
   container.querySelector('[data-order-reminder-go]')?.addEventListener('click', async () => {
     sessionStorage.setItem('yitzurSupplierTab', 'order');
-    const { navigateToWorkspace } = await import('../app.js?v=609');
+    const { navigateToWorkspace } = await import('../app.js?v=610');
     navigateToWorkspace('suppliers', 'suppliers');
   });
   container.querySelector('[data-order-reminder-dismiss]')?.addEventListener('click', () => {
@@ -891,7 +891,7 @@ export async function renderHome(container) {
     if (btnOrCard.dataset.runDate) main.dataset.selectedDate = btnOrCard.dataset.runDate;
     main.dataset.view = 'run';
     main.dataset.runId = runId;
-    const { navigate } = await import('../app.js?v=609');
+    const { navigate } = await import('../app.js?v=610');
     navigate('process');
   };
 
@@ -916,7 +916,7 @@ export async function renderHome(container) {
   });
 
   document.getElementById('home-open-backup')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=609');
+    const { navigate } = await import('../app.js?v=610');
     navigate('backup');
   });
 
