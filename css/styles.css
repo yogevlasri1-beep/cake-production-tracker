@@ -15186,3 +15186,10 @@ details.card > summary.card-title {
 @media print { .recall-kpis { grid-template-columns: repeat(6, 1fr); } }
 .home-stock-expiry.has-expired { border: 1px solid #fca5a5; }
 .home-expired { color: #b91c1c; font-weight: 700; }
+
+/* דוח רווחיות — תיקון עלויות */
+.report-profit-fix { border: 1px dashed #93c5fd; border-radius: 10px; padding: 8px 12px; margin: 10px 0; background: #f8fbff; }
+.report-profit-fix h4 { margin: 6px 0; font-size: 0.95rem; }
+.report-profit-fix ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 6px; }
+.report-profit-fix li .btn { margin-inline-start: 6px; }
+@media print { .report-no-print { display: none !important; } }

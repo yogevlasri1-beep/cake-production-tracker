@@ -11,34 +11,34 @@ import {
   getManagerShiftNotes, getManagerEmployees, getManagerResponsibilityAreas,
   getDepartmentCleaningLists, getDepartmentCleaningTasks, getTargets,
   getFlowAliasLookup, canonicalFlowIdForRun,
-} from '../db.js?v=613';
+} from '../db.js?v=614';
 import {
   todayISO, formatDate, formatDateHebrew, formatMoney, currentMonth,
   showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatDecimal, formatDuration, runDurationMs, stepDurationMs, formatDateTime, formatProductQuantity,
   addDaysISO,
-} from '../utils.js?v=613';
+} from '../utils.js?v=614';
 import {
   exportProductionExcel, exportProcessExcel, exportCombinedExcel,
   summarizeProcessLogs, monthRange, weekRange,
-} from '../export.js?v=613';
-import { openModal, closeModal } from '../modal.js?v=613';
+} from '../export.js?v=614';
+import { openModal, closeModal } from '../modal.js?v=614';
 import {
   renderSheetsStatusHTML, bindSheetsStatusEvents, exportReportToSheets,
   openSheetsSetupModal,
-} from '../sheets-flow.js?v=613';
-import { isSheetsConfigured } from '../google-sheets.js?v=613';
+} from '../sheets-flow.js?v=614';
+import { isSheetsConfigured } from '../google-sheets.js?v=614';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, productProductionCost,
   mapGetById, sortProductsForReport, compareReportProducts,
   productUnitCost, productLineValue, entryQuantityForProduct,
   metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT,
-} from '../calc.js?v=613';
-import { defaultColorForIndex } from '../chart.js?v=613';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=613';
-import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=613';
+} from '../calc.js?v=614';
+import { defaultColorForIndex } from '../chart.js?v=614';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=614';
+import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=614';
 import {
   getPurchaseCategories, getPurchaseItems, PURCHASE_STATUS_LABELS,
-} from '../purchasing-db.js?v=613';
+} from '../purchasing-db.js?v=614';
 
 const MANAGER_PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const MANAGER_TASK_STATUS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
@@ -2168,8 +2168,9 @@ export function renderProfitRankingHTML(result) {
       <div class="stat-box"><div class="stat-value ${totals.profit >= 0 ? 'report-pnl-positive' : 'report-pnl-negative'}">${formatMoney(totals.profit)}</div><div class="stat-label">רווח</div></div>
       <div class="stat-box"><div class="stat-value">${formatMarginPct(totals.marginPct)}</div><div class="stat-label">אחוז רווח</div></div>
     </div>
-    <p class="report-hint">רווח = מה שהמוצר שווה ללקוח פחות עלות חומרי גלם, אריזה ועלויות נוספות (כפי שמוגדרות במוצר). פחת נספר כעלות בלי הכנסה.${complete.length < rows.length ? ` הסיכום כולל רק ${complete.length} מוצרים עם נתונים מלאים.` : ''}</p>
+    <p class="report-hint">רווח = מה שהמוצר שווה ללקוח פחות עלות חומרי גלם, אריזה ועלויות נוספות (כפי שמוגדרות במוצר). פחת נספר כעלות בלי הכנסה. <strong>לא כולל</strong> שכר עבודה, חשמל, גז ושכירות — זה «רווח גולמי» על חומרים.${complete.length < rows.length ? ` הסיכום כולל רק ${complete.length} מוצרים עם נתונים מלאים.` : ''}</p>
     ${alerts.join('')}
+    <div id="profit-cost-fix" class="report-no-print" data-ids="${rows.map((r) => r.productId).join(',')}"></div>
     <div class="report-table-wrap">
       <table class="report-table report-cost-table report-profit-table">
         <thead><tr>
@@ -2188,6 +2189,69 @@ export function renderProfitRankingHTML(result) {
       </table>
     </div>
     ${showMonths ? '<p class="report-hint">העמודות לפי חודש מראות את הרווח בכל חודש — כדי לראות אם מוצר משתפר או נשחק.</p>' : ''}`;
+}
+
+/**
+ * תיקון מהיר לדוח הרווחיות: מוצרים בלי עלות שיש להם מתכון מקושר, ומוצרים שהעלות הידנית שלהם
+ * רחוקה מהעלות לפי המתכון. הכפתור מחשב מהמתכון (כמו «סנכרן עלות» בכרטיס המוצר).
+ */
+async function bindProfitCostFix(container) {
+  const host = container.querySelector('#profit-cost-fix');
+  if (!host) return;
+  const ids = String(host.dataset.ids || '').split(',').map(Number).filter(Boolean);
+  if (!ids.length) return;
+  try {
+    const { db } = await import('../db.js?v=614');
+    const kd = await import('../kitchen-db.js?v=614');
+    const [rc, pc] = await Promise.all([
+      db.productRecipeComponents ? db.productRecipeComponents.toArray() : [],
+      db.productPortionComponents ? db.productPortionComponents.toArray() : [],
+    ]);
+    const hasComp = (id) => rc.some((c) => Number(c.productId) === id) || pc.some((c) => Number(c.productId) === id);
+    const missing = [];
+    const drift = [];
+    const noRecipe = [];
+    for (const id of ids) {
+      const p = await db.products.get(id);
+      if (!p) continue;
+      const stored = Number(p.rawMaterialsCost) || 0;
+      if (!hasComp(id)) {
+        if (productUnitCost(p) <= 0) noRecipe.push(p);
+        continue;
+      }
+      if (p.rawMaterialsCostSource === 'recipes' && stored > 0) continue;
+      const { recommendedCost } = await kd.computeProductCompositionCostTotals(id);
+      const live = Number(recommendedCost) || 0;
+      if (!(live > 0)) continue;
+      if (stored <= 0) missing.push({ p, live });
+      else if (Math.abs(live - stored) / live > 0.1) drift.push({ p, live, stored });
+    }
+    if (!missing.length && !drift.length && !noRecipe.length) { host.innerHTML = ''; return; }
+    const row = ({ p, live, stored }) => `
+      <li><strong>${escapeHtml(p.name)}</strong> · ${stored ? `ידני ${formatMoney(stored)} · ` : ''}לפי המתכון ${formatMoney(live)} ליחידה
+        <button type="button" class="btn btn-secondary btn-sm profit-use-recipe" data-id="${p.id}">השתמש בעלות מהמתכון</button></li>`;
+    host.innerHTML = `
+      <div class="report-profit-fix">
+        ${missing.length ? `<h4>💡 ${missing.length} מוצרים בלי עלות — אבל יש להם מתכון</h4><ul>${missing.map(row).join('')}</ul>` : ''}
+        ${drift.length ? `<h4>📏 ${drift.length} מוצרים שהעלות הידנית רחוקה מהמתכון (יותר מ-10%)</h4><ul>${drift.map(row).join('')}</ul>` : ''}
+        ${noRecipe.length ? `<h4>🔗 ${noRecipe.length} מוצרים בלי עלות ובלי מתכון מקושר</h4>
+          <p class="form-hint">${noRecipe.map((p) => escapeHtml(p.name)).join(' · ')} — מקשרים מתכון בכרטיס המוצר (מוצרים → המוצר → רכיבים), או רושמים עלות ידנית.</p>` : ''}
+      </div>`;
+    host.querySelectorAll('.profit-use-recipe').forEach((btn) => btn.addEventListener('click', async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        await kd.syncProductCostFromComposition(Number(btn.dataset.id), { setSource: true });
+        showToast('העלות עודכנה מהמתכון ✓');
+        renderReports(container);
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err.message || 'עדכון העלות נכשל');
+      }
+    }));
+  } catch (err) {
+    console.warn('profit cost fix', err);
+  }
 }
 
 function missingCostWarningHTML(entries, productMap) {
@@ -3678,6 +3742,7 @@ export async function renderReports(container) {
     bindFilterEvents(container);
     bindReportCollapse(container);
     bindReportPageToolbar(container, { fullTitle, ctx, safeLabel, previewHtml });
+    bindProfitCostFix(container);
     bindFlowValueDetailClicks(container);
     return;
   }
@@ -3747,6 +3812,7 @@ export async function renderReports(container) {
   bindFilterEvents(container);
   bindReportCollapse(container);
   bindFlowValueDetailClicks(container);
+  bindProfitCostFix(container);
 
   const openFullReportPage = () => {
     container.dataset.reportView = 'page';
