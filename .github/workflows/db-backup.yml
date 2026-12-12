@@ -1,8 +1,8 @@
-name: Weekly DB backup
+name: Nightly DB backup
 
-# גיבוי שבועי מוצפן של מסד Supabase (מבנה + דאטה + הרשאות).
+# גיבוי לילי מוצפן של מסד Supabase (מבנה + דאטה + הרשאות).
 # הריפו ציבורי — לכן הקובץ מוצפן (AES-256) לפני שהוא נשמר, ושום דאטה לא מודפסת ללוג.
-# נשמר כ-Artifact ל-90 יום. מדריך: docs/db-backup.md
+# גיבוי יום ראשון נשמר ל-90 יום, שאר הימים ל-30 יום. מדריך: docs/db-backup.md
 #
 # Secrets נדרשים (Settings → Secrets and variables → Actions):
 #   SUPABASE_DB_PASSWORD — סיסמת המסד של Supabase (רק הסיסמה; הכתובת נבנית כאן)
@@ -11,7 +11,8 @@ name: Weekly DB backup
 
 on:
   schedule:
-    - cron: '0 1 * * 0'   # כל יום ראשון 01:00 UTC (03:00–04:00 שעון ישראל)
+    - cron: '0 1 * * 0'     # יום ראשון 01:00 UTC (03:00–04:00 שעון ישראל) — נשמר 90 יום
+    - cron: '0 1 * * 1-6'   # שני–שבת באותה שעה — נשמר 30 יום
   workflow_dispatch:
 
 permissions:
@@ -91,10 +92,10 @@ jobs:
         with:
           name: db-backup-${{ env.STAMP }}
           path: db-backup-${{ env.STAMP }}.tar.gz.enc
-          retention-days: 90
+          retention-days: ${{ github.event.schedule == '0 1 * * 1-6' && 30 || 90 }}
           if-no-files-found: error
 
       - name: Summary
         run: |
           echo "### ✓ גיבוי מוצפן נשמר — $STAMP" >> "$GITHUB_STEP_SUMMARY"
-          echo "נשמר ל-90 יום. לשחזור: docs/db-backup.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "לשחזור: docs/db-backup.md" >> "$GITHUB_STEP_SUMMARY"
