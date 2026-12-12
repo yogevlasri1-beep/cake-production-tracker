@@ -1,11 +1,11 @@
 import {
   escapeHtml, formatDate, formatDateTime, showToast,
-} from '../utils.js?v=612';
-import { searchLotTrace } from '../lot-trace.js?v=612';
+} from '../utils.js?v=613';
+import { searchLotTrace } from '../lot-trace.js?v=613';
 import {
   bindBatchReportButtons, recentTraceNodes, renderTraceQueryHTML, runTraceQuery,
-} from './trace-report.js?v=612';
-import { printReportElement } from '../report-page-export.js?v=612';
+} from './trace-report.js?v=613';
+import { printReportElement } from '../report-page-export.js?v=613';
 
 export function lotsMeta() {
   return {
@@ -158,7 +158,7 @@ function bindResultActions(container, resultsEl) {
         main.dataset.runId = String(runId);
       }
       try {
-        const { navigateToWorkspace } = await import('../app.js?v=612');
+        const { navigateToWorkspace } = await import('../app.js?v=613');
         await navigateToWorkspace('production', 'process');
       } catch (err) {
         showToast(err.message || 'לא ניתן לפתוח תזרים');
@@ -168,7 +168,7 @@ function bindResultActions(container, resultsEl) {
   resultsEl.querySelectorAll('.lots-close-lot').forEach((btn) => {
     btn.addEventListener('click', async () => {
       try {
-        const { closeActiveLot } = await import('../inventory-db.js?v=612');
+        const { closeActiveLot } = await import('../inventory-db.js?v=613');
         await closeActiveLot(btn.dataset.lotId);
         showToast('המנה נסגרה ✓');
         const input = container.querySelector('#lots-query');
@@ -202,9 +202,23 @@ export async function renderLots(container) {
         <button type="submit" class="btn btn-primary">חפש</button>
       </form>
     </div>
+    <div id="mock-recall-card"></div>
     <div id="lots-results"></div>
     <div id="lots-recent"></div>
   `;
+  const paintRecall = async () => {
+    const host = container.querySelector('#mock-recall-card');
+    if (!host) return;
+    try {
+      const ui = await import('./mock-recall-ui.js?v=613');
+      host.innerHTML = await ui.renderMockRecallHistoryHTML();
+      host.querySelector('#mock-recall-start')?.addEventListener('click', () => ui.openMockRecall({ onSaved: paintRecall }));
+    } catch (err) {
+      host.innerHTML = '';
+      console.warn('mock recall', err);
+    }
+  };
+  paintRecall();
 
   container.querySelector('#lots-search-form')?.addEventListener('submit', (e) => {
     e.preventDefault();

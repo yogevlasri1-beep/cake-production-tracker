@@ -1,9 +1,9 @@
 /** ייצוא כל טבלאות הנתונים לקובץ Excel (גיליון לכל טבלה) */
 
-import { exportAllData } from './db.js?v=612';
-import { APP_VERSION } from './version.js?v=612';
-import { loadXLSX } from './xlsx-loader.js?v=612';
-import { downloadBlob, toastAfterDownload } from './download.js?v=612';
+import { exportAllData } from './db.js?v=613';
+import { APP_VERSION } from './version.js?v=613';
+import { loadXLSX } from './xlsx-loader.js?v=613';
+import { downloadBlob, toastAfterDownload } from './download.js?v=613';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const MAX_CELL_CHARS = 32000;
