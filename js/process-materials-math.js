@@ -1,6 +1,6 @@
 /** חישובים טהורים לחומר גלם בתהליך. בלי גישה למסד. */
 
-import { flowNameKey } from './sync/collections.js?v=611';
+import { flowNameKey } from './sync/collections.js?v=612';
 
 export function roundQty(n, digits = 3) {
   const x = Number(n);
@@ -32,6 +32,28 @@ export function formatProcessBatchCode(date, seq) {
   const n = Math.max(1, Math.floor(Number(seq) || 1));
   if (!julian) return '';
   return `P-${julian}-${String(n).padStart(2, '0')}`;
+}
+
+/** מספר אצוות מוצר: שנה(2) + יום בשנה(3) + מספר רץ יומי(2) — למשל 2634601. רק ספרות. */
+export function formatProductBatchNumber(date, seq) {
+  const julian = julianDayCode(date);
+  const n = Math.max(1, Math.floor(Number(seq) || 1));
+  if (!julian) return '';
+  return `${julian}${String(n).padStart(2, '0')}`;
+}
+
+/** המספר הבא לאותו יום: אחרי הגבוה ביותר שכבר קיים עם אותה קידומת יום. */
+export function nextProductBatchNumber(runs = [], date) {
+  const julian = julianDayCode(date);
+  if (!julian) return '';
+  let max = 0;
+  for (const run of runs || []) {
+    const code = String(run?.batchNumber ?? '').trim();
+    if (code.length < 7 || !/^\d+$/.test(code) || !code.startsWith(julian)) continue;
+    const seq = Number(code.slice(julian.length));
+    if (Number.isFinite(seq) && seq > max) max = seq;
+  }
+  return formatProductBatchNumber(date, max + 1);
 }
 
 export function isProcessBatchCode(value) {

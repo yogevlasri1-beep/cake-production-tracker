@@ -10,12 +10,12 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=611';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=611';
-import { defaultColorForIndex } from './chart.js?v=611';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=611';
-import { isProcessBatchCode } from './process-materials-math.js?v=611';
-import { logAuditEvent } from './audit.js?v=611';
+} from './validators.js?v=612';
+import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=612';
+import { defaultColorForIndex } from './chart.js?v=612';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=612';
+import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=612';
+import { logAuditEvent } from './audit.js?v=612';
 
 export { ValidationError };
 
@@ -3622,7 +3622,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=611');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=612');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3693,6 +3693,11 @@ export async function resolveNextBatchNumber(preferred) {
     : (await getRunSettings()).nextBatchNumber;
   const maxExisting = await getMaxExistingBatchNumber();
   return computeNextBatchNumber(maxExisting, settingsPreferred);
+}
+
+/** מספר האצווה הבא בפורמט יום-בשנה (2634601) — לתצוגה במסך ההתחלה */
+export async function resolveNextJulianBatchNumber(date = new Date()) {
+  return nextProductBatchNumber(await db.productionRuns.toArray(), date);
 }
 
 export async function isDatabaseEmpty() {
@@ -3965,7 +3970,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=611');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=612');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -6952,7 +6957,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=611');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=612');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
@@ -8147,9 +8152,8 @@ export async function startProductionRun({
   }
   const runSettings = await getRunSettings();
   let batch = String(batchNumber || '').trim().slice(0, 40);
-  if (!batch && runSettings.autoBatchEnabled) {
-    batch = String(await resolveNextBatchNumber(runSettings.nextBatchNumber));
-  }
+  // מספר אוטומטי נקבע בתוך הטרנזקציה, לפי תאריך ההתחלה — כדי ששתי אצוות לא יקבלו אותו מספר
+  const autoBatch = !batch && runSettings.autoBatchEnabled !== false;
 
   const gid = categoryGroupId != null && categoryGroupId !== ''
     ? sanitizeProductId(categoryGroupId)
@@ -8239,6 +8243,9 @@ export async function startProductionRun({
   }
 
   const runId = await db.transaction('rw', ...txStores, async () => {
+    if (autoBatch) {
+      batch = nextProductBatchNumber(await db.productionRuns.toArray(), runDate);
+    }
     const runId = await db.productionRuns.add({
       date: runDate,
       batchNumber: batch,
@@ -8302,7 +8309,7 @@ export async function startProductionRun({
         });
       }
     }
-    if (runSettings.autoBatchEnabled && !isProcessBatchCode(batch)) {
+    if (!autoBatch && runSettings.autoBatchEnabled && !isProcessBatchCode(batch)) {
       const assigned = parseNumericBatchNumber(batch)
         ?? Math.max(1, Number(runSettings.nextBatchNumber) || 1);
       const next = Math.max(assigned + 1, (await getMaxExistingBatchNumber()) + 1);
