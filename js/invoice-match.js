@@ -193,11 +193,28 @@ function materialSearchBlob(material) {
   return looseInvoiceName([material?.name, syn, material?.sku].filter(Boolean).join(' '));
 }
 
+function materialVariantSkus(material) {
+  const list = Array.isArray(material?.skuVariants) ? material.skuVariants : [];
+  return list.map((v) => normalizeSku(v?.sku)).filter(Boolean);
+}
+
+/**
+ * מק״ט שלא קיים עדיין בחומר (לא ראשי ולא נוסף), כשלחומר כבר יש מק״ט ראשי אחר.
+ * אז מציעים להוסיף אותו כמק״ט נוסף — במקום לפתוח חומר חדש או לדרוס את הראשי.
+ */
+export function isNewSkuForMaterial(line, material) {
+  const lineSku = normalizeSku(line?.sku);
+  const matSku = normalizeSku(material?.sku);
+  if (!lineSku || !matSku || lineSku === matSku) return false;
+  return !materialVariantSkus(material).includes(lineSku);
+}
+
 export function scoreMaterialMatch(line, material) {
   if (!line || !material) return { score: 0, reason: '' };
   const lineSku = normalizeSku(line.sku);
   const matSku = normalizeSku(material.sku);
   if (lineSku && matSku && lineSku === matSku) return { score: 100, reason: 'מק״ט זהה' };
+  if (lineSku && materialVariantSkus(material).includes(lineSku)) return { score: 100, reason: 'מק״ט נוסף זהה' };
 
   const lineName = looseInvoiceName(line.name);
   const matName = looseInvoiceName(material.name);
