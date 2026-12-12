@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=603';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=603';
+import { resolvePortionRefs } from './portion-resolve.js?v=604';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=604';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=603';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=603';
-import { logAuditEvent } from './audit.js?v=603';
-import { markMetaDeleted } from './sync/id-map.js?v=603';
+} from './validators.js?v=604';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=604';
+import { logAuditEvent } from './audit.js?v=604';
+import { markMetaDeleted } from './sync/id-map.js?v=604';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=603';
+} from './sync/recipe-catalog-repair.js?v=604';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -2588,6 +2588,42 @@ export function sanitizeProcessedPricePerKg(value) {
   return n > 0 ? n : null;
 }
 
+/** שמן משקל של ליטר אחד (ברירת מחדל לשמן צמחי) */
+export const OIL_KG_PER_LITER = 0.92;
+
+/**
+ * כמה ק"ג שוקל ליטר אחד של החומר — רק לחומר שנקנה לפי ליטר (שמן).
+ * null = החומר נמדד בק"ג (ליטר נספר כק"ג, כמו קודם).
+ */
+export function sanitizeKgPerLiter(value) {
+  if (value == null || value === '') return null;
+  const n = Number(String(value).replace(',', '.'));
+  if (!Number.isFinite(n) || n < 0.3 || n > 2) return null;
+  return Math.round(n * 1000) / 1000;
+}
+
+/** מחיר לליטר לפי החשבונית — רק לחומר שנקנה לפי ליטר (האריזה בליטרים). */
+export function getMaterialPricePerLiter(mat) {
+  if (sanitizeKgPerLiter(mat?.kgPerLiter) == null) return null;
+  // באריזה של חומר לפי ליטר, packageWeightGrams = ליטרים × 1000 (מ"ל)
+  const perLiter = computePricePerKg(mat?.unitPrice, mat?.packageWeightGrams);
+  if (perLiter != null) return perLiter;
+  const unitPrice = Number(mat?.unitPrice) || 0;
+  return unitPrice > 0 ? unitPrice : null;
+}
+
+/** ליטר → ק"ג: מחיר לק"ג = מחיר לליטר ÷ משקל ליטר */
+export function pricePerKgFromPerLiter(perLiter, kgPerLiter) {
+  const p = Number(perLiter);
+  const d = sanitizeKgPerLiter(kgPerLiter);
+  if (!d || !Number.isFinite(p) || p <= 0) return null;
+  return Math.round((p / d) * 100) / 100;
+}
+
+/**
+ * מחיר הרכישה ליחידת משקל, כמו שהוזן (לחומר לפי ליטר — מחיר לליטר).
+ * להמרה לק"ג לחישוב עלות: getMaterialEffectivePricePerKg.
+ */
 export function getMaterialPurchasePricePerKg(mat) {
   const ppk = computePricePerKg(mat?.unitPrice, mat?.packageWeightGrams);
   if (ppk != null) return ppk;
@@ -2604,6 +2640,8 @@ export function getMaterialEffectivePricePerKg(mat) {
   if (isFreeMaterial(mat)) return 0;
   const processed = sanitizeProcessedPricePerKg(mat?.processedPricePerKg);
   if (processed != null) return processed;
+  const kgPerLiter = sanitizeKgPerLiter(mat?.kgPerLiter);
+  if (kgPerLiter != null) return pricePerKgFromPerLiter(getMaterialPricePerLiter(mat), kgPerLiter);
   return getMaterialPurchasePricePerKg(mat);
 }
 
@@ -2673,9 +2711,18 @@ export function computeIngredientLineCost(ing, mat) {
   const qty = Number(ing?.quantity) || 0;
   if (!mat || qty <= 0) return 0;
   const kind = ing.unitKind || normalizeRecipeUnitKind(ing.unit);
-  // A litre is billed as a kilo. At the densities in use here the gap is a few percent,
-  // while charging unitPrice per litre would be off by the size of the whole package.
+  // A litre is billed as a kilo — unless the material is bought by the litre (oil),
+  // then litres are converted to kg by its weight per litre.
   const rate = getMaterialEffectivePricePerKg(mat) ?? (Number(mat.unitPrice) || 0);
+  if (kind === 'l') {
+    const kgPerLiter = sanitizeKgPerLiter(mat?.kgPerLiter);
+    if (kgPerLiter != null) {
+      // בלי מחיר עיבוד — מחיר הליטר מהחשבונית ישירות (בלי עיגול כפול)
+      const processed = sanitizeProcessedPricePerKg(mat?.processedPricePerKg);
+      const perLiter = processed == null && !isFreeMaterial(mat) ? getMaterialPricePerLiter(mat) : null;
+      return roundQty(perLiter != null ? qty * perLiter : qty * kgPerLiter * rate);
+    }
+  }
   return roundQty(kind === 'g' ? (qty / 1000) * rate : qty * rate);
 }
 
@@ -4636,8 +4683,11 @@ export function buildSupplierUsageOrderRows(usageItems, { materials = [], suppli
     const packGrams = defaultOffer?.packageWeightGrams ?? mat?.packageWeightGrams ?? null;
     const packKg = packageWeightKgFromGrams(packGrams);
     const packUnits = packUnitsFromUsageQty(item.totalQty, packGrams);
-    const perKg = defaultOffer && item.unitKind !== 'l'
-      ? getMaterialEffectivePricePerKg(defaultOffer)
+    const literKg = item.unitKind === 'l' ? sanitizeKgPerLiter(defaultOffer?.kgPerLiter) : null;
+    const perKg = defaultOffer && (item.unitKind !== 'l' || literKg != null)
+      ? (literKg != null
+        ? Math.round((getMaterialEffectivePricePerKg(defaultOffer) ?? 0) * literKg * 100) / 100 // ₪ לליטר
+        : getMaterialEffectivePricePerKg(defaultOffer))
       : null;
     const estimatedCost = perKg != null && Number(item.totalQty) > 0
       ? Math.round(perKg * Number(item.totalQty) * 100) / 100
@@ -4956,7 +5006,7 @@ export async function findRawMaterialsByName(name, { excludeId = null } = {}) {
 
 export async function addRawMaterial({
   supplierCategoryId, name, unit, unitPrice, supplierId, packageWeightGrams,
-  processedPricePerKg, isFree,
+  processedPricePerKg, isFree, kgPerLiter,
   packagingKind, packUnitsCount, packProductsPerUnit,
   packLinkedProductId, packLinkedCategoryId,
   synonyms,
@@ -5007,6 +5057,7 @@ export async function addRawMaterial({
       ? null
       : sanitizeProcessedPricePerKg(processedPricePerKg),
     isFree: !simplePricing && !!isFree,
+    kgPerLiter: simplePricing ? null : sanitizeKgPerLiter(kgPerLiter),
     synonyms: sanitizeMaterialSynonyms(synonyms),
     allergens: sanitizeProductAllergenIds(allergens),
     barcode: codes[0] || null,
@@ -5033,7 +5084,7 @@ export async function addRawMaterial({
 }
 
 const COST_AFFECTING_MATERIAL_FIELDS = [
-  'unitPrice', 'packageWeightGrams', 'processedPricePerKg', 'isFree', 'name', 'synonyms', 'active',
+  'unitPrice', 'packageWeightGrams', 'processedPricePerKg', 'isFree', 'kgPerLiter', 'name', 'synonyms', 'active',
 ];
 
 export async function updateRawMaterial(id, patch) {
@@ -5059,6 +5110,7 @@ export async function updateRawMaterial(id, patch) {
     data.processedPricePerKg = sanitizeProcessedPricePerKg(data.processedPricePerKg);
   }
   if ('isFree' in data) data.isFree = !!data.isFree;
+  if ('kgPerLiter' in data) data.kgPerLiter = sanitizeKgPerLiter(data.kgPerLiter);
   if ('synonyms' in data) data.synonyms = sanitizeMaterialSynonyms(data.synonyms);
   if ('allergens' in data) data.allergens = sanitizeProductAllergenIds(data.allergens);
   if ('barcodes' in data || 'barcode' in data) {
