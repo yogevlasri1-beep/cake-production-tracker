@@ -2,19 +2,19 @@ import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight,
-} from '../kitchen-db.js?v=604';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=604';
-import { openModal, closeModal } from '../modal.js?v=604';
+} from '../kitchen-db.js?v=605';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=605';
+import { openModal, closeModal } from '../modal.js?v=605';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
   isUnknownInvoiceSupplier, proposeSupplierFromInvoice, collectMaterialUpgradeFromLine,
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
-  guessMaterialKindFromLine, priceBasisLabel,
-} from '../invoice-match.js?v=604';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=604';
-import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=604';
-import { requestAutoBackupNow } from '../backup-service.js?v=604';
+  guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate,
+} from '../invoice-match.js?v=605';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=605';
+import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=605';
+import { requestAutoBackupNow } from '../backup-service.js?v=605';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -523,7 +523,7 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=604');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=605');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
@@ -569,6 +569,20 @@ function renderMatchOptions(line, materials) {
   ].join('');
 }
 
+/** הצעת מחיר לק״ג לפני אישור — מה ייכנס לחומר אם מסמנים «עדכן מחיר» */
+function invoicePriceSuggestionHTML(line, mat) {
+  const plan = planInvoicePriceUpdate(line, mat);
+  if (!(plan.unitPrice > 0)) return '';
+  const pack = plan.packageWeightGrams || Number(mat.packageWeightGrams) || null;
+  const perKg = plan.perKg != null
+    ? `<strong>${formatMoney(plan.perKg)}/ק״ג</strong>${plan.explain ? ` (${escapeHtml(plan.explain)})` : ''}`
+    : '';
+  const stored = pack
+    ? `${formatMoney(plan.unitPrice)} לאריזה של ${formatKgWeight(pack / 1000)}`
+    : formatMoney(plan.unitPrice);
+  return `<div class="form-hint invoice-price-suggestion">מחיר מוצע: ${perKg}${perKg ? ' · ' : ''}יישמר: ${stored}</div>`;
+}
+
 function renderLineCard(line, idx, materials, suppliers) {
   const mat = materials.find((m) => Number(m.id) === Number(line.materialId));
   const options = renderMatchOptions(line, materials);
@@ -587,7 +601,8 @@ function renderLineCard(line, idx, materials, suppliers) {
         · ${escapeHtml(materialKindLabel(line.materialKind || guessMaterialKindFromLine(line)))}
       </div>
       ${mismatch ? `<div class="invoice-price-mismatch">מחיר לא תואם למה ששמור אצל הספק${line.price.direction === 'up' ? ' — עליית מחיר' : ''}</div>` : ''}
-      ${mat ? `<div class="form-hint">שמור אצלנו: ${formatMoney(mat.unitPrice)}${mat.packageWeightGrams ? ` / ${formatKgWeight(mat.packageWeightGrams / 1000)}` : ''}</div>` : ''}
+      ${mat ? `<div class="form-hint">שמור אצלנו: ${formatMoney(mat.unitPrice)}${mat.packageWeightGrams ? ` / ${formatKgWeight(mat.packageWeightGrams / 1000)}` : ''}${computePricePerKg(mat.unitPrice, mat.packageWeightGrams) != null ? ` · ${formatMoney(computePricePerKg(mat.unitPrice, mat.packageWeightGrams))}/ק״ג` : ''}</div>` : ''}
+      ${mat && mismatch ? invoicePriceSuggestionHTML(line, mat) : ''}
       <label class="form-hint">שיוך</label>
       <select class="invoice-match-select" data-idx="${idx}">${options}</select>
       ${mismatch ? `<label class="invoice-update-price-row"><input type="checkbox" class="invoice-update-price" data-idx="${idx}" ${line.updatePrice ? 'checked' : ''}> עדכן מחיר חומר גלם (יישמר בהיסטוריה)</label>` : ''}

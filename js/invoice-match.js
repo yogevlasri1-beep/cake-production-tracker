@@ -66,10 +66,21 @@ export function guessPriceBasis(line = {}) {
 
 export function extractPackageKgFromName(name) {
   const s = String(name || '');
-  const m = s.match(/(\d+(?:[.,]\d+)?)\s*(?:ק["״']?\s*ג|קילו|kg)/i);
-  if (!m) return null;
-  const n = Number(String(m[1]).replace(',', '.'));
-  return Number.isFinite(n) && n > 0 ? n : null;
+  const num = (raw) => {
+    const n = Number(String(raw).replace(',', '.'));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const kg = s.match(/(\d+(?:[.,]\d+)?)\s*(?:ק["״']?\s*ג|קילו|kg)/i);
+  if (kg) return num(kg[1]);
+  // ליטר — לחומר שנקנה לפי ליטר (שמן) האריזה נשמרת בליטרים
+  const liters = s.match(/(\d+(?:[.,]\d+)?)\s*(?:ליטר|ל['׳](?=\s|$)|lt?r?\b)/i);
+  if (liters) return num(liters[1]);
+  const grams = s.match(/(\d+(?:[.,]\d+)?)\s*(?:גרם|גר['׳]?|ג['׳](?=\s|$)|g(?:r|rams?)?\b)/i);
+  if (grams) {
+    const g = num(grams[1]);
+    return g ? Math.round((g / 1000) * 1000) / 1000 : null;
+  }
+  return null;
 }
 
 export function normalizeInvoicePriceBasis(basis) {
@@ -119,6 +130,41 @@ export function computeInvoicePricePreview(line = {}) {
     perKg: c.invoicePerKg,
     label: priceBasisLabel(c.basis),
   };
+}
+
+/**
+ * מה יישמר בחומר הגלם כשמעדכנים מחיר מחשבונית.
+ * המחיר לק״ג נשמר נכון גם כשהאריזה בחשבונית שונה מהאריזה השמורה:
+ * «קמח 25 ק״ג» ב-₪100 על חומר ששמור באריזה של 1 ק״ג → ₪4 לאריזה של 1 ק״ג (לא ₪100).
+ * @returns {{ unitPrice: number|null, packageWeightGrams?: number, perKg: number|null, explain: string }}
+ */
+export function planInvoicePriceUpdate(line = {}, material = {}) {
+  const c = invoiceComparablePrices(line, material);
+  const storedGrams = Number(material?.packageWeightGrams) > 0 ? Number(material.packageWeightGrams) : null;
+  const unitPrice = Number(line.unitPrice) || 0;
+  const how = c.basis === 'per_kg' || !c.packKg
+    ? ''
+    : `${roundMoney(unitPrice)} ÷ ${c.packKg}`;
+  if (c.invoicePerKg) {
+    if (storedGrams) {
+      return {
+        unitPrice: roundMoney(c.invoicePerKg * (storedGrams / 1000)),
+        perKg: c.invoicePerKg,
+        explain: how,
+      };
+    }
+    if (c.packKg) {
+      return {
+        unitPrice: c.invoicePackage,
+        packageWeightGrams: Math.round(c.packKg * 1000),
+        perKg: c.invoicePerKg,
+        explain: how,
+      };
+    }
+    return { unitPrice: c.invoicePerKg, perKg: c.invoicePerKg, explain: how };
+  }
+  // בלי משקל אריזה ידוע — מחיר האריזה כמו שהוא (כמו קודם)
+  return { unitPrice: c.invoicePackage || null, perKg: null, explain: '' };
 }
 
 export function compareInvoicePrice(line, material, { pct = 0.02, abs = 0.1 } = {}) {
