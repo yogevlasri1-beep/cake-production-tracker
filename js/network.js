@@ -1,5 +1,5 @@
-import { showToast } from './utils.js?v=626';
-import { isStandaloneApp } from './sw-register.js?v=626';
+import { showToast } from './utils.js?v=627';
+import { isStandaloneApp } from './sw-register.js?v=627';
 
 export async function pingServer(timeoutMs = 5000) {
   if (!navigator.onLine) {
