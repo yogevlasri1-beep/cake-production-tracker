@@ -1,4 +1,4 @@
-import { db, ValidationError } from './db.js?v=612';
+import { db, ValidationError } from './db.js?v=613';
 import {
   getRawMaterials,
   getSupplierCategories,
@@ -11,9 +11,9 @@ import {
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=612';
-import { localDateTimeISO, roundDecimal } from './utils.js?v=612';
-import { logAuditEvent } from './audit.js?v=612';
+} from './kitchen-db.js?v=613';
+import { localDateTimeISO, roundDecimal } from './utils.js?v=613';
+import { logAuditEvent } from './audit.js?v=613';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -25,7 +25,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=612');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=613');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
@@ -837,4 +837,32 @@ export async function applyStockCount({ rawMaterialId, countedQty, unit = '', cl
     });
   }
   return { delta, qtyOnHand: counted };
+}
+
+/** כמה ימים לפני התוקף מתריעים על חומר גלם במחסן */
+export const STOCK_EXPIRY_WARN_DAYS = 14;
+
+function isoDayNumber(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000) : null;
+}
+
+/**
+ * lots פתוחים במחסן שהתוקף שלהם עבר או מתקרב.
+ * @returns {Array<{ lot: object, daysLeft: number, status: 'expired'|'soon' }>}
+ */
+export function findExpiringStockLots(lots = [], today, days = STOCK_EXPIRY_WARN_DAYS) {
+  const t = isoDayNumber(today);
+  if (t == null) return [];
+  const out = [];
+  for (const lot of lots || []) {
+    if (!lot || lot.status === 'closed') continue;
+    if (!((Number(lot.qtyOnHand) || 0) > 0)) continue;
+    const e = isoDayNumber(sanitizeExpiryDate(lot.expiresAt));
+    if (e == null) continue;
+    const daysLeft = e - t;
+    if (daysLeft > days) continue;
+    out.push({ lot, daysLeft, status: daysLeft < 0 ? 'expired' : 'soon' });
+  }
+  return out.sort((a, b) => a.daysLeft - b.daysLeft);
 }

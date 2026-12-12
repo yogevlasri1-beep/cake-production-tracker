@@ -3,35 +3,35 @@ import {
   getProductionTotals, getTarget, getEntriesInRange, getProcessLogsForDate,
   getProcessLogsForMonth, getEntriesForCategory, getCategoryGroups,
   getActiveProductionRuns, deleteProductionEntryFully, getSetting,
-} from '../db.js?v=612';
+} from '../db.js?v=613';
 import {
   progressBar, pct, progressBadge, formatMoney, currentMonth, monthLabel,
   todayISO, formatDateHebrew, escapeHtml, formatDate, showToast, formatProductQuantity,
   wrapDateInputWithToday, bindTodayDateButtons,
   formatPortionCount, formatDecimal,
-} from '../utils.js?v=612';
-import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=612';
+} from '../utils.js?v=613';
+import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=613';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, mapGetById,
   compareReportProducts,
-} from '../calc.js?v=612';
-import { requestAutoBackupNow } from '../backup-service.js?v=612';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=612';
-import { findStaleOpenRuns, STALE_PRODUCT_RUN_DAYS, STALE_PROCESS_RUN_DAYS } from '../calc.js?v=612';
-import { listExpiryNotices } from '../process-materials.js?v=612';
-import { bindExpiryBanner, expiryBannerHTML } from './process-materials-ui.js?v=612';
+} from '../calc.js?v=613';
+import { requestAutoBackupNow } from '../backup-service.js?v=613';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=613';
+import { findStaleOpenRuns, STALE_PRODUCT_RUN_DAYS, STALE_PROCESS_RUN_DAYS } from '../calc.js?v=613';
+import { listExpiryNotices } from '../process-materials.js?v=613';
+import { bindExpiryBanner, expiryBannerHTML } from './process-materials-ui.js?v=613';
 import {
   computeHomeMaterialUsage,
   formatMaterialUsageQty,
-} from '../kitchen-db.js?v=612';
+} from '../kitchen-db.js?v=613';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
   dismissOrderReminderForCurrentWeek,
-} from '../order-reminder.js?v=612';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=612';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=612';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=612';
+} from '../order-reminder.js?v=613';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=613';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=613';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=613';
 
 function homeRunTitleParts(run, catMap, productMap, groupMap) {
   let targetName = 'תהליך';
@@ -100,6 +100,30 @@ function staleRunItemHTML({ run, isProcess, days }) {
               · <span class="home-stale-days">${days} ימים</span>${isProcess ? ' · חסר משקל אחרי עיבוד' : ''}</span>
             <button type="button" class="btn btn-primary btn-sm home-flow-open" data-run-id="${run.id}" data-run-date="${run.date}">פתח</button>
           </li>`;
+}
+
+/** חומרי גלם במחסן שהתוקף שלהם עבר או מתקרב */
+async function buildStockExpiryBanner(today) {
+  const { findExpiringStockLots, STOCK_EXPIRY_WARN_DAYS } = await import('../inventory-db.js?v=613');
+  const { db } = await import('../db.js?v=613');
+  if (!db.activeLots) return '';
+  const hits = findExpiringStockLots(await db.activeLots.toArray(), today);
+  if (!hits.length) return '';
+  const names = new Map((await db.rawMaterials.toArray()).map((m) => [Number(m.id), m.name]));
+  const expired = hits.filter((h) => h.status === 'expired').length;
+  const when = (h) => (h.daysLeft < 0 ? `פג לפני ${-h.daysLeft} ימים` : (h.daysLeft === 0 ? 'פג היום' : `עוד ${h.daysLeft} ימים`));
+  return `
+    <div class="card home-stock-expiry ${expired ? 'has-expired' : ''}">
+      <div class="card-title">🗓 תוקף חומרי גלם במחסן (${hits.length})</div>
+      <p class="form-hint" style="margin-top:0">פג תוקף, או יפוג בתוך ${STOCK_EXPIRY_WARN_DAYS} ימים. להשתמש קודם, או להוציא מהמחסן ולסמן «נגמר» בספירה.</p>
+      <ul class="home-stale-runs-list">${hits.slice(0, 6).map((h) => `
+        <li><strong>${escapeHtml(names.get(Number(h.lot.rawMaterialId)) || 'חומר')}</strong>
+          ${h.lot.packagingBatchNumber ? ` · lot <span dir="ltr">${escapeHtml(h.lot.packagingBatchNumber)}</span>` : ''}
+          · <span class="${h.status === 'expired' ? 'home-expired' : ''}">${when(h)}</span>
+          · ${escapeHtml(String(h.lot.qtyOnHand))} ${escapeHtml(h.lot.unit || '')}</li>`).join('')}
+      </ul>
+      ${hits.length > 6 ? `<p class="form-hint">ועוד ${hits.length - 6}…</p>` : ''}
+    </div>`;
 }
 
 function buildStaleRunsBanner(activeRuns) {
@@ -338,7 +362,7 @@ function productsForHomeCards(allProducts, byProduct) {
 
 async function pullProductionHistoryForHome() {
   try {
-    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=612');
+    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=613');
     await ensureProductionHistoryPull();
     return await pullRecentProductionHistory({ notify: true, force: false });
   } catch (err) {
@@ -749,6 +773,12 @@ export async function renderHome(container) {
   } catch (err) {
     console.warn('process expiry', err);
   }
+  let stockExpiryBanner = '';
+  try {
+    stockExpiryBanner = await buildStockExpiryBanner(todayISO());
+  } catch (err) {
+    console.warn('stock expiry', err);
+  }
   const materialsSection = buildMaterialsUsageSection(materialUsage, { isDay, periodLabel });
   const orderReminder = await getOrderReminderInfo();
   let duplicateWarning = null;
@@ -780,6 +810,7 @@ export async function renderHome(container) {
     </div>
 
     ${expiryBanner}
+    ${stockExpiryBanner}
     ${renderOrderReminderBannerHTML(orderReminder)}
     ${restoreModeWarning ? `<div class="card" style="border-color:var(--danger)"><p class="form-hint" style="color:var(--danger);margin:0;line-height:1.5"><strong>מצב שחזור.</strong> ${escapeHtml(restoreModeWarning)}</p></div>` : ''}
     ${duplicateWarning ? `<div class="card" style="border-color:var(--danger)"><p class="form-hint" style="color:var(--danger);margin:0;line-height:1.5"><strong>התראת תקלה.</strong> ${escapeHtml(duplicateWarning)}</p></div>` : ''}
@@ -865,7 +896,7 @@ export async function renderHome(container) {
 
   container.querySelector('[data-order-reminder-go]')?.addEventListener('click', async () => {
     sessionStorage.setItem('yitzurSupplierTab', 'order');
-    const { navigateToWorkspace } = await import('../app.js?v=612');
+    const { navigateToWorkspace } = await import('../app.js?v=613');
     navigateToWorkspace('suppliers', 'suppliers');
   });
   container.querySelector('[data-order-reminder-dismiss]')?.addEventListener('click', () => {
@@ -892,7 +923,7 @@ export async function renderHome(container) {
     if (btnOrCard.dataset.runDate) main.dataset.selectedDate = btnOrCard.dataset.runDate;
     main.dataset.view = 'run';
     main.dataset.runId = runId;
-    const { navigate } = await import('../app.js?v=612');
+    const { navigate } = await import('../app.js?v=613');
     navigate('process');
   };
 
@@ -917,7 +948,7 @@ export async function renderHome(container) {
   });
 
   document.getElementById('home-open-backup')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=612');
+    const { navigate } = await import('../app.js?v=613');
     navigate('backup');
   });
 

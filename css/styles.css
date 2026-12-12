@@ -15170,3 +15170,19 @@ details.card > summary.card-title {
 .count-lot { display: flex; align-items: center; gap: 6px; }
 .count-save-bar { position: sticky; bottom: 0; background: var(--card-bg, #fff); padding-top: 10px; }
 .invoice-duplicate-warning { background: #fef3c7; border: 1px solid #f59e0b; border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-weight: 600; color: #92400e; }
+
+/* ריקול מדומה */
+.recall-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.recall-kpis > div { border: 1px solid #dbe3ea; border-radius: 10px; padding: 8px; text-align: center; }
+.recall-kpis span { display: block; font-size: 0.78rem; color: #64748b; }
+.recall-kpis strong { font-size: 1.05rem; }
+.recall-kpis .recall-ok { background: #f0fdf4; border-color: #86efac; }
+.recall-kpis .recall-warn, p.recall-warn { color: #b45309; }
+.recall-kpis > div.recall-warn { background: #fffbeb; border-color: #fcd34d; }
+.recall-lot-list { display: grid; gap: 6px; max-height: 45vh; overflow: auto; }
+.recall-lot { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: start; border: 1px solid #dbe3ea; border-radius: 10px; background: #fff; padding: 8px 10px; cursor: pointer; }
+.recall-lot:hover { border-color: #38bdf8; }
+.recall-footer { display: flex; gap: 8px; flex-wrap: wrap; }
+@media print { .recall-kpis { grid-template-columns: repeat(6, 1fr); } }
+.home-stock-expiry.has-expired { border: 1px solid #fca5a5; }
+.home-expired { color: #b91c1c; font-weight: 700; }
