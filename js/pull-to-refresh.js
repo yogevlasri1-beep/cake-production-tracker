@@ -5,7 +5,7 @@
  */
 import {
   planPullToRefreshGesture,
-} from './sync/cloud-first.js?v=601';
+} from './sync/cloud-first.js?v=602';
 
 export const PTR_PULL_START_PX = 10;
 

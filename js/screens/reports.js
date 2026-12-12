@@ -11,34 +11,34 @@ import {
   getManagerShiftNotes, getManagerEmployees, getManagerResponsibilityAreas,
   getDepartmentCleaningLists, getDepartmentCleaningTasks, getTargets,
   getFlowAliasLookup, canonicalFlowIdForRun,
-} from '../db.js?v=601';
+} from '../db.js?v=602';
 import {
   todayISO, formatDate, formatDateHebrew, formatMoney, currentMonth,
   showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatDecimal, formatDuration, runDurationMs, stepDurationMs, formatDateTime, formatProductQuantity,
   addDaysISO,
-} from '../utils.js?v=601';
+} from '../utils.js?v=602';
 import {
   exportProductionExcel, exportProcessExcel, exportCombinedExcel,
   summarizeProcessLogs, monthRange, weekRange,
-} from '../export.js?v=601';
-import { openModal, closeModal } from '../modal.js?v=601';
+} from '../export.js?v=602';
+import { openModal, closeModal } from '../modal.js?v=602';
 import {
   renderSheetsStatusHTML, bindSheetsStatusEvents, exportReportToSheets,
   openSheetsSetupModal,
-} from '../sheets-flow.js?v=601';
-import { isSheetsConfigured } from '../google-sheets.js?v=601';
+} from '../sheets-flow.js?v=602';
+import { isSheetsConfigured } from '../google-sheets.js?v=602';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, productProductionCost,
   mapGetById, sortProductsForReport, compareReportProducts,
   productUnitCost, productLineValue, entryQuantityForProduct,
   metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT,
-} from '../calc.js?v=601';
-import { defaultColorForIndex } from '../chart.js?v=601';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=601';
-import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=601';
+} from '../calc.js?v=602';
+import { defaultColorForIndex } from '../chart.js?v=602';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=602';
+import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=602';
 import {
   getPurchaseCategories, getPurchaseItems, PURCHASE_STATUS_LABELS,
-} from '../purchasing-db.js?v=601';
+} from '../purchasing-db.js?v=602';
 
 const MANAGER_PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const MANAGER_TASK_STATUS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
