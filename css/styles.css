@@ -15118,3 +15118,14 @@ details.card > summary.card-title {
 .sku-table tr.is-recipe-default td { background: rgba(14, 165, 233, 0.08); }
 .sku-table tr.sku-row-newer td { background: rgba(234, 179, 8, 0.12); }
 .sku-newer-hint { color: #a16207; margin-top: 4px; }
+
+/* טבלת מק״טים במסך צר — כל מק״ט ככרטיס */
+@media (max-width: 640px) {
+  .sku-table thead { display: none; }
+  .sku-table, .sku-table tbody, .sku-table tr, .sku-table td { display: block; width: 100%; }
+  .sku-table tr { border: 1px solid var(--border, #dbe3ea); border-radius: 10px; padding: 6px 10px; margin-bottom: 8px; }
+  .sku-table td { display: flex; justify-content: space-between; gap: 10px; white-space: normal; border: 0; padding: 3px 0; }
+  .sku-table td[data-label]::before { content: attr(data-label); color: var(--text-muted, #64748b); font-size: 0.8rem; }
+  .sku-table td.sku-action-cell { justify-content: flex-end; padding-top: 6px; }
+  .sku-table td.sku-action-cell:empty { display: none; }
+}
