@@ -15206,3 +15206,7 @@ details.card > summary.card-title {
 .run-label-allergen-warn { color: #b45309; }
 .run-label-may { margin: 6px 0 10px; }
 .run-label-may summary { cursor: pointer; font-weight: 600; }
+
+/* ספר מתכונים A4 — תצוגה מקדימה */
+.recipe-book-a4-preview { background: #e2e8f0; border-radius: 12px; padding: 4px; }
+.recipe-book-a4-preview iframe { width: 100%; border: 0; display: block; background: #e2e8f0; }

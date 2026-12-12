@@ -34,21 +34,21 @@ import {
   materialMatchesSearch, getMaterialSynonyms, getMaterialEffectivePricePerKg, isFreeMaterial,
   sanitizeProcessedPricePerKg,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=618';
-import { getProducts, getProductsCatalogLayout } from '../db.js?v=618';
-import { parseRecipesFromDocxFile, buildRecipeBookHtml, buildRecipeBookTocHTML, renderRecipeBookItemHTML } from '../recipe-import.js?v=618';
-import { renderRecipesMachines } from '../recipes-machines.js?v=618';
-import { renderRecipesPortions } from '../recipes-portions.js?v=618';
-import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=618';
-import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=618';
-import { escapeHtml, showToast, formatMoney } from '../utils.js?v=618';
-import { openModal, closeModal } from '../modal.js?v=618';
-import { getCurrentUserRole } from '../auth.js?v=618';
-import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=618';
+} from '../kitchen-db.js?v=619';
+import { getProducts, getProductsCatalogLayout } from '../db.js?v=619';
+import { parseRecipesFromDocxFile } from '../recipe-import.js?v=619';
+import { renderRecipesMachines } from '../recipes-machines.js?v=619';
+import { renderRecipesPortions } from '../recipes-portions.js?v=619';
+import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=619';
+import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=619';
+import { escapeHtml, showToast, formatMoney } from '../utils.js?v=619';
+import { openModal, closeModal } from '../modal.js?v=619';
+import { getCurrentUserRole } from '../auth.js?v=619';
+import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=619';
 import {
   bindRecipeDragLists, bindCategoryDragList, bindCategoryGroupDragList,
-} from '../product-drag.js?v=618';
-import { defaultColorForIndex } from '../chart.js?v=618';
+} from '../product-drag.js?v=619';
+import { defaultColorForIndex } from '../chart.js?v=619';
 
 const EXPANDED_RECIPE_GROUPS_KEY = 'yitzurExpandedRecipeGroups';
 const EXPANDED_RECIPE_CATS_KEY = 'yitzurExpandedRecipeCategories';
@@ -1928,74 +1928,101 @@ function formatRecipeProductLinkLabel(recipe, productCatalog) {
 }
 
 async function renderRecipeBook(container, { groups, allSubs, productMap, productCatalog }) {
-  const [allRecipes, bakingProfiles] = await Promise.all([
+  container.innerHTML = '<div class="card"><p class="form-hint">מכין את ספר המתכונים…</p></div>';
+  const [allRecipes, bakingProfiles, book, { formatRecipeBookProductLinks }, { listRecipeVersions }] = await Promise.all([
     getRecipes(null),
     getBakingProfiles(),
+    import('../recipe-book-a4.js?v=619'),
+    import('../recipe-import.js?v=619'),
+    import('../kitchen-db.js?v=619'),
   ]);
   const profileMap = new Map(bakingProfiles.map((p) => [p.id, p]));
-  const details = await Promise.all(allRecipes.map((r) => getRecipe(r.id)));
+  const now = new Date();
+  const printedAt = `הודפס ${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+  const pages = await book.collectRecipeBookPages({
+    recipes: allRecipes,
+    groups,
+    subCategories: allSubs,
+    getRecipe,
+    listRecipeVersions,
+    profileMap,
+    productLinks: (r) => formatRecipeBookProductLinks(r, { productCatalog, productMap }),
+    printedAt,
+  });
+  const groupNames = [...new Set(pages.map((p) => p.group).filter(Boolean))];
+  const scope = container.dataset.recipeBookScope || 'all';
 
   container.innerHTML = `
     <div class="card">
       <div class="filter-row">
-        <div class="card-title" style="margin:0;flex:1">📖 ספר מתכונים</div>
+        <div class="card-title" style="margin:0;flex:1">📖 ספר מתכונים · A4</div>
         <button type="button" class="btn btn-secondary btn-sm" id="recipe-manage-btn">← חזרה</button>
-        <button type="button" class="btn btn-primary btn-sm" id="export-recipe-book">⬇️ HTML</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="print-recipe-book">🖨️</button>
+      </div>
+      <p class="form-hint">כל מתכון בעמוד A4 אחד. כמה גרסאות — עמודה לכל גרסה, ★ = ברירת המחדל. בהדפסה: גודל A4, «שוליים: ללא», ובלי כותרות עליונות/תחתונות.</p>
+      <div class="filter-row" style="gap:8px;flex-wrap:wrap">
+        <select id="recipe-book-scope" style="flex:1;min-width:180px">
+          <option value="all" ${scope === 'all' ? 'selected' : ''}>כל הספר (${pages.length} מתכונים + תוכן עניינים)</option>
+          ${groupNames.map((g) => `<option value="g:${escapeHtml(g)}" ${scope === `g:${g}` ? 'selected' : ''}>קבוצה: ${escapeHtml(g)}</option>`).join('')}
+          <optgroup label="מתכון בודד">
+            ${pages.map((p) => `<option value="r:${p.id}" ${scope === `r:${p.id}` ? 'selected' : ''}>${p.number}. ${escapeHtml(p.name)}</option>`).join('')}
+          </optgroup>
+        </select>
+        <button type="button" class="btn btn-primary btn-sm" id="print-recipe-book">🖨️ הדפס</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="export-recipe-book">⬇️ שמור קובץ</button>
       </div>
     </div>
-    <div class="card recipe-book-view" id="recipe-book-content">
-      ${buildRecipeBookTocHTML({ groups, subCategories: allSubs, recipes: allRecipes })}
-      ${groups.map((group) => {
-    const subs = allSubs.filter((s) => s.groupId === group.id);
-    const groupRecipes = allRecipes.filter((r) => subs.some((s) => s.id === r.categoryId) && !r.parentRecipeId);
-    if (!groupRecipes.length) return '';
-    return `
-        <section class="recipe-book-group">
-          <h2 class="recipe-book-group-title">${escapeHtml(group.name)}</h2>
-          ${subs.map((sub) => {
-      const subRecipes = groupRecipes.filter((r) => r.categoryId === sub.id);
-      if (!subRecipes.length) return '';
-      return `
-            <section class="recipe-book-sub">
-              <h3 class="recipe-book-sub-title">${escapeHtml(sub.name)}</h3>
-              ${subRecipes.map((r) => {
-        const detail = details.find((d) => d.id === r.id);
-        return renderRecipeBookItemHTML(r, detail, {
-          productCatalog,
-          productMap,
-          profileMap,
-        });
-      }).join('')}
-            </section>`;
-    }).join('')}
-        </section>`;
-  }).join('') || '<p class="form-hint">אין מתכונים</p>'}
-    </div>`;
+    <div class="recipe-book-a4-preview"><iframe id="recipe-book-frame" title="תצוגה מקדימה של ספר המתכונים"></iframe></div>`;
 
+  const pick = () => {
+    const v = container.dataset.recipeBookScope || 'all';
+    if (v.startsWith('g:')) return { list: pages.filter((p) => p.group === v.slice(2)), title: `ספר מתכונים — ${v.slice(2)}` };
+    if (v.startsWith('r:')) {
+      const p = pages.find((x) => String(x.id) === v.slice(2));
+      return { list: p ? [p] : [], title: p ? p.name : 'מתכון' };
+    }
+    return { list: pages, title: 'ספר מתכונים' };
+  };
+  const htmlFor = () => {
+    const { list, title } = pick();
+    return book.buildRecipeBookA4Document(list, { title });
+  };
+  const paint = () => {
+    const frame = document.getElementById('recipe-book-frame');
+    if (!frame) return;
+    frame.style.height = '300px';
+    frame.onload = () => {
+      const doc = frame.contentDocument;
+      if (!doc?.body) return;
+      const zoom = Math.min(1, (frame.clientWidth - 8) / 820);
+      doc.documentElement.style.zoom = String(zoom);
+      frame.style.height = `${Math.ceil((doc.body.scrollHeight + 40) * zoom)}px`;
+    };
+    frame.srcdoc = htmlFor();
+  };
+  paint();
+
+  document.getElementById('recipe-book-scope')?.addEventListener('change', (e) => {
+    container.dataset.recipeBookScope = e.target.value;
+    paint();
+  });
   document.getElementById('recipe-manage-btn')?.addEventListener('click', () => {
     delete container.dataset.recipeBook;
     renderRecipes(container);
   });
-  document.getElementById('print-recipe-book')?.addEventListener('click', () => window.print());
+  document.getElementById('print-recipe-book')?.addEventListener('click', () => book.printRecipeBookDocument(htmlFor()));
   document.getElementById('export-recipe-book')?.addEventListener('click', async () => {
-    const html = buildRecipeBookHtml({
-      groups,
-      subCategories: allSubs,
-      recipes: allRecipes,
-      recipeDetails: details,
-      productCatalog,
-      productMap,
-      profileMap,
-    });
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
+    const { title } = pick();
+    const file = new File([htmlFor()], `${title.replace(/[\\/:*?"<>|]+/g, '-')}.html`, { type: 'text/html' });
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title }); return; } catch (err) { if (err?.name === 'AbortError') return; }
+    }
+    const url = URL.createObjectURL(file);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'recipe-book.html';
+    a.download = file.name;
     a.click();
-    URL.revokeObjectURL(url);
-    showToast('הורד ✓');
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    showToast('הקובץ ירד ✓ — פותחים ומדפיסים או שומרים כ-PDF');
   });
 }
 
@@ -2639,9 +2666,9 @@ async function openIngredientMaterialInSuppliers(mat) {
     return;
   }
   try {
-    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=618');
+    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=619');
     requestOpenSupplierMaterial(mat.id);
-    const { navigateToWorkspace } = await import('../app.js?v=618');
+    const { navigateToWorkspace } = await import('../app.js?v=619');
     await navigateToWorkspace('suppliers', 'suppliers');
   } catch (err) {
     showToast(err.message || 'לא ניתן לפתוח בספקים');
