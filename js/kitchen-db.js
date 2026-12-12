@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=629';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=629';
+import { resolvePortionRefs } from './portion-resolve.js?v=630';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=630';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=629';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=629';
-import { logAuditEvent } from './audit.js?v=629';
-import { markMetaDeleted } from './sync/id-map.js?v=629';
+} from './validators.js?v=630';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=630';
+import { logAuditEvent } from './audit.js?v=630';
+import { markMetaDeleted } from './sync/id-map.js?v=630';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=629';
+} from './sync/recipe-catalog-repair.js?v=630';
 
 const DEFAULT_RECIPE_YIELD = 1;
 

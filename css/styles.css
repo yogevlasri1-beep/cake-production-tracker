@@ -15493,3 +15493,36 @@ body.kitchen-mode-open { overflow: hidden; }
 #main-content .pcat-image-btn { padding: 4px 8px; min-height: 0; font-size: 0.8rem; text-align: center; }
 #main-content .pcat-section-title { margin: 10px 4px 4px; }
 #main-content .pcat-category-title { margin: 6px 4px 4px; }
+
+/* ═════ דוחות — תצוגה צפופה (גרסה 630). להחזרה: למחוק את הבלוק הזה ═════
+   רק במסך הדוחות (#main-content[data-screen="reports"]). מילים לא נשברות. */
+#main-content[data-screen="reports"] { word-break: normal; overflow-wrap: normal; hyphens: none; }
+#main-content[data-screen="reports"] .report-section-collapse { padding: 10px 12px; margin-bottom: 8px; }
+#main-content[data-screen="reports"] .report-section-collapse-summary { margin-bottom: 0; }
+#main-content[data-screen="reports"] .report-section-collapse[open] > .report-section-collapse-summary { margin-bottom: 8px; }
+#main-content[data-screen="reports"] .report-section-collapse-body { padding-top: 0; }
+#main-content[data-screen="reports"] .tabs.tabs-wrap { padding: 3px; margin-bottom: 8px; gap: 3px; }
+#main-content[data-screen="reports"] .tabs.tabs-wrap .tab { padding: 6px 8px; font-size: 0.85rem; white-space: nowrap; flex: 1 0 auto; min-height: 0; }
+#main-content[data-screen="reports"] .report-dynamic-filters .form-group { margin-bottom: 6px; }
+#main-content[data-screen="reports"] .report-dynamic-filters label { margin-bottom: 3px; }
+#main-content[data-screen="reports"] .report-dynamic-filters input,
+#main-content[data-screen="reports"] .report-dynamic-filters select { padding: 8px 10px; min-height: 0; }
+#main-content[data-screen="reports"] .report-section-actions { padding: 6px; margin: 6px 0; }
+#main-content[data-screen="reports"] .report-section-actions .btn { padding: 8px 12px; min-height: 0; }
+#main-content[data-screen="reports"] .report-section-preview { margin-top: 6px; }
+#main-content[data-screen="reports"] .stats-block-label { margin-bottom: 5px; }
+#main-content[data-screen="reports"] .stat-grid { gap: 6px; margin-bottom: 8px; }
+#main-content[data-screen="reports"] .stat-box { padding: 8px 10px; }
+#main-content[data-screen="reports"] .report-section-preview .card { padding: 10px; margin-bottom: 8px; }
+#main-content[data-screen="reports"] .report-section-preview .card-title { margin-bottom: 6px; }
+#main-content[data-screen="reports"] .report-section-preview .form-hint,
+#main-content[data-screen="reports"] .report-section-preview .card > p { margin-bottom: 6px; line-height: 1.35; }
+#main-content[data-screen="reports"] .report-empty { padding: 8px; }
+#main-content[data-screen="reports"] .report-table th,
+#main-content[data-screen="reports"] .report-table td { padding: 6px 6px; }
+#main-content[data-screen="reports"] .report-flow-detail { padding: 6px 10px; margin-top: 8px; }
+#main-content[data-screen="reports"] .report-preview-heading { margin: 10px 0 6px; }
+/* קוביות הסיכום — שלוש בשורה, מספר קטן יותר */
+#main-content[data-screen="reports"] .stat-grid { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
+#main-content[data-screen="reports"] .stat-box .stat-value { font-size: 1.15rem; line-height: 1.2; white-space: nowrap; }
+#main-content[data-screen="reports"] .stat-box .stat-label { font-size: 0.78rem; line-height: 1.25; }

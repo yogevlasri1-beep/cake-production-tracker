@@ -1,9 +1,9 @@
 import {
   db, getCategories, getProducts, getSetting, setSetting,
   importProductionRows, importCatalogRows,
-} from './db.js?v=629';
-import { computeReportRows, roundMoney } from './calc.js?v=629';
-import { ValidationError } from './validators.js?v=629';
+} from './db.js?v=630';
+import { computeReportRows, roundMoney } from './calc.js?v=630';
+import { ValidationError } from './validators.js?v=630';
 
 const SETTINGS_KEY = 'googleSheets';
 const DEFAULT_TOKEN = 'yitzur2024';
