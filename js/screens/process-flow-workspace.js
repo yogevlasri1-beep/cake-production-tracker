@@ -1,6 +1,7 @@
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=623';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=623';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=623';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=624';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=624';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=624';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=624';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -11,8 +12,8 @@ import {
   processRemainingKg,
   removeProcessMaterial,
   updateProcessStep,
-} from '../process-materials.js?v=623';
-import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=623';
+} from '../process-materials.js?v=624';
+import { PROCESS_STEP_TYPES, expiryStatus, isProcessFlow } from '../process-materials-math.js?v=624';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -99,7 +100,7 @@ function groupFlows(flows, categories, groups) {
     buckets.get(key).flows.push(flow);
   }
   for (const bucket of buckets.values()) {
-    bucket.flows.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'he'));
+    bucket.flows.sort((a, b) => compareFlowsByCatalog(a, b));
   }
   return [...buckets.values()].sort((a, b) => a.order - b.order || a.label.localeCompare(b.label, 'he'));
 }

@@ -1,16 +1,17 @@
+import { compareProductsByCatalog } from './catalog-order.js?v=624';
 import {
   getPortionPresetsCatalog, updatePortionPresetLink, setPortionPresetCatalogOrder,
   PORTION_LINK_PRODUCT, PORTION_LINK_CATEGORY, PORTION_LINK_GROUP,
-} from './db.js?v=623';
+} from './db.js?v=624';
 import {
   formatRecipeQuantity, syncAllRecipePortionPresets, getRecipesCatalogLayout,
-} from './kitchen-db.js?v=623';
-import { defaultColorForIndex } from './chart.js?v=623';
-import { escapeHtml, showToast } from './utils.js?v=623';
-import { openModal, closeModal } from './modal.js?v=623';
+} from './kitchen-db.js?v=624';
+import { defaultColorForIndex } from './chart.js?v=624';
+import { escapeHtml, showToast } from './utils.js?v=624';
+import { openModal, closeModal } from './modal.js?v=624';
 
 function wirePortionIngredientsButtons(root, { onSaved } = {}) {
-  import('../portion-ingredients.js?v=623').then(({ bindPortionIngredientsButtons }) => {
+  import('../portion-ingredients.js?v=624').then(({ bindPortionIngredientsButtons }) => {
     bindPortionIngredientsButtons(root, { onSaved });
   }).catch((err) => {
     console.warn('portion-ingredients load failed', err);
@@ -92,7 +93,7 @@ function buildSelectedProductsSummaryHTML(productCatalog, selectedIds = []) {
   if (!ids.length) {
     return '<p class="form-hint portion-linked-products-empty">אין מוצרים משויכים</p>';
   }
-  ids.sort((a, b) => String(labels.get(a)?.name || a).localeCompare(String(labels.get(b)?.name || b), 'he'));
+  ids.sort((a, b) => compareProductsByCatalog(a, b, { id: (x) => x, name: (x) => labels.get(x)?.name || String(x) }));
   return `
     <ul class="portion-linked-products-list">
       ${ids.map((id) => {

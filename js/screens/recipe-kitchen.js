@@ -2,13 +2,14 @@
  * מתכונים — מצב מטבח (מסך מלא לטאבלט) ודף ליקוט יומי.
  * שום דבר כאן לא נשמר בדאטה: סימונים והכמויות לליקוט נשמרים רק במכשיר.
  */
+import { compareRecipesByCatalog } from '../catalog-order.js?v=624';
 import {
   getRecipe, getRecipes, getRecipeSubRecipes, formatRecipeQuantity,
   formatProcessParams, scaleFactorFromFlour, recipeScaleRatioForProductCount,
   recipeTotalWeightGrams, weightAfterBakeKg, pickListRecords, computePortionMaterialUsage,
-} from '../kitchen-db.js?v=623';
-import { escapeHtml, showToast } from '../utils.js?v=623';
-import { openModal, closeModal } from '../modal.js?v=623';
+} from '../kitchen-db.js?v=624';
+import { escapeHtml, showToast } from '../utils.js?v=624';
+import { openModal, closeModal } from '../modal.js?v=624';
 
 const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
@@ -154,7 +155,7 @@ ${result.categories.map((cat) => `<h2>${esc(cat.categoryName)}</h2><table>${cat.
 /** דף ליקוט: בוחרים כמה מנות מכל מתכון היום → רשימת חומרי גלם מסוכמת לפי ספק */
 export async function openRecipePickList() {
   const recipes = (await getRecipes(null)).filter((r) => !r.parentRecipeId)
-    .sort((a, b) => a.name.localeCompare(b.name, 'he'));
+    .sort((a, b) => compareRecipesByCatalog(a, b));
   const state = loadPick();
   openModal({
     title: '🧺 דף ליקוט להיום',
@@ -225,7 +226,7 @@ export async function openRecipePickList() {
   });
   document.getElementById('pick-print')?.addEventListener('click', async () => {
     if (!last) { showToast('בחרו קודם מתכונים'); return; }
-    const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=623');
+    const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=624');
     printRecipeBookDocument(pickPrintHTML(last.result, last.records));
   });
   recalc();

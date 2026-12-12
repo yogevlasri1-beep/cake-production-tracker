@@ -1,4 +1,5 @@
-import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=623';
+import { compareProductsByCatalog, compareCategoriesByCatalog, getCatalogOrder } from './catalog-order.js?v=624';
+import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=624';
 
 export { roundMoney };
 
@@ -107,7 +108,7 @@ export function metricsProductionValueBreakdown(metrics, productMap) {
       value,
     });
   }
-  rows.sort((a, b) => a.name.localeCompare(b.name, 'he') || a.productId - b.productId);
+  rows.sort((a, b) => compareProductsByCatalog(a, b, { id: (r) => r.productId, name: (r) => r.name }) || a.productId - b.productId);
   return { rows, totalValue: roundMoney(totalValue) };
 }
 
@@ -127,6 +128,10 @@ export function productProductionCost(product, byProduct) {
 
 /** סדר תצוגה בדוחות: קטגוריה (sortOrder) → מוצר (sortOrder) */
 export function compareReportProducts(a, b, categories = []) {
+  if (getCatalogOrder() && (a?.id != null || a?.name) && (b?.id != null || b?.name)) {
+    const c = compareProductsByCatalog(a, b);
+    if (c) return c;
+  }
   const catOrder = new Map(
     categories.map((c, i) => [Number(c.id), Number(c.sortOrder) || i + 1]),
   );
@@ -290,13 +295,13 @@ export function computeProcessSummary(processLogs, catMap) {
   for (const log of processLogs || []) {
     const key = `${log.categoryId}|${log.activity}`;
     if (!map[key]) {
-      map[key] = { category: catMap.get(log.categoryId) || '', activity: log.activity, qty: 0, count: 0 };
+      map[key] = { categoryId: log.categoryId, category: catMap.get(log.categoryId) || '', activity: log.activity, qty: 0, count: 0 };
     }
     const q = log.quantity > 0 ? Math.round(Number(log.quantity)) : 0;
     if (Number.isFinite(q)) map[key].qty += q;
     map[key].count += 1;
   }
-  return Object.values(map).sort((a, b) => a.category.localeCompare(b.category, 'he'));
+  return Object.values(map).sort((a, b) => compareCategoriesByCatalog(a, b, { id: (r) => r.categoryId, name: (r) => r.category }));
 }
 
 export function addDaysISO(iso, n) {
