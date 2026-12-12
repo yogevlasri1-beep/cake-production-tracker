@@ -3,35 +3,35 @@ import {
   getProductionTotals, getTarget, getEntriesInRange, getProcessLogsForDate,
   getProcessLogsForMonth, getEntriesForCategory, getCategoryGroups,
   getActiveProductionRuns, deleteProductionEntryFully, getSetting,
-} from '../db.js?v=617';
+} from '../db.js?v=618';
 import {
   progressBar, pct, progressBadge, formatMoney, currentMonth, monthLabel,
   todayISO, formatDateHebrew, escapeHtml, formatDate, showToast, formatProductQuantity,
   wrapDateInputWithToday, bindTodayDateButtons,
   formatPortionCount, formatDecimal,
-} from '../utils.js?v=617';
-import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=617';
+} from '../utils.js?v=618';
+import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=618';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, mapGetById,
   compareReportProducts,
-} from '../calc.js?v=617';
-import { requestAutoBackupNow } from '../backup-service.js?v=617';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=617';
-import { findStaleOpenRuns, STALE_PRODUCT_RUN_DAYS, STALE_PROCESS_RUN_DAYS } from '../calc.js?v=617';
-import { listExpiryNotices } from '../process-materials.js?v=617';
-import { bindExpiryBanner, expiryBannerHTML } from './process-materials-ui.js?v=617';
+} from '../calc.js?v=618';
+import { requestAutoBackupNow } from '../backup-service.js?v=618';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=618';
+import { findStaleOpenRuns, STALE_PRODUCT_RUN_DAYS, STALE_PROCESS_RUN_DAYS } from '../calc.js?v=618';
+import { listExpiryNotices } from '../process-materials.js?v=618';
+import { bindExpiryBanner, expiryBannerHTML } from './process-materials-ui.js?v=618';
 import {
   computeHomeMaterialUsage,
   formatMaterialUsageQty,
-} from '../kitchen-db.js?v=617';
+} from '../kitchen-db.js?v=618';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
   dismissOrderReminderForCurrentWeek,
-} from '../order-reminder.js?v=617';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=617';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=617';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=617';
+} from '../order-reminder.js?v=618';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=618';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=618';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=618';
 
 function homeRunTitleParts(run, catMap, productMap, groupMap) {
   let targetName = 'תהליך';
@@ -104,8 +104,8 @@ function staleRunItemHTML({ run, isProcess, days }) {
 
 /** חומרי גלם במחסן שהתוקף שלהם עבר או מתקרב */
 async function buildStockExpiryBanner(today) {
-  const { findExpiringStockLots, STOCK_EXPIRY_WARN_DAYS } = await import('../inventory-db.js?v=617');
-  const { db } = await import('../db.js?v=617');
+  const { findExpiringStockLots, STOCK_EXPIRY_WARN_DAYS } = await import('../inventory-db.js?v=618');
+  const { db } = await import('../db.js?v=618');
   if (!db.activeLots) return '';
   const hits = findExpiringStockLots(await db.activeLots.toArray(), today);
   if (!hits.length) return '';
@@ -126,8 +126,8 @@ async function buildStockExpiryBanner(today) {
     </div>`;
 }
 
-function buildStaleRunsBanner(activeRuns) {
-  const stale = findStaleOpenRuns(activeRuns);
+function buildStaleRunsBanner(activeRuns, days = { productDays: STALE_PRODUCT_RUN_DAYS, processDays: STALE_PROCESS_RUN_DAYS }) {
+  const stale = findStaleOpenRuns(activeRuns, Date.now(), days.productDays, days.processDays);
   if (!stale.length) return '';
   const products = stale.filter((x) => !x.isProcess);
   const materials = stale.filter((x) => x.isProcess);
@@ -137,7 +137,8 @@ function buildStaleRunsBanner(activeRuns) {
   return `
     <div class="card home-stale-runs">
       <div class="card-title">⏳ אצוות שנשארו פתוחות (${stale.length})</div>
-      <p class="form-hint" style="margin:0 0 4px">מוצר — יותר מ-${STALE_PRODUCT_RUN_DAYS} ימים · חומר בתהליך — יותר מ-${STALE_PROCESS_RUN_DAYS} ימים</p>
+      <p class="form-hint" style="margin:0 0 4px">מוצר — יותר מ-${days.productDays} ימים · חומר בתהליך — יותר מ-${days.processDays} ימים
+        <button type="button" class="btn btn-secondary btn-sm" id="home-stale-days-edit" style="margin-inline-start:6px">⚙️ שנה</button></p>
       <p class="form-hint" style="margin-top:0">אצווה פתוחה מקלקלת את זמני העבודה בדוחות. פותחים ולוחצים «✓ סיימתי את האצווה».</p>
       ${group('⚡ תזרימי מוצר', products)}
       ${group('🥣 חומרים בתהליך', materials)}
@@ -362,7 +363,7 @@ function productsForHomeCards(allProducts, byProduct) {
 
 async function pullProductionHistoryForHome() {
   try {
-    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=617');
+    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=618');
     await ensureProductionHistoryPull();
     return await pullRecentProductionHistory({ notify: true, force: false });
   } catch (err) {
@@ -765,7 +766,13 @@ export async function renderHome(container) {
     productMap,
     groupMap,
   );
-  const staleRunsBanner = buildStaleRunsBanner(activeRuns);
+  let staleDays;
+  try {
+    staleDays = await (await import('../db.js?v=618')).getStaleAlertDays();
+  } catch {
+    staleDays = undefined;
+  }
+  const staleRunsBanner = buildStaleRunsBanner(activeRuns, staleDays);
   const activeMaterialsSection = buildActiveMaterialsSection(activeRuns);
   let expiryBanner = '';
   try {
@@ -896,7 +903,7 @@ export async function renderHome(container) {
 
   container.querySelector('[data-order-reminder-go]')?.addEventListener('click', async () => {
     sessionStorage.setItem('yitzurSupplierTab', 'order');
-    const { navigateToWorkspace } = await import('../app.js?v=617');
+    const { navigateToWorkspace } = await import('../app.js?v=618');
     navigateToWorkspace('suppliers', 'suppliers');
   });
   container.querySelector('[data-order-reminder-dismiss]')?.addEventListener('click', () => {
@@ -923,7 +930,7 @@ export async function renderHome(container) {
     if (btnOrCard.dataset.runDate) main.dataset.selectedDate = btnOrCard.dataset.runDate;
     main.dataset.view = 'run';
     main.dataset.runId = runId;
-    const { navigate } = await import('../app.js?v=617');
+    const { navigate } = await import('../app.js?v=618');
     navigate('process');
   };
 
@@ -948,7 +955,7 @@ export async function renderHome(container) {
   });
 
   document.getElementById('home-open-backup')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=617');
+    const { navigate } = await import('../app.js?v=618');
     navigate('backup');
   });
 
@@ -967,6 +974,9 @@ export async function renderHome(container) {
 
   bindTodayDateButtons(container);
   bindExpiryBanner();
+  container.querySelector('#home-stale-days-edit')?.addEventListener('click', async () => {
+    (await import('./stale-days-ui.js?v=618')).openStaleDaysEditor({ onSaved: () => renderHome(container) });
+  });
   document.getElementById('home-date').addEventListener('change', (e) => {
     if (isDay) {
       container.dataset.homeDay = e.target.value;
