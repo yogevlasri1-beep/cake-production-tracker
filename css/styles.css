@@ -15109,3 +15109,12 @@ details.card > summary.card-title {
 .pf-quick-summary-name { font-weight: 700; font-size: 1.05rem; }
 .pf-quick-summary-meta { font-size: 0.85rem; color: var(--text-muted, #5b6475); margin-top: 2px; }
 .pf-flow-picker-summary { cursor: pointer; font-weight: 600; color: var(--primary); padding: 4px 0; }
+
+/* טבלת ספקים ומק״טים בפרופיל חומר גלם */
+.material-detail-sku-tables { margin-top: 14px; }
+.sku-supplier-table { margin-bottom: 12px; }
+.sku-supplier-name { font-weight: 700; margin: 6px 0 4px; }
+.sku-table td, .sku-table th { white-space: nowrap; font-size: 0.85rem; }
+.sku-table tr.is-recipe-default td { background: rgba(14, 165, 233, 0.08); }
+.sku-table tr.sku-row-newer td { background: rgba(234, 179, 8, 0.12); }
+.sku-newer-hint { color: #a16207; margin-top: 4px; }

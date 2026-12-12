@@ -17,7 +17,7 @@ import {
   buildMergedMaterialSynonyms, computePricePerKg,
   computePackagePrice, packageWeightKgFromGrams, packageWeightGramsFromKg, rawMaterialPricingFromPerKg,
   getMaterialPurchasePricePerKg, getMaterialEffectivePricePerKg, sanitizeProcessedPricePerKg,
-  sanitizeKgPerLiter, pricePerKgFromPerLiter, OIL_KG_PER_LITER,
+  sanitizeKgPerLiter, pricePerKgFromPerLiter, OIL_KG_PER_LITER, promoteSkuVariantToPrimary,
   getSupplierShortagesGrouped, addSupplierShortage, updateSupplierShortage, deleteSupplierShortage,
   clearDoneSupplierShortages, formatSupplierShortagesText,
   PACKAGING_KIND_CARTON, PACKAGING_KIND_PLASTIC,
@@ -42,24 +42,24 @@ import {
   sanitizeSkuVariants,
   findRawMaterialsByAlias,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=605';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=605';
-import { sanitizeProductId } from '../validators.js?v=605';
+} from '../kitchen-db.js?v=606';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=606';
+import { sanitizeProductId } from '../validators.js?v=606';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=605';
+} from '../supplier-import.js?v=606';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=605';
-import { openModal, closeModal } from '../modal.js?v=605';
-import { requestAutoBackupNow } from '../backup-service.js?v=605';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=605';
-import { openBarcodeScanner } from '../barcode-scan.js?v=605';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=605';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=605';
+} from '../utils.js?v=606';
+import { openModal, closeModal } from '../modal.js?v=606';
+import { requestAutoBackupNow } from '../backup-service.js?v=606';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=606';
+import { openBarcodeScanner } from '../barcode-scan.js?v=606';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=606';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=606';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -67,7 +67,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=605';
+} from '../order-reminder.js?v=606';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 const PENDING_MATERIAL_KEY = 'yitzurOpenSupplierMaterial';
@@ -232,7 +232,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=605');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=606');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -2127,6 +2127,100 @@ function offerUnitPriceFromInput(offer, rawValue, { simplePrice = false } = {}) 
   return pricing.unitPrice;
 }
 
+/** מיקום שורת מק״ט נוסף בתוך skuVariants של השורה (לפעולות) */
+function skuVariantIndexOf(offer, line) {
+  const key = `${String(line.sku || '').toLocaleLowerCase('he')}|${line.packageWeightGrams || ''}`;
+  return sanitizeSkuVariants(offer?.skuVariants)
+    .findIndex((v) => `${String(v.sku || '').toLocaleLowerCase('he')}|${v.packageWeightGrams || ''}` === key);
+}
+
+/**
+ * טבלה לכל ספק, שורה לכל מק״ט: מק״ט, שם בחשבונית, אריזה, מחיר, ₪/ק״ג, קנייה אחרונה.
+ * כשהמחיר האחרון שעודכן הוא של מק״ט שאינו ברירת המחדל — מציעים להפוך אותו.
+ */
+function renderMaterialSkuTablesHTML(offers, supMap, { simplePrice = false } = {}) {
+  if (simplePrice || !offers?.length) return '';
+  const bySupplier = new Map();
+  for (const o of offers) {
+    const key = o.supplierId ? String(o.supplierId) : 'none';
+    if (!bySupplier.has(key)) bySupplier.set(key, []);
+    bySupplier.get(key).push(o);
+  }
+  const fmtDate = (d) => (d ? formatDate(d) : '—');
+  const tables = [...bySupplier.entries()].map(([key, rows]) => {
+    const supplierName = key === 'none' ? 'ללא ספק' : (mapGetById(supMap, key) || '—');
+    const hasDefault = rows.some((o) => o.isRecipeDefault);
+    const body = rows.flatMap((o) => {
+      const lines = getMaterialSkuLines(o);
+      const literKg = sanitizeKgPerLiter(o.kgPerLiter);
+      const unitWord = literKg != null ? 'ליטר' : 'ק״ג';
+      const primaryDate = lines[0]?.lastPurchaseAt || '';
+      return lines.map((line) => {
+        const per = computePricePerKg(line.unitPrice, line.packageWeightGrams);
+        const pack = line.packageWeightGrams
+          ? (literKg != null ? `${line.packageWeightGrams / 1000} ליטר` : formatWeightGrams(line.packageWeightGrams))
+          : '—';
+        const isRecipe = line.primary && o.isRecipeDefault;
+        const newer = !line.primary && line.lastPurchaseAt && line.lastPurchaseAt > primaryDate;
+        const idx = line.primary ? -1 : skuVariantIndexOf(o, line);
+        const action = !line.primary && idx >= 0
+          ? `<button type="button" class="btn btn-sm ${newer ? 'btn-primary' : 'btn-secondary'} sku-promote" data-offer-id="${o.id}" data-index="${idx}">${newer ? 'הפוך לברירת מחדל' : 'לראשי'}</button>`
+          : (line.primary ? `<span class="form-hint">${isRecipe ? '★ במתכונים' : 'ראשי'}</span>` : '');
+        return `
+            <tr class="${isRecipe ? 'is-recipe-default' : ''}${newer ? ' sku-row-newer' : ''}">
+              <td>${escapeHtml(line.sku || '—')}</td>
+              <td>${escapeHtml(line.invoiceName || (line.primary ? o.name : '') || '—')}</td>
+              <td>${pack}</td>
+              <td>${(Number(line.unitPrice) || 0) > 0 ? formatMoney(line.unitPrice) : '—'}</td>
+              <td>${per != null ? `${formatMoney(per)}/${unitWord}` : '—'}${literKg != null && per != null ? `<br><span class="form-hint">${formatMoney(pricePerKgFromPerLiter(per, literKg))}/ק״ג</span>` : ''}</td>
+              <td>${fmtDate(line.lastPurchaseAt)}${line.lastInvoiceNumber ? `<br><span class="form-hint">חשבונית ${escapeHtml(line.lastInvoiceNumber)}</span>` : ''}</td>
+              <td>${action}</td>
+            </tr>`;
+      });
+    }).join('');
+    const suggest = rows.some((o) => {
+      const lines = getMaterialSkuLines(o);
+      const pd = lines[0]?.lastPurchaseAt || '';
+      return lines.some((l) => !l.primary && l.lastPurchaseAt && l.lastPurchaseAt > pd);
+    });
+    return `
+      <div class="sku-supplier-table">
+        <div class="sku-supplier-name">${escapeHtml(supplierName)}${hasDefault ? ' <span class="recipe-default-badge">★</span>' : ''}</div>
+        <div class="table-scroll">
+          <table class="data-table sku-table">
+            <thead><tr><th>מק״ט</th><th>שם בחשבונית</th><th>אריזה</th><th>מחיר</th><th>מחיר ליחידה</th><th>קנייה אחרונה</th><th></th></tr></thead>
+            <tbody>${body}</tbody>
+          </table>
+        </div>
+        ${suggest ? '<p class="form-hint sku-newer-hint">המחיר האחרון שנקנה הוא של מק״ט שאינו ברירת המחדל — אפשר להפוך אותו לברירת מחדל</p>' : ''}
+      </div>`;
+  }).join('');
+  return `
+      <div class="material-detail-sku-tables">
+        <h4 class="material-detail-subtitle">ספקים ומק״טים</h4>
+        ${tables}
+      </div>`;
+}
+
+function bindMaterialSkuTables(container, currentId) {
+  document.querySelectorAll('.sku-promote').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (btn.dataset.busy) return;
+      if (!confirm('להפוך את המק״ט הזה לראשי? המחיר שלו ייכנס למתכונים (נרשם בהיסטוריית המחירים).')) return;
+      btn.dataset.busy = '1';
+      try {
+        await promoteSkuVariantToPrimary(readId(btn.dataset.offerId), Number(btn.dataset.index));
+        showToast('המק״ט הפך לראשי ✓');
+        requestAutoBackupNow().catch(() => {});
+        await reopenMaterialDetailAfterChange(container, currentId);
+      } catch (e) {
+        delete btn.dataset.busy;
+        showToast(e.message || 'שגיאה');
+      }
+    });
+  });
+}
+
 function renderMaterialSupplierOffersTableHTML(offers, supMap, {
   currentId, simplePrice = false, showDefault = true,
 } = {}) {
@@ -2469,6 +2563,7 @@ async function openMaterialDetailModal(container, materialId) {
       <div class="form-group" style="margin-top:8px">
         <p class="form-hint" style="margin:0">מסומן כמנה — ערוך שיוך למוצר ומשקל בטופס העריכה</p>
       </div>` : ''}
+      ${renderMaterialSkuTablesHTML(offers, supMap, { simplePrice })}
       <div class="catalog-offers-section material-detail-offers">
         <h4 class="material-detail-subtitle">ספקים ומחירים</h4>
         ${renderMaterialSupplierOffersTableHTML(offers, supMap, {
@@ -2512,6 +2607,7 @@ async function openMaterialDetailModal(container, materialId) {
     }
   });
   bindMaterialSupplierOffersTable(container, offers, { currentId: mat.id, simplePrice });
+  bindMaterialSkuTables(container, mat.id);
   bindAddSupplierOfferForm(container, mat, { simplePrice, currentId: mat.id });
   document.getElementById('mat-detail-edit')?.addEventListener('click', () => {
     closeModal();
@@ -4337,7 +4433,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=605');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=606');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -4359,7 +4455,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=605');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=606');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -4377,7 +4473,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=605');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=606');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -4628,7 +4724,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=605');
+    const inv = await import('../inventory-db.js?v=606');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];

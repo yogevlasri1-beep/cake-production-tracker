@@ -1,14 +1,15 @@
-import { db } from './db.js?v=605';
+import { db } from './db.js?v=606';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
+  findMaterialSkuLineForInvoice, sanitizeSkuVariants, setSkuVariantPrice, recordInvoicePurchaseOnMaterial,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
-} from './kitchen-db.js?v=605';
+} from './kitchen-db.js?v=606';
 import {
   planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
-} from './invoice-match.js?v=605';
-import { todayISO } from './utils.js?v=605';
+} from './invoice-match.js?v=606';
+import { todayISO } from './utils.js?v=606';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -103,6 +104,8 @@ export async function applyInvoiceLine(line, {
   supplierCategoryId = null,
   updatePrice = false,
   categories = [],
+  invoiceDate = null,
+  invoiceNumber = null,
 } = {}) {
   const action = line?.action;
   if (!action || action === 'skip' || action === 'review') return { skipped: true };
@@ -161,7 +164,17 @@ export async function applyInvoiceLine(line, {
   patch.invoiceScannedAt = new Date().toISOString();
   if (Object.keys(patch).length) await updateRawMaterial(materialId, patch);
 
-  if (updatePrice) {
+  let variantPriceUpdated = null;
+  const skuHit = findMaterialSkuLineForInvoice(material, { sku: line.sku });
+  if (updatePrice && !skuHit.primary) {
+    // מק״ט נוסף (לא זה שבמתכונים) — מעדכנים את המחיר שלו בלבד
+    const variant = sanitizeSkuVariants(material.skuVariants)[skuHit.index];
+    const plan = planInvoicePriceUpdate(line, variant || {});
+    if (variant && Number(plan.unitPrice) > 0 && Math.abs(Number(plan.unitPrice) - (Number(variant.unitPrice) || 0)) > 0.05) {
+      await setSkuVariantPrice(materialId, skuHit.index, plan.unitPrice);
+      variantPriceUpdated = { index: skuHit.index, sku: variant.sku, unitPrice: plan.unitPrice };
+    }
+  } else if (updatePrice) {
     const fresh = (await db.rawMaterials.get(materialId)) || material;
     const stored = Number(fresh.unitPrice) || 0;
     if (simplePrice) {
@@ -177,5 +190,11 @@ export async function applyInvoiceLine(line, {
     }
   }
 
-  return { materialId, categoryId: catId, kind: resolved.kind };
+  try {
+    await recordInvoicePurchaseOnMaterial(materialId, {
+      sku: line.sku, invoiceName: line.name, date: invoiceDate, invoiceNumber,
+    });
+  } catch { /* פרטי קנייה — לא מפילים שמירה */ }
+
+  return { materialId, categoryId: catId, kind: resolved.kind, variantPriceUpdated };
 }
