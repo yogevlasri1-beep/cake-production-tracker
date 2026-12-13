@@ -1,15 +1,15 @@
-import { db } from './db.js?v=642';
+import { db } from './db.js?v=643';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
   findMaterialSkuLineForInvoice, sanitizeSkuVariants, setSkuVariantPrice, recordInvoicePurchaseOnMaterial,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
-} from './kitchen-db.js?v=642';
+} from './kitchen-db.js?v=643';
 import {
   planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, isNewSkuForMaterial,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
-} from './invoice-match.js?v=642';
-import { todayISO } from './utils.js?v=642';
+} from './invoice-match.js?v=643';
+import { todayISO } from './utils.js?v=643';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({

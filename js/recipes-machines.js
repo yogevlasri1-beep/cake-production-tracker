@@ -3,19 +3,16 @@ import {
   getProductionMachineFields, addProductionMachineField, updateProductionMachineField, deleteProductionMachineField,
   getProductionMachineAssignments, addProductionMachineAssignment, updateProductionMachineAssignment, deleteProductionMachineAssignment,
   MACHINE_MEASURE_WEIGHT, MACHINE_MEASURE_LENGTH, MACHINE_MEASURE_SPEED, MACHINE_UNIT_OPTIONS,
-  MACHINE_TARGET_PRODUCT, MACHINE_TARGET_CATEGORY, MACHINE_TARGET_GROUP,
-  getMachineMeasureLabel, getMachineUnitLabel, getRecipeForProduct,
-  countEffectiveMachineProducts,
-} from './kitchen-db.js?v=642';
-import { escapeHtml, showToast } from './utils.js?v=642';
-import { openModal, closeModal } from './modal.js?v=642';
+  MACHINE_MEASURE_TEXT, MACHINE_MEASURE_BOOL, MACHINE_MEASURE_KINDS,
+  MACHINE_TARGET_PRODUCT, MACHINE_TARGET_CATEGORY, MACHINE_TARGET_GROUP, MACHINE_TARGET_RECIPE,
+  getMachineMeasureLabel, getMachineUnitLabel, getRecipeForProduct, getRecipes,
+  countEffectiveMachineProducts, copyProductionMachineFields,
+} from './kitchen-db.js?v=643';
+import { escapeHtml, showToast } from './utils.js?v=643';
+import { openModal, closeModal } from './modal.js?v=643';
 
 function machineUnitOptionsHTML(measureKind, selected) {
-  const kind = measureKind === MACHINE_MEASURE_LENGTH
-    ? MACHINE_MEASURE_LENGTH
-    : measureKind === MACHINE_MEASURE_SPEED
-      ? MACHINE_MEASURE_SPEED
-      : MACHINE_MEASURE_WEIGHT;
+  const kind = MACHINE_UNIT_OPTIONS[measureKind] ? measureKind : MACHINE_MEASURE_WEIGHT;
   return (MACHINE_UNIT_OPTIONS[kind] || []).map((u) =>
     `<option value="${u.id}"${u.id === selected ? ' selected' : ''}>${escapeHtml(u.label)}</option>`).join('');
 }
@@ -28,7 +25,7 @@ function machineValueInputAttrs(field) {
   if (isMachineMeasureKind(field.measureKind, MACHINE_MEASURE_SPEED) && field.unit === 'ms') {
     return { step: '1', inputmode: 'numeric', placeholder: 'לדוגמה: 500' };
   }
-  if (isMachineMeasureKind(field.measureKind, MACHINE_MEASURE_SPEED)) {
+  if (isMachineMeasureKind(field.measureKind, MACHINE_MEASURE_SPEED) && field.unit === 's') {
     return { step: '0.001', inputmode: 'decimal', placeholder: 'לדוגמה: 1.5' };
   }
   return { step: '0.001', inputmode: 'decimal', placeholder: 'ערך' };
@@ -96,7 +93,7 @@ function renderMachineFieldRow(field) {
     <div class="machine-field-row list-item" data-field-id="${field.id}">
       <div class="list-item-info">
         <div class="list-item-name">${escapeHtml(field.name)}</div>
-        <div class="list-item-meta">${escapeHtml(getMachineMeasureLabel(field.measureKind))} · ${escapeHtml(getMachineUnitLabel(field.measureKind, field.unit))}</div>
+        <div class="list-item-meta">${escapeHtml(getMachineMeasureLabel(field.measureKind))}${[MACHINE_MEASURE_TEXT, MACHINE_MEASURE_BOOL].includes(field.measureKind) ? '' : ` · ${escapeHtml(getMachineUnitLabel(field.measureKind, field.unit))}`}</div>
       </div>
       <div class="list-item-actions">
         <button type="button" class="btn btn-secondary btn-sm machine-edit-field" data-id="${field.id}" title="ערוך">✏️</button>
@@ -105,7 +102,24 @@ function renderMachineFieldRow(field) {
     </div>`;
 }
 
-function buildAssignmentTargetPickHTML(targetType, productCatalog, assignment, excludeTargets) {
+function buildRecipeSelectHTML(recipes, selectedId, { excludeIds = [] } = {}) {
+  const excluded = new Set(excludeIds.map(Number));
+  const parts = ['<option value="">בחר מתכון...</option>'];
+  for (const r of (recipes || []).filter((x) => !x.parentRecipeId).sort((a, b) => a.name.localeCompare(b.name, 'he'))) {
+    if (excluded.has(r.id)) continue;
+    parts.push(`<option value="${r.id}"${Number(selectedId) === r.id ? ' selected' : ''}>${escapeHtml(r.name)}</option>`);
+  }
+  return parts.join('');
+}
+
+function buildAssignmentTargetPickHTML(targetType, productCatalog, assignment, excludeTargets, recipes = []) {
+  if (targetType === MACHINE_TARGET_RECIPE) {
+    return `
+      <div class="form-group">
+        <label for="machine-assignment-recipe">מתכון</label>
+        <select id="machine-assignment-recipe">${buildRecipeSelectHTML(recipes, assignment?.recipeId, { excludeIds: excludeTargets.recipeIds })}</select>
+      </div>`;
+  }
   if (targetType === MACHINE_TARGET_GROUP) {
     return `
       <div class="form-group">
@@ -132,22 +146,23 @@ function collectExcludedTargets(assignments, editingId) {
   const groupIds = [];
   const categoryIds = [];
   const productIds = [];
+  const recipeIds = [];
   for (const row of assignments) {
     if (editingId && row.id === editingId) continue;
-    if (row.targetType === MACHINE_TARGET_GROUP) groupIds.push(row.categoryGroupId);
+    if (row.targetType === MACHINE_TARGET_RECIPE) recipeIds.push(row.recipeId);
+    else if (row.targetType === MACHINE_TARGET_GROUP) groupIds.push(row.categoryGroupId);
     else if (row.targetType === MACHINE_TARGET_CATEGORY) categoryIds.push(row.categoryId);
     else productIds.push(row.productId);
   }
-  return { groupIds, categoryIds, productIds };
+  return { groupIds, categoryIds, productIds, recipeIds };
 }
 
 function renderAssignmentRow(row) {
-  const fieldCells = row.fields.map((f) => {
-    const val = f.value != null && f.value !== '' ? f.value : '—';
-    return `<td><span class="machine-assignment-val">${escapeHtml(String(val))}</span> <span class="machine-assignment-unit">${escapeHtml(f.unitLabel)}</span></td>`;
-  }).join('');
+  const fieldCells = row.fields.map((f) => `<td><span class="machine-assignment-val">${escapeHtml(f.valueText ?? '—')}</span></td>`).join('');
   let recipeLine = '';
-  if (row.targetType === MACHINE_TARGET_PRODUCT) {
+  if (row.targetType === MACHINE_TARGET_RECIPE) {
+    recipeLine = '<span class="form-hint">📖 מוצג בדף המתכון</span>';
+  } else if (row.targetType === MACHINE_TARGET_PRODUCT) {
     recipeLine = row.recipeName
       ? `<span class="machine-assignment-recipe">📖 ${escapeHtml(row.recipeName)}</span>`
       : '<span class="form-hint">ללא מתכון משויך</span>';
@@ -209,33 +224,19 @@ function openMachineForm(container, { machine, onSaved }) {
 }
 
 function openMachineFieldForm({ machineId, field, onSaved }) {
-  const measureKind = field?.measureKind || MACHINE_MEASURE_WEIGHT;
-  const weightChecked = isMachineMeasureKind(measureKind, MACHINE_MEASURE_WEIGHT);
-  const lengthChecked = isMachineMeasureKind(measureKind, MACHINE_MEASURE_LENGTH);
-  const speedChecked = isMachineMeasureKind(measureKind, MACHINE_MEASURE_SPEED);
+  const measureKind = field?.measureKind || MACHINE_MEASURE_LENGTH;
   openModal({
     title: field ? 'עריכת פרמטר' : 'פרמטר חדש',
     bodyHTML: `
       <div class="form-group">
         <label for="machine-field-name">שם פרמטר</label>
-        <input type="text" id="machine-field-name" maxlength="80" placeholder="לדוגמה: עובי בצק / מהירות סיבוב" value="${escapeHtml(field?.name || '')}">
+        <input type="text" id="machine-field-name" maxlength="80" placeholder="לדוגמה: עובי כניסה / מדרגת רידוד / רוחב סכינים" value="${escapeHtml(field?.name || '')}">
       </div>
       <div class="form-group">
-        <label>סוג מדידה</label>
-        <div class="machine-measure-row">
-          <label class="checkbox-label">
-            <input type="radio" name="machine-field-measure" value="${MACHINE_MEASURE_WEIGHT}" ${weightChecked ? 'checked' : ''}>
-            משקל
-          </label>
-          <label class="checkbox-label">
-            <input type="radio" name="machine-field-measure" value="${MACHINE_MEASURE_LENGTH}" ${lengthChecked ? 'checked' : ''}>
-            אורך
-          </label>
-          <label class="checkbox-label">
-            <input type="radio" name="machine-field-measure" value="${MACHINE_MEASURE_SPEED}" ${speedChecked ? 'checked' : ''}>
-            מהירות
-          </label>
-        </div>
+        <label for="machine-field-measure">סוג נתון</label>
+        <select id="machine-field-measure">
+          ${MACHINE_MEASURE_KINDS.map((k) => `<option value="${k.id}"${k.id === measureKind ? ' selected' : ''}>${escapeHtml(k.label)}</option>`).join('')}
+        </select>
       </div>
       <div class="form-group">
         <label for="machine-field-unit">יחידה</label>
@@ -247,21 +248,21 @@ function openMachineFieldForm({ machineId, field, onSaved }) {
   });
 
   const syncUnits = () => {
-    const kind = document.querySelector('input[name="machine-field-measure"]:checked')?.value || MACHINE_MEASURE_WEIGHT;
+    const kind = document.getElementById('machine-field-measure')?.value || MACHINE_MEASURE_WEIGHT;
     const sel = document.getElementById('machine-field-unit');
     if (!sel) return;
     const current = sel.value;
     sel.innerHTML = machineUnitOptionsHTML(kind, current);
     if (![...sel.options].some((o) => o.value === current)) sel.selectedIndex = 0;
+    sel.closest('.form-group').hidden = sel.options.length <= 1;
   };
-  document.querySelectorAll('input[name="machine-field-measure"]').forEach((el) => {
-    el.addEventListener('change', syncUnits);
-  });
+  document.getElementById('machine-field-measure')?.addEventListener('change', syncUnits);
+  syncUnits();
 
   document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
   document.getElementById('save-machine-field-form')?.addEventListener('click', async () => {
     const name = document.getElementById('machine-field-name')?.value;
-    const measureKind = document.querySelector('input[name="machine-field-measure"]:checked')?.value;
+    const measureKind = document.getElementById('machine-field-measure')?.value;
     const unit = document.getElementById('machine-field-unit')?.value;
     try {
       if (field?.id) {
@@ -282,11 +283,26 @@ function assignmentValuesFormHTML(fields, valueMap = {}) {
   if (!fields.length) return '<p class="form-hint">הוסף פרמטרים למכונה לפני שיוך מוצרים</p>';
   return fields.map((f) => {
     const attrs = machineValueInputAttrs(f);
+    const v = valueMap[f.id];
+    const label = `<label>${escapeHtml(f.name)} <span class="form-hint">(${escapeHtml(getMachineMeasureLabel(f.measureKind))}${![MACHINE_MEASURE_TEXT, MACHINE_MEASURE_BOOL].includes(f.measureKind) ? ` · ${escapeHtml(getMachineUnitLabel(f.measureKind, f.unit))}` : ''})</span></label>`;
+    let input;
+    if (f.measureKind === MACHINE_MEASURE_BOOL) {
+      input = `<select class="machine-assignment-value-input" data-field-id="${f.id}">
+        <option value="">—</option>
+        <option value="1"${v != null && Number(v) === 1 ? ' selected' : ''}>כן</option>
+        <option value="0"${v != null && Number(v) === 0 ? ' selected' : ''}>לא</option>
+      </select>`;
+    } else if (f.measureKind === MACHINE_MEASURE_TEXT) {
+      input = `<input type="text" class="machine-assignment-value-input" data-field-id="${f.id}" maxlength="120"
+        value="${v != null ? escapeHtml(String(v)) : ''}" placeholder="לדוגמה: סכין משוננת">`;
+    } else {
+      input = `<input type="number" class="machine-assignment-value-input" data-field-id="${f.id}" step="${attrs.step}" inputmode="${attrs.inputmode}"
+        value="${v != null ? escapeHtml(String(v)) : ''}" placeholder="${escapeHtml(attrs.placeholder)}">`;
+    }
     return `
     <div class="form-group machine-value-field" data-field-id="${f.id}">
-      <label>${escapeHtml(f.name)} <span class="form-hint">(${escapeHtml(getMachineMeasureLabel(f.measureKind))} · ${escapeHtml(getMachineUnitLabel(f.measureKind, f.unit))})</span></label>
-      <input type="number" class="machine-assignment-value-input" data-field-id="${f.id}" step="${attrs.step}" inputmode="${attrs.inputmode}"
-        value="${valueMap[f.id] != null ? escapeHtml(String(valueMap[f.id])) : ''}" placeholder="${escapeHtml(attrs.placeholder)}">
+      ${label}
+      ${input}
     </div>`;
   }).join('');
 }
@@ -301,7 +317,7 @@ function readAssignmentValuesFromForm() {
   return values;
 }
 
-function openAssignmentForm({ machineId, fields, productCatalog, assignment, assignments = [], onSaved }) {
+function openAssignmentForm({ machineId, fields, productCatalog, recipes = [], assignment, assignments = [], onSaved }) {
   const valueMap = {};
   if (assignment) {
     for (const f of assignment.fields) valueMap[f.id] = f.value;
@@ -327,9 +343,13 @@ function openAssignmentForm({ machineId, fields, productCatalog, assignment, ass
             <input type="radio" name="machine-assignment-target-type" value="${MACHINE_TARGET_PRODUCT}"${targetType === MACHINE_TARGET_PRODUCT ? ' checked' : ''}>
             מוצר
           </label>
+          <label class="baking-scope-type-option">
+            <input type="radio" name="machine-assignment-target-type" value="${MACHINE_TARGET_RECIPE}"${targetType === MACHINE_TARGET_RECIPE ? ' checked' : ''}>
+            מתכון
+          </label>
         </div>
       </div>
-      <div id="machine-assignment-target-pick">${buildAssignmentTargetPickHTML(targetType, productCatalog, assignment, excludeTargets)}</div>
+      <div id="machine-assignment-target-pick">${buildAssignmentTargetPickHTML(targetType, productCatalog, assignment, excludeTargets, recipes)}</div>
       <div id="machine-assignment-scope-hint" class="form-hint" style="margin-bottom:10px"></div>
       ${assignmentValuesFormHTML(fields, valueMap)}`,
     footerHTML: `
@@ -348,6 +368,8 @@ function openAssignmentForm({ machineId, fields, productCatalog, assignment, ass
       hint.textContent = 'כל המוצרים בקטגוריה כללית יקבלו את הערכים שהוגדרו';
     } else if (type === MACHINE_TARGET_CATEGORY) {
       hint.textContent = 'כל המוצרים בקטגוריה יקבלו את הערכים שהוגדרו';
+    } else if (type === MACHINE_TARGET_RECIPE) {
+      hint.textContent = 'ההגדרות יופיעו בדף המתכון. מתכון גובר על מוצר, מוצר על קטגוריה.';
     } else {
       hint.textContent = '';
     }
@@ -358,7 +380,7 @@ function openAssignmentForm({ machineId, fields, productCatalog, assignment, ass
     const pick = document.getElementById('machine-assignment-target-pick');
     if (!pick) return;
     const pickAssignment = assignment && assignment.targetType === type ? assignment : null;
-    pick.innerHTML = buildAssignmentTargetPickHTML(type, productCatalog, pickAssignment, excludeTargets);
+    pick.innerHTML = buildAssignmentTargetPickHTML(type, productCatalog, pickAssignment, excludeTargets, recipes);
     if (type === MACHINE_TARGET_PRODUCT) {
       document.getElementById('machine-assignment-product')?.addEventListener('change', updateRecipeHint);
       updateRecipeHint();
@@ -394,7 +416,9 @@ function openAssignmentForm({ machineId, fields, productCatalog, assignment, ass
     const type = getSelectedTargetType();
     const values = readAssignmentValuesFromForm();
     const target = { targetType: type };
-    if (type === MACHINE_TARGET_GROUP) {
+    if (type === MACHINE_TARGET_RECIPE) {
+      target.recipeId = document.getElementById('machine-assignment-recipe')?.value;
+    } else if (type === MACHINE_TARGET_GROUP) {
       target.categoryGroupId = document.getElementById('machine-assignment-group')?.value;
     } else if (type === MACHINE_TARGET_CATEGORY) {
       target.categoryId = document.getElementById('machine-assignment-category')?.value;
@@ -422,14 +446,17 @@ async function renderMachineDetail(container, machineId, productCatalog, rerende
     delete container.dataset.machineDetailId;
     return rerender();
   }
-  const [fields, assignments] = await Promise.all([
+  const [fields, assignments, recipes, machines] = await Promise.all([
     getProductionMachineFields(machineId),
     getProductionMachineAssignments(machineId, { productCatalog }),
+    getRecipes(),
+    getProductionMachines(),
   ]);
+  const otherMachines = machines.filter((m) => m.id !== Number(machineId));
 
   const tableHead = fields.length
     ? `<tr><th>שיוך / מתכון</th>${fields.map((f) =>
-      `<th>${escapeHtml(f.name)}<br><span class="machine-col-unit">${escapeHtml(getMachineUnitLabel(f.measureKind, f.unit))}</span></th>`).join('')}<th></th></tr>`
+      `<th>${escapeHtml(f.name)}</th>`).join('')}<th></th></tr>`
     : '';
 
   container.innerHTML = `
@@ -450,7 +477,12 @@ async function renderMachineDetail(container, machineId, productCatalog, rerende
         <h2>פרמטרים למכונה</h2>
         <button type="button" class="btn btn-primary btn-sm" id="machine-add-field">+ פרמטר</button>
       </div>
-      <p class="form-hint">הגדר שדות כמו עובי בצק, אורך מוצר, רוחב — ובחר לכל אחד משקל (ק"ג/גרם) או אורך (מ"מ/ס"מ)</p>
+      <p class="form-hint">שדה = שם + סוג נתון: אורך / עובי (מ"מ, ס"מ, מטר), מהירות (מדרגה, סל"ד, מטר לדקה, יחידות לדקה, %), מספר, משקל, זמן, טמפרטורה, טקסט או כן/לא.</p>
+      ${otherMachines.length ? `
+      <div class="machine-copy-row">
+        <select id="machine-copy-from"><option value="">📋 העתק פרמטרים ממכונה אחרת…</option>${otherMachines.map((m) => `<option value="${m.id}">${escapeHtml(m.name)}</option>`).join('')}</select>
+        <button type="button" class="btn btn-secondary btn-sm" id="machine-copy-fields">העתק</button>
+      </div>` : ''}
       ${fields.length
     ? `<div class="machine-field-list">${fields.map(renderMachineFieldRow).join('')}</div>`
     : '<p class="form-hint machine-empty">אין פרמטרים — הוסף פרמטר ראשון</p>'}
@@ -461,7 +493,7 @@ async function renderMachineDetail(container, machineId, productCatalog, rerende
         <h2>שיוכים</h2>
         <button type="button" class="btn btn-primary btn-sm" id="machine-add-assignment"${fields.length ? '' : ' disabled'}>+ שיוך</button>
       </div>
-      <p class="form-hint">שייך קטגוריה כללית, קטגוריה או מוצר בודד — כל המוצרים בטווח יקבלו את הערכים</p>
+      <p class="form-hint">כל שורה = פרופיל: ערכי המכונה לקטגוריה כללית, קטגוריה, מוצר או מתכון. בדף המתכון מוצג הפרופיל הכי ספציפי: מתכון › מוצר › קטגוריה › קטגוריה כללית.</p>
       ${assignments.length && fields.length ? `
       <div class="machine-assignment-table-wrap">
         <table class="machine-assignment-table">
@@ -493,6 +525,17 @@ async function renderMachineDetail(container, machineId, productCatalog, rerende
   document.getElementById('machine-add-field')?.addEventListener('click', () => {
     openMachineFieldForm({ machineId, onSaved: rerender });
   });
+  document.getElementById('machine-copy-fields')?.addEventListener('click', async () => {
+    const from = Number(document.getElementById('machine-copy-from')?.value);
+    if (!from) { showToast('בחר מכונה להעתקה'); return; }
+    try {
+      const n = await copyProductionMachineFields(machineId, from);
+      showToast(n ? `הועתקו ${n} פרמטרים ✓` : 'כל הפרמטרים כבר קיימים');
+      rerender();
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
+  });
   container.querySelectorAll('.machine-edit-field').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const field = fields.find((f) => f.id === Number(btn.dataset.id));
@@ -516,6 +559,7 @@ async function renderMachineDetail(container, machineId, productCatalog, rerende
       machineId,
       fields,
       productCatalog,
+      recipes,
       assignments,
       onSaved: rerender,
     });
@@ -528,6 +572,7 @@ async function renderMachineDetail(container, machineId, productCatalog, rerende
           machineId,
           fields,
           productCatalog,
+          recipes,
           assignment: row,
           assignments,
           onSaved: rerender,
@@ -572,7 +617,7 @@ export async function renderRecipesMachines(container, { productCatalog }) {
   container.innerHTML = `
     <div class="card machine-station-intro">
       <div class="card-title">מכונות יצור</div>
-      <p class="form-hint" style="margin:0">הגדר מכונות (למשל רונדו ליין), פרמטרים לכל מכונה, ושייך קטגוריה כללית, קטגוריה או מוצר עם הערכים שלהם. מתכון משויך למוצר יתווסף אוטומטית.</p>
+      <p class="form-hint" style="margin:0">הגדר מכונות (למשל רונדו ליין) ופרמטרים לכל מכונה, ובנה פרופיל ערכים לקטגוריה כללית, קטגוריה, מוצר או מתכון. ההגדרות מופיעות בדף המתכון.</p>
     </div>
     <div class="card machine-list-card">
       <div class="section-header">
