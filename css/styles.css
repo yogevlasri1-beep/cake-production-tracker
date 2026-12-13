@@ -15680,3 +15680,10 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .ss-toolbar .ss-close{background:#fff;color:#17603a;border:0;font-weight:700}
 .ss-toolbar .ss-link,.ss-toolbar .ss-export{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35)}
 .ss-toolbar .ss-link:hover,.ss-toolbar .ss-export:hover{background:rgba(255,255,255,.26)}
+
+/* מכונות — פרופילים בדף מתכון + העתקת פרמטרים */
+.recipe-machine { margin: 6px 0 10px; }
+.recipe-machine-head { margin-bottom: 4px; }
+.machine-copy-row { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; }
+.machine-copy-row select { flex: 1; min-width: 0; }
+.machine-copy-row .btn { width: auto; }

@@ -2,7 +2,7 @@
  * אותו מזהה ענן לאותו שם קטלוג אחרי שחזור.
  * בלי זה שחזור מנפיק UUID חדש, והאייפון דוחף עותק שני.
  */
-import { catalogMatchKey, buildCatalogNameMaps } from './collections.js?v=642';
+import { catalogMatchKey, buildCatalogNameMaps } from './collections.js?v=643';
 
 export const STABLE_CATALOG_COLLECTIONS = ['categoryGroups', 'categories', 'products', 'flows'];
 

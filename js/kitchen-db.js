@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=642';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=642';
+import { resolvePortionRefs } from './portion-resolve.js?v=643';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=643';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=642';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=642';
-import { logAuditEvent } from './audit.js?v=642';
-import { markMetaDeleted } from './sync/id-map.js?v=642';
+} from './validators.js?v=643';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=643';
+import { logAuditEvent } from './audit.js?v=643';
+import { markMetaDeleted } from './sync/id-map.js?v=643';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=642';
+} from './sync/recipe-catalog-repair.js?v=643';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -7877,10 +7877,16 @@ export function formatSupplierShortagesText(grouped, { includeDone = false } = {
 export const MACHINE_MEASURE_WEIGHT = 'weight';
 export const MACHINE_MEASURE_LENGTH = 'length';
 export const MACHINE_MEASURE_SPEED = 'speed';
+export const MACHINE_MEASURE_TIME = 'time';
+export const MACHINE_MEASURE_TEMP = 'temp';
+export const MACHINE_MEASURE_NUMBER = 'number';
+export const MACHINE_MEASURE_TEXT = 'text';
+export const MACHINE_MEASURE_BOOL = 'bool';
 
 export const MACHINE_TARGET_PRODUCT = 'product';
 export const MACHINE_TARGET_CATEGORY = 'category';
 export const MACHINE_TARGET_GROUP = 'group';
+export const MACHINE_TARGET_RECIPE = 'recipe';
 
 export const MACHINE_UNIT_OPTIONS = {
   [MACHINE_MEASURE_WEIGHT]: [
@@ -7890,17 +7896,70 @@ export const MACHINE_UNIT_OPTIONS = {
   [MACHINE_MEASURE_LENGTH]: [
     { id: 'mm', label: 'מ"מ' },
     { id: 'cm', label: 'ס"מ' },
+    { id: 'm', label: 'מטר' },
   ],
   [MACHINE_MEASURE_SPEED]: [
+    { id: 'level', label: 'מדרגה' },
+    { id: 'rpm', label: 'סל"ד' },
+    { id: 'm_min', label: 'מטר לדקה' },
+    { id: 'u_min', label: 'יחידות לדקה' },
+    { id: 'pct', label: '%' },
     { id: 's', label: 'שניות' },
     { id: 'ms', label: 'מילי-שניות' },
   ],
+  [MACHINE_MEASURE_TIME]: [
+    { id: 's', label: 'שניות' },
+    { id: 'min', label: 'דקות' },
+  ],
+  [MACHINE_MEASURE_TEMP]: [
+    { id: 'c', label: '°C' },
+  ],
+  [MACHINE_MEASURE_NUMBER]: [
+    { id: 'num', label: 'מספר' },
+    { id: 'level', label: 'מדרגה' },
+    { id: 'units', label: 'יחידות' },
+    { id: 'pct', label: '%' },
+  ],
+  [MACHINE_MEASURE_TEXT]: [
+    { id: 'text', label: 'טקסט' },
+  ],
+  [MACHINE_MEASURE_BOOL]: [
+    { id: 'yesno', label: 'כן / לא' },
+  ],
 };
+
+/** סוגי נתונים לשדה מכונה — לפי הסדר שמוצג בבחירה */
+export const MACHINE_MEASURE_KINDS = [
+  { id: MACHINE_MEASURE_LENGTH, label: 'אורך / עובי / רוחב' },
+  { id: MACHINE_MEASURE_SPEED, label: 'מהירות' },
+  { id: MACHINE_MEASURE_NUMBER, label: 'מספר / מדרגה / כמות' },
+  { id: MACHINE_MEASURE_WEIGHT, label: 'משקל' },
+  { id: MACHINE_MEASURE_TIME, label: 'זמן' },
+  { id: MACHINE_MEASURE_TEMP, label: 'טמפרטורה' },
+  { id: MACHINE_MEASURE_TEXT, label: 'טקסט חופשי' },
+  { id: MACHINE_MEASURE_BOOL, label: 'כן / לא' },
+];
 
 export function getMachineMeasureLabel(measureKind) {
   if (measureKind === MACHINE_MEASURE_LENGTH) return 'אורך';
   if (measureKind === MACHINE_MEASURE_SPEED) return 'מהירות';
+  if (measureKind === MACHINE_MEASURE_TIME) return 'זמן';
+  if (measureKind === MACHINE_MEASURE_TEMP) return 'טמפרטורה';
+  if (measureKind === MACHINE_MEASURE_NUMBER) return 'מספר';
+  if (measureKind === MACHINE_MEASURE_TEXT) return 'טקסט';
+  if (measureKind === MACHINE_MEASURE_BOOL) return 'כן/לא';
   return 'משקל';
+}
+
+/** ערך להצגה: «2.5 מ"מ», «כן», «סכין משוננת» */
+export function formatMachineValue(field, value) {
+  if (value == null || value === '') return '—';
+  if (field?.measureKind === MACHINE_MEASURE_BOOL) return Number(value) ? 'כן' : 'לא';
+  if (field?.measureKind === MACHINE_MEASURE_TEXT) return String(value);
+  const unit = getMachineUnitLabel(field?.measureKind, field?.unit);
+  if (field?.unit === 'num' || !unit) return String(value);
+  if (field?.unit === 'level') return `מדרגה ${value}`;
+  return `${value} ${unit}`;
 }
 
 export function getMachineUnitLabel(measureKind, unit) {
@@ -7909,9 +7968,7 @@ export function getMachineUnitLabel(measureKind, unit) {
 }
 
 function normalizeMachineMeasureKind(measureKind) {
-  if (measureKind === MACHINE_MEASURE_LENGTH) return MACHINE_MEASURE_LENGTH;
-  if (measureKind === MACHINE_MEASURE_SPEED) return MACHINE_MEASURE_SPEED;
-  return MACHINE_MEASURE_WEIGHT;
+  return MACHINE_MEASURE_KINDS.some((k) => k.id === measureKind) ? measureKind : MACHINE_MEASURE_WEIGHT;
 }
 
 function normalizeMachineFieldInput({ name, measureKind, unit }) {
@@ -7923,14 +7980,27 @@ function normalizeMachineFieldInput({ name, measureKind, unit }) {
   return { name: cleanName, measureKind: kind, unit: u };
 }
 
-function sanitizeMachineValue(raw) {
+function sanitizeMachineValue(raw, field = null) {
   if (raw == null || raw === '') return null;
+  if (field?.measureKind === MACHINE_MEASURE_TEXT) {
+    const t = String(raw).replace(/\s+/g, ' ').trim().slice(0, 120);
+    return t || null;
+  }
+  if (field?.measureKind === MACHINE_MEASURE_BOOL) {
+    const v = String(raw).trim();
+    return ['1', 'true', 'כן', 'yes'].includes(v) ? 1 : 0;
+  }
   const n = Number(String(raw).replace(',', '.'));
   if (!Number.isFinite(n)) throw new ValidationError('ערך לא תקין');
   return Math.round(n * 1000) / 1000;
 }
 
 function normalizeMachineTargetInput(raw = {}) {
+  if (raw.targetType === MACHINE_TARGET_RECIPE) {
+    const recipeId = Number(raw.recipeId);
+    if (!recipeId) throw new ValidationError('בחר מתכון');
+    return { targetType: MACHINE_TARGET_RECIPE, productId: null, categoryId: null, categoryGroupId: null, recipeId };
+  }
   const targetType = raw.targetType === MACHINE_TARGET_CATEGORY
     ? MACHINE_TARGET_CATEGORY
     : raw.targetType === MACHINE_TARGET_GROUP
@@ -7952,7 +8022,8 @@ function normalizeMachineTargetInput(raw = {}) {
 }
 
 function inferMachineTargetType(row) {
-  if (row?.targetType === MACHINE_TARGET_CATEGORY || row?.targetType === MACHINE_TARGET_GROUP) {
+  if (row?.targetType === MACHINE_TARGET_CATEGORY || row?.targetType === MACHINE_TARGET_GROUP
+    || row?.targetType === MACHINE_TARGET_RECIPE) {
     return row.targetType;
   }
   return MACHINE_TARGET_PRODUCT;
@@ -7960,6 +8031,10 @@ function inferMachineTargetType(row) {
 
 async function findDuplicateMachineAssignment(machineId, target) {
   const mid = Number(machineId);
+  if (target.targetType === MACHINE_TARGET_RECIPE) {
+    const rows = await db.productionMachineProducts.where('machineId').equals(mid).toArray();
+    return rows.find((r) => r.targetType === MACHINE_TARGET_RECIPE && Number(r.recipeId) === Number(target.recipeId));
+  }
   if (target.targetType === MACHINE_TARGET_GROUP) {
     return db.productionMachineProducts
       .where('[machineId+targetType+categoryGroupId]')
@@ -7979,6 +8054,7 @@ async function findDuplicateMachineAssignment(machineId, target) {
 }
 
 export function getMachineTargetKindLabel(targetType) {
+  if (targetType === MACHINE_TARGET_RECIPE) return 'מתכון';
   if (targetType === MACHINE_TARGET_GROUP) return 'קטגוריה כללית';
   if (targetType === MACHINE_TARGET_CATEGORY) return 'קטגוריה';
   return 'מוצר';
@@ -7987,6 +8063,7 @@ export function getMachineTargetKindLabel(targetType) {
 export function collectProductsForMachineAssignment(rule, products, productCatalog) {
   const active = (products || []).filter((p) => p.active !== false);
   const targetType = inferMachineTargetType(rule);
+  if (targetType === MACHINE_TARGET_RECIPE) return [];
   if (targetType === MACHINE_TARGET_PRODUCT) {
     const pid = Number(rule.productId);
     return pid ? active.filter((p) => p.id === pid) : [];
@@ -8157,7 +8234,10 @@ export async function getProductionMachineAssignments(machineId, { productCatalo
     let targetLabel = '';
     let targetPath = '';
     let productCount = 0;
-    if (targetType === MACHINE_TARGET_GROUP) {
+    if (targetType === MACHINE_TARGET_RECIPE) {
+      targetLabel = recipeMap.get(Number(row.recipeId))?.name || '';
+      targetPath = 'מתכון';
+    } else if (targetType === MACHINE_TARGET_GROUP) {
       const group = groupMap.get(Number(row.categoryGroupId));
       targetLabel = group?.name || '';
       targetPath = 'כל המוצרים בקטגוריה כללית';
@@ -8192,6 +8272,7 @@ export async function getProductionMachineAssignments(machineId, { productCatalo
       fields: fields.map((f) => ({
         ...f,
         value: valueMap.get(f.id) ?? null,
+        valueText: formatMachineValue(f, valueMap.get(f.id) ?? null),
         unitLabel: getMachineUnitLabel(f.measureKind, f.unit),
         measureLabel: getMachineMeasureLabel(f.measureKind),
       })),
@@ -8211,7 +8292,10 @@ export async function addProductionMachineAssignment(machineId, targetOrProductI
     : { targetType: MACHINE_TARGET_PRODUCT, productId: targetOrProductId };
   let target = normalizeMachineTargetInput(rawTarget);
 
-  if (target.targetType === MACHINE_TARGET_PRODUCT) {
+  if (target.targetType === MACHINE_TARGET_RECIPE) {
+    const recipe = await db.recipes.get(target.recipeId);
+    if (!recipe) throw new ValidationError('מתכון לא נמצא');
+  } else if (target.targetType === MACHINE_TARGET_PRODUCT) {
     const product = await db.products.get(target.productId);
     if (!product) throw new ValidationError('מוצר לא נמצא');
     target = { ...target, recipeId: await resolveRecipeIdForProduct(target.productId) };
@@ -8237,7 +8321,7 @@ export async function addProductionMachineAssignment(machineId, targetOrProductI
       sortOrder: maxOrder + 1,
     });
     for (const field of fields) {
-      const val = sanitizeMachineValue(values[field.id]);
+      const val = sanitizeMachineValue(values[field.id], field);
       if (val == null) continue;
       await db.productionMachineProductValues.add({
         assignmentId,
@@ -8262,9 +8346,13 @@ export async function updateProductionMachineAssignment(id, { target, productId,
       productId: rawTarget.productId ?? productId ?? row.productId,
       categoryId: rawTarget.categoryId ?? row.categoryId,
       categoryGroupId: rawTarget.categoryGroupId ?? row.categoryGroupId,
+      recipeId: rawTarget.recipeId ?? row.recipeId,
     });
 
-    if (normalized.targetType === MACHINE_TARGET_PRODUCT) {
+    if (normalized.targetType === MACHINE_TARGET_RECIPE) {
+      const recipe = await db.recipes.get(normalized.recipeId);
+      if (!recipe) throw new ValidationError('מתכון לא נמצא');
+    } else if (normalized.targetType === MACHINE_TARGET_PRODUCT) {
       const product = await db.products.get(normalized.productId);
       if (!product) throw new ValidationError('מוצר לא נמצא');
       normalized = { ...normalized, recipeId: await resolveRecipeIdForProduct(normalized.productId) };
@@ -8289,7 +8377,7 @@ export async function updateProductionMachineAssignment(id, { target, productId,
       const fields = await getProductionMachineFields(row.machineId);
       for (const field of fields) {
         if (!(field.id in values)) continue;
-        const val = sanitizeMachineValue(values[field.id]);
+        const val = sanitizeMachineValue(values[field.id], field);
         const existing = await db.productionMachineProductValues
           .where('[assignmentId+fieldId]')
           .equals([aid, field.id])
@@ -8313,6 +8401,79 @@ export async function deleteProductionMachineAssignment(id) {
     await db.productionMachineProductValues.where('assignmentId').equals(aid).delete();
     await db.productionMachineProducts.delete(aid);
   });
+}
+
+/** העתקת שדות ממכונה אחרת — רק שדות שעוד אין בשם הזה. מחזיר כמה נוספו. */
+export async function copyProductionMachineFields(targetMachineId, sourceMachineId) {
+  const tid = Number(targetMachineId);
+  const sid = Number(sourceMachineId);
+  if (!tid || !sid || tid === sid) throw new ValidationError('בחר מכונה אחרת');
+  const [source, existing] = await Promise.all([getProductionMachineFields(sid), getProductionMachineFields(tid)]);
+  const names = new Set(existing.map((f) => f.name.trim()));
+  let added = 0;
+  for (const f of source) {
+    if (names.has(f.name.trim())) continue;
+    await addProductionMachineField(tid, { name: f.name, measureKind: f.measureKind, unit: f.unit });
+    names.add(f.name.trim());
+    added += 1;
+  }
+  return added;
+}
+
+/**
+ * הגדרות המכונות שחלות על מתכון: מתכון ישיר > מוצר שמשויך למתכון > קטגוריה > קטגוריה כללית.
+ * @returns {Promise<Array<{ machineId, machineName, scopeLabel, scopeKind, fields: Array<{ name, valueText }> }>>}
+ */
+export async function getMachineSettingsForRecipe(recipeId) {
+  const rid = Number(recipeId);
+  if (!rid) return [];
+  const [machines, productLinks, catLinks, groupLinks, products, categories, groups] = await Promise.all([
+    getProductionMachines(),
+    db.recipeProductLinks.where('recipeId').equals(rid).toArray(),
+    db.recipeProductCategoryLinks ? db.recipeProductCategoryLinks.where('recipeId').equals(rid).toArray() : [],
+    db.recipeProductGroupLinks ? db.recipeProductGroupLinks.where('recipeId').equals(rid).toArray() : [],
+    db.products.toArray(),
+    db.categories.toArray(),
+    db.categoryGroups.toArray(),
+  ]);
+  if (!machines.length) return [];
+  const productIds = new Set(productLinks.map((l) => Number(l.productId)));
+  const productById = new Map(products.map((p) => [p.id, p]));
+  const categoryIds = new Set(catLinks.map((l) => Number(l.categoryId)));
+  for (const pid of productIds) {
+    const cid = Number(productById.get(pid)?.categoryId);
+    if (cid) categoryIds.add(cid);
+  }
+  const groupIds = new Set(groupLinks.map((l) => Number(l.groupId)));
+  for (const c of categories) if (categoryIds.has(c.id) && c.groupId) groupIds.add(Number(c.groupId));
+  const catName = new Map(categories.map((c) => [c.id, c.name]));
+  const groupName = new Map(groups.map((g) => [g.id, g.name]));
+  const out = [];
+  for (const machine of machines) {
+    const rows = await db.productionMachineProducts.where('machineId').equals(machine.id).toArray();
+    const ranked = rows.map((r) => {
+      const t = inferMachineTargetType(r);
+      if (t === MACHINE_TARGET_RECIPE && Number(r.recipeId) === rid) return { r, rank: 4, label: 'המתכון הזה' };
+      if (t === MACHINE_TARGET_PRODUCT && productIds.has(Number(r.productId))) return { r, rank: 3, label: productById.get(Number(r.productId))?.name || 'מוצר' };
+      if (t === MACHINE_TARGET_CATEGORY && categoryIds.has(Number(r.categoryId))) return { r, rank: 2, label: `קטגוריה ${catName.get(Number(r.categoryId)) || ''}`.trim() };
+      if (t === MACHINE_TARGET_GROUP && groupIds.has(Number(r.categoryGroupId))) return { r, rank: 1, label: `קטגוריה כללית ${groupName.get(Number(r.categoryGroupId)) || ''}`.trim() };
+      return null;
+    }).filter(Boolean).sort((a, b) => b.rank - a.rank || (a.r.sortOrder ?? 0) - (b.r.sortOrder ?? 0));
+    if (!ranked.length) continue;
+    const best = ranked[0];
+    const fields = await getProductionMachineFields(machine.id);
+    const values = await db.productionMachineProductValues.where('assignmentId').equals(best.r.id).toArray();
+    const vmap = new Map(values.map((v) => [v.fieldId, v.value]));
+    out.push({
+      machineId: machine.id,
+      machineName: machine.name,
+      scopeLabel: best.label,
+      scopeKind: inferMachineTargetType(best.r),
+      fields: fields.map((f) => ({ name: f.name, valueText: formatMachineValue(f, vmap.get(f.id) ?? null) }))
+        .filter((f) => f.valueText !== '—'),
+    });
+  }
+  return out;
 }
 
 export async function exportKitchenTables() {
