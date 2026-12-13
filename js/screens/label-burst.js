@@ -1,12 +1,12 @@
 /**
  * סריקת מדבקות ברצף: מצלמים כמה חומרי גלם, ובסוף מאשרים כל אחד בנפרד → קליטה למחסן עם lot ותוקף.
  */
-import { openModal, closeModal } from '../modal.js?v=643';
-import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=643';
-import { getRawMaterials, updateRawMaterial, findRawMaterialsByBarcode, sanitizeBarcode } from '../kitchen-db.js?v=643';
-import { readLabel, defaultLabelReceiveQty } from '../label-scan.js?v=643';
-import { receiveInventoryLot } from '../inventory-db.js?v=643';
-import { requestAutoBackupNow } from '../backup-service.js?v=643';
+import { openModal, closeModal } from '../modal.js?v=644';
+import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=644';
+import { getRawMaterials, updateRawMaterial, findRawMaterialsByBarcode, sanitizeBarcode } from '../kitchen-db.js?v=644';
+import { readLabel, defaultLabelReceiveQty } from '../label-scan.js?v=644';
+import { receiveInventoryLot } from '../inventory-db.js?v=644';
+import { requestAutoBackupNow } from '../backup-service.js?v=644';
 
 const MAX_PHOTOS = 20;
 
