@@ -1,4 +1,4 @@
-import { compareRecipesByCatalog } from '../catalog-order.js?v=639';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=640';
 import {
   getRecipeGroups, getRecipeSubCategories, getRecipes, getRecipe, getRecipesCatalogLayout,
   addRecipeGroup, addRecipeSubCategory, updateRecipeGroup, updateRecipeSubCategory,
@@ -38,21 +38,21 @@ import {
   sanitizeProcessedPricePerKg,
   getMaterialProcessedPricePerKg,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=639';
-import { getProducts, getProductsCatalogLayout } from '../db.js?v=639';
-import { parseRecipesFromDocxFile } from '../recipe-import.js?v=639';
-import { renderRecipesMachines } from '../recipes-machines.js?v=639';
-import { renderRecipesPortions } from '../recipes-portions.js?v=639';
-import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=639';
-import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=639';
-import { escapeHtml, showToast, formatMoney } from '../utils.js?v=639';
-import { openModal, closeModal } from '../modal.js?v=639';
-import { getCurrentUserRole } from '../auth.js?v=639';
-import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=639';
+} from '../kitchen-db.js?v=640';
+import { getProducts, getProductsCatalogLayout } from '../db.js?v=640';
+import { parseRecipesFromDocxFile } from '../recipe-import.js?v=640';
+import { renderRecipesMachines } from '../recipes-machines.js?v=640';
+import { renderRecipesPortions } from '../recipes-portions.js?v=640';
+import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=640';
+import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=640';
+import { escapeHtml, showToast, formatMoney } from '../utils.js?v=640';
+import { openModal, closeModal } from '../modal.js?v=640';
+import { getCurrentUserRole } from '../auth.js?v=640';
+import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=640';
 import {
   bindRecipeDragLists, bindCategoryDragList, bindCategoryGroupDragList,
-} from '../product-drag.js?v=639';
-import { defaultColorForIndex } from '../chart.js?v=639';
+} from '../product-drag.js?v=640';
+import { defaultColorForIndex } from '../chart.js?v=640';
 
 const EXPANDED_RECIPE_GROUPS_KEY = 'yitzurExpandedRecipeGroups';
 const EXPANDED_RECIPE_CATS_KEY = 'yitzurExpandedRecipeCategories';
@@ -521,7 +521,7 @@ async function renderRecipesBrowse(container, { layout, productCatalog }) {
   });
 
   document.getElementById('recipe-pick-btn')?.addEventListener('click', async () => {
-    const { openRecipePickList } = await import('./recipe-kitchen.js?v=639');
+    const { openRecipePickList } = await import('./recipe-kitchen.js?v=640');
     openRecipePickList().catch((err) => showToast(err.message || 'שגיאה'));
   });
   document.getElementById('recipe-health-btn')?.addEventListener('click', () => {
@@ -994,7 +994,7 @@ export async function buildBakingA4Html(productCatalog, viewMode = 'category') {
     : collectBakingProductItems(productCatalog, bakingIndex);
   const byOven = splitBakingItemsByOven(items);
   if (!byOven.large.length && !byOven.small.length) return null;
-  const { buildBakingA4Document } = await import('../baking-a4.js?v=639');
+  const { buildBakingA4Document } = await import('../baking-a4.js?v=640');
   return buildBakingA4Document({
     viewMode,
     largeItems: byOven.large,
@@ -1327,7 +1327,7 @@ async function renderRecipesBaking(container, { layout, productCatalog }) {
         showToast('אין אפיות להדפסה — שייכו פרופילי אפייה');
         return;
       }
-      const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=639');
+      const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=640');
       printRecipeBookDocument(html);
     } catch (err) {
       showToast(err.message || 'שגיאה בהדפסה');
@@ -2011,7 +2011,7 @@ function formatRecipeProductLinkLabel(recipe, productCatalog) {
 
 /** בדיקת תקינות לכל המתכונים — מה מונע עלות נכונה */
 async function openRecipeHealthCheck(container, { layout, productCatalog }) {
-  const kd = await import('../kitchen-db.js?v=639');
+  const kd = await import('../kitchen-db.js?v=640');
   const [list, mats] = await Promise.all([getRecipes(null), getRawMaterials()]);
   const full = [];
   for (const r of list) {
@@ -2061,12 +2061,12 @@ async function openRecipeHealthCheck(container, { layout, productCatalog }) {
 async function buildRecipeBookPages(recipesList, { groups, allSubs, productMap, productCatalog }) {
   const [bakingProfiles, book, { formatRecipeBookProductLinks }, kd, mats, { getMetaByLocal }, qrLib] = await Promise.all([
     getBakingProfiles(),
-    import('../recipe-book-a4.js?v=639'),
-    import('../recipe-import.js?v=639'),
-    import('../kitchen-db.js?v=639'),
+    import('../recipe-book-a4.js?v=640'),
+    import('../recipe-import.js?v=640'),
+    import('../kitchen-db.js?v=640'),
     getRawMaterials(),
-    import('../sync/id-map.js?v=639'),
-    import('../app-qr.js?v=639'),
+    import('../sync/id-map.js?v=640'),
+    import('../app-qr.js?v=640'),
   ]);
   const profileMap = new Map(bakingProfiles.map((p) => [p.id, p]));
   const now = new Date();
@@ -2548,7 +2548,7 @@ function renderScaledIngredientsForProductionHTML(scaledIngredients, recipe, mat
             ${rows}
             <tr class="recipe-cost-total-row">
               <td colspan="4" class="recipe-cost-total-label">סה״כ חומרי גלם</td>
-              <td class="col-cost"><strong>${formatMoney(totalCost)}</strong></td>
+              <td class="col-cost"><strong>${formatMoney(totalCost)}</strong>${costPerKgHTML(totalCost, getRecipeWeightSummary(scaledIngredients.map((ing) => ({ ...ing, quantity: ing.scaledQuantity ?? ing.quantity }))).totalRecipeKg)}</td>
             </tr>
           </tbody>
         </table>
@@ -2739,6 +2739,19 @@ function resolveIngredientDisplay(ing, ctx) {
   return { mat, lineCost, badge, priceSource, ppk, usedRecipeDefault, status };
 }
 
+/** מחיר לק״ג של מתכון: עלות ÷ משקל (ליטר נחשב כק״ג, כמו במשקל המתכון) */
+export function recipeCostPerKg(cost, totalKg) {
+  const c = Number(cost);
+  const kg = Number(totalKg);
+  if (!(c > 0) || !(kg > 0)) return null;
+  return Math.round((c / kg) * 100) / 100;
+}
+
+function costPerKgHTML(cost, totalKg) {
+  const perKg = recipeCostPerKg(cost, totalKg);
+  return perKg != null ? `<span class="recipe-cost-per-kg">${formatMoney(perKg)} לק״ג</span>` : '';
+}
+
 function renderRecipeCostSummaryHTML(ingredients, ctx) {
   let total = 0;
   let linked = 0;
@@ -2756,6 +2769,7 @@ function renderRecipeCostSummaryHTML(ingredients, ctx) {
     <div class="recipe-cost-summary">
       <span class="recipe-cost-label">סה״כ עלות למנה</span>
       <strong class="recipe-cost-value">${formatMoney(total)}</strong>
+      ${costPerKgHTML(total, getRecipeWeightSummary(ingredients).totalRecipeKg)}
       <span class="form-hint">המתכון = מנה אחת · מחירים מספקים · נקודה = פתיחה בספקים · שם = בחירת חומר וספק</span>
       <div class="recipe-ing-status-legend" aria-hidden="true">
         <span><span class="recipe-ing-status recipe-ing-status--linked"></span> משויך (${linked})</span>
@@ -2813,9 +2827,9 @@ async function openIngredientMaterialInSuppliers(mat) {
     return;
   }
   try {
-    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=639');
+    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=640');
     requestOpenSupplierMaterial(mat.id);
-    const { navigateToWorkspace } = await import('../app.js?v=639');
+    const { navigateToWorkspace } = await import('../app.js?v=640');
     await navigateToWorkspace('suppliers', 'suppliers');
   } catch (err) {
     showToast(err.message || 'לא ניתן לפתוח בספקים');
@@ -4330,6 +4344,9 @@ function buildRecipeViewHTML(recipe, { categoryPath, linkedNames, productCategor
   const mainWeight = getRecipeWeightSummary(ingredients, { recipe }).mainText || '—';
   const additionsWeight = getRecipeWeightSummary(additionIngredients, { recipe }).mainText || '—';
   const combinedWeight = getRecipeWeightSummary(allIngredients, { recipe }).mainText || '—';
+  const mainKg = getRecipeWeightSummary(ingredients).totalRecipeKg;
+  const additionsKg = getRecipeWeightSummary(additionIngredients).totalRecipeKg;
+  const combinedKg = getRecipeWeightSummary(allIngredients).totalRecipeKg;
   let nextRowIndex = ingredients.length;
   let additionsCost = 0;
   const additionRows = additions.map((sub) => {
@@ -4348,7 +4365,7 @@ function buildRecipeViewHTML(recipe, { categoryPath, linkedNames, productCategor
               <tr class="recipe-after-prep-subtotal-row">
                 <td colspan="2" class="recipe-cost-total-label">סה״כ תוספת · ${escapeHtml(sub.name)}</td>
                 <td colspan="2" class="recipe-after-prep-weight"><strong>${escapeHtml(subWeight)}</strong></td>
-                <td class="col-cost"><strong>${formatMoney(rows.cost)}</strong></td>
+                <td class="col-cost"><strong>${formatMoney(rows.cost)}</strong>${costPerKgHTML(rows.cost, getRecipeWeightSummary(sub.ingredients || []).totalRecipeKg)}</td>
               </tr>`;
   }).join('');
   const totalCost = mainRows.cost + additionsCost;
@@ -4374,6 +4391,7 @@ function buildRecipeViewHTML(recipe, { categoryPath, linkedNames, productCategor
           <span class="recipe-meta-pill">🍽 ${isSubRecipe ? 'תוספת לאחר הכנה' : (additions.length ? 'מנה אחת · כולל תוספות' : 'מנה אחת')}${summary.totalRecipeKg > 0 ? ` · ${formatKgWeight(summary.totalRecipeKg)}` : ''}</span>
           ${recipe.portionWeightGrams ? `<span class="recipe-meta-pill">⚖️ יחידת חלוקה: ${formatSubdivisionWeight(recipe.portionWeightGrams)}</span>` : ''}
           ${units ? `<span class="recipe-meta-pill recipe-meta-yield">📦 ${formatRecipeQuantity(units.totalUnits)} יחידות</span>` : ''}
+          ${matCtx && totalCost > 0 ? `<span class="recipe-meta-pill recipe-meta-cost">💰 ${formatMoney(totalCost)}${recipeCostPerKg(totalCost, isSubRecipe ? mainKg : combinedKg) != null ? ` · ${formatMoney(recipeCostPerKg(totalCost, isSubRecipe ? mainKg : combinedKg))} לק״ג` : ''}</span>` : ''}
           ${productCategoryName ? `<span class="recipe-meta-pill">🏷️ ${escapeHtml(productCategoryName)}</span>` : ''}
           ${linkedNames?.length ? `<span class="recipe-meta-pill recipe-meta-products">🔗 ${linkedNames.map((n) => escapeHtml(n)).join(' · ')}</span>` : ''}
         </div>
@@ -4399,20 +4417,20 @@ function buildRecipeViewHTML(recipe, { categoryPath, linkedNames, productCategor
               <tr class="recipe-cost-total-row">
                 <td colspan="2" class="recipe-cost-total-label">${isSubRecipe ? 'סה״כ תוספת לאחר הכנה' : 'סה״כ מתכון רגיל'}</td>
                 <td colspan="2" class="recipe-after-prep-weight"><strong>${escapeHtml(mainWeight)}</strong></td>
-                <td class="col-cost"><strong>${formatMoney(mainRows.cost)}</strong></td>
+                <td class="col-cost"><strong>${formatMoney(mainRows.cost)}</strong>${costPerKgHTML(mainRows.cost, mainKg)}</td>
               </tr>
               ${additionRows}
               ${additions.length > 1 ? `
               <tr class="recipe-after-prep-all-total-row">
                 <td colspan="2" class="recipe-cost-total-label">סה״כ כל התוספות</td>
                 <td colspan="2" class="recipe-after-prep-weight"><strong>${escapeHtml(additionsWeight)}</strong></td>
-                <td class="col-cost"><strong>${formatMoney(additionsCost)}</strong></td>
+                <td class="col-cost"><strong>${formatMoney(additionsCost)}</strong>${costPerKgHTML(additionsCost, additionsKg)}</td>
               </tr>` : ''}
               ${additions.length ? `
               <tr class="recipe-after-prep-grand-total-row">
                 <td colspan="2" class="recipe-cost-total-label">סה״כ מתכון כולל · רגיל + תוספת</td>
                 <td colspan="2" class="recipe-after-prep-weight"><strong>${escapeHtml(combinedWeight)}</strong></td>
-                <td class="col-cost"><strong>${formatMoney(totalCost)}</strong></td>
+                <td class="col-cost"><strong>${formatMoney(totalCost)}</strong>${costPerKgHTML(totalCost, combinedKg)}</td>
               </tr>` : ''}
             </tbody>
           </table>
@@ -4495,7 +4513,7 @@ async function openRecipeView(container, recipe, { productCatalog, layout }) {
     }
   });
   document.getElementById('recipe-view-kitchen')?.addEventListener('click', async () => {
-    const { openRecipeKitchenMode } = await import('./recipe-kitchen.js?v=639');
+    const { openRecipeKitchenMode } = await import('./recipe-kitchen.js?v=640');
     closeModal();
     openRecipeKitchenMode(recipe);
   });
@@ -4581,7 +4599,7 @@ function openRecipeNotesEditor(container, recipe, { productCatalog, layout }) {
       <button type="button" class="btn btn-primary" id="recipe-notes-save">שמור</button>`,
   });
   // תזרים חומר שמזין את דרך ההכנה הזו — אזהרה שהשינוי כאן יידרס
-  import('../process-materials.js?v=639')
+  import('../process-materials.js?v=640')
     .then(({ processFlowFeedingRecipe }) => processFlowFeedingRecipe(recipe.id))
     .then((flow) => {
       if (!flow) return;
@@ -4620,7 +4638,7 @@ function openRecipeNotesEditor(container, recipe, { productCatalog, layout }) {
       const updated = await getRecipe(recipe.id, { versionId: recipe.activeVersionId || null });
       let flowsUpdated = 0;
       try {
-        const { syncProcessFlowsForRecipe } = await import('../process-materials.js?v=639');
+        const { syncProcessFlowsForRecipe } = await import('../process-materials.js?v=640');
         flowsUpdated = await syncProcessFlowsForRecipe(recipe.id);
       } catch (err) {
         console.warn('עדכון תזרימי חומר מדרך ההכנה נכשל', err);

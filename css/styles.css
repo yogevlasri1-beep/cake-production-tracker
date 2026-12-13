@@ -15637,3 +15637,8 @@ body.kitchen-mode-open { overflow: hidden; }
 #mat-processed-loss{line-height:1.5;color:#5b4b00;background:#fff8e1;border-radius:8px;padding:6px 10px;margin-top:6px}
 .material-loss-hint{margin-top:-8px;margin-bottom:12px}
 .material-loss-hint + .material-effective-hint{margin-top:0}
+
+/* v640 — מחיר לק״ג במתכון */
+.recipe-cost-per-kg{display:block;font-size:.8rem;font-weight:600;color:#2f6f3e;white-space:nowrap}
+.recipe-cost-summary .recipe-cost-per-kg{display:inline-block;font-size:.95rem;margin-inline-start:8px}
+.recipe-meta-cost{background:#eaf6ec;color:#2f6f3e}
