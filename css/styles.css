@@ -15544,3 +15544,8 @@ body.kitchen-mode-open { overflow: hidden; }
 #main-content[data-screen="lots"] .trace-recent-list li > div:first-child { line-height: 1.35; min-width: 0; }
 #main-content[data-screen="lots"] .trace-chip { padding: 0 6px; font-size: 0.75rem; }
 #main-content[data-screen="lots"] .trace-recent-actions .btn { padding: 4px 9px; min-height: 30px; }
+
+/* אפיות — מוצר עם פרופיל משלו מתחת לקטגוריה (גרסה 633) */
+.baking-table .baking-override-row td { background: color-mix(in srgb, var(--accent, #f97316) 7%, transparent); }
+.baking-table .baking-override-row .baking-col-name { padding-inline-start: 1.1rem; }
+.baking-table .baking-override-row .baking-recipe-name { font-weight: 600; }

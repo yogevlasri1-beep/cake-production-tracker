@@ -1,5 +1,5 @@
-import { escapeHtml } from './utils.js?v=632';
-import { RECIPE_OVEN_TYPES } from './kitchen-db.js?v=632';
+import { escapeHtml } from './utils.js?v=633';
+import { RECIPE_OVEN_TYPES } from './kitchen-db.js?v=633';
 
 const BAKING_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -159,7 +159,7 @@ function renderGroupTable(group, viewMode) {
   const nameHeader = isCategory ? 'קטגוריה' : 'מוצר';
   const rows = group.items.map((item) => {
     const primary = isCategory
-      ? (item.categoryName || item.productName || '')
+      ? `${item.isProductOverride ? '↳ ' : ''}${item.categoryName || item.productName || ''}`
       : (item.productName || '');
     const secondary = isCategory
       ? [item.baking?.profileName, sourceLabel(item.source)].filter(Boolean).join(' · ')

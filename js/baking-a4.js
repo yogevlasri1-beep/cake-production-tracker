@@ -2,8 +2,8 @@
  * דף אפיות — עמוד A4 אחד: כותרת «אפיות», טבלת תנור גדול וטבלת תנור קטן.
  * הכתב מוקטן אוטומטית עד שהכול נכנס בעמוד אחד.
  */
-import { escapeHtml as esc } from './utils.js?v=632';
-import { RECIPE_OVEN_TYPES } from './kitchen-db.js?v=632';
+import { escapeHtml as esc } from './utils.js?v=633';
+import { RECIPE_OVEN_TYPES } from './kitchen-db.js?v=633';
 
 function param(value) {
   if (value == null || value === '') return '—';
@@ -33,9 +33,10 @@ function ovenTableHTML(label, items, viewMode) {
       ${g.rows.map((item) => {
     const name = viewMode === 'category' ? (item.categoryName || item.productName || '') : (item.productName || '');
     const b = item.baking || {};
+    const override = viewMode === 'category' && item.isProductOverride;
     return `
-      <tr>
-        <td class="ba-name">${esc(name)}</td>
+      <tr${override ? ' class="ba-override"' : ''}>
+        <td class="ba-name">${override ? '↳ ' : ''}${esc(name)}</td>
         <td class="ba-profile">${esc(b.profileName || '—')}</td>
         <td class="ba-num">${esc(param(b.bakeTempC))}</td>
         <td class="ba-num">${esc(param(b.bakeTimeMinutes))}</td>
@@ -78,6 +79,9 @@ thead th { background: #f1e7df; font-size: 0.8em; line-height: 1.1; }
 thead th small { display: block; font-weight: 400; font-size: 0.85em; color: #555; }
 td.ba-num { font-variant-numeric: tabular-nums; font-weight: 600; }
 td.ba-name { text-align: right; font-weight: 700; }
+/* מוצר עם פרופיל משלו — מוזח מתחת לקטגוריה */
+tr.ba-override td { background: #fff7ed; }
+tr.ba-override td.ba-name { padding-inline-start: 1.1em; font-weight: 600; }
 td.ba-profile { text-align: right; font-size: 0.85em; color: #333; }
 tr.ba-group th { background: #f4f4f5; text-align: right; font-size: 0.82em; color: #444; padding-top: 0.15em; padding-bottom: 0.15em; }
 .ba-empty { font-size: 0.85em; color: #777; border: 1px dashed #bbb; padding: 0.5em; text-align: center; }
