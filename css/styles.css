@@ -15630,3 +15630,10 @@ body.kitchen-mode-open { overflow: hidden; }
 .pm-pull-auto-left{font-size:1rem}
 .pm-pull-auto-left strong{color:#0b5ed7}
 .pm-pull-auto .pm-pull-all{justify-self:start;margin-top:4px}
+
+/* v639 — כמה החומר מאבד בעיבוד */
+.material-loss-hint{display:block;margin:8px 0 4px;line-height:1.5;color:#5b4b00;background:#fff8e1;border-radius:8px;padding:6px 10px}
+#mat-processed-loss:empty{display:none}
+#mat-processed-loss{line-height:1.5;color:#5b4b00;background:#fff8e1;border-radius:8px;padding:6px 10px;margin-top:6px}
+.material-loss-hint{margin-top:-8px;margin-bottom:12px}
+.material-loss-hint + .material-effective-hint{margin-top:0}
