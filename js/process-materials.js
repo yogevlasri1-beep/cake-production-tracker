@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=634';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=634';
-import { todayISO } from './utils.js?v=634';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=635';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=635';
+import { todayISO } from './utils.js?v=635';
 import {
   getRecipe,
   getRecipes,
@@ -9,7 +9,7 @@ import {
   recipeTotalWeightGrams,
   scaleIngredientsToTargetGrams,
   computeRecipeMaterialsCostFiltered,
-} from './kitchen-db.js?v=634';
+} from './kitchen-db.js?v=635';
 import {
   addDaysToISO,
   expiryStatus,
@@ -37,7 +37,10 @@ import {
   buildStepsFromRecipePrep,
   buildRecipePrepFromSteps,
   sanitizeStepParams,
-} from './process-materials-math.js?v=634';
+  sanitizeRecipeMultiplier,
+  multiplierFromIngredient,
+  recipeBatchSummary,
+} from './process-materials-math.js?v=635';
 
 export {
   expiryStatus,
@@ -571,14 +574,18 @@ export async function processEndQuantityPreview(run) {
   const steps = run?.steps?.length ? run.steps : (run?.id ? await runStepStates(run.id) : []);
   const losesWeight = steps.some((step) => processStepLosesWeight(step.processType, step.tracksYield));
   const recipe = flow ? await resolveRecipe(flow) : null;
+  const multiplier = sanitizeRecipeMultiplier(run?.recipeMultiplier);
   let recipeKg = null;
+  let baseRecipeKg = null;
   if (recipe) {
     const ingredients = await getRecipeCostingIngredients(recipe);
     const grams = recipeTotalWeightGrams(ingredients);
-    recipeKg = grams > 0 ? roundQty(grams / 1000) : null;
+    baseRecipeKg = grams > 0 ? roundQty(grams / 1000) : null;
+    recipeKg = baseRecipeKg ? roundQty(baseRecipeKg * multiplier) : null;
   }
   const uses = new Map((run?.materialUses || []).map((row) => [String(row.materialId), row.kg]));
-  const recipeLines = (flow?.materials || []).filter((row) => row.kind === 'recipe');
+  const recipeLines = (flow?.materials || []).filter((row) => row.kind === 'recipe')
+    .map((row) => (row.quantity && multiplier !== 1 ? { ...row, quantity: roundQty(Number(row.quantity) * multiplier) } : row));
   const materials = (flow?.materials || [])
     .filter((row) => row.kind !== 'process' && row.kind !== 'recipe')
     .map((row) => ({
@@ -589,12 +596,73 @@ export async function processEndQuantityPreview(run) {
   return {
     fromRecipe: !!(recipe && recipeKg > 0),
     recipeKg,
+    baseRecipeKg,
+    multiplier,
     recipeLines,
     materials,
     pullKg: sumKg(run?.processPulls),
     losesWeight,
     outputKg: run?.outputKg ?? '',
   };
+}
+
+/**
+ * מחשבון המתכון לאצווה: כמה פעמים המתכון, כל החומרים מוכפלים, וסיכום מסה ויחידות חלוקה.
+ * null כשלתזרים אין מתכון.
+ */
+export async function processRecipeScale(run) {
+  const flow = run?.flowId ? await db.flows.get(Number(run.flowId)) : null;
+  const recipe = flow ? await resolveRecipe(flow) : null;
+  if (!recipe) return null;
+  const ingredients = await getRecipeCostingIngredients(recipe);
+  const grams = recipeTotalWeightGrams(ingredients);
+  const baseKg = grams > 0 ? roundQty(grams / 1000) : null;
+  const multiplier = sanitizeRecipeMultiplier(run?.recipeMultiplier);
+  return {
+    recipeId: recipe.id,
+    recipeName: recipe.name,
+    multiplier,
+    anchor: run?.recipeScaleAnchor || null,
+    ingredients: ingredients
+      .filter((ing) => String(ing.name || '').trim())
+      .map((ing, idx) => ({
+        key: String(ing.id ?? `i${idx}`),
+        name: ing.name,
+        unit: ing.unit || '',
+        quantity: Number(ing.quantity) || 0,
+        scaled: roundQty((Number(ing.quantity) || 0) * multiplier),
+      })),
+    summary: recipeBatchSummary({
+      baseKg,
+      multiplier,
+      portionWeightGrams: recipe.portionWeightGrams,
+      bakeLossPct: recipe.processParams?.bakeLossPct ?? recipe.bakeLossPct,
+    }),
+  };
+}
+
+/**
+ * שמירת מספר המנות לאצווה: מספר ישיר, או לפי כמות של חומר אחד מהמתכון (מחשבון יחס).
+ */
+export async function saveProcessRecipeMultiplier(runId, { multiplier = null, ingredientKey = null, quantity = null } = {}) {
+  const run = await getProductionRun(runId, { normalize: false });
+  if (!run || !isProcessRun(run)) throw new ValidationError('אצוות חומר לא נמצאה');
+  let next = null;
+  let anchor = null;
+  if (ingredientKey != null && ingredientKey !== '') {
+    const scale = await processRecipeScale({ ...run, recipeMultiplier: 1 });
+    const ing = scale?.ingredients.find((row) => row.key === String(ingredientKey));
+    if (!ing) throw new ValidationError('בחר חומר מהמתכון');
+    next = multiplierFromIngredient(ing.quantity, quantity);
+    if (next == null) throw new ValidationError('רשום כמות גדולה מאפס');
+    anchor = { name: ing.name, quantity: roundQty(Number(quantity)), unit: ing.unit };
+  } else {
+    const n = Number(multiplier);
+    if (!(n > 0)) throw new ValidationError('רשום כמה מנות (מספר גדול מאפס)');
+    next = sanitizeRecipeMultiplier(n);
+  }
+  await db.productionRuns.update(run.id, { recipeMultiplier: next, recipeScaleAnchor: anchor });
+  return next;
 }
 
 export async function saveProcessEndQuantity(runId, {

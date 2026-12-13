@@ -1,7 +1,7 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=634';
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=634';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=634';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=634';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=635';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=635';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=635';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=635';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -12,10 +12,10 @@ import {
   processRemainingKg,
   removeProcessMaterial,
   updateProcessStep,
-} from '../process-materials.js?v=634';
+} from '../process-materials.js?v=635';
 import {
   PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, isProcessFlow, formatStepParams, processStepLabel,
-} from '../process-materials-math.js?v=634';
+} from '../process-materials-math.js?v=635';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -399,6 +399,10 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
               </label>`).join('') || '<p class="form-hint">אין תזרימי מוצר</p>'}
           </div>
         </div>
+        <div class="form-group">
+          <label>צ׳קליסטים קבועים — הכנות וניקיון</label>
+          <div class="pm-checklists-host" data-flow-id="${flow.id}"><p class="form-hint">טוען…</p></div>
+        </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button type="button" class="btn btn-primary btn-sm pm-save" data-flow-id="${flow.id}">שמור פרטים</button>
           <button type="button" class="btn btn-danger btn-sm pm-delete" data-flow-id="${flow.id}">מחק תזרים</button>
@@ -511,6 +515,21 @@ export async function renderProcessWorkspaceHTML(forcedMode) {
 }
 
 export function bindProcessFlowBuilder(container, rerender) {
+  const loadChecklists = async (item) => {
+    const host = item?.querySelector('.pm-checklists-host');
+    if (!host || host.dataset.loaded) return;
+    host.dataset.loaded = '1';
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=635');
+    const flowId = Number(host.dataset.flowId);
+    host.innerHTML = await flowChecklistsManageHTML(flowId);
+    bindFlowChecklistsManage(host, flowId);
+  };
+  container.querySelectorAll('.pm-build-item').forEach((item) => {
+    if (item.open) loadChecklists(item).catch((err) => console.warn('flow checklists', err));
+    item.addEventListener('toggle', () => {
+      if (item.open) loadChecklists(item).catch((err) => console.warn('flow checklists', err));
+    });
+  });
   container.querySelectorAll('.pm-screen').forEach((btn) => {
     btn.addEventListener('click', () => {
       const next = SCREEN_MODES.includes(btn.dataset.pmScreen) ? btn.dataset.pmScreen : 'start';

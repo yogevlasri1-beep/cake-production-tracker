@@ -1,6 +1,6 @@
 /** חישובים טהורים לחומר גלם בתהליך. בלי גישה למסד. */
 
-import { flowNameKey } from './sync/collections.js?v=634';
+import { flowNameKey } from './sync/collections.js?v=635';
 
 export function roundQty(n, digits = 3) {
   const x = Number(n);
@@ -369,4 +369,33 @@ export function buildRecipePrepFromSteps(steps) {
     return extra ? `${base} (${extra})` : base;
   });
   return { prepSteps, params };
+}
+
+/* ── כמה מנות באצווה אחת (מכפיל מתכון) ── */
+
+/** מכפיל המתכון לאצווה — 1 כברירת מחדל, בין 0.01 ל-100 */
+export function sanitizeRecipeMultiplier(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 1;
+  return Math.min(100, Math.max(0.01, Math.round(n * 1000) / 1000));
+}
+
+/** מחשבון יחס: כמה פעמים המתכון לפי כמות של חומר אחד */
+export function multiplierFromIngredient(baseQuantity, targetQuantity) {
+  const base = Number(baseQuantity);
+  const target = Number(targetQuantity);
+  if (!(base > 0) || !(target > 0)) return null;
+  return sanitizeRecipeMultiplier(target / base);
+}
+
+/** סיכום אצווה: מסה כוללת, כמה יחידות חלוקה, ומשקל אחרי אפייה */
+export function recipeBatchSummary({ baseKg, multiplier = 1, portionWeightGrams = null, bakeLossPct = null } = {}) {
+  const m = sanitizeRecipeMultiplier(multiplier);
+  const base = Number(baseKg);
+  const totalKg = base > 0 ? roundQty(base * m) : null;
+  const unitKg = Number(portionWeightGrams) > 0 ? Number(portionWeightGrams) / 1000 : null;
+  const portions = totalKg && unitKg ? Math.round((totalKg / unitKg) * 10) / 10 : null;
+  const loss = Number(bakeLossPct);
+  const afterBakeKg = totalKg && loss > 0 && loss < 100 ? roundQty(totalKg * (1 - loss / 100)) : null;
+  return { multiplier: m, totalKg, unitKg, portions, afterBakeKg, bakeLossPct: loss > 0 ? loss : null };
 }
