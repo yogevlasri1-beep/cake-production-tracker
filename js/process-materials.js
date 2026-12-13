@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=636';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=636';
-import { todayISO, localDateTimeISO } from './utils.js?v=636';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=637';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=637';
+import { todayISO, localDateTimeISO } from './utils.js?v=637';
 import {
   getRecipe,
   getRecipes,
@@ -9,7 +9,7 @@ import {
   recipeTotalWeightGrams,
   scaleIngredientsToTargetGrams,
   computeRecipeMaterialsCostFiltered,
-} from './kitchen-db.js?v=636';
+} from './kitchen-db.js?v=637';
 import {
   addDaysToISO,
   expiryStatus,
@@ -37,10 +37,11 @@ import {
   buildStepsFromRecipePrep,
   buildRecipePrepFromSteps,
   sanitizeStepParams,
+  PROCESS_STEP_PARAM_FIELDS,
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=636';
+} from './process-materials-math.js?v=637';
 
 export {
   expiryStatus,
@@ -328,7 +329,7 @@ export async function addProcessStep(flowId, { name, processType = 'plain' } = {
   return newId;
 }
 
-export async function updateProcessStep(stepId, { name, processType, detail, minutes, tempC, humidityPct } = {}) {
+export async function updateProcessStep(stepId, { name, processType, detail, ...paramInput } = {}) {
   const step = await db.flowSteps.get(Number(stepId));
   const flow = step ? await db.flows.get(step.flowId) : null;
   if (!step || !isProcessFlow(flow)) throw new ValidationError('שלב לא נמצא');
@@ -344,8 +345,10 @@ export async function updateProcessStep(stepId, { name, processType, detail, min
     patch.tracksYield = type.losesWeight;
   }
   if (detail !== undefined) patch.detail = String(detail || '').trim().slice(0, 300);
-  if (minutes !== undefined || tempC !== undefined || humidityPct !== undefined) {
-    Object.assign(patch, sanitizeStepParams({ minutes, tempC, humidityPct }));
+  const paramKeys = PROCESS_STEP_PARAM_FIELDS.map((f) => f.key).filter((k) => paramInput[k] !== undefined);
+  if (paramKeys.length) {
+    const clean = sanitizeStepParams({ ...step, ...paramInput });
+    for (const k of paramKeys) patch[k] = clean[k];
   }
   if (Object.keys(patch).length) {
     await db.flowSteps.update(step.id, patch);

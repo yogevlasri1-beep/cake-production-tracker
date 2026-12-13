@@ -1,6 +1,6 @@
 /** חישובים טהורים לחומר גלם בתהליך. בלי גישה למסד. */
 
-import { flowNameKey } from './sync/collections.js?v=636';
+import { flowNameKey } from './sync/collections.js?v=637';
 
 export function roundQty(n, digits = 3) {
   const x = Number(n);
@@ -254,6 +254,9 @@ export const PROCESS_STEP_PARAM_FIELDS = [
   { key: 'minutes', label: 'זמן', unit: 'דק׳', max: 2880 },
   { key: 'tempC', label: 'טמפ׳', unit: '°', max: 300 },
   { key: 'humidityPct', label: 'לחות', unit: '%', max: 100 },
+  // מיקסר: זמן לכל מהירות (מוצג רק בשלב מיקסר)
+  { key: 'slowMinutes', label: 'מיקסר איטי', unit: 'דק׳', max: 120, mixOnly: true },
+  { key: 'fastMinutes', label: 'מיקסר מהיר', unit: 'דק׳', max: 120, mixOnly: true },
 ];
 
 export function sanitizeStepParams(raw = {}) {
@@ -274,6 +277,8 @@ export function formatStepParams(step) {
   if (p.minutes != null) parts.push(`⏱ ${p.minutes >= 60 && p.minutes % 30 === 0 ? `${p.minutes / 60} שע׳` : `${p.minutes} דק׳`}`);
   if (p.tempC != null) parts.push(`🌡 ${p.tempC}°`);
   if (p.humidityPct != null) parts.push(`💧 ${p.humidityPct}%`);
+  if (p.slowMinutes != null) parts.push(`🐢 איטי ${p.slowMinutes} דק׳`);
+  if (p.fastMinutes != null) parts.push(`⚡ מהיר ${p.fastMinutes} דק׳`);
   return parts.join(' · ');
 }
 
@@ -313,6 +318,8 @@ export function buildStepsFromRecipePrep(recipe) {
       minutes: null,
       tempC: null,
       humidityPct: null,
+      slowMinutes: null,
+      fastMinutes: null,
     };
   });
   const firstIdx = (re) => prep.findIndex((t) => re.test(String(t)));
@@ -320,6 +327,8 @@ export function buildStepsFromRecipePrep(recipe) {
   if (mixIdx >= 0) {
     if (params.mixMinutes != null) steps[mixIdx].minutes = Number(params.mixMinutes);
     if (params.doughTempC != null) steps[mixIdx].tempC = Number(params.doughTempC);
+    if (params.mixSlowMinutes != null) steps[mixIdx].slowMinutes = Number(params.mixSlowMinutes);
+    if (params.mixFastMinutes != null) steps[mixIdx].fastMinutes = Number(params.mixFastMinutes);
   }
   const restIdx = firstIdx(/מנוח|לנוח/);
   if (restIdx >= 0 && params.restMinutes != null) steps[restIdx].minutes = Number(params.restMinutes);
@@ -348,6 +357,8 @@ export function buildRecipePrepFromSteps(steps) {
     const p = sanitizeStepParams(list[mixIdx]);
     if (p.minutes != null && p.minutes <= 120) { params.mixMinutes = p.minutes; used[mixIdx].add('minutes'); }
     if (p.tempC != null && p.tempC <= 60) { params.doughTempC = p.tempC; used[mixIdx].add('tempC'); }
+    if (p.slowMinutes != null) { params.mixSlowMinutes = p.slowMinutes; used[mixIdx].add('slowMinutes'); }
+    if (p.fastMinutes != null) { params.mixFastMinutes = p.fastMinutes; used[mixIdx].add('fastMinutes'); }
   }
   const restIdx = list.findIndex((s) => /מנוח|לנוח/.test(text(s)));
   if (restIdx >= 0) {
@@ -365,7 +376,7 @@ export function buildRecipePrepFromSteps(steps) {
     const base = String(s.detail || s.name || '').replace(/\s+/g, ' ').trim();
     const rest = { ...sanitizeStepParams(s) };
     for (const k of used[i]) rest[k] = null;
-    const extra = formatStepParams(rest).replace(/[⏱🌡💧]\s?/gu, '').replace(/([\d.]+)%/, 'לחות $1%');
+    const extra = formatStepParams(rest).replace(/[⏱🌡💧🐢⚡]\s?/gu, '').replace(/([\d.]+)%/, 'לחות $1%');
     return extra ? `${base} (${extra})` : base;
   });
   return { prepSteps, params };

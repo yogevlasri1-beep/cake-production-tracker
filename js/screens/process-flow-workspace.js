@@ -1,7 +1,7 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=636';
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=636';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=636';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=636';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=637';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=637';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=637';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=637';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -12,10 +12,10 @@ import {
   processRemainingKg,
   removeProcessMaterial,
   updateProcessStep,
-} from '../process-materials.js?v=636';
+} from '../process-materials.js?v=637';
 import {
   PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, isProcessFlow, formatStepParams, processStepLabel,
-} from '../process-materials-math.js?v=636';
+} from '../process-materials-math.js?v=637';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -347,13 +347,13 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
         ${flow.pushToRecipePrep && flow.recipeId ? `<p class="form-hint">📤 כל שינוי בשלבים כאן נכתב לדרך ההכנה של המתכון «${escapeHtml(flow.recipeName || '')}».</p>` : ''}
         <p class="form-hint">בישול ואפייה מבקשים משקל אחרי העיבוד. מיקסר וטחינה שומרים את אותה כמות. זמן / טמפ׳ / לחות — רשות.</p>
         ${steps.map((step) => `
-          <div class="pm-step-row" data-step-id="${step.id}">
+          <div class="pm-step-row" data-step-id="${step.id}" data-step-type="${escapeHtml(step.processType || (step.tracksYield ? 'cook' : 'plain'))}">
             <div class="pm-step-line">
               <input type="text" class="pm-step-name" value="${escapeHtml(step.name)}">
               <select class="pm-step-type">${stepOptions(step.processType || (step.tracksYield ? 'cook' : 'plain'))}</select>
             </div>
             <div class="pm-step-line pm-step-params-edit">
-              ${PROCESS_STEP_PARAM_FIELDS.map((f) => `<label>${f.label} <small>(${f.unit})</small><input type="number" inputmode="decimal" min="0" max="${f.max}" step="0.5" class="pm-step-param" data-param="${f.key}" value="${step[f.key] ?? ''}"></label>`).join('')}
+              ${PROCESS_STEP_PARAM_FIELDS.map((f) => `<label${f.mixOnly ? ' class="pm-mix-only"' : ''}>${f.label} <small>(${f.unit})</small><input type="number" inputmode="decimal" min="0" max="${f.max}" step="0.5" class="pm-step-param" data-param="${f.key}" value="${step[f.key] ?? ''}"></label>`).join('')}
             </div>
             <input type="text" class="pm-step-detail-input" maxlength="300" placeholder="פירוט (רשות) — מה בדיוק עושים" value="${escapeHtml(step.detail || '')}">
             <div class="pm-step-line">
@@ -519,7 +519,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=636');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=637');
     const flowId = Number(host.dataset.flowId);
     host.innerHTML = await flowChecklistsManageHTML(flowId);
     bindFlowChecklistsManage(host, flowId);
@@ -593,6 +593,14 @@ export function bindProcessFlowBuilder(container, rerender) {
       } catch (err) {
         showToast(err.message || 'שגיאה');
       }
+    });
+  });
+
+  // זמן מיקסר איטי / מהיר — רק כשסוג השלב «מיקסר»
+  container.querySelectorAll('.pm-step-row .pm-step-type').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      const row = sel.closest('.pm-step-row');
+      if (row) row.dataset.stepType = sel.value;
     });
   });
 
