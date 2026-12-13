@@ -15619,3 +15619,14 @@ body.kitchen-mode-open { overflow: hidden; }
 
 /* מיקסר — זמן איטי / מהיר רק בשלב מסוג מיקסר (גרסה 637) */
 .pm-step-row:not([data-step-type="mix"]) .pm-mix-only { display: none; }
+
+/* v638 — חומר מהמתכון שנמשך מתזרים אחר (תפוחים ← תפוחים מבושלים) */
+.pm-material-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.pm-material-row .form-hint{flex:1 1 10rem}
+.pm-material-pull{max-width:100%;font-size:.85rem;padding:4px 6px}
+.pm-pull-auto{border:1px solid #b6d4fe;background:#eef5ff;border-radius:10px;padding:10px 12px;margin:10px 0;display:grid;gap:4px}
+.pm-pull-auto.is-short{border-color:#f5c26b;background:#fff8e6}
+.pm-pull-auto-head{font-size:.95rem}
+.pm-pull-auto-left{font-size:1rem}
+.pm-pull-auto-left strong{color:#0b5ed7}
+.pm-pull-auto .pm-pull-all{justify-self:start;margin-top:4px}

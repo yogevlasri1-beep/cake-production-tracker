@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=637';
-import { getRecipes } from '../kitchen-db.js?v=637';
-import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=637';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=638';
+import { getRecipes } from '../kitchen-db.js?v=638';
+import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=638';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -21,16 +21,17 @@ import {
   resolveProcessSource,
   processEndQuantityPreview,
   processRecipeScale,
+  processRecipePulls,
   saveProcessRecipeMultiplier,
   saveMaterialLots,
   saveProcessEndQuantity,
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=637';
-import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=637';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=637';
-import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=637';
+} from '../process-materials.js?v=638';
+import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=638';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=638';
+import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=638';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -370,9 +371,41 @@ function qtyLabel(value, unit) {
 }
 
 /** כמה מנות באצווה + מחשבון יחס לפי חומר */
-export function processScaleCardHTML(scale) {
+function findPull(pulls, ing) {
+  return (pulls || []).find((p) => (p.recipeIngredientId && String(p.recipeIngredientId) === String(ing.key))
+    || String(p.name).trim() === String(ing.name).trim()) || null;
+}
+
+/** כמות בק״ג → ביחידת החומר במתכון (גרם ×1000) */
+function kgToUnit(kg, unit) {
+  return /גרם|גר׳|גר'|^גר$|gr|^g$/i.test(String(unit || '').trim()) ? Math.round(kg * 1000) : kg;
+}
+
+function pullBoxHTML(scale, pulls) {
+  if (!pulls?.length) return '';
+  return pulls.map((p) => {
+    const ing = scale.ingredients.find((row) => findPull([p], row));
+    const left = p.availableKg;
+    return `
+      <div class="pm-pull-auto${p.neededKg > p.pulledKg + 0.0005 ? ' is-short' : ''}">
+        <div class="pm-pull-auto-head">🔗 <strong>${escapeHtml(p.name)}</strong> נמשך מ«${escapeHtml(p.sourceFlowName || 'תזרים')}»</div>
+        <div class="pm-pull-auto-line">
+          ${p.pulledKg > 0
+    ? `נמשכו <strong>${formatDecimal(p.pulledKg)} ק״ג</strong>${p.pulled.length ? ` (${p.pulled.map((x) => escapeHtml(x.code || '')).join(', ')})` : ''}`
+    : `לאצווה צריך ${formatDecimal(p.neededKg)} ק״ג — עוד לא נמשך`}
+        </div>
+        <div class="pm-pull-auto-left">${left > 0 ? `נשארו לך עוד <strong>${formatDecimal(left)} ק״ג</strong> לשימוש` : (p.pulledKg > 0 ? `«${escapeHtml(p.sourceFlowName || p.name)}» נגמרו — הכול נמשך ✓` : 'אין אצווה פתוחה במקרר')}</div>
+        ${ing && p.usableKg > 0 && Math.abs(p.usableKg - p.pulledKg) > 0.0005 ? `
+          <button type="button" class="btn btn-secondary btn-sm pm-pull-all" data-key="${escapeHtml(ing.key)}" data-qty="${kgToUnit(p.usableKg, ing.unit)}">${p.pulledKg > 0 ? 'לקחת את כל מה שיש' : 'כל מה שנשאר'} (${formatDecimal(p.usableKg)} ק״ג)</button>` : ''}
+      </div>`;
+  }).join('');
+}
+
+export function processScaleCardHTML(scale, pulls = []) {
   if (!scale) return '';
   const m = scale.multiplier;
+  const firstPulled = scale.ingredients.find((ing) => findPull(pulls, ing));
+  const selectedName = scale.anchor?.name || firstPulled?.name || null;
   const quick = [1, 2, 3, 4].map((n) => `
       <button type="button" class="pm-scale-quick${m === n && !scale.anchor ? ' is-active' : ''}" data-mult="${n}">×${n}</button>`).join('');
   return `
@@ -386,11 +419,12 @@ export function processScaleCardHTML(scale) {
         <input type="number" id="pm-scale-mult" class="pm-scale-input" min="0.01" step="0.5" inputmode="decimal" value="${formatDecimal(m)}" aria-label="מספר מנות">
         <button type="button" class="btn btn-primary btn-sm" id="pm-scale-save">שמור</button>
       </div>
-      <details class="pm-scale-calc"${scale.anchor ? ' open' : ''}>
+      ${pullBoxHTML(scale, pulls)}
+      <details class="pm-scale-calc"${scale.anchor || firstPulled ? ' open' : ''}>
         <summary>או לפי כמות של חומר (מחשבון יחס)</summary>
         <div class="pm-scale-row">
           <select id="pm-scale-ing" class="pm-scale-select">
-            ${scale.ingredients.map((ing) => `<option value="${escapeHtml(ing.key)}" data-base="${ing.quantity}" data-unit="${escapeHtml(ing.unit)}"${scale.anchor?.name === ing.name ? ' selected' : ''}>${escapeHtml(ing.name)} (במתכון ${qtyLabel(ing.quantity, ing.unit)})</option>`).join('')}
+            ${scale.ingredients.map((ing) => `<option value="${escapeHtml(ing.key)}" data-base="${ing.quantity}" data-unit="${escapeHtml(ing.unit)}"${selectedName === ing.name ? ' selected' : ''}>${findPull(pulls, ing) ? '🔗 ' : ''}${escapeHtml(ing.name)} (במתכון ${qtyLabel(ing.quantity, ing.unit)})</option>`).join('')}
           </select>
           <input type="number" id="pm-scale-qty" class="pm-scale-input" min="0.001" step="0.001" inputmode="decimal" placeholder="כמה יש" value="${scale.anchor ? scale.anchor.quantity : ''}">
           <button type="button" class="btn btn-primary btn-sm" id="pm-scale-calc-save">חשב ושמור</button>
@@ -402,7 +436,7 @@ export function processScaleCardHTML(scale) {
         <tbody>
           ${scale.ingredients.map((ing) => `
           <tr${scale.anchor?.name === ing.name ? ' class="is-anchor"' : ''}>
-            <td>${escapeHtml(ing.name)}</td>
+            <td>${findPull(pulls, ing) ? '🔗 ' : ''}${escapeHtml(ing.name)}</td>
             <td>${qtyLabel(ing.quantity, ing.unit)}</td>
             <td><strong>${qtyLabel(ing.scaled, ing.unit)}</strong></td>
           </tr>`).join('')}
@@ -534,6 +568,7 @@ async function renderProcessRunCardHTML(run) {
     : [];
   const dur = runDurationMs(fresh);
   const scale = await processRecipeScale(fresh);
+  const recipePulls = scale ? await processRecipePulls(fresh) : [];
   const mult = scale?.multiplier || 1;
   const materials = flow?.materials || [];
   const allFlows = materials.some((row) => row.kind === 'process') ? await listProcessFlows() : [];
@@ -552,7 +587,7 @@ async function renderProcessRunCardHTML(run) {
       <p class="form-hint" style="margin-top:0">${escapeHtml(fresh.flowName || '')} · ${escapeHtml(expiryLabel(fresh, today))}${fresh.closedManually ? ' · נגמר' : ''}${dur != null ? ` · זמן ${escapeHtml(formatDuration(dur))}` : ''}</p>
       ${fresh.mixedFrom?.length ? `<p class="form-hint">עורבב מ־${fresh.mixedFrom.map((code) => escapeHtml(code)).join(' + ')}</p>` : ''}
       <p class="form-hint">שלבי העבודה למטה, כמו בתזרים מוצר: אדום לא בוצע, צהוב השלב הנוכחי, ירוק הושלם, ושעה על כל שלב. את כמות החומר רושמים בסוף.</p>
-      ${processScaleCardHTML(scale)}
+      ${processScaleCardHTML(scale, recipePulls)}
       ${materials.length ? `
         <div class="run-portions-subsection-title">חומרים ומספרי מנה</div>
         ${(() => {
@@ -712,6 +747,9 @@ export function bindProcessSlot(container, run, rerender) {
   };
   root.querySelector('#pm-scale-qty')?.addEventListener('input', calcPreview);
   root.querySelector('#pm-scale-ing')?.addEventListener('change', calcPreview);
+  root.querySelectorAll('.pm-pull-all').forEach((btn) => {
+    btn.addEventListener('click', () => saveMultiplier({ ingredientKey: btn.dataset.key, quantity: btn.dataset.qty }));
+  });
   root.querySelector('#pm-scale-calc-save')?.addEventListener('click', () => {
     saveMultiplier({
       ingredientKey: root.querySelector('#pm-scale-ing')?.value,
@@ -799,7 +837,7 @@ export function bindProcessSlot(container, run, rerender) {
   });
 
   root.querySelector('.pm-fill-last')?.addEventListener('click', async () => {
-    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=637');
+    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=638');
     const index = await loadRecentLots({ fresh: true });
     let filled = 0;
     let none = 0;
@@ -817,7 +855,7 @@ export function bindProcessSlot(container, run, rerender) {
         ? `מולאו ${filled} חומרים${none ? ` · ל־${none} אין רישום קודם` : ''}`
         : (none ? 'אין רישום קודם לחומרים החסרים' : 'כל החומרים כבר מולאו'));
       if (filled) {
-        const { clearRecentLotsCache } = await import('../recent-lots.js?v=637');
+        const { clearRecentLotsCache } = await import('../recent-lots.js?v=638');
         clearRecentLotsCache();
         rerender();
       }
@@ -828,7 +866,7 @@ export function bindProcessSlot(container, run, rerender) {
 
   root.querySelectorAll('.pm-batch-report').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openBatchReport } = await import('./trace-report.js?v=637');
+      const { openBatchReport } = await import('./trace-report.js?v=638');
       openBatchReport(btn.dataset.runId);
     });
   });
@@ -842,7 +880,7 @@ export function bindProcessSlot(container, run, rerender) {
       }));
       try {
         await saveMaterialLots(run.id, block?.dataset.materialId, lots);
-        (await import('../recent-lots.js?v=637')).clearRecentLotsCache();
+        (await import('../recent-lots.js?v=638')).clearRecentLotsCache();
         showToast('מספרי המנה נשמרו');
         rerender();
       } catch (err) {
