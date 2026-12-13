@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <script>window.__APP_BUILD__ = '640';</script>
+  <script>window.__APP_BUILD__ = '641';</script>
   <script>
     (function earlyVersionGate() {
       if (/force-update=1/.test(location.search)) return;
@@ -42,8 +42,8 @@
         .catch(function () { /* ignore */ });
     })();
   </script>
-  <link rel="stylesheet" href="css/styles.css?v=640">
-  <link rel="stylesheet" href="css/theme-sky.css?v=640">
+  <link rel="stylesheet" href="css/styles.css?v=641">
+  <link rel="stylesheet" href="css/theme-sky.css?v=641">
   <script type="importmap">
   {
     "imports": {
@@ -244,6 +244,10 @@
         <span class="suppliers-nav-icon">📄</span>
         <span class="suppliers-nav-label">סריקה</span>
       </button>
+      <button type="button" class="suppliers-nav-btn suppliers-sheet-btn" data-supplier-sheet="1" aria-label="טבלת ספקים בסגנון אקסל">
+        <span class="suppliers-nav-icon">📊</span>
+        <span class="suppliers-nav-label">טבלה</span>
+      </button>
     </nav>
   </div>
 
@@ -390,6 +394,6 @@
       showBootError(msg);
     });
   </script>
-  <script src="js/vendor/dexie.min.js?v=640"></script>
+  <script src="js/vendor/dexie.min.js?v=641"></script>
 </body>
 </html>
