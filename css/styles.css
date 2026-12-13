@@ -15549,3 +15549,15 @@ body.kitchen-mode-open { overflow: hidden; }
 .baking-table .baking-override-row td { background: color-mix(in srgb, var(--accent, #f97316) 7%, transparent); }
 .baking-table .baking-override-row .baking-col-name { padding-inline-start: 1.1rem; }
 .baking-table .baking-override-row .baking-recipe-name { font-weight: 600; }
+
+/* סריקת חשבוניות — חיפוש בשיוך חומר (גרסה 634) */
+.invoice-match-search {
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 10px;
+  font-size: 16px; /* בלי זום אוטומטי באייפון */
+  border: 1px solid var(--border, #d1d5db);
+  border-radius: 8px;
+  background: var(--surface, #fff);
+  color: inherit;
+}

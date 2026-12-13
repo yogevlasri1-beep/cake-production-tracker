@@ -2,9 +2,9 @@ import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight, findMaterialSkuLineForInvoice, sanitizeSkuVariants,
-} from '../kitchen-db.js?v=633';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=633';
-import { openModal, closeModal } from '../modal.js?v=633';
+} from '../kitchen-db.js?v=634';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=634';
+import { openModal, closeModal } from '../modal.js?v=634';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
@@ -12,10 +12,10 @@ import {
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
   guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate, isNewSkuForMaterial, invoiceLineReceiveQty,
   findDuplicateInvoiceScan,
-} from '../invoice-match.js?v=633';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=633';
-import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=633';
-import { requestAutoBackupNow } from '../backup-service.js?v=633';
+} from '../invoice-match.js?v=634';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=634';
+import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=634';
+import { requestAutoBackupNow } from '../backup-service.js?v=634';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -468,17 +468,15 @@ export async function renderInvoiceReview(container, ctx) {
           ${wizardMat ? materialProfileHTML(wizardMat, { suppliers, history: wizardHist }) : '<p class="form-hint">אין פרופיל קיים — בחר חומר דומה או צור חדש.</p>'}
           ${renderWizardExtracted(wizard)}
           ${wizardUnknown ? `
-            <label class="form-hint">שייך לחומר קיים עם שם דומה</label>
-            <select class="invoice-match-select" data-idx="${drafts.indexOf(wizard)}">
-              ${renderMatchOptions(wizard, materials)}
-            </select>` : ''}
+            <label class="form-hint">שייך לחומר קיים — מההתאמות או מכל הרשימה</label>
+            ${matchPickerHTML(wizard, drafts.indexOf(wizard), materials, categories)}` : ''}
           <div class="invoice-wizard-actions">
             <button type="button" class="btn btn-primary" id="wiz-confirm">${wizardUnknown ? 'המשך' : 'אשר ושדרג את הפרופיל'}</button>
             <button type="button" class="btn btn-secondary" id="wiz-skip">דלג</button>
           </div>
         </div>` : '<p class="form-hint">אין שורות ראשונות שממתינות לאישור פרופיל.</p>'}
       <div class="invoice-lines">
-        ${drafts.map((line, idx) => renderLineCard(line, idx, materials, suppliers)).join('')}
+        ${drafts.map((line, idx) => renderLineCard(line, idx, materials, suppliers, categories)).join('')}
       </div>
       <button type="button" class="btn btn-primary" id="invoice-save" style="width:100%;margin-top:12px">${duplicate ? 'שמור בכל זאת' : 'שמור סריקה והחל שינויים'}</button>
       ${(ctx.queueRest || []).length ? `<button type="button" class="btn btn-secondary" id="invoice-skip-invoice" style="width:100%;margin-top:8px">דלג על החשבונית הזו (${ctx.queueRest.length} נשארו)</button>` : ''}
@@ -552,12 +550,20 @@ export async function renderInvoiceReview(container, ctx) {
       paint();
     });
 
+    host.querySelectorAll('.invoice-match-search').forEach((input) => {
+      input.addEventListener('input', () => {
+        const sel = input.nextElementSibling;
+        const line = drafts[Number(input.dataset.idx)];
+        if (sel && line) sel.innerHTML = renderMatchOptions(line, materials, categories, input.value);
+      });
+    });
     host.querySelectorAll('.invoice-match-select').forEach((sel) => {
       sel.addEventListener('change', () => {
+        const val = sel.value;
+        if (!val) return;
         readWizardEdits(wizard, materials);
         supplierDraft = readSupplierDraftFromForm(supplierDraft);
         const idx = Number(sel.dataset.idx);
-        const val = sel.value;
         const line = drafts[idx];
         if (val === 'create') {
           line.action = 'create';
@@ -616,7 +622,7 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=633');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=634');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
@@ -663,8 +669,8 @@ export async function renderInvoiceReview(container, ctx) {
 async function renderReceivePanel(host, {
   items, supplierId, supplierName, invoiceNumber, invoiceDate, onDone,
 }) {
-  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=633');
-  const { db } = await import('../db.js?v=633');
+  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=634');
+  const { db } = await import('../db.js?v=634');
   const rows = [];
   for (const { line, materialId } of items) {
     const mat = await db.rawMaterials.get(Number(materialId));
@@ -720,7 +726,7 @@ async function renderReceivePanel(host, {
     const status = host.querySelector(`.receive-label-status[data-i="${i}"]`);
     if (status) status.textContent = 'קורא את המדבקה...';
     try {
-      const { parseLabelImage } = await import('../label-scan.js?v=633');
+      const { parseLabelImage } = await import('../label-scan.js?v=634');
       const label = await parseLabelImage(file);
       const lotEl = host.querySelector(`.receive-lot[data-i="${i}"]`);
       const expEl = host.querySelector(`.receive-exp[data-i="${i}"]`);
@@ -776,19 +782,64 @@ async function renderReview(container, ctx) {
   return renderInvoiceReview(container, ctx);
 }
 
-function renderMatchOptions(line, materials) {
+function normSearch(text) {
+  return String(text || '').toLowerCase().replace(/[״"׳'`\-_.,/()]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** חומר מתאים לחיפוש — כל המילים צריכות להופיע בשם / מק״ט / קטגוריה */
+export function materialMatchesSearch(material, query, categoryName = '') {
+  const words = normSearch(query).split(' ').filter(Boolean);
+  if (!words.length) return true;
+  const hay = normSearch([material?.name, material?.sku, categoryName].filter(Boolean).join(' '));
+  return words.every((w) => hay.includes(w));
+}
+
+/**
+ * אפשרויות השיוך: דלג, צור חדש, התאמות מומלצות, ואז כל החומרים (גלם / אריזה / ניקיון) לפי קטגוריית ספק.
+ * עם חיפוש — רק מה שמתאים, ושורת «בחר» בראש כדי שבחירה תמיד תירשם.
+ */
+export function renderMatchOptions(line, materials, categories = [], query = '') {
   const createLabel = `צור ${materialKindLabel(line.materialKind || guessMaterialKindFromLine(line))} חדש`;
-  return [
-    `<option value="skip" ${line.action === 'skip' ? 'selected' : ''}>דלג</option>`,
-    `<option value="create" ${line.action === 'create' ? 'selected' : ''}>${escapeHtml(createLabel)}</option>`,
-    ...(line.matches || []).map((hit) => `
-      <option value="${hit.material.id}" ${Number(line.materialId) === Number(hit.material.id) ? 'selected' : ''}>
-        שייך ל«${escapeHtml(hit.material.name)}» (${hit.reason})
-      </option>`),
-    ...materials.filter((m) => !(line.matches || []).some((h) => Number(h.material.id) === Number(m.id)))
-      .slice(0, 40)
-      .map((m) => `<option value="${m.id}" ${Number(line.materialId) === Number(m.id) ? 'selected' : ''}>שייך ל«${escapeHtml(m.name)}»</option>`),
-  ].join('');
+  const catName = new Map((categories || []).map((c) => [Number(c.id), c.name]));
+  const selectedId = line.action === 'link' ? Number(line.materialId) : null;
+  const sel = (m) => (Number(m.id) === selectedId ? 'selected' : '');
+  const searching = !!normSearch(query);
+  const fits = (m) => materialMatchesSearch(m, query, catName.get(Number(m.supplierCategoryId)) || '');
+  const matchIds = new Set((line.matches || []).map((h) => Number(h.material.id)));
+  const hits = (line.matches || []).filter((h) => fits(h.material));
+  const byCat = new Map();
+  for (const m of materials || []) {
+    if (matchIds.has(Number(m.id)) || !fits(m)) continue;
+    const key = catName.get(Number(m.supplierCategoryId)) || 'ללא קטגוריה';
+    if (!byCat.has(key)) byCat.set(key, []);
+    byCat.get(key).push(m);
+  }
+  const groups = [...byCat.entries()]
+    .map(([name, list]) => [name, list.sort((a, b) => String(a.name).localeCompare(String(b.name), 'he'))]);
+  const total = hits.length + groups.reduce((n, [, list]) => n + list.length, 0);
+  const selectedVisible = selectedId != null && (hits.some((h) => Number(h.material.id) === selectedId)
+    || groups.some(([, list]) => list.some((m) => Number(m.id) === selectedId)));
+  const out = [];
+  if (searching) {
+    out.push(`<option value="" ${selectedVisible ? '' : 'selected'}>${total ? `🔍 ${total} תוצאות — בחר מהרשימה` : '🔍 לא נמצא — נסה מילה אחרת'}</option>`);
+  }
+  out.push(`<option value="skip" ${!searching && line.action === 'skip' ? 'selected' : ''}>דלג</option>`);
+  out.push(`<option value="create" ${!searching && line.action === 'create' ? 'selected' : ''}>${escapeHtml(createLabel)}</option>`);
+  if (hits.length) {
+    out.push(`<optgroup label="התאמות מומלצות">${hits.map((hit) => `
+      <option value="${hit.material.id}" ${sel(hit.material)}>שייך ל«${escapeHtml(hit.material.name)}» (${escapeHtml(hit.reason || '')})</option>`).join('')}</optgroup>`);
+  }
+  for (const [name, list] of groups) {
+    out.push(`<optgroup label="${escapeHtml(name)}">${list.map((m) => `
+      <option value="${m.id}" ${sel(m)}>${escapeHtml(m.name)}${m.sku ? ` · ${escapeHtml(m.sku)}` : ''}</option>`).join('')}</optgroup>`);
+  }
+  return out.join('');
+}
+
+function matchPickerHTML(line, idx, materials, categories) {
+  return `
+      <input type="search" class="invoice-match-search" data-idx="${idx}" placeholder="🔍 חיפוש חומר גלם / אריזה / ניקיון…" autocomplete="off">
+      <select class="invoice-match-select" data-idx="${idx}">${renderMatchOptions(line, materials, categories)}</select>`;
 }
 
 /** מק״ט שלא מוכר בחומר שנבחר — הצעה להוסיף אותו כמק״ט נוסף */
@@ -817,9 +868,8 @@ function invoicePriceSuggestionHTML(line, mat) {
   return `<div class="form-hint invoice-price-suggestion">מחיר מוצע: ${perKg}${perKg ? ' · ' : ''}יישמר: ${stored}</div>`;
 }
 
-function renderLineCard(line, idx, materials, suppliers) {
+function renderLineCard(line, idx, materials, suppliers, categories = []) {
   const mat = skuCompareTarget(materials.find((m) => Number(m.id) === Number(line.materialId)), line);
-  const options = renderMatchOptions(line, materials);
   const rawMat = materials.find((m) => Number(m.id) === Number(line.materialId));
   const addingSku = line.action === 'link' && line.addAsSkuVariant !== false && rawMat && isNewSkuForMaterial(line, rawMat);
   const mismatch = !addingSku && line.price?.status === 'mismatch';
@@ -842,7 +892,7 @@ function renderLineCard(line, idx, materials, suppliers) {
       ${mat ? `<div class="form-hint">שמור אצלנו: ${formatMoney(mat.unitPrice)}${mat.packageWeightGrams ? ` / ${formatKgWeight(mat.packageWeightGrams / 1000)}` : ''}${computePricePerKg(mat.unitPrice, mat.packageWeightGrams) != null ? ` · ${formatMoney(computePricePerKg(mat.unitPrice, mat.packageWeightGrams))}/ק״ג` : ''}</div>` : ''}
       ${mat && mismatch ? invoicePriceSuggestionHTML(line, mat) : ''}
       <label class="form-hint">שיוך</label>
-      <select class="invoice-match-select" data-idx="${idx}">${options}</select>
+      ${matchPickerHTML(line, idx, materials, categories)}
       ${mismatch ? `<label class="invoice-update-price-row"><input type="checkbox" class="invoice-update-price" data-idx="${idx}" ${line.updatePrice ? 'checked' : ''}> עדכן מחיר חומר גלם (יישמר בהיסטוריה)</label>` : ''}
       ${line.action === 'create' ? `<p class="form-hint">ייפתח ${escapeHtml(materialKindLabel(line.materialKind))} חדש רק אם אין התאמה קיימת.</p>` : ''}
     </div>`;
