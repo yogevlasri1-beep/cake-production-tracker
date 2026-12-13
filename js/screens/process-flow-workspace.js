@@ -1,7 +1,7 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=637';
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=637';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=637';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=637';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=638';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=638';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=638';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=638';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -11,11 +11,13 @@ import {
   moveProcessStep,
   processRemainingKg,
   removeProcessMaterial,
+  setProcessMaterialPull,
+  repairProcessMaterialLinks,
   updateProcessStep,
-} from '../process-materials.js?v=637';
+} from '../process-materials.js?v=638';
 import {
   PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, isProcessFlow, formatStepParams, processStepLabel,
-} from '../process-materials-math.js?v=637';
+} from '../process-materials-math.js?v=638';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -370,11 +372,19 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
         </div>`}
         <div class="run-portions-subsection-title">פירוט חומרים</div>
         ${materials.length ? materials.map((row) => `
-          <p class="form-hint" style="margin:0 0 6px">
-            ${escapeHtml(row.name)} · ${materialLabel(row)}
-            ${row.quantity ? ` · במתכון ${formatDecimal(row.quantity)} ${escapeHtml(row.unit || '')}` : ''}
+          <div class="pm-material-row" style="margin:0 0 6px">
+            <span class="form-hint" style="margin:0">
+              ${escapeHtml(row.name)} · ${materialLabel(row)}
+              ${row.quantity ? ` · במתכון ${formatDecimal(row.quantity)} ${escapeHtml(row.unit || '')}` : ''}
+            </span>
+            ${row.kind === 'recipe' && otherFlows.length ? `
+              <select class="pm-material-pull" data-flow-id="${flow.id}" data-material-id="${escapeHtml(row.id)}" aria-label="נמשך מתזרים">
+                <option value="">מהספק / מהמחסן</option>
+                ${otherFlows.map((other) => `<option value="${other.id}"${Number(row.pullFlowId) === Number(other.id) ? ' selected' : ''}>🔗 נמשך מ«${escapeHtml(other.name)}»</option>`).join('')}
+              </select>` : ''}
             <button type="button" class="btn btn-danger btn-sm pm-remove-material" data-flow-id="${flow.id}" data-material-id="${escapeHtml(row.id)}">הסר</button>
-          </p>`).join('') : '<p class="form-hint">אין עדיין פירוט. בחרו מתכון, או הוסיפו חומר מספק.</p>'}
+          </div>`).join('') : '<p class="form-hint">אין עדיין פירוט. בחרו מתכון, או הוסיפו חומר מספק.</p>'}
+        ${materials.some((row) => row.kind === 'recipe') ? '<p class="form-hint">🔗 חומר מהמתכון שמגיע מתזרים אחר (למשל תפוחים ← תפוחים מבושלים): באצווה רושמים כמה ממנו, והוא נמשך אוטומטית מהמקרר.</p>' : ''}
         <div class="form-group pm-supplier-box">
           <label>חומר מהספק</label>
           <input type="search" class="pm-supplier-search" placeholder="רשמו שם, מק״ט או ספק" autocomplete="off" enterkeyhint="search">
@@ -453,6 +463,8 @@ function newFlowFormHTML({ flows, groups, recipes }) {
 }
 
 export async function renderProcessWorkspaceHTML(forcedMode) {
+  // תיקון קישור שגוי לחומר גלם (שם החומר בתזרים ≠ שם חומר הגלם). לא עושה כלום כשהכול תקין.
+  await repairProcessMaterialLinks().catch(() => 0);
   const [flows, runs, recipes, categories, groups] = await Promise.all([
     listProcessFlows(),
     listProcessRuns(),
@@ -519,7 +531,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=637');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=638');
     const flowId = Number(host.dataset.flowId);
     host.innerHTML = await flowChecklistsManageHTML(flowId);
     bindFlowChecklistsManage(host, flowId);
@@ -718,6 +730,19 @@ export function bindProcessFlowBuilder(container, rerender) {
           sourceFlowName: picked.textContent.trim(),
         });
         showToast('המשיכה נוספה');
+        rerender();
+      } catch (err) {
+        showToast(err.message || 'שגיאה');
+      }
+    });
+  });
+
+  container.querySelectorAll('.pm-material-pull').forEach((sel) => {
+    sel.addEventListener('change', async () => {
+      try {
+        await setProcessMaterialPull(sel.dataset.flowId, sel.dataset.materialId, sel.value || null);
+        showToast(sel.value ? 'סומן: נמשך מתזרים ✓' : 'בוטל — מהספק / מהמחסן');
+        setOpenProcessEdit(sel.dataset.flowId);
         rerender();
       } catch (err) {
         showToast(err.message || 'שגיאה');

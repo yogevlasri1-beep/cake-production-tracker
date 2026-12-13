@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=637';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=637';
-import { todayISO, localDateTimeISO } from './utils.js?v=637';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=638';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=638';
+import { todayISO, localDateTimeISO } from './utils.js?v=638';
 import {
   getRecipe,
   getRecipes,
@@ -9,7 +9,8 @@ import {
   recipeTotalWeightGrams,
   scaleIngredientsToTargetGrams,
   computeRecipeMaterialsCostFiltered,
-} from './kitchen-db.js?v=637';
+  computePricePerKg,
+} from './kitchen-db.js?v=638';
 import {
   addDaysToISO,
   expiryStatus,
@@ -41,7 +42,7 @@ import {
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=637';
+} from './process-materials-math.js?v=638';
 
 export {
   expiryStatus,
@@ -85,6 +86,9 @@ function cleanMaterial(row) {
     rawMaterialId: row?.rawMaterialId ? Number(row.rawMaterialId) : null,
     sourceFlowId: kind === 'process' && row?.sourceFlowId ? Number(row.sourceFlowId) : null,
     sourceFlowName: kind === 'process' ? sanitizeName(row?.sourceFlowName || row?.name, 80) : null,
+    // חומר מהמתכון שנמשך מתזרים חומר אחר (למשל «תפוחים» ← «תפוחים מבושלים»)
+    pullFlowId: kind === 'recipe' && Number(row?.pullFlowId) > 0 ? Number(row.pullFlowId) : null,
+    pullFlowName: kind === 'recipe' && Number(row?.pullFlowId) > 0 ? (sanitizeName(row?.pullFlowName, 80) || null) : null,
     quantity: Number.isFinite(quantity) && quantity > 0 ? quantity : null,
     unit: String(row?.unit || '').trim().slice(0, 20),
   };
@@ -405,6 +409,62 @@ export async function removeProcessMaterial(flowId, materialId) {
   return saveMaterials(flow, (flow.materials || []).filter((row) => String(row.id) !== String(materialId)));
 }
 
+/** סימון חומר מהמתכון כ«נמשך מתזרים» (או ביטול — sourceFlowId ריק) */
+export async function setProcessMaterialPull(flowId, materialId, sourceFlowId = null) {
+  const flow = await requireProcessFlow(flowId);
+  const sid = Number(sourceFlowId) || null;
+  if (sid && sid === Number(flow.id)) throw new ValidationError('תזרים לא מושך את עצמו');
+  const source = sid ? await db.flows.get(sid) : null;
+  if (sid && !isProcessFlow(source)) throw new ValidationError('תזרים המקור לא נמצא');
+  let found = false;
+  const materials = (flow.materials || []).map((row) => {
+    if (String(row.id) !== String(materialId)) return row;
+    if (row.kind !== 'recipe') throw new ValidationError('אפשר לסמן רק חומר מהמתכון');
+    found = true;
+    return { ...row, pullFlowId: sid, pullFlowName: source?.name || null };
+  });
+  if (!found) throw new ValidationError('החומר לא נמצא');
+  return saveMaterials(flow, materials);
+}
+
+function looseName(text) {
+  return String(text || '').replace(/["״׳'`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/** חומר הגלם של שורה מספק — לפי המזהה, ואם השם לא תואם (קישור שגוי) לפי שם זהה */
+export async function resolveSupplierRawMaterial(row, rawList = null) {
+  if (!row) return null;
+  const byId = row.rawMaterialId ? await db.rawMaterials.get(Number(row.rawMaterialId)) : null;
+  if (byId && looseName(byId.name) === looseName(row.name)) return byId;
+  const list = rawList || await db.rawMaterials.toArray();
+  return list.find((m) => looseName(m.name) === looseName(row.name)) || byId || null;
+}
+
+/**
+ * תיקון חד-פעמי: שורת «חומר מספק» שמקושרת לחומר גלם בשם אחר (למשל «תפוחים» → «קקאו»)
+ * מקושרת מחדש לחומר הגלם בשם הזהה. נוגע רק כשיש התאמה מדויקת אחת.
+ */
+export async function repairProcessMaterialLinks() {
+  const rawList = await db.rawMaterials.toArray();
+  let fixed = 0;
+  for (const flow of await listProcessFlows()) {
+    let changed = false;
+    const materials = [];
+    for (const row of flow.materials || []) {
+      if (row.kind !== 'supplier') { materials.push(row); continue; }
+      const linked = row.rawMaterialId ? rawList.find((m) => Number(m.id) === Number(row.rawMaterialId)) : null;
+      if (linked && looseName(linked.name) === looseName(row.name)) { materials.push(row); continue; }
+      const exact = rawList.filter((m) => looseName(m.name) === looseName(row.name));
+      if (exact.length !== 1) { materials.push(row); continue; }
+      materials.push({ ...row, rawMaterialId: Number(exact[0].id) });
+      changed = true;
+      fixed += 1;
+    }
+    if (changed) await db.flows.update(flow.id, { materials });
+  }
+  return fixed;
+}
+
 export async function resolveProcessSource(material, flows = null) {
   const list = flows || await listProcessFlows();
   return resolveNamedRow(list, material?.sourceFlowId, material?.sourceFlowName || material?.name);
@@ -436,6 +496,15 @@ async function nextProcessSequence(date) {
   return max + 1;
 }
 
+function pulledRecipeRows(flow) {
+  return (flow?.materials || []).filter((row) => row.kind === 'recipe' && Number(row.pullFlowId) > 0);
+}
+
+function isPulledIngredient(ing, pulledRows) {
+  return pulledRows.some((row) => (row.recipeIngredientId && Number(row.recipeIngredientId) === Number(ing.id))
+    || looseName(row.name) === looseName(ing.name));
+}
+
 async function estimateInputCost(flow, inputKg) {
   if (!(Number(inputKg) > 0)) return null;
   const recipe = await resolveRecipe(flow);
@@ -445,8 +514,28 @@ async function estimateInputCost(flow, inputKg) {
   const scaled = totalG > 0
     ? scaleIngredientsToTargetGrams(ingredients, Number(inputKg) * 1000)
     : ingredients;
-  const total = await computeRecipeMaterialsCostFiltered(scaled);
+  // חומר שנמשך מתזרים אחר — העלות שלו מגיעה מהאצווה שממנה נמשך (לא ממחיר הספק)
+  const pulled = pulledRecipeRows(flow);
+  const own = pulled.length ? scaled.filter((ing) => !isPulledIngredient(ing, pulled)) : scaled;
+  const total = await computeRecipeMaterialsCostFiltered(own);
   return total > 0 ? roundQty(total, 2) : null;
+}
+
+/** עלות חומרים מספק: ק״ג שנרשמו × מחיר לק״ג של חומר הגלם */
+async function supplierMaterialsCost(flow, run) {
+  const uses = new Map((run?.materialUses || []).map((row) => [String(row.materialId), Number(row.kg)]));
+  if (!uses.size) return null;
+  const rawList = await db.rawMaterials.toArray();
+  let total = 0;
+  let any = false;
+  for (const row of (flow?.materials || []).filter((m) => m.kind === 'supplier')) {
+    const kg = uses.get(String(row.id));
+    if (!(kg > 0)) continue;
+    const raw = await resolveSupplierRawMaterial(row, rawList);
+    const perKg = raw ? computePricePerKg(raw.unitPrice, raw.packageWeightGrams) : null;
+    if (perKg > 0) { total += perKg * kg; any = true; }
+  }
+  return any ? roundQty(total, 2) : null;
 }
 
 export async function startProcessRun({
@@ -564,9 +653,10 @@ async function addedPullCost(run) {
 
 async function combinedInputCost(flow, run, inputKg) {
   const carried = run.openingStock || (run.mixedFrom || []).length > 0;
-  const base = carried
+  let base = carried
     ? (run.inputCost != null ? Number(run.inputCost) : null)
     : await estimateInputCost(flow, inputKg);
+  if (!carried && base == null) base = await supplierMaterialsCost(flow, run);
   const extra = await addedPullCost(run);
   if (base == null && extra == null) return null;
   return roundQty((base || 0) + (extra || 0), 2);
@@ -603,7 +693,7 @@ export async function processEndQuantityPreview(run) {
     multiplier,
     recipeLines,
     materials,
-    pullKg: sumKg(run?.processPulls),
+    pullKg: sumKg((run?.processPulls || []).filter((p) => !p.forMaterialId)),
     losesWeight,
     outputKg: run?.outputKg ?? '',
   };
@@ -633,7 +723,10 @@ export async function processRecipeScale(run) {
         name: ing.name,
         unit: ing.unit || '',
         quantity: Number(ing.quantity) || 0,
-        scaled: roundQty((Number(ing.quantity) || 0) * multiplier),
+        // החומר שלפיו חושב היחס — בדיוק הכמות שנרשמה (בלי עיגול של המכפיל)
+        scaled: run?.recipeScaleAnchor?.name === ing.name && Number(run.recipeScaleAnchor.quantity) > 0
+          ? roundQty(Number(run.recipeScaleAnchor.quantity))
+          : roundQty((Number(ing.quantity) || 0) * multiplier),
       })),
     summary: recipeBatchSummary({
       baseKg,
@@ -644,8 +737,97 @@ export async function processRecipeScale(run) {
   };
 }
 
+/** כמות חומר במתכון בק״ג (גרם ← /1000; ליטר נחשב כק״ג) */
+function ingredientKg(quantity, unit) {
+  const q = Number(quantity);
+  if (!(q > 0)) return 0;
+  return /גרם|גר׳|גר'|^גר$|gr|^g$/i.test(String(unit || '').trim()) ? q / 1000 : q;
+}
+
+function pullsForRow(run, row) {
+  return (run?.processPulls || []).filter((p) => String(p.forMaterialId || '') === String(row.id));
+}
+
+async function openSourceBatches(sourceFlowId) {
+  const open = (await openProcessRunsForFlow(sourceFlowId)).filter((item) => Number(item.remainingKg) > 0);
+  return open.sort((a, b) => String(a.expiresAt || '9999').localeCompare(String(b.expiresAt || '9999'))
+    || String(a.date || '').localeCompare(String(b.date || '')) || a.id - b.id);
+}
+
+/**
+ * חומרים מהמתכון שנמשכים מתזרים אחר: כמה צריך לאצווה, כמה נמשך, וכמה נשאר במקרר לשימוש.
+ */
+export async function processRecipePulls(run) {
+  const flow = run?.flowId ? await db.flows.get(Number(run.flowId)) : null;
+  const rows = pulledRecipeRows(flow);
+  if (!rows.length) return [];
+  const multiplier = sanitizeRecipeMultiplier(run?.recipeMultiplier);
+  // כמות לפי המתכון העדכני (אם השתנה אחרי בניית התזרים), אחרת לפי מה שנשמר בתזרים
+  const recipe = await resolveRecipe(flow);
+  const live = recipe ? await getRecipeCostingIngredients(recipe) : [];
+  const out = [];
+  for (const row of rows) {
+    const ing = live.find((item) => row.recipeIngredientId && Number(item.id) === Number(row.recipeIngredientId))
+      || live.find((item) => looseName(item.name) === looseName(row.name));
+    const baseKg = ing ? ingredientKg(ing.quantity, ing.unit) : ingredientKg(row.quantity, row.unit);
+    const open = await openSourceBatches(row.pullFlowId);
+    const mine = pullsForRow(run, row);
+    const pulledKg = roundQty(sumKg(mine) || 0);
+    const availableKg = roundQty(open.reduce((sum, item) => sum + Number(item.remainingKg || 0), 0));
+    out.push({
+      materialId: String(row.id),
+      recipeIngredientId: ing?.id ?? row.recipeIngredientId ?? null,
+      name: row.name,
+      unit: row.unit || '',
+      sourceFlowId: Number(row.pullFlowId),
+      sourceFlowName: row.pullFlowName || '',
+      neededKg: run?.recipeScaleAnchor && looseName(run.recipeScaleAnchor.name) === looseName(ing?.name || row.name)
+        && Number(run.recipeScaleAnchor.quantity) > 0
+        ? roundQty(ingredientKg(run.recipeScaleAnchor.quantity, run.recipeScaleAnchor.unit || ing?.unit || row.unit))
+        : roundQty(baseKg * multiplier),
+      pulled: mine.map((p) => ({ id: p.id, code: p.sourceCode, kg: p.kg })),
+      pulledKg,
+      availableKg,
+      usableKg: roundQty(pulledKg + availableKg),
+      openBatches: open.map((item) => ({ id: item.id, code: item.processBatchCode || item.batchNumber, remainingKg: item.remainingKg, expiresAt: item.expiresAt || null })),
+    });
+  }
+  return out;
+}
+
+/**
+ * מושך אוטומטית מהמקרר את הכמות שהמתכון צריך (לפי מספר המנות), מהאצווה שתוקפה הכי קרוב.
+ * אם אין מספיק — שגיאה, ושום דבר לא משתנה.
+ */
+export async function syncRecipePulls(runId) {
+  let run = await getProductionRun(runId, { normalize: false });
+  if (!run || !isProcessRun(run)) throw new ValidationError('אצוות חומר לא נמצאה');
+  const plans = await processRecipePulls(run);
+  for (const plan of plans) {
+    if (Math.abs(plan.pulledKg - plan.neededKg) <= 0.0005) continue;
+    if (plan.neededKg > plan.usableKg + 0.0005) {
+      throw new ValidationError(`במקרר יש רק ${plan.usableKg} ק״ג «${plan.sourceFlowName || plan.name}» — צריך ${plan.neededKg} ק״ג`);
+    }
+  }
+  for (const plan of plans) {
+    if (Math.abs(plan.pulledKg - plan.neededKg) <= 0.0005) continue;
+    for (const p of plan.pulled) await removeProcessPull(run.id, p.id);
+    let need = plan.neededKg;
+    for (const batch of await openSourceBatches(plan.sourceFlowId)) {
+      if (need <= 0.0005) break;
+      const take = roundQty(Math.min(need, Number(batch.remainingKg)));
+      if (!(take > 0)) continue;
+      await pullProcessMaterial({ consumerRunId: run.id, sourceRunId: batch.id, kg: take, forMaterialId: plan.materialId });
+      need = roundQty(need - take);
+    }
+    run = await getProductionRun(runId, { normalize: false });
+  }
+  return processRecipePulls(await getProductionRun(runId, { normalize: false }));
+}
+
 /**
  * שמירת מספר המנות לאצווה: מספר ישיר, או לפי כמות של חומר אחד מהמתכון (מחשבון יחס).
+ * חומרים שנמשכים מתזרים אחר נמשכים אוטומטית לפי המנות.
  */
 export async function saveProcessRecipeMultiplier(runId, { multiplier = null, ingredientKey = null, quantity = null } = {}) {
   const run = await getProductionRun(runId, { normalize: false });
@@ -664,7 +846,14 @@ export async function saveProcessRecipeMultiplier(runId, { multiplier = null, in
     if (!(n > 0)) throw new ValidationError('רשום כמה מנות (מספר גדול מאפס)');
     next = sanitizeRecipeMultiplier(n);
   }
+  const prev = { recipeMultiplier: run.recipeMultiplier ?? null, recipeScaleAnchor: run.recipeScaleAnchor ?? null };
   await db.productionRuns.update(run.id, { recipeMultiplier: next, recipeScaleAnchor: anchor });
+  try {
+    await syncRecipePulls(run.id);
+  } catch (err) {
+    await db.productionRuns.update(run.id, prev);
+    throw err;
+  }
   return next;
 }
 
@@ -695,12 +884,18 @@ export async function saveProcessEndQuantity(runId, {
     outputKg,
   });
   if (plan.error) throw new ValidationError(plan.error);
-  await saveProcessWeights(runId, {
-    inputKg: plan.inputKg,
-    outputKg: plan.outputKg,
-    confirmed,
-  });
+  const prevUses = run.materialUses || [];
   await db.productionRuns.update(run.id, { materialUses: cleanUses });
+  try {
+    await saveProcessWeights(runId, {
+      inputKg: plan.inputKg,
+      outputKg: plan.outputKg,
+      confirmed,
+    });
+  } catch (err) {
+    await db.productionRuns.update(run.id, { materialUses: prevUses });
+    throw err;
+  }
   return plan;
 }
 
@@ -973,7 +1168,7 @@ export async function openProcessRunsForFlow(flowId) {
     .filter((run) => !run.closedManually && (run.remainingKg == null || run.remainingKg > 0));
 }
 
-export async function pullProcessMaterial({ consumerRunId, sourceRunId, kg } = {}) {
+export async function pullProcessMaterial({ consumerRunId, sourceRunId, kg, forMaterialId = null } = {}) {
   const consumerId = sanitizeProductId(consumerRunId);
   const sourceId = sanitizeProductId(sourceRunId);
   if (!consumerId || !sourceId || consumerId === sourceId) throw new ValidationError('בחר אצווה למשיכה');
@@ -995,6 +1190,7 @@ export async function pullProcessMaterial({ consumerRunId, sourceRunId, kg } = {
     row.kind = 'process';
     row.consumerRunId = consumer.id;
     row.productRunId = null;
+    if (forMaterialId) row.forMaterialId = String(forMaterialId);
     const pull = {
       id: row.id,
       sourceRunId: source.id,
@@ -1003,6 +1199,7 @@ export async function pullProcessMaterial({ consumerRunId, sourceRunId, kg } = {
       sourceFlowName: source.flowName || '',
       kg: useKg,
       createdAt: row.createdAt,
+      ...(forMaterialId ? { forMaterialId: String(forMaterialId) } : {}),
     };
     await db.productionRuns.update(source.id, {
       processAllocations: [...(source.processAllocations || []), row],

@@ -1,4 +1,4 @@
-import { compareProductsByCatalog, compareFlowsByCatalog, flowCatalogRank } from './catalog-order.js?v=637';
+import { compareProductsByCatalog, compareFlowsByCatalog, flowCatalogRank } from './catalog-order.js?v=638';
 import {
   ValidationError,
   isValidISODate,
@@ -11,12 +11,12 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=637';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=637';
-import { defaultColorForIndex } from './chart.js?v=637';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=637';
-import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=637';
-import { logAuditEvent } from './audit.js?v=637';
+} from './validators.js?v=638';
+import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=638';
+import { defaultColorForIndex } from './chart.js?v=638';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=638';
+import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=638';
+import { logAuditEvent } from './audit.js?v=638';
 
 export { ValidationError };
 
@@ -3623,7 +3623,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=637');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=638');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3987,7 +3987,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=637');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=638');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -6976,7 +6976,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=637');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=638');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
@@ -8106,7 +8106,9 @@ function validateStepTimes(run, stepIndex, { startedAtIso, completedAtIso } = {}
   if (started) {
     const st = Date.parse(started);
     if (!Number.isFinite(st)) throw new ValidationError('שעת התחלה לא תקינה');
-    if (run.startedAt && st < Date.parse(run.startedAt)) {
+    // השוואה ברמת דקה: בטופס אין שניות, והתהליך התחיל כמה שניות אחרי תחילת הדקה
+    const runStartMinute = run.startedAt ? Math.floor(Date.parse(run.startedAt) / 60000) * 60000 : NaN;
+    if (Number.isFinite(runStartMinute) && st < runStartMinute) {
       throw new ValidationError('שעת התחלה לפני תחילת התהליך');
     }
   }

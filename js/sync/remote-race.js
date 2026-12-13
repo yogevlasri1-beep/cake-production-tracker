@@ -9,7 +9,7 @@
  * כל אחת: אם זו שורה חדשה שאין לה עדיין עותק בענן, או שורה שהשתנתה מאז הסנכרון
  * האחרון שלה — מכניסים אותה לתור. שורה שהגיעה מהענן עצמו לא נשלחת בחזרה.
  */
-import { sameValue } from './merge-concurrent.js?v=637';
+import { sameValue } from './merge-concurrent.js?v=638';
 
 function snapshot(row) {
   if (!row) return row;
