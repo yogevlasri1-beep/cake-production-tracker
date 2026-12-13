@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=643';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=644';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=643';
+} from './supabase-backup.js?v=644';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -31,7 +31,7 @@ import {
   OWNED_CHILD_COLLECTIONS,
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
-} from './sync/collections.js?v=643';
+} from './sync/collections.js?v=644';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -87,19 +87,19 @@ import {
   shouldRepushRecentProductionRow,
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
-} from './sync/cloud-first.js?v=643';
+} from './sync/cloud-first.js?v=644';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=643';
+} from './sync/catalog-identity.js?v=644';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=643';
+} from './sync/category-groups-repair.js?v=644';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -110,7 +110,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=643';
+} from './sync/recipe-catalog-repair.js?v=644';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -122,7 +122,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=643';
+} from './sync/restore-lock.js?v=644';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -132,20 +132,20 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=643';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=643';
-import { shouldRescueDeferredUpsert, uniqueDeferredOps } from './sync/remote-race.js?v=643';
-import { reportClientError } from './error-reporter.js?v=643';
-import { createRealtimeDoorbell } from './sync/realtime.js?v=643';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=643';
+} from './sync/id-map.js?v=644';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=644';
+import { shouldRescueDeferredUpsert, uniqueDeferredOps } from './sync/remote-race.js?v=644';
+import { reportClientError } from './error-reporter.js?v=644';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=644';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=644';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
   isTransientAuthError,
   forceRefreshSession,
   getCurrentUserRole,
-} from './auth.js?v=643';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=643';
+} from './auth.js?v=644';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=644';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -331,7 +331,7 @@ async function fetchAllCloudIds(cfg, collection) {
   return ids;
 }
 
-export async function repairMissingCloudRuns({ force = false } = {}) {
+export async function repairMissingCloudRuns({ force = false, sinceDate = null } = {}) {
   const live = await getLiveSyncSettings();
   if (!force && (live.missingRunsRepairVersion || 0) >= MISSING_RUNS_REPAIR_VERSION) return { skipped: true };
   if (!live.enabled || live.holdPulls === true || authHalted) return { skipped: true };
@@ -347,6 +347,7 @@ export async function repairMissingCloudRuns({ force = false } = {}) {
   let noBatch = 0;
   for (const run of await db.productionRuns.toArray()) {
     if (floorDate && String(run.date || '') < floorDate) continue;
+    if (sinceDate && String(run.date || '') < sinceDate) continue;
     const meta = await getMetaByLocal('productionRuns', String(run.id));
     if (meta?.deletedAt) continue;
     if (meta?.syncId && cloudRunIds.has(meta.syncId)) continue;
@@ -386,9 +387,174 @@ export async function repairMissingCloudRuns({ force = false } = {}) {
     queued,
     noBatch,
   };
-  await saveLiveSyncSettings({ missingRunsRepairVersion: MISSING_RUNS_REPAIR_VERSION, missingRunsRepair: result });
+  if (!sinceDate) {
+    await saveLiveSyncSettings({ missingRunsRepairVersion: MISSING_RUNS_REPAIR_VERSION, missingRunsRepair: result });
+  }
   if (missing.length) console.info('repair missing cloud runs', result);
   return result;
+}
+
+/* ---------- רישומי ייצור שלא הגיעו לענן ---------- */
+
+const CLOUD_ENTRY_REASON_TEXT = {
+  'never-queued': 'לא נשלח מעולם',
+  'missing-in-cloud': 'נשלח כביכול — אבל לא בענן',
+  'same-in-cloud': 'רישום זהה כבר בענן',
+  'deleted-in-cloud': 'נמחק בענן',
+  'before-restore': 'מלפני השחזור האחרון',
+};
+
+/** טביעת אצבע לרישום ייצור: תאריך + מוצר + כמות + פסול + זמן עדכון */
+export function productionEntryCloudKey(p = {}) {
+  return [
+    String(p.date || ''),
+    String(p.productName || '').trim(),
+    Number(p.quantity) || 0,
+    p.isWaste ? 1 : 0,
+    String(p.updatedAt || ''),
+  ].join('|');
+}
+
+/**
+ * החלטה לרישום אחד (טהור — לבדיקות).
+ * @returns {null|{reason:string, sendable:boolean}} null = תקין, בענן
+ */
+export function classifyLocalProductionEntry({ entry, meta, cloudById, cloudKeys, floorDate = null }) {
+  if (!entry) return null;
+  if (meta?.deletedAt) return null; // נמחק במכשיר — לא בעיה
+  const own = meta?.syncId ? cloudById.get(meta.syncId) : null;
+  if (own) {
+    if (own.deleted_at) return { reason: 'deleted-in-cloud', sendable: false };
+    return null;
+  }
+  if (cloudKeys.has(productionEntryCloudKey(entry))) return { reason: 'same-in-cloud', sendable: false };
+  if (floorDate && String(entry.date || '') < floorDate) return { reason: 'before-restore', sendable: false };
+  return { reason: meta?.syncId ? 'missing-in-cloud' : 'never-queued', sendable: true };
+}
+
+async function fetchCloudProductionEntries(cfg, sinceDate = null) {
+  const byId = new Map();
+  const keys = new Set();
+  let after = null;
+  for (let page = 0; page < 100; page++) {
+    let path = `/${tableOf('productionEntries')}?kitchen_id=eq.${encodeURIComponent(KITCHEN_ID)}`
+      + '&select=id,deleted_at,date:payload->>date,productName:payload->>productName,quantity:payload->>quantity,'
+      + 'isWaste:payload->>isWaste,updatedAt:payload->>updatedAt&order=id.asc&limit=1000';
+    if (sinceDate) path += `&payload->>date=gte.${encodeURIComponent(sinceDate)}`;
+    if (after) path += `&id=gt.${after}`;
+    const rows = await supabaseFetch(cfg, path);
+    if (!Array.isArray(rows) || !rows.length) break;
+    for (const row of rows) {
+      byId.set(row.id, { id: row.id, deleted_at: row.deleted_at || null });
+      if (!row.deleted_at) {
+        keys.add(productionEntryCloudKey({ ...row, isWaste: row.isWaste === 'true' || row.isWaste === true }));
+      }
+    }
+    after = rows[rows.length - 1].id;
+    if (rows.length < 1000) break;
+  }
+  return { byId, keys };
+}
+
+/**
+ * בדיקה (קריאה בלבד): רישומי ייצור במכשיר הזה שאין להם עותק בענן, ולמה.
+ * sinceDate — רק מתאריך זה (YYYY-MM-DD). בלי — הכול.
+ */
+export async function diagnoseCloudEntries({ sinceDate = null } = {}) {
+  const cfg = await getSupabaseBackupConfig();
+  if (!cfg.supabaseUrl || !cfg.anonKey) throw new Error('Supabase לא מוגדר');
+  const restore = await getSetting(CLOUD_RESTORE_KEY);
+  const floorDate = String(restore?.at || '').slice(0, 10) || null;
+  const { byId, keys } = await fetchCloudProductionEntries(cfg, sinceDate);
+  const products = new Map((await db.products.toArray()).map((p) => [p.id, p.name]));
+  const runs = new Map((await db.productionRuns.toArray()).map((r) => [r.id, r]));
+  const problems = [];
+  let checked = 0;
+  for (const entry of await db.productionEntries.toArray()) {
+    if (sinceDate && String(entry.date || '') < sinceDate) continue;
+    checked++;
+    const meta = await getMetaByLocal('productionEntries', String(entry.id));
+    // רישום עם מזהה ענן מלפני sinceDate לא נמשך — לא מסיקים שהוא חסר
+    const verdict = classifyLocalProductionEntry({ entry, meta, cloudById: byId, cloudKeys: keys, floorDate });
+    if (!verdict) continue;
+    const run = entry.runId ? runs.get(Number(entry.runId)) : null;
+    problems.push({
+      id: entry.id,
+      date: entry.date || '',
+      productName: entry.productName || products.get(Number(entry.productId)) || '',
+      quantity: Number(entry.quantity) || 0,
+      isWaste: !!entry.isWaste,
+      batch: run?.batchNumber || '',
+      reason: verdict.reason,
+      reasonText: CLOUD_ENTRY_REASON_TEXT[verdict.reason] || verdict.reason,
+      sendable: verdict.sendable,
+      hadSyncId: !!meta?.syncId,
+    });
+  }
+  problems.sort((a, b) => String(b.date).localeCompare(String(a.date)) || b.id - a.id);
+  return { floorDate, checked, cloudEntries: byId.size, problems };
+}
+
+/**
+ * שולח לענן את הרישומים החסרים (רק sendable). אם האצווה של הרישום חסרה בענן — גם אותה.
+ * מזהה ענן «יתום» (לא קיים בענן) נשמר — השורה תיווצר בענן עם אותו מזהה.
+ */
+export async function sendMissingEntriesToCloud({ sinceDate = null, ids = null } = {}) {
+  const diag = await diagnoseCloudEntries({ sinceDate });
+  const wanted = ids ? new Set(ids.map(Number)) : null;
+  const toSend = diag.problems.filter((p) => p.sendable && (!wanted || wanted.has(Number(p.id))));
+  if (!toSend.length) return { queued: 0, runsQueued: 0, problems: diag.problems.length };
+  const cfg = await getSupabaseBackupConfig();
+  const cloudRunIds = await fetchAllCloudIds(cfg, 'productionRuns');
+  const runsQueued = new Set();
+  for (const p of toSend) {
+    const entry = await db.productionEntries.get(Number(p.id));
+    const runId = Number(entry?.runId);
+    if (runId && !runsQueued.has(runId)) {
+      const runMeta = await getMetaByLocal('productionRuns', String(runId));
+      if (!runMeta?.deletedAt && !(runMeta?.syncId && cloudRunIds.has(runMeta.syncId)) && await db.productionRuns.get(runId)) {
+        await enqueueUpsert('productionRuns', String(runId));
+        runsQueued.add(runId);
+      }
+    }
+    await enqueueUpsert('productionEntries', String(p.id));
+  }
+  await flushSyncQueue();
+  return { queued: toSend.length, runsQueued: runsQueued.size, problems: diag.problems.length };
+}
+
+const ENTRY_SELF_CHECK_DAYS = 14;
+let productionSelfCheckStarted = false;
+
+/** פעם אחת בכל הפעלה: אצוות ורישומים מ-14 הימים האחרונים שלא בענן — נשלחים. */
+async function runProductionSelfCheck() {
+  const live = await getLiveSyncSettings();
+  if (!live.enabled || live.holdPulls === true || authHalted) return { skipped: true };
+  if (readerGuard.active && !readerGuard.pullOk) return { skipped: true };
+  if (await restoreFrozenForThisDevice()) return { skipped: true };
+  const since = new Date(Date.now() - ENTRY_SELF_CHECK_DAYS * 86400000);
+  const sinceDate = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, '0')}-${String(since.getDate()).padStart(2, '0')}`;
+  const runs = await repairMissingCloudRuns({ force: true, sinceDate });
+  const entries = await sendMissingEntriesToCloud({ sinceDate });
+  const result = { at: new Date().toISOString(), sinceDate, runs: runs?.runs || [], entriesQueued: entries.queued, runsQueued: entries.runsQueued };
+  await saveLiveSyncSettings({ productionSelfCheck: result });
+  if ((runs?.runs || []).length || entries.queued) {
+    console.info('production self-check', result);
+    try {
+      reportClientError(new Error(`בדיקה עצמית: נשלחו לענן ${entries.queued} רישומי ייצור ו-${(runs?.runs || []).length + entries.runsQueued} אצוות שלא הגיעו (תוקן אוטומטית)`),
+        { kind: 'sync-self-check' });
+    } catch { /* לא מפריע */ }
+  }
+  return result;
+}
+
+function startProductionSelfCheckOnce() {
+  if (productionSelfCheckStarted) return;
+  productionSelfCheckStarted = true;
+  runProductionSelfCheck().catch((err) => {
+    productionSelfCheckStarted = false; // ננסה שוב בבדיקה הבאה
+    console.warn('production self-check', err);
+  });
 }
 
 const CLOUD_RUN_REASON_TEXT = {
@@ -593,7 +759,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=643');
+    const { showToast } = await import('./utils.js?v=644');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -4350,6 +4516,7 @@ function startReaderLoops() {
         lastProductionPullAt = Date.now();
         await pullRecentProductionHistory({ notify: true });
         startMissingRunsRepairOnce();
+        startProductionSelfCheckOnce();
       }
       if (plan.pullCatalog) {
         lastFullPullAt = Date.now();
@@ -4505,6 +4672,7 @@ export async function startLiveSync() {
         lastProductionPullAt = Date.now();
         await pullRecentProductionHistory({ notify: true });
         startMissingRunsRepairOnce();
+        startProductionSelfCheckOnce();
       }
       if (plan.pullCatalog) {
         lastFullPullAt = Date.now();
