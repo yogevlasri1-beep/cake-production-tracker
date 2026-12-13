@@ -17,6 +17,7 @@ import {
   buildMergedMaterialSynonyms, computePricePerKg,
   computePackagePrice, packageWeightKgFromGrams, packageWeightGramsFromKg, rawMaterialPricingFromPerKg,
   getMaterialPurchasePricePerKg, getMaterialEffectivePricePerKg, sanitizeProcessedPricePerKg,
+  getMaterialProcessedPricePerKg, materialProcessingLoss,
   sanitizeKgPerLiter, pricePerKgFromPerLiter, OIL_KG_PER_LITER, promoteSkuVariantToPrimary,
   getSupplierShortagesGrouped, addSupplierShortage, updateSupplierShortage, deleteSupplierShortage,
   clearDoneSupplierShortages, formatSupplierShortagesText,
@@ -42,24 +43,24 @@ import {
   sanitizeSkuVariants,
   findRawMaterialsByAlias,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=638';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=638';
-import { sanitizeProductId } from '../validators.js?v=638';
+} from '../kitchen-db.js?v=639';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=639';
+import { sanitizeProductId } from '../validators.js?v=639';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=638';
+} from '../supplier-import.js?v=639';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=638';
-import { openModal, closeModal } from '../modal.js?v=638';
-import { requestAutoBackupNow } from '../backup-service.js?v=638';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=638';
-import { openBarcodeScanner } from '../barcode-scan.js?v=638';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=638';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=638';
+} from '../utils.js?v=639';
+import { openModal, closeModal } from '../modal.js?v=639';
+import { requestAutoBackupNow } from '../backup-service.js?v=639';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=639';
+import { openBarcodeScanner } from '../barcode-scan.js?v=639';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=639';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=639';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -67,7 +68,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=638';
+} from '../order-reminder.js?v=639';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 const PENDING_MATERIAL_KEY = 'yitzurOpenSupplierMaterial';
@@ -232,7 +233,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=638');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=639');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -623,7 +624,9 @@ function renderMaterialPricingDetailsHTML(mat, { simple = false } = {}) {
     </div>`;
   }
   const purchasePerKg = getMaterialPurchasePricePerKg(mat);
-  const processedPerKg = sanitizeProcessedPricePerKg(mat?.processedPricePerKg);
+  const processedPerKg = getMaterialProcessedPricePerKg(mat);
+  const loss = materialProcessingLoss(mat);
+  const lossHint = loss ? processingLossText(loss) : '';
   const effectivePerKg = getMaterialEffectivePricePerKg(mat);
   const literKg = sanitizeKgPerLiter(mat?.kgPerLiter);
   if (literKg != null) {
@@ -668,9 +671,31 @@ function renderMaterialPricingDetailsHTML(mat, { simple = false } = {}) {
         <strong>${processedPerKg != null ? `${formatMoney(processedPerKg)}/ק"ג` : '—'}</strong>
       </div>
     </div>
+    ${lossHint ? `<p class="form-hint material-loss-hint">${lossHint}</p>` : ''}
     ${processedPerKg && effectivePerKg != null
     ? `<p class="form-hint material-effective-hint">לחישוב במתכונים: <strong>${formatMoney(effectivePerKg)}/ק"ג</strong></p>`
     : ''}`;
+}
+
+/** «מאבד 43.3% בעיבוד · מכל 1 ק״ג נשארים 567 גרם (אובדים 433 גרם)» */
+function processingLossText(loss) {
+  const fmt = (n) => String(Math.round(n * 10) / 10);
+  if (loss.lossPct >= 0) {
+    return `⚖️ מאבד <strong>${fmt(loss.lossPct)}%</strong> בעיבוד · מכל 1 ק״ג נשארים <strong>${loss.keptGramsPerKg} גרם</strong> (אובדים ${loss.lostGramsPerKg} גרם)`;
+  }
+  return `⚖️ עולה ב־<strong>${fmt(-loss.lossPct)}%</strong> בעיבוד · מכל 1 ק״ג יוצאים <strong>${loss.keptGramsPerKg} גרם</strong>`;
+}
+
+function updateProcessedLossPreview() {
+  const el = document.getElementById('mat-processed-loss');
+  if (!el) return;
+  const { unitPrice, packageWeightGrams } = readMaterialPricingFromForm();
+  const literKg = readLiterModeFromForm();
+  const processed = sanitizeProcessedPricePerKg(document.getElementById('mat-processed-price')?.value);
+  const loss = processed != null
+    ? materialProcessingLoss({ unitPrice, packageWeightGrams, kgPerLiter: literKg, processedPricePerKg: processed })
+    : null;
+  el.innerHTML = loss ? processingLossText(loss) : '';
 }
 
 function updateMaterialPricePreview() {
@@ -698,15 +723,39 @@ function updateMaterialPricePreview() {
 }
 
 function bindMaterialPricePreviewFields() {
+  const processedEl = document.getElementById('mat-processed-price');
+  // שינוי מחיר קנייה: היחס נשאר, המחיר לאחר עיבוד מתעדכן
+  const followYield = () => {
+    const yieldPct = Number(processedEl?.dataset.yield);
+    if (!processedEl || !(yieldPct > 0) || processedEl.value === '') return;
+    const { unitPrice, packageWeightGrams } = readMaterialPricingFromForm();
+    const literKg = readLiterModeFromForm();
+    let perKg = getMaterialPurchasePricePerKg({ unitPrice, packageWeightGrams });
+    if (literKg != null) perKg = pricePerKgFromPerLiter(perKg, literKg);
+    if (perKg > 0) processedEl.value = String(Math.round((perKg / (yieldPct / 100)) * 100) / 100);
+  };
   ['mat-price-per-kg', 'mat-package-qty', 'mat-kg-per-liter'].forEach((id) => {
-    document.getElementById(id)?.addEventListener('input', updateMaterialPricePreview);
+    document.getElementById(id)?.addEventListener('input', () => {
+      updateMaterialPricePreview();
+      followYield();
+      updateProcessedLossPreview();
+    });
+  });
+  // שינוי מחיר לאחר עיבוד: היחס (אחוז ומשקל שאבדו) מתעדכן
+  processedEl?.addEventListener('input', () => {
+    updateProcessedLossPreview();
+    const { unitPrice, packageWeightGrams } = readMaterialPricingFromForm();
+    const loss = materialProcessingLoss({ unitPrice, packageWeightGrams, kgPerLiter: readLiterModeFromForm(), processedPricePerKg: processedEl.value });
+    processedEl.dataset.yield = loss ? String(loss.yieldPct) : '';
   });
   document.getElementById('mat-by-liter')?.addEventListener('change', () => {
     syncLiterModeLabels();
     updateMaterialPricePreview();
+    updateProcessedLossPreview();
   });
   syncLiterModeLabels();
   updateMaterialPricePreview();
+  updateProcessedLossPreview();
 }
 
 async function openCatalogMaterialDetailModal(container, catalogItem, categories, supMap) {
@@ -732,7 +781,7 @@ async function openCatalogMaterialDetailModal(container, catalogItem, categories
           <tbody>
             ${catalogItem.offers.map((o) => {
     const ppk = getMaterialPurchasePricePerKg(o);
-    const processed = sanitizeProcessedPricePerKg(o.processedPricePerKg);
+    const processed = getMaterialProcessedPricePerKg(o);
     const isDefault = !!o.isRecipeDefault;
     const aliasName = normalizeMaterialKey(o.name) !== normalizeMaterialKey(catalogItem.name)
       ? `<div class="form-hint">${escapeHtml(o.name)}</div>` : '';
@@ -2671,7 +2720,7 @@ async function renderEditTab(body, container, categories, selectedMatCat, select
 
   document.getElementById('material-allergens-btn')?.addEventListener('click', async () => {
     try {
-      (await import('./material-allergens-ui.js?v=638')).openMaterialAllergenReview();
+      (await import('./material-allergens-ui.js?v=639')).openMaterialAllergenReview();
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
@@ -3380,8 +3429,9 @@ function materialFormHTML(mat, suppliers, {
     <div class="form-group"><label id="mat-price-per-kg-label">מחיר לקילו (₪)</label><input type="number" id="mat-price-per-kg" min="0" step="0.01" value="${pricePerKg !== '' ? pricePerKg : ''}" placeholder="למשל: 10"></div>
     <div class="form-group"><label id="mat-package-qty-label">כמות באריזה (ק&quot;ג)</label><input type="number" id="mat-package-qty" min="0" step="0.001" value="${packageWeightKg !== '' ? packageWeightKg : ''}" placeholder="למשל: 1 — חובה לחישוב מדויק"></div>
     <p class="form-hint" id="mat-package-price-preview"></p>
-    <div class="form-group"><label>מחיר לאחר עיבוד (₪/ק&quot;ג)</label><input type="number" id="mat-processed-price" min="0" step="0.01" value="${mat?.processedPricePerKg ?? ''}" placeholder="למשל: 18 — מה שיופיע במתכון">
-      <p class="form-hint">מחיר הקילו נשאר מחיר הרכישה. אם ממלאים כאן מחיר — המתכון מציג אותו.</p>
+    <div class="form-group"><label>מחיר לאחר עיבוד (₪/ק&quot;ג)</label><input type="number" id="mat-processed-price" min="0" step="0.01" value="${mat ? (getMaterialProcessedPricePerKg(mat) ?? '') : ''}" data-yield="${mat ? (materialProcessingLoss(mat)?.yieldPct ?? '') : ''}" placeholder="למשל: 18 — מה שיופיע במתכון">
+      <p class="form-hint" id="mat-processed-loss"></p>
+      <p class="form-hint">מחיר הקילו נשאר מחיר הרכישה. אם ממלאים כאן מחיר — המתכון מציג אותו. שינוי מחיר הקנייה שומר על אחוז האיבוד ומעדכן את המחיר לאחר עיבוד.</p>
     </div>
     <p class="form-hint">שינוי מחיר לקילו נשמר אוטומטית בהיסטוריית המחירים</p>`;
 
@@ -4441,7 +4491,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=638');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=639');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -4463,7 +4513,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=638');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=639');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -4481,7 +4531,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=638');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=639');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -4732,7 +4782,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=638');
+    const inv = await import('../inventory-db.js?v=639');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];

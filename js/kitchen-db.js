@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=638';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=638';
+import { resolvePortionRefs } from './portion-resolve.js?v=639';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=639';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=638';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=638';
-import { logAuditEvent } from './audit.js?v=638';
-import { markMetaDeleted } from './sync/id-map.js?v=638';
+} from './validators.js?v=639';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=639';
+import { logAuditEvent } from './audit.js?v=639';
+import { markMetaDeleted } from './sync/id-map.js?v=639';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=638';
+} from './sync/recipe-catalog-repair.js?v=639';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -2748,6 +2748,14 @@ export function sanitizeProcessedPricePerKg(value) {
   return n > 0 ? n : null;
 }
 
+/** תפוקה אחרי עיבוד באחוזים (כמה ק״ג נשאר מכל 100 ק״ג שנקנו). 1–500 */
+export function sanitizeProcessedYieldPct(value) {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0 || n > 500) return null;
+  return Math.round(n * 100) / 100;
+}
+
 /** שמן משקל של ליטר אחד (ברירת מחדל לשמן צמחי) */
 export const OIL_KG_PER_LITER = 0.92;
 
@@ -2796,9 +2804,42 @@ export function isFreeMaterial(mat) {
   return !!mat?.isFree;
 }
 
+/** מחיר קנייה לק״ג אמיתי (גם לחומר שנקנה לפי ליטר) */
+function purchasePricePerRealKg(mat) {
+  const ppk = getMaterialPurchasePricePerKg(mat);
+  const kgPerLiter = sanitizeKgPerLiter(mat?.kgPerLiter);
+  return kgPerLiter != null ? pricePerKgFromPerLiter(ppk, kgPerLiter) : ppk;
+}
+
+/**
+ * מחיר לאחר עיבוד. כשיש יחס (תפוקה %) — נגזר ממחיר הקנייה, כך ששינוי מחיר קנייה
+ * משנה את מחיר העיבוד ולא את היחס. בלי יחס — המחיר שנרשם ידנית.
+ */
+export function getMaterialProcessedPricePerKg(mat) {
+  const yieldPct = sanitizeProcessedYieldPct(mat?.processedYieldPct);
+  const purchase = purchasePricePerRealKg(mat);
+  if (yieldPct != null && purchase > 0) return Math.round((purchase / (yieldPct / 100)) * 100) / 100;
+  return sanitizeProcessedPricePerKg(mat?.processedPricePerKg);
+}
+
+/** כמה אבד בעיבוד: אחוז, ומשקל מכל ק״ג שנקנה. null כשאין מחיר עיבוד */
+export function materialProcessingLoss(mat) {
+  const processed = getMaterialProcessedPricePerKg(mat);
+  const purchase = purchasePricePerRealKg(mat);
+  if (!(processed > 0) || !(purchase > 0)) return null;
+  const yieldPct = sanitizeProcessedYieldPct(mat?.processedYieldPct) ?? Math.round((purchase / processed) * 10000) / 100;
+  const lossPct = Math.round((100 - yieldPct) * 100) / 100;
+  return {
+    yieldPct,
+    lossPct,
+    keptGramsPerKg: Math.round(yieldPct * 10),
+    lostGramsPerKg: Math.round(lossPct * 10),
+  };
+}
+
 export function getMaterialEffectivePricePerKg(mat) {
   if (isFreeMaterial(mat)) return 0;
-  const processed = sanitizeProcessedPricePerKg(mat?.processedPricePerKg);
+  const processed = getMaterialProcessedPricePerKg(mat);
   if (processed != null) return processed;
   const kgPerLiter = sanitizeKgPerLiter(mat?.kgPerLiter);
   if (kgPerLiter != null) return pricePerKgFromPerLiter(getMaterialPricePerLiter(mat), kgPerLiter);
@@ -2949,7 +2990,7 @@ export function computeIngredientLineCost(ing, mat) {
     const kgPerLiter = sanitizeKgPerLiter(mat?.kgPerLiter);
     if (kgPerLiter != null) {
       // בלי מחיר עיבוד — מחיר הליטר מהחשבונית ישירות (בלי עיגול כפול)
-      const processed = sanitizeProcessedPricePerKg(mat?.processedPricePerKg);
+      const processed = getMaterialProcessedPricePerKg(mat);
       const perLiter = processed == null && !isFreeMaterial(mat) ? getMaterialPricePerLiter(mat) : null;
       return roundQty(perLiter != null ? qty * perLiter : qty * kgPerLiter * rate);
     }
@@ -5379,13 +5420,16 @@ export async function addRawMaterial({
 }
 
 const COST_AFFECTING_MATERIAL_FIELDS = [
-  'unitPrice', 'packageWeightGrams', 'processedPricePerKg', 'isFree', 'kgPerLiter', 'name', 'synonyms', 'active',
+  'unitPrice', 'packageWeightGrams', 'processedPricePerKg', 'processedYieldPct', 'isFree', 'kgPerLiter', 'name', 'synonyms', 'active',
 ];
 
 export async function updateRawMaterial(id, patch) {
   const mid = sanitizeProductId(id);
   if (!mid) return;
   const data = { ...patch };
+  // מצב לפני השינוי — למחיר לאחר עיבוד (מחיר הקנייה נכתב להיסטוריה לפני כן)
+  const beforeUpdate = 'processedPricePerKg' in data ? await db.rawMaterials.get(mid) : null;
+  const incomingUnitPrice = 'unitPrice' in data ? sanitizeMoney(data.unitPrice) : null;
   if ('name' in data) data.name = sanitizeName(data.name, 80);
   if ('supplierCategoryId' in data) data.supplierCategoryId = sanitizeProductId(data.supplierCategoryId);
   if ('unitPrice' in data) {
@@ -5402,7 +5446,32 @@ export async function updateRawMaterial(id, patch) {
   if ('unit' in data) data.unit = String(data.unit || '').trim().slice(0, 20);
   if ('packageWeightGrams' in data) data.packageWeightGrams = sanitizePackageWeightGrams(data.packageWeightGrams);
   if ('processedPricePerKg' in data) {
-    data.processedPricePerKg = sanitizeProcessedPricePerKg(data.processedPricePerKg);
+    // מחיר לאחר עיבוד ⇄ יחס: מחיר עיבוד שהשתנה קובע יחס חדש; מחיר קנייה שהשתנה שומר על היחס
+    const current = beforeUpdate;
+    const typed = sanitizeProcessedPricePerKg(data.processedPricePerKg);
+    const after = {
+      ...current,
+      ...(incomingUnitPrice != null ? { unitPrice: incomingUnitPrice } : {}),
+      ...('packageWeightGrams' in data ? { packageWeightGrams: sanitizePackageWeightGrams(data.packageWeightGrams) } : {}),
+      ...('kgPerLiter' in data ? { kgPerLiter: sanitizeKgPerLiter(data.kgPerLiter) } : {}),
+    };
+    const newPurchase = purchasePricePerRealKg(after);
+    const shown = current ? getMaterialProcessedPricePerKg(current) : null;
+    const keptYield = sanitizeProcessedYieldPct(current?.processedYieldPct);
+    if (typed == null) {
+      data.processedPricePerKg = null;
+      data.processedYieldPct = null;
+    } else if (keptYield != null && shown != null && Math.abs(typed - shown) < 0.005) {
+      data.processedYieldPct = keptYield;
+      data.processedPricePerKg = newPurchase > 0
+        ? Math.round((newPurchase / (keptYield / 100)) * 100) / 100
+        : typed;
+    } else {
+      data.processedPricePerKg = typed;
+      data.processedYieldPct = newPurchase > 0 ? sanitizeProcessedYieldPct((newPurchase / typed) * 100) : null;
+    }
+  } else if ('processedYieldPct' in data) {
+    data.processedYieldPct = sanitizeProcessedYieldPct(data.processedYieldPct);
   }
   if ('isFree' in data) data.isFree = !!data.isFree;
   if ('kgPerLiter' in data) data.kgPerLiter = sanitizeKgPerLiter(data.kgPerLiter);
