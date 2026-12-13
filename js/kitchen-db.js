@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=636';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=636';
+import { resolvePortionRefs } from './portion-resolve.js?v=637';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=637';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=636';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=636';
-import { logAuditEvent } from './audit.js?v=636';
-import { markMetaDeleted } from './sync/id-map.js?v=636';
+} from './validators.js?v=637';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=637';
+import { logAuditEvent } from './audit.js?v=637';
+import { markMetaDeleted } from './sync/id-map.js?v=637';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=636';
+} from './sync/recipe-catalog-repair.js?v=637';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -60,6 +60,8 @@ export function computeBakerPercents(ingredients = []) {
 /** פרמטרים של תהליך — מספרים בלבד, נשמרים על המתכון */
 export const RECIPE_PROCESS_FIELDS = [
   { key: 'mixMinutes', label: 'זמן לישה', unit: 'דק׳', max: 120 },
+  { key: 'mixSlowMinutes', label: 'מיקסר איטי', unit: 'דק׳', max: 120 },
+  { key: 'mixFastMinutes', label: 'מיקסר מהיר', unit: 'דק׳', max: 120 },
   { key: 'doughTempC', label: 'טמפ׳ בצק רצויה', unit: '°', max: 60 },
   { key: 'restMinutes', label: 'מנוחה', unit: 'דק׳', max: 2880 },
   { key: 'proofMinutes', label: 'התפחה', unit: 'דק׳', max: 2880 },

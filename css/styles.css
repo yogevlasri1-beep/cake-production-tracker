@@ -15616,3 +15616,6 @@ body.kitchen-mode-open { overflow: hidden; }
 .run-check-item.is-checked .run-check-box { background: #16a34a; border-color: #16a34a; }
 .run-check-item.is-checked .run-check-name { text-decoration: line-through; color: var(--text-muted); }
 .run-check-input:focus-visible + .run-check-box { outline: 2px solid var(--primary, #9a3412); outline-offset: 2px; }
+
+/* מיקסר — זמן איטי / מהיר רק בשלב מסוג מיקסר (גרסה 637) */
+.pm-step-row:not([data-step-type="mix"]) .pm-mix-only { display: none; }
