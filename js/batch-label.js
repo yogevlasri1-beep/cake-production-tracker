@@ -1,10 +1,10 @@
 /**
- * מדבקת אצווה 100×70 מ״מ: שם, תאריך ייצור / תפוגה, מספר אצווה, ברקוד QR לדף האצווה.
+ * מדבקת אצווה 100×80 מ״מ: שם, תאריך ייצור / תפוגה, מספר אצווה, ברקוד QR לדף האצווה.
  * יצוא: תמונה (PNG, עובד בכל מדפסת) + קובץ ezpx לתוכנת GoLabel (GoDEX).
  */
 
 export const LABEL_WIDTH_MM = 100;
-export const LABEL_HEIGHT_MM = 70;
+export const LABEL_HEIGHT_MM = 80; // גליל המדבקות אצל יוגב: 100×80 (לפי GoLabel)
 const DOTS_PER_MM = 8; // 203dpi — רזולוציה של מדפסות GoDEX רגילות
 
 function pad2(n) {
@@ -63,12 +63,7 @@ function xmlEsc(value) {
     .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
-/**
- * קובץ ezpx (XML) למדבקה אחת — 100×70, טקסט בעברית מיושר לימין, QR בצד שמאל.
- * המבנה נבנה בלי תבנית רשמית של GoLabel; אחרי בדיקה מול GoLabel אמיתי
- * מעדכנים כאן לפי קובץ שנשמר בתוכנה.
- */
-/** שורת האלרגנים ב-ezpx: עד 2 שורות קצרות כדי שלא תחרוג מהרוחב */
+/** שורת האלרגנים בתמונה/ezpx: עד 2 שורות קצרות כדי שלא תחרוג מהרוחב */
 export function allergenEzpxLines(text, y0 = 37) {
   const t = String(text || '').trim();
   if (!t) return [];
@@ -82,45 +77,169 @@ export function allergenEzpxLines(text, y0 = 37) {
   ];
 }
 
+/*
+ * ezpx אמיתי של GoLabel (QLabelSDK) — לפי קובץ שנשמר בתוכנה אצל יוגב (מדפסת GoDEX ZX420i, 203dpi).
+ * מבנה: <PrintJob><Label>…<qlabel> צורות GraphicShape </qlabel>…</Label><Setup …/>…</PrintJob>.
+ * מיקומים ביחידות נקודה (8 לכל מ״מ). גופן David בעברית, כמו בתבנית שלו.
+ * ברקוד QR לא נכלל: אין לנו עדיין דוגמה של QR שנשמר ב-GoLabel (בתמונה PNG יש QR).
+ */
+const CRLF = '\r\n';
+
+function nilList(tag, count, inner) {
+  return `      <${tag}>${CRLF}${Array.from({ length: count }, () => `        ${inner}`).join(CRLF)}${CRLF}      </${tag}>`;
+}
+
+/** גובה שורה בנקודות לפי גודל גופן (כמו ב-GoLabel: David 9→20, 18→51, 20→57) */
+function lineHeightDots(pt) {
+  return Math.round(pt * 2.83);
+}
+
+function ezpxTextShape({ id, x, y, width, lines = 1, pt, bold, text }) {
+  const font = `David,${pt}${bold ? ',B' : ''}&#xD;&#xA;`;
+  const lh = lineHeightDots(pt);
+  const height = lh * lines + 4;
+  const t = xmlEsc(text);
+  return [
+    `      <GraphicShape xsi:type="WindowTextBox" Style="Cross" IsPrint="true" PageAlignment="None" Locked="false" bStroke="true" bFill="true" Direction="Angle0" X="${x}" Y="${y}" Alignment="Left" AlignPointX="${x}" AlignPointY="${y}" FontScript="Hebrew" FontCmd="${font}" LineSpacing="Single" LineHeight="${lh}" Multiple="10" DotBeforePara="0" DotAfterPara="0" FontWidth="24" BTrueType="true" GFontCmd="${font}">`,
+    '        <qHitOnCircumferance>false</qHitOnCircumferance>',
+    '        <Selected>false</Selected>',
+    '        <iBackground_color>4294967295</iBackground_color>',
+    `        <Id>${id}</Id>`,
+    `        <ItemLabel>WindowTe${String(id).padStart(5, '0')}</ItemLabel>`,
+    '        <ObjectDrawMode>FW</ObjectDrawMode>',
+    '        <Name>W</Name>',
+    '        <ReplaceInfoItems />',
+    '        <FormatType>None</FormatType>',
+    '        <P1 />',
+    '        <P2 />',
+    '        <P3 />',
+    '        <P4 />',
+    '        <DataField>None</DataField>',
+    '        <Prompt>None</Prompt>',
+    `        <BoundRectWidth>${width}</BoundRectWidth>`,
+    `        <DispData>${t}</DispData>`,
+    '        <bRemovePreZeroAndEmpty>false</bRemovePreZeroAndEmpty>',
+    `        <Data>${t}</Data>`,
+    `        <BoundRectHeight>${height}</BoundRectHeight>`,
+    '        <BoundRect>',
+    '          <Location>',
+    `            <X>${x}</X>`,
+    `            <Y>${y}</Y>`,
+    '          </Location>',
+    '          <Size>',
+    `            <Width>${width}</Width>`,
+    `            <Height>${height}</Height>`,
+    '          </Size>',
+    `          <X>${x}</X>`,
+    `          <Y>${y}</Y>`,
+    `          <Width>${width}</Width>`,
+    `          <Height>${height}</Height>`,
+    '        </BoundRect>',
+    '        <SplitDataByAI>false</SplitDataByAI>',
+    '        <WrapMode>WordWrap</WrapMode>',
+    '        <TextSpace>0</TextSpace>',
+    '      </GraphicShape>',
+  ].join(CRLF);
+}
+
+function ezpxRectShape({ id, x, y, width, height, stroke = 4 }) {
+  return [
+    `      <GraphicShape xsi:type="QRectangle" Style="Cross" IsPrint="true" PageAlignment="None" Locked="false" bStroke="true" bFill="true" Direction="Angle0" X="${x}" Y="${y}" Alignment="Left" AlignPointX="${x}" AlignPointY="${y}">`,
+    '        <qHitOnCircumferance>false</qHitOnCircumferance>',
+    '        <Selected>false</Selected>',
+    '        <iBackground_color>4294967295</iBackground_color>',
+    `        <Id>${id}</Id>`,
+    `        <ItemLabel>None${id}</ItemLabel>`,
+    '        <ObjectDrawMode>FW</ObjectDrawMode>',
+    '        <Name>R</Name>',
+    `        <Height>${height}</Height>`,
+    `        <HStroke>${stroke}</HStroke>`,
+    `        <VStroke>${stroke}</VStroke>`,
+    `        <Width>${width}</Width>`,
+    '      </GraphicShape>',
+  ].join(CRLF);
+}
+
+/** רשימת הטקסטים במדבקה (משותף ל-ezpx ולבדיקות) — y ו-pt ביחידות GoLabel */
+export function ezpxTextLayout(label) {
+  const W = LABEL_WIDTH_MM * DOTS_PER_MM;
+  const H = LABEL_HEIGHT_MM * DOTS_PER_MM;
+  const x = 24;
+  const width = W - 48;
+  const items = [];
+  let y = 22;
+  const push = (pt, bold, text, lines = 1, gap = 8) => {
+    if (!String(text || '').trim()) return;
+    items.push({ x, y, width, pt, bold, text: String(text).trim(), lines });
+    y += lineHeightDots(pt) * lines + gap;
+  };
+  push(20, true, label.title, 1, 6);
+  push(11, false, label.subtitle, 1, 14);
+  push(12, false, `תאריך ייצור: ${label.prodDate || '—'}`);
+  push(12, true, label.expiry ? `תאריך תפוגה: ${label.expiry}` : '', 1, 14);
+  push(10, true, label.allergens, String(label.allergens || '').length > 70 ? 2 : 1, 4);
+  push(10, true, label.mayContain, String(label.mayContain || '').length > 70 ? 2 : 1, 4);
+  const batchPt = 22;
+  items.push({ x, y: Math.max(y + 10, H - 40 - lineHeightDots(batchPt)), width, pt: batchPt, bold: true, text: `אצווה ${label.batch || '—'}`, lines: 1 });
+  return items;
+}
+
+/** קובץ ezpx למדבקה אחת — 100×80 מ״מ, נפתח ב-GoLabel. */
 export function buildEzpx(label) {
-  const mm = (v) => Math.round(v * DOTS_PER_MM);
-  const lines = [
-    { y: 6, size: 6, bold: true, text: label.title },
-    label.subtitle ? { y: 15, size: 3.2, bold: false, text: label.subtitle } : null,
-    { y: 24, size: 4, bold: false, text: `תאריך ייצור: ${label.prodDate || '—'}` },
-    label.expiry ? { y: 32, size: 4, bold: true, text: `תאריך תפוגה: ${label.expiry}` } : null,
-    ...allergenEzpxLines(label.allergens),
-    ...allergenEzpxLines(label.mayContain, 43.6),
-    { y: label.mayContain ? 51 : 44, size: 7, bold: true, text: `אצווה ${label.batch || '—'}` },
-  ].filter(Boolean);
-  const textObjects = lines.map((l, i) => `
-      <Object Type="Text" Name="Text${i + 1}">
-        <Position X="${mm(46)}" Y="${mm(l.y)}" Width="${mm(51)}" Height="${mm(l.size * 1.6)}" Rotation="0" />
-        <Font Name="Arial" Height="${mm(l.size)}" Bold="${l.bold ? 'true' : 'false'}" />
-        <Alignment Horizontal="Right" RightToLeft="true" />
-        <Data>${xmlEsc(l.text)}</Data>
-      </Object>`).join('');
-  const qr = label.url ? `
-      <Object Type="Barcode" Name="QRCode1">
-        <Position X="${mm(4)}" Y="${mm(10)}" Width="${mm(38)}" Height="${mm(38)}" Rotation="0" />
-        <Barcode Symbology="QRCode" ErrorCorrection="M" ModuleSize="4" />
-        <Data>${xmlEsc(label.url)}</Data>
-      </Object>
-      <Object Type="Text" Name="QRCaption">
-        <Position X="${mm(4)}" Y="${mm(50)}" Width="${mm(38)}" Height="${mm(5)}" Rotation="0" />
-        <Font Name="Arial" Height="${mm(3)}" Bold="false" />
-        <Alignment Horizontal="Center" RightToLeft="true" />
-        <Data>סרקו לפרטי האצווה</Data>
-      </Object>` : '';
-  return `<?xml version="1.0" encoding="utf-8"?>
-<GoLabel Version="2.0" Application="yitzur">
-  <Label Name="${xmlEsc(labelFileBase(label))}">
-    <Setup Unit="mm" Width="${LABEL_WIDTH_MM}" Height="${LABEL_HEIGHT_MM}" Dpi="203" Gap="3" Darkness="10" Speed="4" Copies="1" Orientation="Landscape" />
-    <Objects>${textObjects}${qr}
-    </Objects>
-  </Label>
-</GoLabel>
-`;
+  const W = LABEL_WIDTH_MM * DOTS_PER_MM;
+  const H = LABEL_HEIGHT_MM * DOTS_PER_MM;
+  const shapes = [
+    ezpxRectShape({ id: 1, x: 8, y: 8, width: W - 16, height: H - 16, stroke: 4 }),
+    ...ezpxTextLayout(label).map((t, i) => ezpxTextShape({ id: i + 2, ...t })),
+  ];
+  return [
+    '<?xml version="1.0" encoding="utf-8"?>',
+    '<PrintJob xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">',
+    '  <QLabelSDKVersion>1.5.7681.30635</QLabelSDKVersion>',
+    '  <GoLabelZoomFactor>1.1</GoLabelZoomFactor>',
+    '  <Label>',
+    nilList('SerialFormat', 100, '<string xsi:nil="true" />'),
+    nilList('SerialLeadingCode', 100, '<int>0</int>'),
+    nilList('SerialCustomSequence', 100, '<string xsi:nil="true" />'),
+    nilList('VariableFormat', 40, '<string xsi:nil="true" />'),
+    '    <qlabel>',
+    ...shapes,
+    '    </qlabel>',
+    '    <VariableOpFormat />',
+    '    <VariableOption />',
+    '    <DateFormat>y2-me-dd</DateFormat>',
+    '    <TimeFormat>h:m:s</TimeFormat>',
+    '    <DataBaseFormat>None</DataBaseFormat>',
+    '    <DataBaseFilePath />',
+    '    <DataBaseSelection />',
+    '    <UserID />',
+    '    <Password />',
+    '    <EncryptPwd>false</EncryptPwd>',
+    '    <ServerName />',
+    '    <IntegratedSecurity>false</IntegratedSecurity>',
+    '    <RowIndex>0</RowIndex>',
+    '  </Label>',
+    `  <Setup bInfinityPrint="false" LabelLength="${LABEL_HEIGHT_MM}" LabelWidth="${LABEL_WIDTH_MM}" LeftMargin="0" TopMargin="0" LabelType="0" GapLength="3" FeedLength="0" ZSign="45" BlackMark="0" Position="0" Speed="4" Copy="1" bCopyDataBase="false" CopyField="None" Stripper="0" LabelsPerCut="0" Rotate180="255" Stop="12" Darkness="8" Number="1" bBatchCut="false" bNumberDataBase="false" NumberField="None" PageDirection="Portrait" PrintMode="0" PowerRFID="0" LengthRFID="-1" RetryRFID="1" DrawMode="0">`,
+    '    <Layout Shape="0" AcrossType="Copied" PageDirection="Portrait" HorAcross="1" VerAcross="1" HorGap="0" VerGap="0" HorAcrossMode1="1" VerAcrossMode1="1" LabelMode="0" HorGapMode1="0" VerGapMode1="0" BottomMargin="0" RightMargin="0" />',
+    '    <Description />',
+    '    <UnitType>Mm</UnitType>',
+    `    <Dpi>${DOTS_PER_MM === 8 ? 203 : 300}</Dpi>`,
+    '  </Setup>',
+    '  <DriverName />',
+    '  <PrinterModel>ZX420i</PrinterModel>',
+    '  <PrinterLanguage>EZPL</PrinterLanguage>',
+    '  <USBName />',
+    '  <COMName />',
+    '  <CommunicationType>USB</CommunicationType>',
+    '  <NetworkIPAddress>0</NetworkIPAddress>',
+    '  <NetworkPort>9100</NetworkPort>',
+    '  <BaudRate>9600</BaudRate>',
+    '  <ComSettings>N81</ComSettings>',
+    '  <StandaloneDbSearchKey />',
+    '  <StandaloneDbEnable>false</StandaloneDbEnable>',
+    '</PrintJob>',
+    '',
+  ].join(CRLF);
 }
 
 function fitFont(ctx, text, maxWidth, size, weight) {
