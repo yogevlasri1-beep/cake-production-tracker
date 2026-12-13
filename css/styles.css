@@ -15642,3 +15642,41 @@ body.kitchen-mode-open { overflow: hidden; }
 .recipe-cost-per-kg{display:block;font-size:.8rem;font-weight:600;color:#2f6f3e;white-space:nowrap}
 .recipe-cost-summary .recipe-cost-per-kg{display:inline-block;font-size:.95rem;margin-inline-start:8px}
 .recipe-meta-cost{background:#eaf6ec;color:#2f6f3e}
+
+/* v641 — טבלת ספקים בסגנון אקסל (מחשב, כל המסך) */
+html.ss-open, html.ss-open body{overflow:hidden}
+.supplier-sheet{position:fixed;inset:0;z-index:2000;background:#fff;display:flex;flex-direction:column;font-size:14px;color:#1f2933}
+.ss-toolbar{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#217346;color:#fff;flex-wrap:wrap}
+.ss-title{font-weight:700;font-size:1.1rem;white-space:nowrap}
+.ss-live{font-size:.75rem;font-weight:600;background:rgba(255,255,255,.18);border-radius:10px;padding:2px 8px;margin-inline-start:6px}
+.ss-search{flex:1 1 280px;max-width:460px;padding:7px 12px;border-radius:6px;border:1px solid #cfd8dc;font-size:14px;color:#1f2933}
+.ss-count,.ss-updated{font-size:.85rem;opacity:.9;white-space:nowrap}
+.ss-toolbar .btn{padding:6px 12px;font-size:.9rem;white-space:nowrap}
+.ss-grid{flex:1;overflow:auto;background:#fff}
+.ss-loading{padding:24px;text-align:center;color:#607d8b}
+.ss-table{border-collapse:separate;border-spacing:0;width:100%;min-width:900px;table-layout:auto}
+.ss-table th,.ss-table td{border-bottom:1px solid #d9dee3;border-inline-start:1px solid #d9dee3;padding:5px 10px;text-align:right;white-space:nowrap}
+.ss-table thead th{position:sticky;top:0;z-index:2;background:#f2f4f5;font-weight:700;color:#37474f;cursor:pointer;user-select:none;border-bottom:2px solid #b0bec5}
+.ss-table thead th:hover{background:#e6ebee}
+.ss-table thead th.is-sorted{background:#dff0e6;color:#17603a}
+.ss-table tbody tr:nth-child(even) td{background:#fafbfc}
+.ss-table tbody tr:hover td{background:#eef7f1}
+.ss-table .ss-rownum{position:sticky;right:0;z-index:1;background:#f2f4f5!important;color:#90a4ae;text-align:center;width:44px;min-width:44px;font-size:.8rem;cursor:default}
+.ss-table thead .ss-rownum{z-index:3}
+.ss-table .ss-name{white-space:normal;min-width:240px}
+.ss-table .ss-num{text-align:left;direction:ltr;font-variant-numeric:tabular-nums}
+.ss-table .ss-strong{font-weight:700;color:#17603a}
+.ss-table .ss-sku{font-family:ui-monospace,Menlo,monospace;color:#455a64}
+.ss-table .ss-date{color:#546e7a}
+.ss-table tr.ss-extra-sku .ss-name{color:#607d8b}
+.ss-table tr.ss-extra-sku .ss-name::before{content:"↳ ";color:#90a4ae}
+.ss-empty{text-align:center!important;color:#90a4ae;padding:30px!important}
+.ss-tabs{display:flex;gap:2px;overflow-x:auto;background:#e9ecef;border-top:1px solid #c5ccd2;padding:0 8px;flex-shrink:0;min-height:36px}
+.ss-tab{border:0;background:transparent;padding:8px 14px;font-size:13px;color:#37474f;cursor:pointer;white-space:nowrap;border-bottom:3px solid transparent;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.ss-tab:hover{background:#dde2e6}
+.ss-tab.is-active{background:#fff;color:#17603a;font-weight:700;border-bottom-color:#217346}
+.ss-tab-count{font-size:11px;color:#90a4ae;font-weight:400}
+.ss-toolbar .btn{width:auto!important;flex:0 0 auto;margin:0;min-height:0}
+.ss-toolbar .ss-close{background:#fff;color:#17603a;border:0;font-weight:700}
+.ss-toolbar .ss-link,.ss-toolbar .ss-export{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35)}
+.ss-toolbar .ss-link:hover,.ss-toolbar .ss-export:hover{background:rgba(255,255,255,.26)}
