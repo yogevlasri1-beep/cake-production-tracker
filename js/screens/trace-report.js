@@ -1,11 +1,11 @@
 /**
  * דוחות עקיבות להצגה ולהדפסה: דוח לחיפוש (ריקול / ביקורת) ודוח אצווה.
  */
-import { escapeHtml, formatDate, formatDateTime, formatDecimal, formatMoney, showToast } from '../utils.js?v=633';
-import { openModal, closeModal } from '../modal.js?v=633';
-import { printReportElement } from '../report-page-export.js?v=633';
-import { loadTraceGraph } from '../lot-trace.js?v=633';
-import { batchReport, traceQuery } from '../trace-chain.js?v=633';
+import { escapeHtml, formatDate, formatDateTime, formatDecimal, formatMoney, showToast } from '../utils.js?v=634';
+import { openModal, closeModal } from '../modal.js?v=634';
+import { printReportElement } from '../report-page-export.js?v=634';
+import { loadTraceGraph } from '../lot-trace.js?v=634';
+import { batchReport, traceQuery } from '../trace-chain.js?v=634';
 
 function norm(v) {
   return String(v || '').trim().toLocaleLowerCase('he');
@@ -218,7 +218,7 @@ export async function openBatchReport(runId) {
     let ingredients = null;
     if (rep.node.kind === 'product') {
       try {
-        const { computeRunMaterialUsage, formatMaterialUsageQty } = await import('../kitchen-db.js?v=633');
+        const { computeRunMaterialUsage, formatMaterialUsageQty } = await import('../kitchen-db.js?v=634');
         const usage = await computeRunMaterialUsage(runId);
         ingredients = usage.items.map((it) => ({ name: it.name, qtyLabel: formatMaterialUsageQty(it.totalQty, it.unitKind) }));
       } catch { ingredients = null; }

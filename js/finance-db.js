@@ -18,8 +18,8 @@
  *
  * גרעין ייבוא: מאזן בוחן חודשי (~100–300 שורות), לא תנועות בודדות.
  */
-import { db, ValidationError } from './db.js?v=633';
-import { isValidISODate, sanitizeName } from './validators.js?v=633';
+import { db, ValidationError } from './db.js?v=634';
+import { isValidISODate, sanitizeName } from './validators.js?v=634';
 
 export const FINANCE_BACKUP_KEYS = ['financeAccountMap', 'financeImports', 'financeLines'];
 
