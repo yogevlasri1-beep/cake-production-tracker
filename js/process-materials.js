@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=635';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=635';
-import { todayISO } from './utils.js?v=635';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=636';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=636';
+import { todayISO, localDateTimeISO } from './utils.js?v=636';
 import {
   getRecipe,
   getRecipes,
@@ -9,7 +9,7 @@ import {
   recipeTotalWeightGrams,
   scaleIngredientsToTargetGrams,
   computeRecipeMaterialsCostFiltered,
-} from './kitchen-db.js?v=635';
+} from './kitchen-db.js?v=636';
 import {
   addDaysToISO,
   expiryStatus,
@@ -40,7 +40,7 @@ import {
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=635';
+} from './process-materials-math.js?v=636';
 
 export {
   expiryStatus,
@@ -459,7 +459,7 @@ export async function startProcessRun({
   if (!flow || !isProcessFlow(flow)) throw new ValidationError('תזרים חומר לא נמצא');
   const steps = await getFlowStepsForFlow(fid);
   if (!steps.length) throw new ValidationError('הוסף שלב לתזרים, למשל בישול או מיקסר');
-  const startedAt = new Date().toISOString();
+  const startedAt = localDateTimeISO(); // שעה מקומית — כמו בתזרים מוצרים (אחרת מוצג בהפרש של שעתיים)
   const runDate = todayISO();
   const shelfDays = Number(flow.shelfLifeDays);
   const expiry = expiresAt || (shelfDays > 0 ? addDaysToISO(runDate, shelfDays) : null);

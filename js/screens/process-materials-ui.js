@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=635';
-import { getRecipes } from '../kitchen-db.js?v=635';
-import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=635';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=636';
+import { getRecipes } from '../kitchen-db.js?v=636';
+import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=636';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -27,10 +27,10 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=635';
-import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=635';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=635';
-import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=635';
+} from '../process-materials.js?v=636';
+import { expiryStatus, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=636';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=636';
+import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=636';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -427,6 +427,96 @@ export function processScaleSummaryHTML(scale) {
     </div>`;
 }
 
+function statHTML(icon, value, label, extraClass = '') {
+  return `
+        <div class="flow-metrics-stat${extraClass ? ` ${extraClass}` : ''}">
+          <span class="flow-metrics-icon">${icon}</span>
+          <div class="flow-metrics-body">
+            <span class="flow-metrics-value">${value}</span>
+            <span class="flow-metrics-label">${label}</span>
+          </div>
+        </div>`;
+}
+
+function kgSum(rows) {
+  return (rows || []).reduce((sum, row) => sum + (Number(row?.kg) > 0 ? Number(row.kg) : 0), 0);
+}
+
+/**
+ * «📊 סיכום תהליך» לאצוות חומר — באותו מבנה כמו בתזרים מוצרים:
+ * כמות, מנות, עלות, תפוקה, פחת, נשאר, זמן, ומעקב מספרי מנה של חומרי הגלם.
+ */
+export function processRunSummaryHTML({ run, flow = null, scale = null } = {}) {
+  if (!run) return '';
+  const sum = scale?.summary || null;
+  const inKg = Number(run.inputKg) > 0 ? Number(run.inputKg) : null;
+  const outKg = Number(run.outputKg) > 0 ? Number(run.outputKg) : null;
+  const plannedKg = sum?.totalKg || null;
+  const qtyValue = inKg
+    ? `${formatDecimal(inKg)}${outKg && Math.abs(outKg - inKg) > 0.0005 ? ` → ${formatDecimal(outKg)}` : ''} ק״ג`
+    : (plannedKg ? `${formatDecimal(plannedKg)} ק״ג` : '—');
+  const qtyLabel = inKg
+    ? (outKg && Math.abs(outKg - inKg) > 0.0005 ? 'כמות · נכנס → יצא' : 'כמות')
+    : (plannedKg ? 'כמות מתוכננת (לפי המתכון)' : 'כמות — רושמים בסוף');
+  const wasteKg = kgSum(run.processWaste);
+  const usedKg = kgSum(run.processAllocations);
+  const left = processRemainingKg(run);
+  const dur = runDurationMs(run);
+  const portionsValue = sum
+    ? `×${formatDecimal(sum.multiplier)}${sum.portions != null ? ` · ${formatDecimal(sum.portions)} יח׳` : ''}`
+    : '—';
+  const materials = (flow?.materials || []).filter((row) => row.kind !== 'process' && row.kind !== 'recipe');
+  const nameById = new Map(materials.map((m) => [String(m.id), m.name]));
+  const lotRows = [];
+  for (const group of run.materialLots || []) {
+    for (const lot of group.lots || []) {
+      if (!String(lot.code || '').trim()) continue;
+      lotRows.push({ name: nameById.get(String(group.materialId)) || 'חומר גלם', code: lot.code, kg: lot.kg });
+    }
+  }
+  const pulls = (run.processPulls || []).filter((p) => Number(p.kg) > 0);
+  return `
+    <div class="flow-metrics-card pm-run-summary">
+      <div class="flow-metrics-grid">
+        ${statHTML('⚖️', qtyValue, qtyLabel, 'flow-metrics-stat--products')}
+        ${statHTML('💰', run.inputCost != null ? formatMoney(run.inputCost) : '—', run.costPerKg != null ? `עלות · ${formatMoney(run.costPerKg)} לק״ג` : 'עלות חומרי גלם')}
+      </div>
+      <div class="flow-metrics-grid flow-metrics-grid--secondary">
+        ${statHTML('🧮', portionsValue, sum?.unitKg ? `מנות מתכון · יח׳ של ${formatDecimal(sum.unitKg)} ק״ג` : 'מנות מתכון')}
+        ${statHTML('📈', run.yieldPct != null ? `${formatDecimal(run.yieldPct)}%` : '—', run.yieldOutside ? 'תפוקה · רחוקה מהרגיל' : 'תפוקה')}
+        ${statHTML('🔻', wasteKg > 0 ? `−${formatDecimal(wasteKg)} ק״ג` : '—', 'פחת', 'flow-metrics-stat--waste')}
+        ${statHTML('🧊', left != null ? `${formatDecimal(left)} ק״ג` : '—', usedKg > 0 ? `נשאר · נלקח ${formatDecimal(usedKg)} ק״ג` : 'נשאר')}
+        ${statHTML('⏱', dur != null ? `${formatDuration(dur)}${run.status === 'active' ? ' (בתהליך)' : ''}` : '—', 'זמן כולל')}
+      </div>
+      <div class="flow-metrics-batch-track">
+        <div class="flow-metrics-batch-track-title">📦 מעקב מנות חומרי גלם</div>
+        ${lotRows.length || pulls.length ? `
+          <ul class="flow-metrics-batch-track-list">
+            ${lotRows.map((r) => `
+              <li class="flow-metrics-batch-track-item">
+                <span class="flow-metrics-batch-track-ing">${escapeHtml(r.name)}</span>
+                <span class="flow-metrics-batch-track-num">${escapeHtml(r.code)}</span>
+                <span class="flow-metrics-batch-track-meta">${r.kg ? `${formatDecimal(r.kg)} ק״ג` : ''}</span>
+              </li>`).join('')}
+            ${pulls.map((p) => `
+              <li class="flow-metrics-batch-track-item">
+                <span class="flow-metrics-batch-track-ing">${escapeHtml(p.sourceFlowName || 'משיכה')}</span>
+                <span class="flow-metrics-batch-track-num">${escapeHtml(p.sourceCode || '')}</span>
+                <span class="flow-metrics-batch-track-meta">${formatDecimal(p.kg)} ק״ג</span>
+              </li>`).join('')}
+          </ul>` : `<p class="form-hint" style="margin:0">עדיין לא נרשמו מספרי מנה${materials.length ? ` (${materials.length} חומרים בתזרים)` : ''} — בכרטיס האצווה למטה</p>`}
+      </div>
+    </div>`;
+}
+
+export async function renderProcessRunSummaryHTML(run) {
+  if (!isProcessRun(run)) return '';
+  const detail = await getProcessRunDetail(run.id);
+  if (!detail?.run) return '';
+  const scale = await processRecipeScale(detail.run);
+  return processRunSummaryHTML({ run: detail.run, flow: detail.flow, scale });
+}
+
 export async function renderProcessScaleSummaryHTML(run) {
   if (!isProcessRun(run)) return '';
   return processScaleSummaryHTML(await processRecipeScale(run));
@@ -709,7 +799,7 @@ export function bindProcessSlot(container, run, rerender) {
   });
 
   root.querySelector('.pm-fill-last')?.addEventListener('click', async () => {
-    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=635');
+    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=636');
     const index = await loadRecentLots({ fresh: true });
     let filled = 0;
     let none = 0;
@@ -727,7 +817,7 @@ export function bindProcessSlot(container, run, rerender) {
         ? `מולאו ${filled} חומרים${none ? ` · ל־${none} אין רישום קודם` : ''}`
         : (none ? 'אין רישום קודם לחומרים החסרים' : 'כל החומרים כבר מולאו'));
       if (filled) {
-        const { clearRecentLotsCache } = await import('../recent-lots.js?v=635');
+        const { clearRecentLotsCache } = await import('../recent-lots.js?v=636');
         clearRecentLotsCache();
         rerender();
       }
@@ -738,7 +828,7 @@ export function bindProcessSlot(container, run, rerender) {
 
   root.querySelectorAll('.pm-batch-report').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openBatchReport } = await import('./trace-report.js?v=635');
+      const { openBatchReport } = await import('./trace-report.js?v=636');
       openBatchReport(btn.dataset.runId);
     });
   });
@@ -752,7 +842,7 @@ export function bindProcessSlot(container, run, rerender) {
       }));
       try {
         await saveMaterialLots(run.id, block?.dataset.materialId, lots);
-        (await import('../recent-lots.js?v=635')).clearRecentLotsCache();
+        (await import('../recent-lots.js?v=636')).clearRecentLotsCache();
         showToast('מספרי המנה נשמרו');
         rerender();
       } catch (err) {
