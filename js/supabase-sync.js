@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=660';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=661';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=660';
+} from './supabase-backup.js?v=661';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -32,8 +32,8 @@ import {
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
   FINANCE_COLLECTIONS,
-} from './sync/collections.js?v=660';
-import { canAccessWorkspace } from './permissions.js?v=660';
+} from './sync/collections.js?v=661';
+import { canAccessWorkspace } from './permissions.js?v=661';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -89,19 +89,20 @@ import {
   shouldRepushRecentProductionRow,
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
-} from './sync/cloud-first.js?v=660';
+  APPEND_ONLY_COLLECTIONS,
+} from './sync/cloud-first.js?v=661';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=660';
+} from './sync/catalog-identity.js?v=661';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=660';
+} from './sync/category-groups-repair.js?v=661';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -112,7 +113,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=660';
+} from './sync/recipe-catalog-repair.js?v=661';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -124,7 +125,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=660';
+} from './sync/restore-lock.js?v=661';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -134,12 +135,12 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=660';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=660';
-import { shouldRescueDeferredUpsert, uniqueDeferredOps } from './sync/remote-race.js?v=660';
-import { reportClientError } from './error-reporter.js?v=660';
-import { createRealtimeDoorbell } from './sync/realtime.js?v=660';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=660';
+} from './sync/id-map.js?v=661';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=661';
+import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps } from './sync/remote-race.js?v=661';
+import { reportClientError } from './error-reporter.js?v=661';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=661';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=661';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
@@ -147,8 +148,8 @@ import {
   forceRefreshSession,
   getCurrentUserRole,
   getCurrentWorkspaceAccess,
-} from './auth.js?v=660';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=660';
+} from './auth.js?v=661';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=661';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -790,7 +791,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=660');
+    const { showToast } = await import('./utils.js?v=661');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -2850,6 +2851,37 @@ async function pullRecentProductionHistoryNow(notify) {
   return { applied };
 }
 
+/**
+ * חד-פעמי בכל מכשיר: שורות יומן (היסטוריית מחיר, תנועות מלאי…) שנשמרו בזמן משיכה
+ * ולא נכנסו לתור — אין להן מזהה ענן. נכנסות עכשיו לתור ונשלחות.
+ */
+async function ensureUnsyncedLogRowsPushed() {
+  const live = await getLiveSyncSettings();
+  if ((Number(live.unsyncedLogRepushVersion) || 0) >= UNSYNCED_LOG_REPUSH_VERSION) return { queued: 0, skipped: true };
+  if (await restoreFrozenForThisDevice()) return { queued: 0, skipped: true };
+  let queued = 0;
+  for (const collection of APPEND_ONLY_COLLECTIONS) {
+    const table = db[collection];
+    if (!table) continue;
+    const rows = await table.toArray();
+    for (const row of rows) {
+      const localKey = localKeyOf(collection, row);
+      if (!localKey) continue;
+      const meta = await getMetaByLocal(collection, localKey);
+      if (!shouldRepushUnsyncedLogRow({ row, meta })) continue;
+      await enqueueUpsert(collection, localKey);
+      queued++;
+    }
+  }
+  if (queued) {
+    console.info(`sync: ${queued} שורות יומן שלא עלו לענן נכנסו לתור`);
+    try { reportClientError(new Error(`${queued} שורות יומן שלא עלו לענן נשלחו עכשיו (תוקן אוטומטית)`), { kind: 'sync-rescue' }); } catch { /* */ }
+    try { await flushSyncQueue(); } catch (err) { console.warn('unsynced log repush', err); }
+  }
+  await saveLiveSyncSettings({ unsyncedLogRepushVersion: UNSYNCED_LOG_REPUSH_VERSION });
+  return { queued };
+}
+
 /** מעלה שוב רישום מהיום ואתמול, גם אם התור כבר סימן אותו כנשלח. */
 async function ensureRecentProductionRepush() {
   const live = await getLiveSyncSettings();
@@ -4256,7 +4288,12 @@ let deferredRescueTimer = null;
 let deferredRescueRunning = false;
 
 function deferWhileApplyingRemote(tableName, req, res) {
-  if (pausedForRestore || !RACE_RESCUE_COLLECTIONS.has(tableName)) return;
+  if (!shouldDeferRemoteRaceOp({
+    collection: tableName,
+    type: req?.type,
+    productionCollections: [...RACE_RESCUE_COLLECTIONS],
+    paused: pausedForRestore,
+  })) return;
   let keys = [];
   if (req.type === 'add') keys = (res.results || []).map((k) => localKeyOf(tableName, { id: k, key: k }));
   else if (req.type === 'put') keys = (req.values || []).map((v) => localKeyOf(tableName, v));
@@ -4851,6 +4888,7 @@ export async function startLiveSync() {
     if (!authHalted) flushIfNotRestoreFrozen().catch((err) => reportSyncError('sync flush', err));
   });
   ensureRecentProductionRepush().catch((err) => console.warn('recent production repush', err));
+  ensureUnsyncedLogRowsPushed().catch((err) => console.warn('unsynced log repush', err));
   repairMissingCategoryGroups().catch((err) => console.warn('restore missing category groups', err));
   repairMissingRecipeCatalog().catch((err) => console.warn('restore missing recipe catalog', err));
 }

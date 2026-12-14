@@ -9,7 +9,7 @@
  * כל אחת: אם זו שורה חדשה שאין לה עדיין עותק בענן, או שורה שהשתנתה מאז הסנכרון
  * האחרון שלה — מכניסים אותה לתור. שורה שהגיעה מהענן עצמו לא נשלחת בחזרה.
  */
-import { sameValue } from './merge-concurrent.js?v=660';
+import { sameValue } from './merge-concurrent.js?v=661';
 
 function snapshot(row) {
   if (!row) return row;
@@ -42,3 +42,34 @@ export function uniqueDeferredOps(ops = []) {
   }
   return out;
 }
+
+/**
+ * באילו שמירות בזמן משיכה מטפלים, ובאיזה סוג פעולה.
+ *
+ * טבלאות הייצור — כל שמירה (גם עדכון), כמו מגרסה 603.
+ * שאר הטבלאות — רק שורה חדשה (add/put). כך נשמרו מחירים מסריקת חשבונית שנכתבו
+ * בדיוק בזמן משיכה, ולא עלו לענן אף פעם (25.11–13.12: 11 שורות היסטוריית מחיר).
+ * עדכון של שורה קיימת בטבלה אחרת לא נבדק כאן: משיכה מלאה מעדכנת אלפי שורות
+ * ואין דרך להבדיל בינה לבין עריכה של המשתמש בלי base.
+ * שורה חדשה נשלחת רק אם עדיין אין לה מזהה ענן (shouldRescueDeferredUpsert) —
+ * שורה שהגיעה מהמשיכה כבר מקבלת מזהה, ולכן לא חוזרת לענן.
+ */
+export function shouldDeferRemoteRaceOp({ collection, type, productionCollections = [], paused = false } = {}) {
+  if (paused) return false;
+  if (!collection || collection === 'settings') return false;
+  if (productionCollections.includes(collection)) return type === 'add' || type === 'put' || type === 'update';
+  return type === 'add' || type === 'put';
+}
+
+/** גרסת העלאה חד-פעמית של שורות יומן שלא קיבלו מזהה ענן. להעלות כדי להריץ שוב בכל מכשיר. */
+export const UNSYNCED_LOG_REPUSH_VERSION = 1;
+
+/**
+ * שורה ביומן (היסטוריית מחיר, תנועות מלאי, רישום ייצור…) שאין לה מזהה ענן — לא נשלחה אף פעם.
+ * ביומן כל שורה היא אירוע חדש, ולכן שליחה שלה לא יוצרת כפילות.
+ */
+export function shouldRepushUnsyncedLogRow({ row, meta } = {}) {
+  if (!row) return false;
+  return !(meta && meta.syncId);
+}
+
