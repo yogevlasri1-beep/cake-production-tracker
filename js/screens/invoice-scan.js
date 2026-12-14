@@ -2,9 +2,9 @@ import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight, findMaterialSkuLineForInvoice, sanitizeSkuVariants,
-} from '../kitchen-db.js?v=646';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=646';
-import { openModal, closeModal } from '../modal.js?v=646';
+} from '../kitchen-db.js?v=647';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=647';
+import { openModal, closeModal } from '../modal.js?v=647';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
@@ -12,10 +12,10 @@ import {
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
   guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate, isNewSkuForMaterial, invoiceLineReceiveQty,
   findDuplicateInvoiceScan,
-} from '../invoice-match.js?v=646';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=646';
-import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=646';
-import { requestAutoBackupNow } from '../backup-service.js?v=646';
+} from '../invoice-match.js?v=647';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=647';
+import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=647';
+import { requestAutoBackupNow } from '../backup-service.js?v=647';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -582,6 +582,14 @@ export async function renderInvoiceReview(container, ctx) {
         paint();
       });
     });
+    host.querySelectorAll('.invoice-use-match').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const sel = host.querySelector(`.invoice-match-select[data-idx="${btn.dataset.idx}"]`);
+        if (!sel) return;
+        sel.value = btn.dataset.id;
+        sel.dispatchEvent(new Event('change'));
+      });
+    });
     host.querySelectorAll('.invoice-add-sku').forEach((box) => {
       box.addEventListener('change', () => {
         drafts[Number(box.dataset.idx)].addAsSkuVariant = box.checked;
@@ -622,7 +630,7 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=646');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=647');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
@@ -669,8 +677,8 @@ export async function renderInvoiceReview(container, ctx) {
 async function renderReceivePanel(host, {
   items, supplierId, supplierName, invoiceNumber, invoiceDate, onDone,
 }) {
-  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=646');
-  const { db } = await import('../db.js?v=646');
+  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=647');
+  const { db } = await import('../db.js?v=647');
   const rows = [];
   for (const { line, materialId } of items) {
     const mat = await db.rawMaterials.get(Number(materialId));
@@ -726,7 +734,7 @@ async function renderReceivePanel(host, {
     const status = host.querySelector(`.receive-label-status[data-i="${i}"]`);
     if (status) status.textContent = 'קורא את המדבקה...';
     try {
-      const { parseLabelImage } = await import('../label-scan.js?v=646');
+      const { parseLabelImage } = await import('../label-scan.js?v=647');
       const label = await parseLabelImage(file);
       const lotEl = host.querySelector(`.receive-lot[data-i="${i}"]`);
       const expEl = host.querySelector(`.receive-exp[data-i="${i}"]`);
@@ -868,6 +876,19 @@ function invoicePriceSuggestionHTML(line, mat) {
   return `<div class="form-hint invoice-price-suggestion">מחיר מוצע: ${perKg}${perKg ? ' · ' : ''}יישמר: ${stored}</div>`;
 }
 
+/** «צור חדש» כשיש במחסן חומר דומה — הצעה לשייך במקום ליצור כפילות */
+function similarMaterialWarningHTML(line, idx) {
+  if (line.action !== 'create') return '';
+  const top = (line.matches || []).slice(0, 2);
+  if (!top.length) return '';
+  return `<div class="invoice-similar-warning">
+      ⚠️ יש במחסן חומר דומה — עדיף לשייך אליו במקום ליצור כפילות:
+      <div class="invoice-similar-btns">${top.map((h) => `
+        <button type="button" class="btn btn-secondary btn-sm invoice-use-match" data-idx="${idx}" data-id="${h.material.id}">שייך ל«${escapeHtml(h.material.name)}»</button>`).join('')}
+      </div>
+    </div>`;
+}
+
 function renderLineCard(line, idx, materials, suppliers, categories = []) {
   const mat = skuCompareTarget(materials.find((m) => Number(m.id) === Number(line.materialId)), line);
   const rawMat = materials.find((m) => Number(m.id) === Number(line.materialId));
@@ -895,5 +916,9 @@ function renderLineCard(line, idx, materials, suppliers, categories = []) {
       ${matchPickerHTML(line, idx, materials, categories)}
       ${mismatch ? `<label class="invoice-update-price-row"><input type="checkbox" class="invoice-update-price" data-idx="${idx}" ${line.updatePrice ? 'checked' : ''}> עדכן מחיר חומר גלם (יישמר בהיסטוריה)</label>` : ''}
       ${line.action === 'create' ? `<p class="form-hint">ייפתח ${escapeHtml(materialKindLabel(line.materialKind))} חדש רק אם אין התאמה קיימת.</p>` : ''}
+      ${similarMaterialWarningHTML(line, idx)}
+      ${rawMat && line.action === 'link' && !(Number(rawMat.unitPrice) > 0) && !rawMat.isFree
+    ? '<div class="form-hint invoice-fill-price">💰 לחומר הזה עוד אין מחיר — המחיר מהחשבונית ייכנס אליו בשמירה, והמתכונים יתעדכנו.</div>'
+    : ''}
     </div>`;
 }

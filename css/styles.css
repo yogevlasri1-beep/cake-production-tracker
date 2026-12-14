@@ -15762,3 +15762,31 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .mat-cleanup-name { font-weight: 600; }
 .mat-cleanup-meta { font-size: 0.78rem; color: var(--text-muted); }
 #main-content[data-screen="suppliers"] .catalog-mat-noprice { color: #b45309; }
+
+/* ═════ מחסן — חיפוש קבוע למעלה + «חסר מחיר» + אזהרות בסריקה (גרסה 647). להחזרה: למחוק את הבלוק הזה ═════ */
+#main-content[data-screen="suppliers"] .catalog-sticky {
+  position: sticky;
+  top: -1px;
+  z-index: 5;
+  background: var(--surface, #fff);
+  margin: -10px -12px 8px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--border);
+  /* מכסה את הריווח שמעל (padding של המסך) כדי ששורות לא יציצו מעל החיפוש */
+  box-shadow: 0 -24px 0 var(--surface, #fff);
+}
+#main-content[data-screen="suppliers"] .catalog-list-card { padding: 10px 12px; }
+.catalog-search-row { display: flex; gap: 6px; align-items: center; }
+.catalog-search-row .catalog-search-input { flex: 1 1 auto; min-width: 0; }
+.catalog-noprice-chip {
+  flex: 0 0 auto; white-space: nowrap; font: inherit; font-size: 0.82rem; font-weight: 600;
+  padding: 6px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid #fcd34d; background: #fffbeb; color: #92400e;
+}
+.catalog-noprice-chip.active { background: #f59e0b; border-color: #f59e0b; color: #fff; }
+.invoice-similar-warning {
+  margin-top: 8px; padding: 8px 10px; border-radius: 8px;
+  background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 0.85rem;
+}
+.invoice-similar-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.invoice-fill-price { margin-top: 6px; color: #047857; font-weight: 600; }

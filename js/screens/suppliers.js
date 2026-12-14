@@ -44,24 +44,24 @@ import {
   sanitizeSkuVariants,
   findRawMaterialsByAlias,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=646';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=646';
-import { sanitizeProductId } from '../validators.js?v=646';
+} from '../kitchen-db.js?v=647';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=647';
+import { sanitizeProductId } from '../validators.js?v=647';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=646';
+} from '../supplier-import.js?v=647';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=646';
-import { openModal, closeModal } from '../modal.js?v=646';
-import { requestAutoBackupNow } from '../backup-service.js?v=646';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=646';
-import { openBarcodeScanner } from '../barcode-scan.js?v=646';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=646';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=646';
+} from '../utils.js?v=647';
+import { openModal, closeModal } from '../modal.js?v=647';
+import { requestAutoBackupNow } from '../backup-service.js?v=647';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=647';
+import { openBarcodeScanner } from '../barcode-scan.js?v=647';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=647';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=647';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -69,7 +69,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=646';
+} from '../order-reminder.js?v=647';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 const PENDING_MATERIAL_KEY = 'yitzurOpenSupplierMaterial';
@@ -159,7 +159,7 @@ export function initSuppliersSubNav() {
   });
   document.querySelectorAll('.suppliers-nav-btn[data-supplier-sheet]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openSupplierSheet } = await import('./supplier-sheet.js?v=646');
+      const { openSupplierSheet } = await import('./supplier-sheet.js?v=647');
       openSupplierSheet();
     });
   });
@@ -240,7 +240,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=646');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=647');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -343,7 +343,15 @@ function formatMaterialPriceMeta(m) {
   return parts.join(' · ') || '—';
 }
 
-function filterCatalogItems(catalog, search) {
+/** לחומר אין מחיר בשום שורה (לא מחיר אריזה ולא מחיר אחרי עיבוד), והוא לא «חינם» */
+export function catalogItemMissingPrice(item) {
+  return !(item?.offers || []).some((o) => o.isFree
+    || (Number(o.unitPrice) || 0) > 0
+    || sanitizeProcessedPricePerKg(o.processedPricePerKg) != null);
+}
+
+function filterCatalogItems(catalog, search, { noPriceOnly = false } = {}) {
+  if (noPriceOnly) catalog = catalog.filter(catalogItemMissingPrice);
   if (!search) return catalog;
   return catalog.filter((item) => {
     if (String(item.name || '').toLocaleLowerCase('he').includes(search)) return true;
@@ -396,7 +404,7 @@ function updateCatalogResults(body, container) {
   const { catalog } = container._catalogState || {};
   if (!catalog) return;
   const search = (container.dataset.catalogSearch || '').trim().toLowerCase();
-  const items = filterCatalogItems(catalog, search);
+  const items = filterCatalogItems(catalog, search, { noPriceOnly: container.dataset.catalogNoPrice === '1' });
   const resultsEl = body.querySelector('#catalog-results');
   if (!resultsEl) return;
   resultsEl.innerHTML = renderCatalogResultsHTML(items);
@@ -414,7 +422,9 @@ async function renderCatalogTab(body, container, categories, selectedCatId) {
   const supMap = indexById(suppliers);
   container._catalogState = { catalog, categories, supMap };
 
-  const items = filterCatalogItems(catalog, search);
+  const noPriceOnly = container.dataset.catalogNoPrice === '1';
+  const missingCount = catalog.filter(catalogItemMissingPrice).length;
+  const items = filterCatalogItems(catalog, search, { noPriceOnly });
 
   body.innerHTML = `
     ${importUndo ? renderImportUndoBanner(importUndo) : ''}
@@ -430,16 +440,20 @@ async function renderCatalogTab(body, container, categories, selectedCatId) {
       </div>
       <p class="form-hint catalog-intro-hint" style="margin:0">${catalog.length} חומרים · כל חומר מוצג פעם אחת</p>
     </div>
-    <div class="card">
+    <div class="card catalog-list-card">
+      <div class="catalog-sticky">
       <div class="workspace-chip-row catalog-cat-chips" style="margin-bottom:10px">
         <button type="button" class="workspace-chip${!catId ? ' active' : ''}" data-catalog-cat="${CATALOG_ALL_CAT}">הכל</button>
         ${categories.map((c) => `
           <button type="button" class="workspace-chip${String(c.id) === String(catId) ? ' active' : ''}"
             data-catalog-cat="${c.id}">${renderSupplierCategoryChipLabel(c)}</button>`).join('')}
       </div>
-      <div class="form-group" style="margin-bottom:12px">
+      <div class="catalog-search-row">
         <input type="search" id="catalog-search" class="catalog-search-input"
           placeholder="חיפוש לפי שם..." value="${escapeHtml(container.dataset.catalogSearch || '')}">
+        ${missingCount || noPriceOnly ? `<button type="button" class="catalog-noprice-chip${noPriceOnly ? ' active' : ''}" id="catalog-noprice"
+          title="הצג רק חומרים שעוד אין להם מחיר">⚠️ חסר מחיר (${missingCount})</button>` : ''}
+      </div>
       </div>
       <div id="catalog-results">${renderCatalogResultsHTML(items)}</div>
     </div>
@@ -468,6 +482,13 @@ async function renderCatalogTab(body, container, categories, selectedCatId) {
     });
   });
 
+  document.getElementById('catalog-noprice')?.addEventListener('click', (e) => {
+    const on = container.dataset.catalogNoPrice !== '1';
+    if (on) container.dataset.catalogNoPrice = '1';
+    else delete container.dataset.catalogNoPrice;
+    e.currentTarget.classList.toggle('active', on);
+    updateCatalogResults(body, container);
+  });
   document.getElementById('catalog-search')?.addEventListener('input', (e) => {
     container.dataset.catalogSearch = e.target.value;
     updateCatalogResults(body, container);
@@ -2845,7 +2866,7 @@ async function renderEditTab(body, container, categories, selectedMatCat, select
 
   document.getElementById('material-allergens-btn')?.addEventListener('click', async () => {
     try {
-      (await import('./material-allergens-ui.js?v=646')).openMaterialAllergenReview();
+      (await import('./material-allergens-ui.js?v=647')).openMaterialAllergenReview();
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
@@ -4616,7 +4637,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=646');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=647');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -4638,7 +4659,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=646');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=647');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -4656,7 +4677,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=646');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=647');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -4907,7 +4928,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=646');
+    const inv = await import('../inventory-db.js?v=647');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];
