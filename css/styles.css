@@ -16141,3 +16141,24 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .rov-cell-name { white-space: normal !important; overflow-wrap: anywhere; word-break: normal; min-width: 90px; }
 [data-theme="dark"] .rov-warn--cold { background: #102a3a; border-color: #2a5d80; }
 [data-theme="dark"] .rov-badge--good { background: #1f3a24; color: #a5d6a7; }
+
+/* ===== סריקה: עריכת כל הפרטים, ספק קיים, ניקוי ספקים (גרסה 658) ===== */
+.invoice-line-edit { margin: 6px 0; border: 1px solid var(--border, #e3e3e3); border-radius: 10px; padding: 4px 8px; background: var(--surface-2, #fafafa); }
+.invoice-line-edit > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.inv-edit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; padding: 4px 0 6px; }
+.inv-edit-field { display: flex; flex-direction: column; gap: 2px; font-size: 0.85em; min-width: 0; }
+.inv-edit-field > span { color: var(--text-muted, #666); }
+.inv-edit-field input, .inv-edit-field select { width: 100%; min-width: 0; padding: 6px 8px; font-size: 1rem; }
+.inv-edit-field:first-child { grid-column: 1 / -1; }
+.invoice-sup-suggest, .invoice-sup-update { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #e8f5e9; border: 1px solid #a5d6a7; }
+.invoice-sup-update { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: #e3f2fd; border-color: #90caf9; font-size: 0.9em; }
+.sup-cleanup-card { border: 1px solid #ffcc80; background: #fff8e1; }
+.sup-cleanup-block + .sup-cleanup-block { margin-top: 10px; }
+.sup-cleanup-title { font-weight: 700; margin-bottom: 4px; }
+.sup-cleanup-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid rgba(0,0,0,.06); }
+.sup-merge-into { margin-top: 10px; }
+.sup-merge-into > summary { cursor: pointer; color: var(--text-muted, #666); }
+[data-theme="dark"] .invoice-line-edit { background: #1d2126; border-color: #333; }
+[data-theme="dark"] .invoice-sup-suggest { background: #1f3a24; border-color: #2e6b38; }
+[data-theme="dark"] .invoice-sup-update { background: #102a3a; border-color: #2a5d80; }
+[data-theme="dark"] .sup-cleanup-card { background: #2e2614; border-color: #6b5420; }

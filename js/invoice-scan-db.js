@@ -1,15 +1,17 @@
-import { db } from './db.js?v=657';
+import { db } from './db.js?v=658';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
   findMaterialSkuLineForInvoice, sanitizeSkuVariants, setSkuVariantPrice, recordInvoicePurchaseOnMaterial,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
-} from './kitchen-db.js?v=657';
+  getMaterialCluster, sameNumericId, addRawMaterialPriceEntry,
+} from './kitchen-db.js?v=658';
 import {
   planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, isNewSkuForMaterial,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
-} from './invoice-match.js?v=657';
-import { todayISO } from './utils.js?v=657';
+  compareInvoicePrice, defaultInvoicePriceUpdate,
+} from './invoice-match.js?v=658';
+import { todayISO } from './utils.js?v=658';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -99,6 +101,39 @@ export async function saveInvoiceScan({
   return scanId;
 }
 
+/**
+ * חומר שרשום אצל ספק אחר: מחזיר את השורה של הספק הזה לאותו חומר (אותו שם → אותו פרופיל),
+ * ויוצר אותה אם אין — עם המחיר מהחשבונית. המחיר של הספק השני לא נוגע.
+ * @returns {Promise<{ id: number, created: boolean }>}
+ */
+export async function ensureSupplierOfferForInvoice(material, line, supplierId, { invoiceDate = null } = {}) {
+  const cluster = await getMaterialCluster(material.id);
+  const existing = cluster.find((m) => sameNumericId(m.supplierId, supplierId))
+    || (await db.rawMaterials.toArray()).find((m) => sameNumericId(m.supplierId, supplierId)
+      && String(m.name || '').trim() === String(material.name || '').trim());
+  if (existing) return { id: existing.id, created: false };
+  const packKg = Number(line.packageWeightKg) > 0 ? Number(line.packageWeightKg) : null;
+  const packageWeightGrams = Number(material.packageWeightGrams) > 0
+    ? Number(material.packageWeightGrams)
+    : (packKg ? Math.round(packKg * 1000) : null);
+  const plan = planInvoicePriceUpdate(line, { packageWeightGrams });
+  const id = await addRawMaterial({
+    name: material.name,
+    supplierCategoryId: material.supplierCategoryId,
+    supplierId,
+    unit: material.unit || line.unit || '',
+    unitPrice: Number(plan.unitPrice) || 0,
+    packageWeightGrams: plan.packageWeightGrams || packageWeightGrams,
+    kgPerLiter: material.kgPerLiter ?? null,
+    sku: line.sku || '',
+  });
+  if (invoiceDate && /^\d{4}-\d{2}-\d{2}$/.test(String(invoiceDate))) {
+    const rows = await db.rawMaterialPriceHistory.where('rawMaterialId').equals(id).toArray();
+    for (const r of rows) await db.rawMaterialPriceHistory.update(r.id, { effectiveDate: String(invoiceDate) });
+  }
+  return { id, created: true };
+}
+
 export async function applyInvoiceLine(line, {
   supplierId = null,
   supplierCategoryId = null,
@@ -149,6 +184,19 @@ export async function applyInvoiceLine(line, {
     } catch { /* ignore */ }
   }
 
+  // חשבונית מספק אחר על חומר של ספק אחר → השורה של הספק הזה לאותו חומר
+  if (action === 'link' && supplierId && material.supplierId && !sameNumericId(material.supplierId, supplierId)) {
+    const offer = await ensureSupplierOfferForInvoice(material, line, supplierId, { invoiceDate });
+    const offerMat = await db.rawMaterials.get(offer.id);
+    const price = offerMat ? compareInvoicePrice(line, offerMat) : { status: 'unknown' };
+    const wantUpdate = !offer.created && line.updatePrice !== false && defaultInvoicePriceUpdate(price).updatePrice;
+    const res = await applyInvoiceLine({ ...line, materialId: offer.id, price, addAsSkuVariant: false }, {
+      supplierId, supplierCategoryId, categories, invoiceDate, invoiceNumber,
+      updatePrice: wantUpdate,
+    });
+    return { ...res, movedToSupplierOffer: { fromMaterialId: material.id, created: offer.created } };
+  }
+
   if (catId && action === 'create') {
     try {
       await updateRawMaterial(materialId, { supplierCategoryId: catId });
@@ -159,6 +207,12 @@ export async function applyInvoiceLine(line, {
   const extra = line.upgrade && typeof line.upgrade === 'object' ? line.upgrade : {};
   const patch = { ...planned, ...extra };
   if (simplePrice) {
+    delete patch.packageWeightGrams;
+  }
+  // משקל אריזה של חומר שכבר יש לו מחיר לא משתנה לבד — אחרת המחיר לק״ג משתבש
+  // (₪155 לקרטון 10 ק״ג שהפך ל«אריזה 2 ק״ג» = ₪77.5 לק״ג). המחיר מעודכן לפי המשקל השמור.
+  if ('packageWeightGrams' in patch && Number(material.packageWeightGrams) > 0 && Number(material.unitPrice) > 0
+    && Number(patch.packageWeightGrams) !== Number(material.packageWeightGrams)) {
     delete patch.packageWeightGrams;
   }
   patch.invoiceScannedAt = new Date().toISOString();
@@ -262,4 +316,72 @@ export async function detachInvoiceNameFromMaterial(materialId, invoiceName) {
   if (next.length === mat.synonyms.length) return false;
   await updateRawMaterial(mid, { synonyms: next });
   return true;
+}
+
+/**
+ * שורות מסריקות ישנות ששויכו לחומר של ספק אחר (למשל סוכר מלויאני שנרשם על הסוכר של מזרחי).
+ * @returns {Promise<Array>}
+ */
+export async function listCrossSupplierScanLines() {
+  const [scans, lines, mats, sups] = await Promise.all([
+    db.invoiceScans.toArray(), db.invoiceScanLines.toArray(), db.rawMaterials.toArray(), db.suppliers.toArray(),
+  ]);
+  const supName = (id) => sups.find((x) => sameNumericId(x.id, id))?.name || '';
+  const out = [];
+  for (const l of lines) {
+    if (!l.materialId || l.action === 'skip' || l.status === 'skipped') continue;
+    const scan = scans.find((x) => sameNumericId(x.id, l.scanId));
+    const mat = mats.find((x) => sameNumericId(x.id, l.materialId));
+    if (!scan?.supplierId || !mat?.supplierId || sameNumericId(mat.supplierId, scan.supplierId)) continue;
+    if (!sups.some((x) => sameNumericId(x.id, scan.supplierId))) continue;
+    out.push({
+      lineId: l.id,
+      lineName: l.name || '',
+      unitPrice: Number(l.unitPrice) || 0,
+      priceBasis: l.priceBasis || '',
+      invoiceNumber: scan.invoiceNumber || '',
+      invoiceDate: scan.invoiceDate || '',
+      material: { id: mat.id, name: mat.name, supplierName: supName(mat.supplierId) },
+      toSupplier: { id: scan.supplierId, name: supName(scan.supplierId) },
+    });
+  }
+  return out.sort((a, b) => a.material.name.localeCompare(b.material.name, 'he'));
+}
+
+/**
+ * תיקון שיוך ישן: השורה עוברת לשורה של הספק הנכון לאותו חומר (נפתחת אם אין), עם המחיר
+ * מהחשבונית בהיסטוריה. מחיר החומר של הספק השני לא משתנה.
+ */
+export async function moveScanLineToSupplierOffer(lineId) {
+  const line = await db.invoiceScanLines.get(Number(lineId));
+  if (!line) throw new Error('השורה לא נמצאה');
+  const scan = await db.invoiceScans.get(Number(line.scanId));
+  const mat = line.materialId ? await db.rawMaterials.get(Number(line.materialId)) : null;
+  if (!scan?.supplierId || !mat) throw new Error('חסר ספק או חומר');
+  if (sameNumericId(mat.supplierId, scan.supplierId)) return { offerId: mat.id, created: false, already: true };
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(scan.invoiceDate || '')) ? String(scan.invoiceDate) : null;
+  const offer = await ensureSupplierOfferForInvoice(mat, line, scan.supplierId, { invoiceDate: date });
+  if (!offer.created) {
+    const target = await db.rawMaterials.get(offer.id);
+    const plan = planInvoicePriceUpdate(line, target || {});
+    if (Number(plan.unitPrice) > 0) {
+      await addRawMaterialPriceEntry(offer.id, { price: plan.unitPrice, effectiveDate: date || undefined }, { skipDuplicate: true });
+    }
+  }
+  await db.invoiceScanLines.update(line.id, { materialId: offer.id });
+  try {
+    await recordInvoicePurchaseOnMaterial(offer.id, {
+      sku: line.sku, invoiceName: line.name, date: scan.invoiceDate, invoiceNumber: scan.invoiceNumber,
+    });
+  } catch { /* פרטי קנייה — לא מפילים */ }
+  // שם החשבונית עובר לשורה של הספק הנכון — כך סריקה הבאה תמצא אותה ישר
+  if (line.name && String(line.name).trim() !== String(mat.name).trim()) {
+    await detachInvoiceNameFromMaterial(mat.id, line.name);
+    const target = await db.rawMaterials.get(offer.id);
+    const syn = Array.isArray(target?.synonyms) ? target.synonyms : [];
+    if (!syn.some((x) => String(x).trim() === String(line.name).trim())) {
+      await updateRawMaterial(offer.id, { synonyms: [...syn, String(line.name).trim()] });
+    }
+  }
+  return { offerId: offer.id, created: offer.created, fromMaterialId: mat.id };
 }

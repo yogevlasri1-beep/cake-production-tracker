@@ -1,6 +1,6 @@
 /** חישובים טהורים לחומר גלם בתהליך. בלי גישה למסד. */
 
-import { flowNameKey } from './sync/collections.js?v=657';
+import { flowNameKey } from './sync/collections.js?v=658';
 
 export function roundQty(n, digits = 3) {
   const x = Number(n);
