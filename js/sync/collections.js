@@ -81,8 +81,14 @@ export const COLLECTION_TABLE = {
   haccpDocuments: 'sync_haccp_documents',
   haccpPrpControls: 'sync_haccp_prp_controls',
   haccpMonitoringLogs: 'sync_haccp_monitoring_logs',
+  financeAccountMap: 'sync_finance_account_map',
+  financeImports: 'sync_finance_imports',
+  financeLines: 'sync_finance_lines',
   settings: 'sync_app_settings',
 };
+
+/** טבלאות כספים — בענן רק למורשי עמדת «כספים» (RLS is_finance_user). */
+export const FINANCE_COLLECTIONS = new Set(['financeAccountMap', 'financeImports', 'financeLines']);
 
 /**
  * Children that ARE the content of a parent row. When two parents collapse
@@ -197,6 +203,7 @@ export const COLLECTION_FKS = {
     assignmentId: 'productionMachineProducts',
     fieldId: 'productionMachineFields',
   },
+  financeLines: { importId: 'financeImports' },
   suppliers: { categoryId: 'supplierCategories' },
   rawMaterials: {
     supplierCategoryId: 'supplierCategories',
@@ -340,6 +347,9 @@ export const SYNC_ORDER = [
   'haccpDocuments',
   'haccpPrpControls',
   'haccpMonitoringLogs',
+  'financeAccountMap',
+  'financeImports',
+  'financeLines',
   'settings',
 ];
 
@@ -441,6 +451,16 @@ export function rowFingerprint(collection, row) {
   switch (collection) {
     case 'settings':
       return row.key ? `settings|${row.key}` : '';
+    case 'financeAccountMap':
+      return row.accountCode ? `${collection}|${String(row.accountCode).trim()}` : '';
+    case 'financeImports':
+      return row.reportType && row.periodStart
+        ? `${collection}|${row.reportType}|${row.periodStart}|${row.periodEnd ?? ''}`
+        : '';
+    case 'financeLines':
+      return row.importId != null && row.accountCode
+        ? `${collection}|${row.importId}|${String(row.accountCode).trim()}|${row.amount ?? ''}`
+        : '';
     case 'categoryGroups':
     case 'supplierCategories':
     case 'bakingProfiles':

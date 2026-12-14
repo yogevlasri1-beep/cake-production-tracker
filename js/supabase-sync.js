@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=644';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=645';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=644';
+} from './supabase-backup.js?v=645';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -31,7 +31,9 @@ import {
   OWNED_CHILD_COLLECTIONS,
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
-} from './sync/collections.js?v=644';
+  FINANCE_COLLECTIONS,
+} from './sync/collections.js?v=645';
+import { canAccessWorkspace } from './permissions.js?v=645';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -87,19 +89,19 @@ import {
   shouldRepushRecentProductionRow,
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
-} from './sync/cloud-first.js?v=644';
+} from './sync/cloud-first.js?v=645';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=644';
+} from './sync/catalog-identity.js?v=645';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=644';
+} from './sync/category-groups-repair.js?v=645';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -110,7 +112,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=644';
+} from './sync/recipe-catalog-repair.js?v=645';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -122,7 +124,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=644';
+} from './sync/restore-lock.js?v=645';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -132,20 +134,21 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=644';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=644';
-import { shouldRescueDeferredUpsert, uniqueDeferredOps } from './sync/remote-race.js?v=644';
-import { reportClientError } from './error-reporter.js?v=644';
-import { createRealtimeDoorbell } from './sync/realtime.js?v=644';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=644';
+} from './sync/id-map.js?v=645';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=645';
+import { shouldRescueDeferredUpsert, uniqueDeferredOps } from './sync/remote-race.js?v=645';
+import { reportClientError } from './error-reporter.js?v=645';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=645';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=645';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
   isTransientAuthError,
   forceRefreshSession,
   getCurrentUserRole,
-} from './auth.js?v=644';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=644';
+  getCurrentWorkspaceAccess,
+} from './auth.js?v=645';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=645';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -759,7 +762,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=644');
+    const { showToast } = await import('./utils.js?v=645');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -939,8 +942,18 @@ export async function refreshAndReadSyncProbe() {
   return { value, pulled };
 }
 
+/** כספים נשלחים רק ממשתמש שמורשה לעמדת הכספים — אחרת הענן דוחה (RLS) ועוצר את כל התור. */
+function canPushFinance() {
+  try {
+    return canAccessWorkspace(getCurrentUserRole(), 'finance', getCurrentWorkspaceAccess());
+  } catch {
+    return false;
+  }
+}
+
 function isSyncableOp(collection, localKey) {
   if (!isSyncCollection(collection)) return false;
+  if (FINANCE_COLLECTIONS.has(collection) && !canPushFinance()) return false;
   if (collection === 'settings' && LOCAL_ONLY_SETTINGS.has(String(localKey))) return false;
   return true;
 }

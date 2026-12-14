@@ -15687,3 +15687,21 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .machine-copy-row { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; }
 .machine-copy-row select { flex: 1; min-width: 0; }
 .machine-copy-row .btn { width: auto; }
+
+/* כספים — לוח רווחיות חודשי (גרסה 645) */
+.fin-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0 10px; }
+.fin-kpi { background: var(--bg, #f6f8fb); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.fin-kpi span { font-size: .8rem; color: var(--text-muted, #64748b); }
+.fin-kpi strong { font-size: 1.25rem; }
+.fin-kpi em { font-style: normal; font-size: .85rem; color: var(--text-muted, #64748b); }
+.fin-pos { color: var(--success, #15803d); }
+.fin-neg { color: var(--danger, #b91c1c); }
+.fin-alert { margin: 4px 0 8px; padding: 6px 10px; border-radius: 8px; background: #fff7ed; color: #9a3412; font-size: .9rem; }
+.fin-table-wrap { overflow-x: auto; }
+.fin-table { border-collapse: collapse; width: 100%; font-size: .85rem; white-space: nowrap; }
+.fin-table th, .fin-table td { padding: 5px 8px; border-bottom: 1px solid var(--border, #e5e7eb); text-align: right; }
+.fin-table thead th { background: var(--bg, #f6f8fb); position: sticky; top: 0; }
+.fin-table small { color: var(--text-muted, #64748b); }
+.fin-table .fin-sep { border-inline-start: 2px solid var(--border, #cbd5e1); }
+.fin-missing { color: var(--text-muted, #94a3b8); }
+.fin-upload summary { cursor: pointer; }
