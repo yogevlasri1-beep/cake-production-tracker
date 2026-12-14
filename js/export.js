@@ -4,9 +4,9 @@ import {
   weekRange,
   monthRange,
   roundMoney,
-} from './calc.js?v=652';
-import { loadXLSX } from './xlsx-loader.js?v=652';
-import { downloadBlob, toastAfterDownload } from './download.js?v=652';
+} from './calc.js?v=653';
+import { loadXLSX } from './xlsx-loader.js?v=653';
+import { downloadBlob, toastAfterDownload } from './download.js?v=653';
 
 async function writeWorkbook(wb, filename) {
   const XLSX = await loadXLSX();

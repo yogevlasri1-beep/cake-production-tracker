@@ -2,15 +2,15 @@
  * עמדת דוחות — שלב א׳ (מגרסה 652): 📊 תמונת מצב · 🏆 רווחיות מוצרים · 📈 מגמה של 12 חודשים.
  * קריאה בלבד: לא כותב שום דבר לדאטה.
  */
-import { getCategories, getProducts, getEntriesInRange } from '../db.js?v=652';
-import { buildProductMap } from '../calc.js?v=652';
-import { escapeHtml, formatMoney, formatDecimal, todayISO } from '../utils.js?v=652';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=652';
-import { printReportElement } from '../report-page-export.js?v=652';
+import { getCategories, getProducts, getEntriesInRange } from '../db.js?v=653';
+import { buildProductMap } from '../calc.js?v=653';
+import { escapeHtml, formatMoney, formatDecimal, todayISO } from '../utils.js?v=653';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=653';
+import { printReportElement } from '../report-page-export.js?v=653';
 import {
   OVERVIEW_PERIODS, overviewPeriodRange, entriesInRange, summarizePeriod, changePct,
   lastMonths, monthlyTrend, sortProfitRows, shortMonth, monthLabel,
-} from '../report-overview.js?v=652';
+} from '../report-overview.js?v=653';
 
 const STATUS_LABELS = {
   low: 'רווח נמוך',
@@ -312,7 +312,7 @@ export function bindReportsOverview(container, rerender) {
     printReportElement(root.querySelector('#rov-print-area'));
   });
   root.querySelector('#rov-open-products')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=652');
+    const { navigate } = await import('../app.js?v=653');
     navigate('products');
   });
 }
