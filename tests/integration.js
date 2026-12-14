@@ -1759,7 +1759,15 @@ export async function runIntegrationTests() {
       // 4) עריכה מקומית שעוד לא נדחפה לא נדרסת ע״י הענן
       const meta = await getMetaByLocal('categoryGroups', String(ids[1]));
       await db.categoryGroups.update(ids[1], { name: 'עריכה מקומית' });
-      await wait(30);
+      // מחכים שהעריכה באמת נכנסה לתור (נכתבת דרך טיימר + IndexedDB) — המתנה קבועה של 30ms
+      // לא תמיד הספיקה בשרת איטי, והמשיכה דרסה את העריכה (בדיקה שנכשלה לפעמים).
+      for (let i = 0; i < 100; i++) {
+        const queued = await db.syncQueue.where('status').equals('pending')
+          .filter((op) => op.collection === 'categoryGroups' && String(op.localKey) === String(ids[1]))
+          .count();
+        if (queued) break;
+        await wait(20);
+      }
       const row = cloud.tableOf('sync_category_groups').get(meta.syncId);
       cloud.tableOf('sync_category_groups').set(meta.syncId, {
         ...row, payload: { ...row.payload, name: 'ישן מהענן' }, updated_at: cloud.serverNowISO(),
