@@ -15790,3 +15790,52 @@ html.ss-open, html.ss-open body{overflow:hidden}
 }
 .invoice-similar-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .invoice-fill-price { margin-top: 6px; color: #047857; font-weight: 600; }
+
+/* ═════ סריקה — תצוגה צפופה (גרסה 648). להחזרה: למחוק את הבלוק הזה ═════
+   כפתורי העלאה בשורה אחת, שורות חשבונית צפופות, היסטוריה ברשימה אחת. מילים לא נשברות. */
+#main-content[data-screen="suppliers"] .invoice-scan-card,
+#main-content[data-screen="suppliers"] #invoice-review-host,
+#main-content[data-screen="suppliers"] .invoice-history-card,
+#main-content[data-screen="suppliers"] .invoice-ai-key-card { padding: 10px 12px; margin-bottom: 8px; word-break: normal; overflow-wrap: normal; hyphens: none; }
+#main-content[data-screen="suppliers"] #invoice-review-host:empty { display: none; }
+#main-content[data-screen="suppliers"] .invoice-scan-card .card-title { margin-bottom: 4px; }
+.invoice-scan-intro { margin: 0 0 8px; line-height: 1.4; }
+#main-content[data-screen="suppliers"] .invoice-scan-upload { flex-wrap: nowrap; gap: 6px; }
+#main-content[data-screen="suppliers"] .invoice-scan-upload .invoice-file-btn {
+  flex: 1 1 0; min-width: 0; padding: 8px 6px; white-space: nowrap; text-align: center; justify-content: center;
+}
+#main-content[data-screen="suppliers"] #invoice-parse-btn { margin-top: 8px; }
+#main-content[data-screen="suppliers"] #invoice-file-names:empty,
+#main-content[data-screen="suppliers"] #invoice-parse-status:empty { display: none; }
+#main-content[data-screen="suppliers"] #invoice-file-names,
+#main-content[data-screen="suppliers"] #invoice-parse-status { margin: 6px 0 0; line-height: 1.4; }
+.invoice-pages-toggle[hidden] { display: none; }
+/* היסטוריה */
+.invoice-history-list { display: flex; flex-direction: column; border: 1px solid var(--border, #e2e8f0); border-radius: 8px; overflow: hidden; }
+#main-content .invoice-history-row {
+  margin: 0; border: 0; border-bottom: 1px solid var(--border, #e2e8f0); border-radius: 0;
+  padding: 7px 10px; align-items: baseline; flex-wrap: wrap; column-gap: 10px; row-gap: 0;
+}
+#main-content .invoice-history-row:last-child { border-bottom: 0; }
+#main-content .invoice-history-row:hover { background: #f0fdfa; }
+.invoice-history-sup { font-weight: 600; }
+.invoice-history-meta { margin-inline-start: auto; font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; }
+.invoice-history-more { margin-top: 6px; }
+.invoice-history-more > summary { cursor: pointer; font-size: 0.85rem; color: var(--text-muted); padding: 4px 0; }
+.invoice-ai-key-card > summary { cursor: pointer; font-size: 0.88rem; color: var(--text-muted); font-weight: 600; }
+/* שורות החשבונית בבדיקה */
+#main-content[data-screen="suppliers"] .invoice-lines { gap: 6px; margin-top: 8px; }
+#main-content[data-screen="suppliers"] .invoice-line-card { padding: 7px 9px; }
+#main-content[data-screen="suppliers"] .invoice-line-card .form-hint { line-height: 1.35; margin: 2px 0 0; }
+#main-content[data-screen="suppliers"] .invoice-line-card > label.form-hint { display: none; } /* «שיוך» — ברור מהתיבה */
+#main-content[data-screen="suppliers"] .invoice-line-card .invoice-match-search { padding: 5px 8px; margin-top: 5px; font-size: 0.88rem; }
+#main-content[data-screen="suppliers"] .invoice-line-card .invoice-match-select { padding: 5px 8px; margin-top: 4px; font-size: 0.88rem; }
+#main-content[data-screen="suppliers"] .invoice-price-mismatch { margin: 3px 0; }
+#main-content[data-screen="suppliers"] .invoice-update-price-row { margin-top: 5px; }
+#main-content[data-screen="suppliers"] .invoice-wizard { padding: 9px 10px; margin: 8px 0; }
+#main-content[data-screen="suppliers"] .invoice-extracted-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+#main-content[data-screen="suppliers"] .invoice-extracted-edit .form-group { margin-bottom: 6px; }
+.invoice-reedit-hint { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 7px 9px; line-height: 1.4; }
+/* כרטיס שורה עם מחיר שלא תואם — רק המסגרת אדומה, לא כל הטקסט */
+#main-content .invoice-line-card.invoice-price-mismatch { color: inherit; font-weight: normal; margin: 0; }
+#main-content .invoice-line-card.invoice-price-mismatch .invoice-line-title { color: var(--text); }
