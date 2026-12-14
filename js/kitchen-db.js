@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=656';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=656';
+import { resolvePortionRefs } from './portion-resolve.js?v=657';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=657';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=656';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=656';
-import { logAuditEvent } from './audit.js?v=656';
-import { markMetaDeleted } from './sync/id-map.js?v=656';
+} from './validators.js?v=657';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=657';
+import { logAuditEvent } from './audit.js?v=657';
+import { markMetaDeleted } from './sync/id-map.js?v=657';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=656';
+} from './sync/recipe-catalog-repair.js?v=657';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -5904,6 +5904,26 @@ export async function getMasterMaterialsList(supplierCategoryId) {
   }
   list.sort((a, b) => a.name.localeCompare(b.name, 'he'));
   return list;
+}
+
+/**
+ * מחיקת מחיר שגוי אחד מהיסטוריית המחירים (טעות הקלדה/סריקה).
+ * המחיר האחרון של החומר הוא המחיר הנוכחי שלו — אותו לא מוחקים (משנים בעריכת החומר),
+ * כך שהמחיקה לעולם לא משנה את מחיר החומר או את עלות המתכונים.
+ */
+export async function deletePriceHistoryEntry(historyId) {
+  const hid = sanitizeProductId(historyId);
+  if (!hid) throw new ValidationError('רשומה לא תקינה');
+  return db.transaction('rw', db.rawMaterialPriceHistory, async () => {
+    const row = await db.rawMaterialPriceHistory.get(hid);
+    if (!row) throw new ValidationError('המחיר כבר נמחק');
+    const history = await getPriceHistory(row.rawMaterialId);
+    if (history.length && Number(history[0].id) === hid) {
+      throw new ValidationError('זה המחיר הנוכחי של החומר — משנים אותו ב«עריכה», לא במחיקה');
+    }
+    await db.rawMaterialPriceHistory.delete(hid);
+    return row;
+  });
 }
 
 export async function getCombinedPriceHistory(materialId) {
