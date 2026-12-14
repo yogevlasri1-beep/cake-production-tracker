@@ -2,9 +2,9 @@ import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight, findMaterialSkuLineForInvoice, sanitizeSkuVariants,
-} from '../kitchen-db.js?v=649';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=649';
-import { openModal, closeModal } from '../modal.js?v=649';
+} from '../kitchen-db.js?v=650';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=650';
+import { openModal, closeModal } from '../modal.js?v=650';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
@@ -12,13 +12,13 @@ import {
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
   guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate, isNewSkuForMaterial, invoiceLineReceiveQty,
   findDuplicateInvoiceScan,
-} from '../invoice-match.js?v=649';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=649';
+} from '../invoice-match.js?v=650';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=650';
 import {
   listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice,
   updateInvoiceScan, detachInvoiceNameFromMaterial,
-} from '../invoice-scan-db.js?v=649';
-import { requestAutoBackupNow } from '../backup-service.js?v=649';
+} from '../invoice-scan-db.js?v=650';
+import { requestAutoBackupNow } from '../backup-service.js?v=650';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -728,7 +728,7 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=649');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=650');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
@@ -775,8 +775,8 @@ export async function renderInvoiceReview(container, ctx) {
 async function renderReceivePanel(host, {
   items, supplierId, supplierName, invoiceNumber, invoiceDate, onDone,
 }) {
-  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=649');
-  const { db } = await import('../db.js?v=649');
+  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=650');
+  const { db } = await import('../db.js?v=650');
   const rows = [];
   for (const { line, materialId } of items) {
     const mat = await db.rawMaterials.get(Number(materialId));
@@ -832,7 +832,7 @@ async function renderReceivePanel(host, {
     const status = host.querySelector(`.receive-label-status[data-i="${i}"]`);
     if (status) status.textContent = 'קורא את המדבקה...';
     try {
-      const { parseLabelImage } = await import('../label-scan.js?v=649');
+      const { parseLabelImage } = await import('../label-scan.js?v=650');
       const label = await parseLabelImage(file);
       const lotEl = host.querySelector(`.receive-lot[data-i="${i}"]`);
       const expEl = host.querySelector(`.receive-exp[data-i="${i}"]`);

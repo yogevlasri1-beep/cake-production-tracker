@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=649';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=649';
-import { todayISO, localDateTimeISO } from './utils.js?v=649';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=650';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=650';
+import { todayISO, localDateTimeISO } from './utils.js?v=650';
 import {
   getRecipe,
   getRecipes,
@@ -10,7 +10,7 @@ import {
   scaleIngredientsToTargetGrams,
   computeRecipeMaterialsCostFiltered,
   computePricePerKg,
-} from './kitchen-db.js?v=649';
+} from './kitchen-db.js?v=650';
 import {
   addDaysToISO,
   expiryStatus,
@@ -42,7 +42,7 @@ import {
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=649';
+} from './process-materials-math.js?v=650';
 
 export {
   expiryStatus,
@@ -696,6 +696,7 @@ export async function processEndQuantityPreview(run) {
     pullKg: sumKg((run?.processPulls || []).filter((p) => !p.forMaterialId)),
     losesWeight,
     outputKg: run?.outputKg ?? '',
+    autoWeight: !!run?.outputAuto && Number(run?.outputKg) > 0,
   };
 }
 
@@ -854,7 +855,52 @@ export async function saveProcessRecipeMultiplier(runId, { multiplier = null, in
     await db.productionRuns.update(run.id, prev);
     throw err;
   }
+  // משקל שכבר חושב לבד מתעדכן לפי המכפיל החדש (משקל שנרשם ביד לא משתנה, ואין משקל לפני הסוף)
+  if (run.outputAuto) {
+    try {
+      await ensureProcessAutoWeight(run.id, { refresh: true });
+    } catch (err) {
+      console.warn('auto weight', err);
+    }
+  }
   return next;
+}
+
+/** כמה ק״ג ייצא לפי המתכון (כל המתכון × כמה פעמים + משיכות). null כשאין מתכון. */
+export async function processAutoWeightKg(run) {
+  if (!run || !isProcessRun(run) || run.openingStock || (run.mixedFrom || []).length) return null;
+  if ((run.stepWeights || []).length) return null;
+  const preview = await processEndQuantityPreview(run);
+  if (!preview.fromRecipe) return null;
+  const plan = resolveEndQuantities({
+    fromRecipe: true,
+    recipeKg: preview.recipeKg,
+    materialUses: run.materialUses || [],
+    pullKg: preview.pullKg,
+    losesWeight: false,
+    outputKg: null,
+  });
+  return plan.inputKg > 0 ? plan.inputKg : null;
+}
+
+/**
+ * משקל אוטומטי בסוף התהליך: אם לא נרשם משקל — המתכון × כמה פעמים שעשו.
+ * לא דורס משקל שנרשם ביד, ולא מקטין מתחת למה שכבר שויך למוצרים.
+ * refresh: לעדכן משקל שכבר חושב לבד (למשל אחרי שינוי מכפיל).
+ */
+export async function ensureProcessAutoWeight(runId, { refresh = false } = {}) {
+  const run = await getProductionRun(runId, { normalize: false });
+  if (!run || !isProcessRun(run)) return null;
+  const has = Number(run.outputKg) > 0;
+  // מעדכנים רק משקל שחושב לבד ולא שונה מאז (גם לא ממכשיר בגרסה ישנה)
+  const untouchedAuto = run.outputAuto && Math.abs(Number(run.outputKg) - Number(run.outputAutoKg)) <= 0.0005;
+  if (has && !(refresh && untouchedAuto)) return null;
+  const kg = await processAutoWeightKg(run);
+  if (!(kg > 0)) return null;
+  if (has && Math.abs(kg - Number(run.outputKg)) <= 0.0005) return null;
+  const taken = (sumKg(run.processAllocations) || 0) + (sumKg(run.processWaste) || 0);
+  if (kg + 0.0005 < taken) return null;
+  return saveProcessWeights(run.id, { inputKg: kg, outputKg: kg, confirmed: true, auto: true });
 }
 
 export async function saveProcessEndQuantity(runId, {
@@ -905,6 +951,7 @@ export async function saveProcessWeights(runId, {
   confirmed = false,
   supplierLots = null,
   expiresAt = null,
+  auto = false,
 } = {}) {
   const run = await getProductionRun(runId, { normalize: false });
   if (!run || !isProcessRun(run)) throw new ValidationError('אצוות חומר לא נמצאה');
@@ -916,7 +963,7 @@ export async function saveProcessWeights(runId, {
   const carriedFlat = (run.openingStock || (run.mixedFrom || []).length > 0)
     && Math.abs(Number(inputKg) - Number(outputKg)) <= 0.0005;
   const loses = (await runStepStates(run.id)).some((step) => processStepLosesWeight(step.processType, step.tracksYield));
-  const outside = !carriedFlat && loses && yieldOutsideBand(actual, flow?.expectedYieldPct);
+  const outside = !auto && !carriedFlat && loses && yieldOutsideBand(actual, flow?.expectedYieldPct);
   if (outside && !confirmed) {
     const err = new ValidationError(
       `תפוקה ${actual}% רחוקה מהרגיל ${flow.expectedYieldPct}%. אשר כדי לשמור`,
@@ -929,6 +976,9 @@ export async function saveProcessWeights(runId, {
   const patch = {
     inputKg: roundQty(inputKg),
     outputKg: output,
+    // true = חושב לבד מהמתכון. משקל שנרשם ביד אף פעם לא נדרס.
+    outputAuto: !!auto,
+    outputAutoKg: auto ? output : null,
     yieldPct: actual,
     yieldOutside: outside,
     inputCost: cost,
@@ -969,6 +1019,8 @@ export async function saveStepWeight(runId, stepIndex, { inputKg, outputKg, conf
   }
   const cost = await combinedInputCost(flow, run, folded.inputKg);
   await db.productionRuns.update(run.id, {
+    outputAuto: false,
+    outputAutoKg: null,
     stepWeights: weights,
     inputKg: folded.inputKg,
     outputKg: folded.outputKg,
@@ -1034,7 +1086,7 @@ function allocationRow(source, product, kg, pct) {
  * שיוך יחיד. נשמר על אצוות החומר, ועותק להצגה נשמר על תזרים המוצר.
  * אין ניפוק מלאי ואין מנת מתכון נוספת.
  */
-export async function assignProcessUse({ sourceRunId, productRunId, pct = null, kg = null } = {}) {
+export async function assignProcessUse({ sourceRunId, productRunId, pct = null, kg = null, portions = null } = {}) {
   const sourceId = sanitizeProductId(sourceRunId);
   const productId = sanitizeProductId(productRunId);
   if (!sourceId || !productId) throw new ValidationError('בחר אצווה ותזרים מוצר');
@@ -1058,6 +1110,8 @@ export async function assignProcessUse({ sourceRunId, productRunId, pct = null, 
       throw new ValidationError(`נשארו ${left} ק״ג באצווה ${source.processBatchCode || source.batchNumber}`);
     }
     const row = allocationRow(source, product, useKg, usePct);
+    const portionCount = Number(portions) > 0 ? roundQty(Number(portions), 2) : null;
+    if (portionCount) row.portions = portionCount;
     copy = {
       id: row.id,
       sourceRunId: source.id,
@@ -1066,6 +1120,7 @@ export async function assignProcessUse({ sourceRunId, productRunId, pct = null, 
       flowName: source.flowName || '',
       pct: usePct,
       kg: useKg,
+      ...(portionCount ? { portions: portionCount } : {}),
       createdAt: row.createdAt,
     };
     await db.productionRuns.update(source.id, {
@@ -1076,6 +1131,76 @@ export async function assignProcessUse({ sourceRunId, productRunId, pct = null, 
     });
   });
   return copy;
+}
+
+/**
+ * מה אפשר לקחת מתזרימי חומרים לתזרים מוצר (בתוך «מנות»).
+ * לכל תזרים חומר שמשויך: האצוות הפתוחות, כולל אצווה שעוד אין לה משקל אבל יש לה מתכון
+ * (המשקל יחושב לבד מהמתכון ברגע השיוך).
+ */
+export async function listProductPortionSources(productFlowId) {
+  const pid = Number(productFlowId);
+  if (!pid) return [];
+  const flows = (await listProcessFlows())
+    .filter((flow) => (flow.linkedProductFlowIds || []).map(Number).includes(pid));
+  const out = [];
+  for (const flow of flows) {
+    const recipe = await resolveRecipe(flow);
+    const unitKg = Number(recipe?.portionWeightGrams) > 0 ? roundQty(Number(recipe.portionWeightGrams) / 1000) : null;
+    const runs = (await listProcessRuns())
+      .filter((run) => Number(run.flowId) === Number(flow.id) && !run.closedManually);
+    const batches = [];
+    for (const run of runs) {
+      const left = processRemainingKg(run);
+      if (left != null) {
+        if (left > 0.0005) batches.push({ run, remainingKg: left, noWeight: false, estimateKg: null });
+        continue;
+      }
+      batches.push({ run, remainingKg: null, noWeight: true, estimateKg: await processAutoWeightKg(run) });
+    }
+    batches.sort((a, b) => String(a.run.expiresAt || '9999').localeCompare(String(b.run.expiresAt || '9999'))
+      || Number(a.run.id) - Number(b.run.id));
+    out.push({
+      flow,
+      recipeId: recipe?.id || flow.recipeId || null,
+      unitKg,
+      batches: batches.map((b) => ({
+        id: b.run.id,
+        code: b.run.processBatchCode || b.run.batchNumber,
+        expiresAt: b.run.expiresAt || null,
+        status: b.run.status,
+        remainingKg: b.remainingKg,
+        noWeight: b.noWeight,
+        estimateKg: b.estimateKg,
+      })),
+    });
+  }
+  return out;
+}
+
+/**
+ * שיוך מתוך «מנות»: אותו רישום בדיוק כמו assignProcessUse (אין רישום שני → אין כפילות).
+ * אצווה בלי משקל מקבלת קודם משקל אוטומטי מהמתכון.
+ */
+export async function assignProcessUseFromPortion({ sourceRunId, productRunId, kg = null, portions = null, unitKg = null } = {}) {
+  let useKg = Number(kg) > 0 ? Number(kg) : null;
+  if (!useKg && Number(portions) > 0 && Number(unitKg) > 0) useKg = roundQty(Number(portions) * Number(unitKg));
+  if (!(useKg > 0)) throw new ValidationError('רשום כמה מנות או כמה ק״ג');
+  const source = await getProductionRun(sourceRunId, { normalize: false });
+  if (!source || !isProcessRun(source)) throw new ValidationError('אצוות חומר לא נמצאה');
+  if (!(Number(source.outputKg) > 0)) {
+    await ensureProcessAutoWeight(source.id);
+    const fresh = await getProductionRun(source.id, { normalize: false });
+    if (!(Number(fresh?.outputKg) > 0)) {
+      throw new ValidationError(`לאצווה ${source.processBatchCode || source.batchNumber} אין משקל ואין מתכון לחשב ממנו. שוקלים אותה קודם`);
+    }
+  }
+  return assignProcessUse({
+    sourceRunId: source.id,
+    productRunId,
+    kg: useKg,
+    portions: Number(portions) > 0 ? Number(portions) : null,
+  });
 }
 
 export async function removeProcessUse(sourceRunId, allocationId) {
