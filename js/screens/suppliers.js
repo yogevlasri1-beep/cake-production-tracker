@@ -13,6 +13,7 @@ import {
   getSupplierImportUndo, undoSupplierImport,
   getMasterMaterialsList, getCombinedPriceHistory, assignMaterialToSupplier,
   getDuplicateMaterialGroups, mergeSelectedRawMaterials,
+  getMaterialCleanupCandidates, deleteRawMaterialsKeepRecipes, materialDeleteBlockers,
   getSimilarMaterialNameGroups,
   buildMergedMaterialSynonyms, computePricePerKg,
   computePackagePrice, packageWeightKgFromGrams, packageWeightGramsFromKg, rawMaterialPricingFromPerKg,
@@ -43,24 +44,24 @@ import {
   sanitizeSkuVariants,
   findRawMaterialsByAlias,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=645';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=645';
-import { sanitizeProductId } from '../validators.js?v=645';
+} from '../kitchen-db.js?v=646';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=646';
+import { sanitizeProductId } from '../validators.js?v=646';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=645';
+} from '../supplier-import.js?v=646';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=645';
-import { openModal, closeModal } from '../modal.js?v=645';
-import { requestAutoBackupNow } from '../backup-service.js?v=645';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=645';
-import { openBarcodeScanner } from '../barcode-scan.js?v=645';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=645';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=645';
+} from '../utils.js?v=646';
+import { openModal, closeModal } from '../modal.js?v=646';
+import { requestAutoBackupNow } from '../backup-service.js?v=646';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=646';
+import { openBarcodeScanner } from '../barcode-scan.js?v=646';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=646';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=646';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -68,7 +69,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=645';
+} from '../order-reminder.js?v=646';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 const PENDING_MATERIAL_KEY = 'yitzurOpenSupplierMaterial';
@@ -158,7 +159,7 @@ export function initSuppliersSubNav() {
   });
   document.querySelectorAll('.suppliers-nav-btn[data-supplier-sheet]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openSupplierSheet } = await import('./supplier-sheet.js?v=645');
+      const { openSupplierSheet } = await import('./supplier-sheet.js?v=646');
       openSupplierSheet();
     });
   });
@@ -239,7 +240,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=645');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=646');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -360,17 +361,19 @@ function renderCatalogResultsHTML(items) {
     const ppk = getMaterialPurchasePricePerKg(best);
     const packMeta = renderPackagingMetaLine(best);
     const defaultMeta = item.recipeDefaultId
-      ? ' <span class="recipe-default-badge" title="ברירת מחדל למתכונים">★ ברירת מחדל</span>'
+      ? ' <span class="recipe-default-badge" title="ברירת מחדל למתכונים">★</span>'
       : '';
     const priceBadges = materialPriceHintBadgesHTML(best);
     return `
       <button type="button" class="catalog-material-row" data-primary-id="${item.primaryId}">
         <span class="catalog-mat-name">${escapeHtml(item.name)}${defaultMeta}${priceBadges ? ` ${priceBadges}` : ''}</span>
         <span class="catalog-mat-meta">
-          ${item.supplierCount ? `${item.supplierCount} ספקים` : 'ללא ספק'}
-          ${best.packagingKind
-    ? ((Number(best.unitPrice) || 0) > 0 ? ` · ${formatMoney(best.unitPrice)}` : '')
-    : `${ppk != null ? ` · ${formatMoney(ppk)}/ק"ג` : ''}${best.unitPrice > 0 && best.packageWeightGrams ? ` · אריזה ${formatMoney(best.unitPrice)}` : ''}`}
+          ${[
+    item.supplierCount > 1 ? `${item.supplierCount} ספקים` : (item.supplierCount ? '' : 'ללא ספק'),
+    best.packagingKind
+      ? ((Number(best.unitPrice) || 0) > 0 ? formatMoney(best.unitPrice) : '')
+      : (ppk != null ? `${formatMoney(ppk)}/ק"ג` : ''),
+  ].filter(Boolean).join(' · ') || '<span class="catalog-mat-noprice">אין מחיר</span>'}
         </span>
         ${packMeta ? `<span class="catalog-mat-pack">${packMeta.replace(/^\s·\s*/, '')}</span>` : ''}
       </button>`;
@@ -423,12 +426,9 @@ async function renderCatalogTab(body, container, categories, selectedCatId) {
           aria-label="הוסף למחסן">+</button>
         <div style="flex:1"></div>
         <button type="button" class="btn btn-secondary btn-sm" id="catalog-import-btn">📊 Excel</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="catalog-merge-dup">אחד כפילויות</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="catalog-merge-selected">איחוד נבחרים</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="catalog-merge-similar">שמות דומים</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="catalog-ai-suggest">הצעות AI</button>
+        <button type="button" class="btn btn-primary btn-sm" id="catalog-tidy-btn">🧹 סידור המחסן</button>
       </div>
-      <p class="form-hint" style="margin:0">כל חומר מוצג פעם אחת · גיליון לכל ספק (עם או בלי כותרות — שם + מחיר לק"ג)</p>
+      <p class="form-hint catalog-intro-hint" style="margin:0">${catalog.length} חומרים · כל חומר מוצג פעם אחת</p>
     </div>
     <div class="card">
       <div class="workspace-chip-row catalog-cat-chips" style="margin-bottom:10px">
@@ -475,17 +475,8 @@ async function renderCatalogTab(body, container, categories, selectedCatId) {
 
   bindCatalogMaterialRows(body, container);
 
-  document.getElementById('catalog-merge-dup')?.addEventListener('click', () => {
-    openMergeDuplicatesModal(container);
-  });
-  document.getElementById('catalog-merge-selected')?.addEventListener('click', () => {
-    openMergeSelectedMaterialsModal(container);
-  });
-  document.getElementById('catalog-merge-similar')?.addEventListener('click', () => {
-    openSimilarNamesModal(container);
-  });
-  document.getElementById('catalog-ai-suggest')?.addEventListener('click', () => {
-    openAiMaterialSuggestModal(container);
+  document.getElementById('catalog-tidy-btn')?.addEventListener('click', () => {
+    openCatalogTidyMenu(container);
   });
   document.getElementById('catalog-add-material')?.addEventListener('click', () => {
     openCatalogAddMaterialChooser(container, categories, catId);
@@ -839,10 +830,39 @@ async function openCatalogMaterialDetailModal(container, catalogItem, categories
         </table>`
     : '<p class="form-hint">אין היסטוריה</p>'}
       </div>`,
-    footerHTML: `<button type="button" class="btn btn-secondary modal-cancel">סגור</button>`,
+    footerHTML: `<button type="button" class="btn btn-danger btn-sm" id="catalog-delete-material" style="margin-inline-end:auto">🗑 מחק מהמחסן</button>
+      <button type="button" class="btn btn-secondary modal-cancel">סגור</button>`,
   });
 
   document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  document.getElementById('catalog-delete-material')?.addEventListener('click', async () => {
+    const ids = catalogItem.offers.map((o) => o.id);
+    const recipes = new Set();
+    const blocked = [];
+    for (const id of ids) {
+      const info = await materialDeleteBlockers(id);
+      info.recipes.forEach((r) => recipes.add(r.recipeName));
+      if (info.blockers.length) blocked.push(info.blockers.join(' · '));
+    }
+    if (blocked.length) {
+      showToast(`אי אפשר למחוק: ${blocked[0]}`);
+      return;
+    }
+    const priced = catalogItem.offers.some((o) => (Number(o.unitPrice) || 0) > 0);
+    const msg = [`למחוק את «${catalogItem.name}» מהמחסן (${ids.length} שורות)?`];
+    if (recipes.size) msg.push(`המתכונים לא נשברים: השורה «${catalogItem.name}» נשארת ב־${[...recipes].slice(0, 5).join(', ')}${recipes.size > 5 ? '…' : ''}, רק בלי מחיר.`);
+    if (priced) msg.push('⚠️ יש לחומר מחיר — עלות המתכונים שמשתמשים בו תרד.');
+    if (!confirm(msg.join('\n\n'))) return;
+    try {
+      const { deleted, skipped } = await deleteRawMaterialsKeepRecipes(ids);
+      showToast(skipped.length ? `נמחקו ${deleted.length}, לא נמחקו ${skipped.length}` : `«${catalogItem.name}» נמחק מהמחסן`);
+      requestAutoBackupNow().catch(() => {});
+      closeModal();
+      await renderSuppliers(container);
+    } catch (e) {
+      showToast(e.message || 'שגיאה במחיקה');
+    }
+  });
   document.getElementById('catalog-assign-sup')?.addEventListener('click', () => {
     closeModal();
     setTimeout(() => openAssignMaterialModal(container, catalogItem, categories, suppliers), 200);
@@ -1089,6 +1109,104 @@ async function guardDeleteMaterial(id, { itemLabel = 'חומר גלם', name = '
   return confirm(`למחוק ${itemLabel} «${name}»? אין מתכון, מלאי או אצווה. היסטוריית המחיר של השורה תימחק.`);
 }
 
+/** 🧹 סידור המחסן — כל כלי האיחוד והניקוי במקום אחד */
+function openCatalogTidyMenu(container) {
+  const tools = [
+    ['tidy-cleanup', '🗑 ניקוי חומרים לא נחוצים', 'מילים שנכנסו מייבוא מתכונים (בלי ספק ובלי מחיר). המתכונים לא נשברים.'],
+    ['tidy-merge-selected', '🔗 איחוד נבחרים', 'בוחרים 2 חומרים או יותר — מכל הקטגוריות — ומאחדים לאחד.'],
+    ['tidy-merge-dup', '👯 אחד כפילויות', 'אותו שם בדיוק שמופיע כמה פעמים.'],
+    ['tidy-merge-similar', '🔍 שמות דומים', 'שמות קרובים (למשל «מים קרים» ו«מים»).'],
+    ['tidy-ai', '🤖 הצעות AI', 'ה-AI מציע מה לאחד.'],
+  ];
+  openModal({
+    title: '🧹 סידור המחסן',
+    modalClass: 'modal-catalog-tidy',
+    bodyHTML: `<div class="catalog-tidy-list">
+      ${tools.map(([id, label, hint]) => `
+        <button type="button" class="catalog-tidy-btn" data-tool="${id}">
+          <strong>${label}</strong><span>${hint}</span>
+        </button>`).join('')}
+    </div>
+    <p class="form-hint" style="margin:10px 0 0">מומלץ לפי הסדר: קודם ניקוי, אחר כך איחוד. בכל איחוד השם הישן נשמר כמילה נרדפת, כך שהמתכונים ממשיכים למצוא את החומר.</p>`,
+    footerHTML: `<button type="button" class="btn btn-secondary modal-cancel">סגור</button>`,
+  });
+  document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  const open = {
+    'tidy-cleanup': () => openMaterialCleanupModal(container),
+    'tidy-merge-selected': () => openMergeSelectedMaterialsModal(container),
+    'tidy-merge-dup': () => openMergeDuplicatesModal(container),
+    'tidy-merge-similar': () => openSimilarNamesModal(container),
+    'tidy-ai': () => openAiMaterialSuggestModal(container),
+  };
+  document.querySelectorAll('.catalog-tidy-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      closeModal();
+      setTimeout(() => open[btn.dataset.tool]?.(), 150);
+    });
+  });
+}
+
+/** ניקוי: שורות ריקות (בלי ספק/מחיר) — מסומנות מראש מה שלא מופיע במתכון או נראה כמו טקסט */
+async function openMaterialCleanupModal(container) {
+  const list = await getMaterialCleanupCandidates();
+  if (!list.length) {
+    showToast('אין חומרים ריקים לניקוי ✓');
+    return;
+  }
+  const row = (c) => `
+    <label class="mat-cleanup-row">
+      <input type="checkbox" class="mat-cleanup-check" value="${c.id}"${c.textLike ? ' checked' : ''}>
+      <span class="mat-cleanup-body">
+        <span class="mat-cleanup-name">${escapeHtml(c.name)}</span>
+        <span class="mat-cleanup-meta">${c.recipeNames.length
+    ? `במתכון: ${escapeHtml(c.recipeNames.slice(0, 3).join(', '))}${c.recipeNames.length > 3 ? ` +${c.recipeNames.length - 3}` : ''}`
+    : 'לא בשום מתכון'} · ${escapeHtml(c.categoryName)}</span>
+      </span>
+    </label>`;
+  const junk = list.filter((c) => c.textLike);
+  const unused = list.filter((c) => !c.textLike && !c.recipeNames.length);
+  const rest = list.filter((c) => !c.textLike && c.recipeNames.length);
+  openModal({
+    title: '🗑 ניקוי חומרים לא נחוצים',
+    modalClass: 'modal-mat-cleanup',
+    bodyHTML: `
+      <p class="form-hint" style="margin-top:0">כאן מופיעים רק חומרים <strong>בלי ספק, בלי מחיר ובלי מק״ט</strong>. מחיקה לא שוברת מתכון — שורת המרכיב נשארת במתכון עם השם והכמות. חומר עם מלאי או אצוות לא יימחק.</p>
+      ${junk.length ? `<p class="mat-cleanup-group">נראים כמו טקסט מהמתכון, לא חומר (${junk.length}) — סומנו מראש</p>${junk.map(row).join('')}` : ''}
+      ${unused.length ? `<p class="mat-cleanup-group">לא בשום מתכון (${unused.length}) — סמן מה שלא צריך</p>${unused.map(row).join('')}` : ''}
+      ${rest.length ? `<p class="mat-cleanup-group">מופיעים במתכונים (${rest.length}) — אולי חומר אמיתי שחסר לו מחיר. עדיף לאחד עם החומר הנכון</p>${rest.map(row).join('')}` : ''}`,
+    footerHTML: `
+      <button type="button" class="btn btn-secondary modal-cancel">ביטול</button>
+      <button type="button" class="btn btn-danger" id="mat-cleanup-confirm">מחק מסומנים</button>`,
+  });
+  document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  const btn = document.getElementById('mat-cleanup-confirm');
+  const refreshLabel = () => {
+    const n = document.querySelectorAll('.mat-cleanup-check:checked').length;
+    btn.textContent = n ? `מחק ${n} מסומנים` : 'מחק מסומנים';
+    btn.disabled = !n;
+  };
+  document.querySelectorAll('.mat-cleanup-check').forEach((cb) => cb.addEventListener('change', refreshLabel));
+  refreshLabel();
+  btn.addEventListener('click', async () => {
+    const ids = [...document.querySelectorAll('.mat-cleanup-check:checked')].map((cb) => readId(cb.value));
+    if (!ids.length) return;
+    if (!confirm(`למחוק ${ids.length} חומרים מהמחסן?\nהמתכונים נשארים כמו שהם.`)) return;
+    btn.disabled = true;
+    try {
+      const { deleted, skipped } = await deleteRawMaterialsKeepRecipes(ids);
+      showToast(skipped.length
+        ? `נמחקו ${deleted.length} · לא נמחקו ${skipped.length} (${skipped[0].name}: ${skipped[0].reason})`
+        : `נמחקו ${deleted.length} חומרים ✓`);
+      requestAutoBackupNow().catch(() => {});
+      closeModal();
+      await renderSuppliers(container);
+    } catch (e) {
+      showToast(e.message || 'שגיאה במחיקה');
+      btn.disabled = false;
+    }
+  });
+}
+
 const MANUAL_MERGE_RENDER_LIMIT = 60;
 
 /**
@@ -1096,11 +1214,13 @@ const MANUAL_MERGE_RENDER_LIMIT = 60;
  * אחרי איחוד החלון נשאר פתוח באותו מקום להמשך איחודים; סגירה מרעננת את המחסן.
  */
 async function openMergeSelectedMaterialsModal(container) {
-  const catId = catalogFilterCatId(container.dataset.matCat);
+  // איחוד תמיד מכל הקטגוריות — חומר מ«ייבוא ממתכונים» מתאחד עם «חומרי גלם»
+  const catId = null;
   const [catalog, categories] = await Promise.all([
-    getMasterMaterialsList(catId || undefined),
+    getMasterMaterialsList(),
     getSupplierCategories(),
   ]);
+  const catNameById = new Map(categories.map((c) => [Number(c.id), c.name]));
   if (catalog.length < 2) {
     showToast(catId
       ? 'בקטגוריה הזו יש פחות מ־2 חומרים לאיחוד — נסה «הכל» או קטגוריה אחרת'
@@ -1119,6 +1239,8 @@ async function openMergeSelectedMaterialsModal(container) {
   function catalogItemMeta(item) {
     const best = pickBestOffer(item.offers);
     const parts = [];
+    const catLabel = catNameById.get(Number(item.supplierCategoryId));
+    if (catLabel) parts.push(catLabel);
     parts.push(item.supplierCount ? `${item.supplierCount} ספקים` : 'ללא ספק');
     const price = formatMaterialPriceMeta(best);
     if (price && price !== '—') parts.push(price);
@@ -1182,12 +1304,9 @@ async function openMergeSelectedMaterialsModal(container) {
     onCloseCallback: () => { renderSuppliers(container); },
     bodyHTML: `
       <p class="form-hint" style="margin-top:0;line-height:1.5">
-        הרשימה זהה ל<strong>מחסן</strong> — חומר אחד לשם (לא כל ספק בנפרד).
-        ${catName ? `מוצג לפי קטגוריה: <strong>${escapeHtml(catName)}</strong>.` : 'מוצג: כל הקטגוריות.'}
-        «יעד» = הכותרת שתישאר. שמות אחרים הופכים למילים נרדפות.
-        ספק אחר או מק״ט אחר נשארים שורה עם כל הפרטים, תחת אותה כותרת.
-        נמחקת רק שורה של אותו ספק ואותו מק״ט. שם המתכון לא משתנה.
-        אחרי איחוד החלון נשאר פתוח להמשך.
+        סמן 2 חומרים או יותר (מכל הקטגוריות) ובחר <strong>«יעד»</strong> — השם שיישאר.
+        השמות האחרים נשמרים כמילה נרדפת, כך שהמתכונים ממשיכים למצוא את החומר.
+        שורה ריקה (בלי ספק ובלי מחיר) נבלעת ביעד; שורה של ספק אחר נשארת מתחת לאותו שם.
       </p>
       <div class="form-group" style="margin-bottom:8px">
         <input type="search" id="manual-mat-merge-search" placeholder="חיפוש כמו במחסן..." autocomplete="off">
@@ -2726,7 +2845,7 @@ async function renderEditTab(body, container, categories, selectedMatCat, select
 
   document.getElementById('material-allergens-btn')?.addEventListener('click', async () => {
     try {
-      (await import('./material-allergens-ui.js?v=645')).openMaterialAllergenReview();
+      (await import('./material-allergens-ui.js?v=646')).openMaterialAllergenReview();
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
@@ -4497,7 +4616,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=645');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=646');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -4519,7 +4638,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=645');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=646');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -4537,7 +4656,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=645');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=646');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -4788,7 +4907,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=645');
+    const inv = await import('../inventory-db.js?v=646');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];

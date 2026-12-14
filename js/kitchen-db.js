@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=645';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=645';
+import { resolvePortionRefs } from './portion-resolve.js?v=646';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=646';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=645';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=645';
-import { logAuditEvent } from './audit.js?v=645';
-import { markMetaDeleted } from './sync/id-map.js?v=645';
+} from './validators.js?v=646';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=646';
+import { logAuditEvent } from './audit.js?v=646';
+import { markMetaDeleted } from './sync/id-map.js?v=646';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=645';
+} from './sync/recipe-catalog-repair.js?v=646';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -5221,6 +5221,19 @@ export function getMaterialSkuLines(material) {
  * ספק אחר, או מק״ט אחר, נשארים שורה חיה והשם הופך למילה נרדפת.
  * שורה בלי ספק (ייבוא מתכון) לא נמחקת.
  */
+/** שורת חומר גלם בלי שום מידע מספק — רק שם (בדרך כלל נוצרה מייבוא מתכון) */
+export function isEmptyMaterialRow(m) {
+  if (!m) return false;
+  if (Number(m.supplierId) > 0) return false;
+  if ((Number(m.unitPrice) || 0) > 0) return false;
+  if (sanitizeProcessedPricePerKg(m.processedPricePerKg) != null) return false;
+  if (String(m.sku || '').trim()) return false;
+  if (getMaterialBarcodes(m).length) return false;
+  if (Array.isArray(m.skuVariants) && m.skuVariants.length) return false;
+  if (m.isFree || m.packagingKind || m.isPortion) return false;
+  return true;
+}
+
 export function planMaterialMerge(keep, others = []) {
   const absorb = [];
   const link = [];
@@ -5232,7 +5245,8 @@ export function planMaterialMerge(keep, others = []) {
     const otherSup = Number(other.supplierId) || 0;
     const sameSupplier = keepSup > 0 && otherSup === keepSup;
     const sameSku = materialSkuKey(other.sku) === keepSku;
-    if (sameSupplier && sameSku) absorb.push(other);
+    // שורה ריקה (בלי ספק, מחיר, מק״ט או ברקוד) — אין בה מידע, נספגת והשם נשמר כמילה נרדפת
+    if ((sameSupplier && sameSku) || isEmptyMaterialRow(other)) absorb.push(other);
     else link.push(other);
   }
   return { absorb, link };
@@ -5563,6 +5577,82 @@ export async function deleteRawMaterial(id) {
     await markMetaDeleted('rawMaterials', mid, new Date().toISOString());
   } catch { /* syncMeta optional in older DBs */ }
   await syncRawMaterialsActiveFromRecipes();
+}
+
+/**
+ * מה מונע מחיקה של חומר גלם, חוץ ממתכונים: מלאי, אצוות (עקיבות), חוסרים, מנות, אריזת מוצר.
+ * המתכון לא חוסם — שורת המרכיב נשארת עם השם והכמות.
+ */
+export async function materialDeleteBlockers(materialId) {
+  const impact = await assessMaterialImpact([materialId]);
+  const bits = [];
+  if (impact.inventoryQty) bits.push(`יש מלאי (${impact.inventoryQty})`);
+  if (impact.lotCount) bits.push(`יש אצוות (${impact.lotCount}) — נחוץ לעקיבות`);
+  if (impact.shortageCount) bits.push(`ברשימת חוסרים (${impact.shortageCount})`);
+  if (impact.portionCount) bits.push(`מסומן כמנה (${impact.portionCount})`);
+  if (impact.packagingCount) bits.push(`אריזה של ${impact.packagingCount} מוצרים`);
+  return { blockers: bits, recipes: impact.recipes };
+}
+
+/**
+ * מחיקת חומרי גלם בלי לשבור מתכונים: שורות המרכיב במתכון נשארות (שם + כמות),
+ * רק הקישור לשורת המחסן מתנתק. חומר עם מלאי/אצוות/חוסרים/מנות/אריזה — לא נמחק.
+ */
+export async function deleteRawMaterialsKeepRecipes(ids) {
+  const deleted = [];
+  const skipped = [];
+  for (const raw of ids || []) {
+    const mid = sanitizeProductId(raw);
+    if (!mid) continue;
+    const mat = await db.rawMaterials.get(mid);
+    if (!mat) continue;
+    const { blockers } = await materialDeleteBlockers(mid);
+    if (blockers.length) {
+      skipped.push({ id: mid, name: mat.name, reason: blockers.join(' · ') });
+      continue;
+    }
+    const ings = await db.recipeIngredients.where('rawMaterialId').equals(mid).toArray();
+    for (const ing of ings) {
+      await db.recipeIngredients.update(ing.id, { rawMaterialId: null });
+    }
+    await deleteRawMaterial(mid);
+    deleted.push({ id: mid, name: mat.name, hadPrice: (Number(mat.unitPrice) || 0) > 0 });
+  }
+  return { deleted, skipped };
+}
+
+/**
+ * מועמדים לניקוי: שורות ריקות (בלי ספק/מחיר/מק״ט). לכל אחת — באילו מתכונים השם מופיע.
+ * likelyJunk: לא מופיע באף מתכון, או נראה כמו טקסט ולא חומר (נקודתיים, לוכסן, «להוסיף»...).
+ */
+export async function getMaterialCleanupCandidates() {
+  const [mats, ings, recipes, cats] = await Promise.all([
+    db.rawMaterials.toArray(),
+    db.recipeIngredients.toArray(),
+    db.recipes.toArray(),
+    db.supplierCategories.toArray(),
+  ]);
+  const recipeName = new Map(recipes.map((r) => [Number(r.id), r.name]));
+  const catName = new Map(cats.map((c) => [Number(c.id), c.name]));
+  const textLike = /[:/]|^ול|להוסיף|לחמם|מעלות|^משקל|מידות|טבלת|תנור|מנוחה|כמות ל|כדור בצק/;
+  const out = [];
+  for (const m of mats) {
+    if (!isEmptyMaterialRow(m)) continue;
+    const keys = new Set([normalizeMaterialKey(m.name), ...getMaterialSynonyms(m).map(normalizeMaterialKey)].filter(Boolean));
+    const recipeNames = [...new Set(ings
+      .filter((i) => Number(i.rawMaterialId) === Number(m.id) || keys.has(normalizeMaterialKey(i.name)))
+      .map((i) => recipeName.get(Number(i.recipeId)) || 'מתכון'))];
+    out.push({
+      id: m.id,
+      name: m.name,
+      categoryName: catName.get(Number(m.supplierCategoryId)) || 'ללא קטגוריה',
+      recipeNames,
+      textLike: textLike.test(String(m.name || '')),
+      likelyJunk: !recipeNames.length || textLike.test(String(m.name || '')),
+    });
+  }
+  out.sort((a, b) => (Number(b.likelyJunk) - Number(a.likelyJunk)) || a.name.localeCompare(b.name, 'he'));
+  return out;
 }
 
 async function clearRawMaterialPortionPresets(materialId) {
@@ -6480,6 +6570,15 @@ export async function mergeSelectedRawMaterials(keepId, mergeIds) {
     const patch = { ...fillPatch, synonyms };
     if (Object.keys(patch).length) {
       await db.rawMaterials.update(keep, patch);
+    }
+    // שורות שנשארות (ספק אחר) עוברות לקטגוריה של היעד — כדי שיופיעו בכרטיס אחד ולא בקטגוריה אחרת
+    const keepCat = sanitizeProductId(keepMat.supplierCategoryId);
+    if (keepCat) {
+      for (const mat of link) {
+        if (!sameNumericId(mat.supplierCategoryId, keepCat)) {
+          await db.rawMaterials.update(mat.id, { supplierCategoryId: keepCat });
+        }
+      }
     }
   });
 
