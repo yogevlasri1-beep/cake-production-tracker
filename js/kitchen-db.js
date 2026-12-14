@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=646';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=646';
+import { resolvePortionRefs } from './portion-resolve.js?v=647';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=647';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=646';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=646';
-import { logAuditEvent } from './audit.js?v=646';
-import { markMetaDeleted } from './sync/id-map.js?v=646';
+} from './validators.js?v=647';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=647';
+import { logAuditEvent } from './audit.js?v=647';
+import { markMetaDeleted } from './sync/id-map.js?v=647';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=646';
+} from './sync/recipe-catalog-repair.js?v=647';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -2528,7 +2528,8 @@ export async function importParsedRecipes(parsedRecipes, {
         const ing = item.ingredients[ingIdx];
         const unitKind = ing.unitKind || normalizeRecipeUnitKind(ing.unit);
         let rawMaterialId = null;
-        if (addRawMaterials && materialsCategoryId) {
+        // שורת טקסט מהמתכון («תנור:», «משקל עוגה:», «מנוחה») — נשארת במתכון, לא נכנסת למחסן
+        if (addRawMaterials && materialsCategoryId && !looksLikeRecipeTextNotMaterial(ing.name)) {
           const isNew = !materialNames.has(ing.name);
           rawMaterialId = await ensureRawMaterialByName(ing.name, {
             supplierCategoryId: materialsCategoryId,
@@ -5221,6 +5222,13 @@ export function getMaterialSkuLines(material) {
  * ספק אחר, או מק״ט אחר, נשארים שורה חיה והשם הופך למילה נרדפת.
  * שורה בלי ספק (ייבוא מתכון) לא נמחקת.
  */
+/** שם שנראה כמו הוראה/טקסט מהמתכון ולא כמו חומר גלם («תנור גדול:/40», «משקל עוגה:», «מנוחה») */
+export function looksLikeRecipeTextNotMaterial(name) {
+  const n = String(name || '').trim();
+  if (!n) return true;
+  return /[:/]|^ול|להוסיף|לחמם|מעלות|^משקל|מידות|טבלת|תנור|^מנוחה|כמות ל|כדור בצק/.test(n);
+}
+
 /** שורת חומר גלם בלי שום מידע מספק — רק שם (בדרך כלל נוצרה מייבוא מתכון) */
 export function isEmptyMaterialRow(m) {
   if (!m) return false;
@@ -5634,7 +5642,6 @@ export async function getMaterialCleanupCandidates() {
   ]);
   const recipeName = new Map(recipes.map((r) => [Number(r.id), r.name]));
   const catName = new Map(cats.map((c) => [Number(c.id), c.name]));
-  const textLike = /[:/]|^ול|להוסיף|לחמם|מעלות|^משקל|מידות|טבלת|תנור|מנוחה|כמות ל|כדור בצק/;
   const out = [];
   for (const m of mats) {
     if (!isEmptyMaterialRow(m)) continue;
@@ -5647,8 +5654,8 @@ export async function getMaterialCleanupCandidates() {
       name: m.name,
       categoryName: catName.get(Number(m.supplierCategoryId)) || 'ללא קטגוריה',
       recipeNames,
-      textLike: textLike.test(String(m.name || '')),
-      likelyJunk: !recipeNames.length || textLike.test(String(m.name || '')),
+      textLike: looksLikeRecipeTextNotMaterial(m.name),
+      likelyJunk: !recipeNames.length || looksLikeRecipeTextNotMaterial(m.name),
     });
   }
   out.sort((a, b) => (Number(b.likelyJunk) - Number(a.likelyJunk)) || a.name.localeCompare(b.name, 'he'));

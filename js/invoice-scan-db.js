@@ -1,15 +1,15 @@
-import { db } from './db.js?v=646';
+import { db } from './db.js?v=647';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
   findMaterialSkuLineForInvoice, sanitizeSkuVariants, setSkuVariantPrice, recordInvoicePurchaseOnMaterial,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
-} from './kitchen-db.js?v=646';
+} from './kitchen-db.js?v=647';
 import {
   planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, isNewSkuForMaterial,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
-} from './invoice-match.js?v=646';
-import { todayISO } from './utils.js?v=646';
+} from './invoice-match.js?v=647';
+import { todayISO } from './utils.js?v=647';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -189,7 +189,8 @@ export async function applyInvoiceLine(line, {
       await setSkuVariantPrice(materialId, skuHit.index, plan.unitPrice);
       variantPriceUpdated = { index: skuHit.index, sku: variant.sku, unitPrice: plan.unitPrice };
     }
-  } else if (updatePrice) {
+  } else if (updatePrice || (action === 'link' && !(Number(material.unitPrice) > 0) && !material.isFree)) {
+    // חומר בלי מחיר (למשל שנוצר מייבוא מתכון) — המחיר מהחשבונית נכנס אוטומטית
     const fresh = (await db.rawMaterials.get(materialId)) || material;
     const stored = Number(fresh.unitPrice) || 0;
     if (simplePrice) {
