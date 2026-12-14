@@ -16162,3 +16162,8 @@ html.ss-open, html.ss-open body{overflow:hidden}
 [data-theme="dark"] .invoice-sup-suggest { background: #1f3a24; border-color: #2e6b38; }
 [data-theme="dark"] .invoice-sup-update { background: #102a3a; border-color: #2a5d80; }
 [data-theme="dark"] .sup-cleanup-card { background: #2e2614; border-color: #6b5420; }
+.sup-orphan-row { padding: 6px 0; border-bottom: 1px solid rgba(0,0,0,.06); }
+.sup-orphan-pick { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+.sup-orphan-pick select { flex: 1; min-width: 0; padding: 5px 6px; }
+.sup-orphan-more > summary { cursor: pointer; padding: 6px 0; color: var(--text-muted, #666); }
+.sup-orphan-pick .btn { flex: 0 0 auto; width: auto; }

@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=659';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=659';
+import { resolvePortionRefs } from './portion-resolve.js?v=660';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=660';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=659';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=659';
-import { logAuditEvent } from './audit.js?v=659';
-import { markMetaDeleted } from './sync/id-map.js?v=659';
+} from './validators.js?v=660';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=660';
+import { logAuditEvent } from './audit.js?v=660';
+import { markMetaDeleted } from './sync/id-map.js?v=660';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=659';
+} from './sync/recipe-catalog-repair.js?v=660';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4989,6 +4989,60 @@ export async function mergeSuppliers(keepId, dropId) {
     await db.suppliers.delete(did);
     return { ...counts, name };
   });
+}
+
+/**
+ * חומרים ואצוות שמצביעים על ספק שלא קיים (למשל אחרי מיזוג/מחיקה), וחומרים עם מחיר בלי ספק.
+ * @returns {Promise<{ materials: Array, lots: Array }>}
+ */
+export async function listItemsWithoutSupplier() {
+  const [sups, mats, lots, lines, scans] = await Promise.all([
+    db.suppliers.toArray(), db.rawMaterials.toArray(), db.activeLots.toArray(),
+    db.invoiceScanLines.toArray(), db.invoiceScans.toArray(),
+  ]);
+  const exists = (id) => id != null && id !== '' && sups.some((x) => sameNumericId(x.id, id));
+  const materials = [];
+  for (const m of mats) {
+    const dangling = m.supplierId != null && m.supplierId !== '' && !exists(m.supplierId);
+    const pricedNoSupplier = (m.supplierId == null || m.supplierId === '') && Number(m.unitPrice) > 0 && !m.isFree;
+    if (!dangling && !pricedNoSupplier) continue;
+    // ספק מוצע: הספק של החשבונית האחרונה שבה החומר נסרק
+    const scanIds = lines.filter((l) => sameNumericId(l.materialId, m.id)).map((l) => l.scanId);
+    const scan = scans.filter((x) => scanIds.some((id) => sameNumericId(id, x.id)) && exists(x.supplierId))
+      .sort((a, b) => String(b.invoiceDate || '').localeCompare(String(a.invoiceDate || '')))[0];
+    materials.push({ id: m.id, name: m.name, dangling, suggestedSupplierId: scan?.supplierId ?? null });
+  }
+  const outLots = lots
+    .filter((l) => l.supplierId != null && l.supplierId !== '' && !exists(l.supplierId))
+    .map((l) => ({ id: l.id, supplierName: l.supplierName || '', lotCode: l.lotCode || l.code || l.supplierLot || '' }));
+  materials.sort((a, b) => Number(b.dangling) - Number(a.dangling) || String(a.name).localeCompare(String(b.name), 'he'));
+  return { materials, lots: outLots };
+}
+
+/** שיוך חומר לספק. לא יוצר שני חומרים באותו שם אצל אותו ספק. */
+export async function assignMaterialSupplier(materialId, supplierId) {
+  const mid = sanitizeProductId(materialId);
+  const sid = sanitizeProductId(supplierId);
+  if (!mid || !sid) throw new ValidationError('בחר ספק');
+  const mat = await db.rawMaterials.get(mid);
+  const sup = await db.suppliers.get(sid);
+  if (!mat || !sup) throw new ValidationError('החומר או הספק לא נמצאו');
+  const clash = (await db.rawMaterials.toArray()).find((m) => m.id !== mid && sameNumericId(m.supplierId, sid)
+    && normalizeMaterialKey(m.name) === normalizeMaterialKey(mat.name));
+  if (clash) throw new ValidationError(`כבר יש «${mat.name}» אצל ${sup.name}`);
+  await db.rawMaterials.update(mid, { supplierId: sid, updatedAt: localDateTimeISO() });
+  return true;
+}
+
+/** שיוך אצווה במלאי לספק קיים (שם הספק באצווה מתעדכן) */
+export async function assignLotSupplier(lotId, supplierId) {
+  const lid = sanitizeProductId(lotId);
+  const sid = sanitizeProductId(supplierId);
+  if (!lid || !sid) throw new ValidationError('בחר ספק');
+  const sup = await db.suppliers.get(sid);
+  if (!sup) throw new ValidationError('הספק לא נמצא');
+  await db.activeLots.update(lid, { supplierId: sid, supplierName: sup.name });
+  return true;
 }
 
 export async function deleteSupplier(id) {
