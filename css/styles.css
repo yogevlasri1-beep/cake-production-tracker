@@ -16075,7 +16075,9 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .rov-stat { background: var(--surface-2, #f6f8fa); border-radius: 10px; padding: 8px 10px; min-width: 0; }
 .rov-stat--profit { background: #e8f5e9; }
 .rov-stat-label { font-size: 0.82em; color: var(--text-secondary, #666); white-space: nowrap; }
-.rov-stat-value { font-size: 1.35em; font-weight: 700; white-space: nowrap; }
+.rov-stat-value { font-size: clamp(1em, 5.2vw, 1.35em); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rov-stat { container-type: inline-size; }
+@container (max-width: 140px) { .rov-stat-value { font-size: 1em; } }
 .rov-delta { font-size: 0.8em; white-space: nowrap; }
 .rov-delta--good { color: #2e7d32; }
 .rov-delta--bad { color: #c62828; }

@@ -3,7 +3,7 @@
  * לשונית לכל ספק (כמו גיליונות באקסל), שורה לכל מק״ט, מחיר לק״ג ותאריך שינוי מחיר.
  * מתעדכנת לבד כשמשהו משתנה (גם מסנכרון ממכשיר אחר), ויש «הורד לאקסל».
  */
-import { db } from '../db.js?v=652';
+import { db } from '../db.js?v=653';
 import {
   getSuppliers,
   getRawMaterials,
@@ -12,8 +12,8 @@ import {
   computePricePerKg,
   isPackagingSupplierCategory,
   isCleaningSupplierCategory,
-} from '../kitchen-db.js?v=652';
-import { escapeHtml, formatMoney } from '../utils.js?v=652';
+} from '../kitchen-db.js?v=653';
+import { escapeHtml, formatMoney } from '../utils.js?v=653';
 
 const ALL_TAB = 'all';
 const NO_SUPPLIER = 'none';
@@ -224,8 +224,8 @@ function safeSheetName(name, used) {
 }
 
 async function exportExcel() {
-  const { loadXLSX } = await import('../xlsx-loader.js?v=652');
-  const { downloadBlob, toastAfterDownload } = await import('../download.js?v=652');
+  const { loadXLSX } = await import('../xlsx-loader.js?v=653');
+  const { downloadBlob, toastAfterDownload } = await import('../download.js?v=653');
   const XLSX = await loadXLSX();
   const wb = XLSX.utils.book_new();
   const used = new Set();
@@ -323,13 +323,13 @@ export async function openSupplierSheet() {
     const btn = e.currentTarget;
     btn.disabled = true;
     try { await exportExcel(); } catch (err) {
-      const { showToast } = await import('../utils.js?v=652');
+      const { showToast } = await import('../utils.js?v=653');
       showToast?.(err.message || 'שגיאה בהורדה');
     } finally { btn.disabled = false; }
   });
   el.querySelector('.ss-link').addEventListener('click', async () => {
     const url = `${location.origin}${location.pathname}?sheet=suppliers`;
-    const { showToast } = await import('../utils.js?v=652');
+    const { showToast } = await import('../utils.js?v=653');
     try {
       await navigator.clipboard.writeText(url);
       showToast?.('הקישור הועתק — הדבק אותו במועדפים בדפדפן של המשרד');
