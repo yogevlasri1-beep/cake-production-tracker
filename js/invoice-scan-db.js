@@ -1,15 +1,15 @@
-import { db } from './db.js?v=647';
+import { db } from './db.js?v=648';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
   findMaterialSkuLineForInvoice, sanitizeSkuVariants, setSkuVariantPrice, recordInvoicePurchaseOnMaterial,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
-} from './kitchen-db.js?v=647';
+} from './kitchen-db.js?v=648';
 import {
   planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, isNewSkuForMaterial,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
-} from './invoice-match.js?v=647';
-import { todayISO } from './utils.js?v=647';
+} from './invoice-match.js?v=648';
+import { todayISO } from './utils.js?v=648';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -213,4 +213,53 @@ export async function applyInvoiceLine(line, {
   } catch { /* פרטי קנייה — לא מפילים שמירה */ }
 
   return { materialId, categoryId: catId, kind: resolved.kind, variantPriceUpdated, skuVariantAdded };
+}
+
+/**
+ * תיקון סריקה ישנה: מעדכן את השורות השמורות (לפי id) ואת פרטי הספק — בלי ליצור סריקה חדשה.
+ * לא מוחק שורות.
+ */
+export async function updateInvoiceScan(scanId, { supplierId = null, supplierName = '', lines = [] } = {}) {
+  const id = Number(scanId);
+  const scan = await db.invoiceScans.get(id);
+  if (!scan) throw new Error('הסריקה לא נמצאה');
+  await db.invoiceScans.update(id, {
+    supplierId: supplierId ? Number(supplierId) : null,
+    supplierName: String(supplierName || scan.supplierName || '').trim(),
+    editedAt: new Date().toISOString(),
+  });
+  for (const line of lines || []) {
+    if (!line.savedLineId) continue;
+    await db.invoiceScanLines.update(Number(line.savedLineId), {
+      materialId: line.materialId ? Number(line.materialId) : null,
+      name: line.name || '',
+      sku: line.sku || '',
+      quantity: Number(line.quantity) || 0,
+      unit: line.unit || '',
+      packageWeightKg: line.packageWeightKg || null,
+      unitPrice: Number(line.unitPrice) || 0,
+      priceBasis: line.priceBasis || '',
+      materialKind: line.materialKind || '',
+      action: line.action || 'skip',
+      status: line.action === 'skip' || line.action === 'review' ? 'skipped' : 'applied',
+      priceStatus: line.price?.status || '',
+    });
+  }
+}
+
+/**
+ * שיוך שגוי שתוקן: מוריד מהחומר הקודם את שם החשבונית שנוסף לו כמילה נרדפת בסריקה.
+ * (מחיר שכבר נכנס לחומר הקודם לא משתנה — אותו מתקנים בפרופיל החומר.)
+ */
+export async function detachInvoiceNameFromMaterial(materialId, invoiceName) {
+  const mid = Number(materialId);
+  const name = String(invoiceName || '').trim();
+  if (!mid || !name) return false;
+  const mat = await db.rawMaterials.get(mid);
+  if (!mat || !Array.isArray(mat.synonyms)) return false;
+  const key = name.toLocaleLowerCase('he').replace(/\s+/g, ' ');
+  const next = mat.synonyms.filter((s) => String(s || '').trim().toLocaleLowerCase('he').replace(/\s+/g, ' ') !== key);
+  if (next.length === mat.synonyms.length) return false;
+  await updateRawMaterial(mid, { synonyms: next });
+  return true;
 }

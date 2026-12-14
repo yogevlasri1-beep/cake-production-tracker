@@ -2,9 +2,9 @@ import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight, findMaterialSkuLineForInvoice, sanitizeSkuVariants,
-} from '../kitchen-db.js?v=647';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=647';
-import { openModal, closeModal } from '../modal.js?v=647';
+} from '../kitchen-db.js?v=648';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=648';
+import { openModal, closeModal } from '../modal.js?v=648';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
@@ -12,10 +12,13 @@ import {
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
   guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate, isNewSkuForMaterial, invoiceLineReceiveQty,
   findDuplicateInvoiceScan,
-} from '../invoice-match.js?v=647';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=647';
-import { listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice } from '../invoice-scan-db.js?v=647';
-import { requestAutoBackupNow } from '../backup-service.js?v=647';
+} from '../invoice-match.js?v=648';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=648';
+import {
+  listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice,
+  updateInvoiceScan, detachInvoiceNameFromMaterial,
+} from '../invoice-scan-db.js?v=648';
+import { requestAutoBackupNow } from '../backup-service.js?v=648';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -102,33 +105,36 @@ export async function renderInvoiceScan(container, { pendingQueue = [], pendingT
   container.innerHTML = `
     <section class="card invoice-scan-card">
       <h3 class="card-title">סריקת חשבונית</h3>
-      <p class="form-hint" style="line-height:1.55;margin-bottom:10px">
-        צלם או העלה חשבונית (תמונה / PDF). ה-AI מחלץ שורות, מזהה ספק, ומציע שיוך לחומרים קיימים —
-        בלי לפתוח כפילות. ${unscanedCount ? `<strong>${unscanedCount}</strong> חומרים עדיין בלי סריקה.` : 'כל החומרים כבר נסרקו פעם.'}
-      </p>
+      <p class="form-hint invoice-scan-intro">צלם או העלה (תמונה / PDF) — ה-AI מחלץ שורות ומציע שיוך לחומרים קיימים.${unscanedCount ? ` <strong>${unscanedCount}</strong> חומרים עוד לא נסרקו.` : ''}</p>
       <div class="invoice-scan-upload">
         <label class="btn btn-primary invoice-file-btn">
           📷 צלם
           <input type="file" id="invoice-camera" accept="image/*" capture="environment" hidden>
         </label>
         <label class="btn btn-primary invoice-file-btn">
-          🖼 מהגלריה / קבצים
+          🖼 קבצים
           <input type="file" id="invoice-files" accept="image/*,application/pdf" multiple hidden>
         </label>
-        <button type="button" class="btn btn-secondary" id="invoice-paste-btn">הדבק טקסט</button>
+        <button type="button" class="btn btn-secondary invoice-file-btn" id="invoice-paste-btn">📋 טקסט</button>
       </div>
       <div id="invoice-file-list" class="invoice-file-list"></div>
       <label class="form-hint invoice-pages-toggle" id="invoice-pages-row" hidden>
         <input type="checkbox" id="invoice-same-invoice"> כל הקבצים הם עמודים של אותה חשבונית
       </label>
-      <p class="form-hint" id="invoice-file-names" style="margin-top:8px"></p>
-      <button type="button" class="btn btn-primary" id="invoice-parse-btn" style="width:100%;margin-top:8px" disabled>חלץ מהמסמך</button>
-      <p class="form-hint" id="invoice-parse-status" style="margin-top:8px;line-height:1.5"></p>
+      <p class="form-hint" id="invoice-file-names"></p>
+      <button type="button" class="btn btn-primary" id="invoice-parse-btn" style="width:100%" disabled>חלץ מהמסמך</button>
+      <p class="form-hint" id="invoice-parse-status"></p>
     </section>
     <section class="card" id="invoice-review-host"></section>
-    <section class="card">
-      <h3 class="card-title">מפתח AI</h3>
-      <p class="form-hint" style="line-height:1.5;margin-bottom:8px">
+    <section class="card invoice-history-card">
+      <h3 class="card-title">סריקות קודמות${scans.length ? ` (${scans.length})` : ''}</h3>
+      ${scans.length
+    ? `<p class="form-hint" style="margin:0 0 6px">לחיצה על סריקה — רואים מה שויך, ואפשר <strong>✏️ לשנות שיוכים</strong>.</p>${renderHistory(scans, suppliers)}`
+    : '<p class="report-empty">אין סריקות במכשיר הזה עדיין</p>'}
+    </section>
+    <details class="card invoice-ai-key-card">
+      <summary>⚙️ מפתח AI (רק אם הסריקה לא עובדת)</summary>
+      <p class="form-hint" style="line-height:1.5;margin:8px 0">
         אם אין מפתח בשרת, אפשר מפתח Gemini מקומי (נשמר במכשיר בלבד).
         משיגים בחינם ב־<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>.
       </p>
@@ -136,11 +142,7 @@ export async function renderInvoiceScan(container, { pendingQueue = [], pendingT
         <input type="password" id="invoice-ai-key" placeholder="מפתח Gemini" autocomplete="off">
       </div>
       <button type="button" class="btn btn-secondary btn-sm" id="invoice-ai-save">שמור מפתח</button>
-    </section>
-    <section class="card">
-      <h3 class="card-title">היסטוריית סריקות לפי ספק</h3>
-      ${scans.length ? renderHistory(scans, suppliers) : '<p class="report-empty">אין סריקות עדיין</p>'}
-    </section>`;
+    </details>`;
 
   const fileInput = document.getElementById('invoice-files');
   const cameraInput = document.getElementById('invoice-camera');
@@ -260,34 +262,83 @@ export async function renderInvoiceScan(container, { pendingQueue = [], pendingT
             ${(scan.lines || []).map((line) => `
               <div class="invoice-history-line">
                 <strong>${escapeHtml(line.name)}</strong>
-                <span>${line.quantity || ''} ${escapeHtml(line.unit || '')} · ${formatMoney(line.unitPrice)} · ${escapeHtml(line.action || '')}</span>
+                <span>${line.quantity || ''} ${escapeHtml(line.unit || '')} · ${formatMoney(line.unitPrice)} · ${(() => {
+    const m = line.materialId ? materials.find((x) => Number(x.id) === Number(line.materialId)) : null;
+    if (line.action === 'skip' || line.action === 'review' || !line.materialId) return 'דולג';
+    return m ? `→ «${escapeHtml(m.name)}»` : '→ חומר שנמחק';
+  })()}</span>
               </div>`).join('')}
           </div>`,
-        footerHTML: '<button type="button" class="btn btn-secondary modal-cancel">סגור</button>',
+        footerHTML: `<button type="button" class="btn btn-secondary modal-cancel">סגור</button>
+          <button type="button" class="btn btn-primary" id="invoice-reedit-btn">✏️ שנה שיוכים</button>`,
       });
       document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+      document.getElementById('invoice-reedit-btn')?.addEventListener('click', async () => {
+        closeModal();
+        await openScanForReedit(container, scan.id, { suppliers, materials, categories });
+      });
     });
   });
 }
 
-function renderHistory(scans, suppliers) {
-  const groups = new Map();
-  for (const scan of scans) {
-    const name = suppliers.find((s) => Number(s.id) === Number(scan.supplierId))?.name
-      || scan.supplierName
-      || 'ללא ספק';
-    if (!groups.has(name)) groups.set(name, []);
-    groups.get(name).push(scan);
+/** פתיחת סריקה ישנה לתיקון: אותן שורות, עם השיוכים שנבחרו אז — אפשר לשנות ולשמור */
+async function openScanForReedit(container, scanId, { suppliers, materials, categories }) {
+  const scan = await getInvoiceScan(scanId);
+  if (!scan) {
+    showToast('הסריקה לא נמצאה');
+    return;
   }
-  return [...groups.entries()].map(([name, rows]) => `
-    <div class="invoice-history-group">
-      <h4>${escapeHtml(name)} · ${rows.length}</h4>
-      ${rows.map((scan) => `
+  const freshMaterials = await getRawMaterials();
+  const supplierId = scan.supplierId || null;
+  const drafts = (scan.lines || []).map((saved) => {
+    const base = lineDraftFromParsed({
+      name: saved.name, sku: saved.sku, quantity: saved.quantity, unit: saved.unit,
+      packageWeightKg: saved.packageWeightKg, unitPrice: saved.unitPrice, lineTotal: saved.lineTotal,
+      priceBasis: saved.priceBasis || undefined, materialKind: saved.materialKind || undefined,
+    }, freshMaterials, suppliers, supplierId);
+    if (saved.priceBasis) base.priceBasis = saved.priceBasis;
+    if (saved.materialKind) base.materialKind = saved.materialKind;
+    const mat = saved.materialId ? freshMaterials.find((m) => Number(m.id) === Number(saved.materialId)) : null;
+    if (mat && saved.action !== 'skip') {
+      base.action = 'link';
+      base.materialId = mat.id;
+      base.price = compareInvoicePrice(base, skuCompareTarget(mat, base));
+    } else {
+      base.action = 'skip';
+      base.materialId = null;
+      base.price = { status: 'unknown' };
+    }
+    base.firstScan = false;
+    base.updatePrice = false;
+    base.savedLineId = saved.id;
+    base.savedOriginal = { action: base.action, materialId: base.materialId };
+    return base;
+  });
+  const parsed = {
+    supplierName: scan.supplierName, invoiceNumber: scan.invoiceNumber, invoiceDate: scan.invoiceDate,
+    notes: scan.notes, lines: drafts,
+  };
+  await renderReview(container, {
+    parsed, drafts, suppliers, materials: freshMaterials, categories, supplierId, files: [],
+    reedit: { scanId: scan.id },
+  });
+  document.getElementById('invoice-review-host')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderHistory(scans, suppliers) {
+  const supName = (scan) => suppliers.find((s) => Number(s.id) === Number(scan.supplierId))?.name
+    || scan.supplierName
+    || 'ללא ספק';
+  const row = (scan) => `
         <button type="button" class="invoice-history-row" data-open-scan="${scan.id}">
-          <span>${escapeHtml(scan.invoiceNumber || 'בלי מספר')} · ${escapeHtml(scan.invoiceDate || formatDate(scan.scannedAt))}</span>
-          <span class="form-hint">${scan.lineCount || 0} שורות</span>
-        </button>`).join('')}
-    </div>`).join('');
+          <span class="invoice-history-sup">${escapeHtml(supName(scan))}</span>
+          <span class="invoice-history-meta">${escapeHtml(/^\d{4}-\d{2}-\d{2}/.test(scan.invoiceDate || '') ? formatDate(scan.invoiceDate) : (scan.invoiceDate || formatDate(scan.scannedAt)))} · ${escapeHtml(scan.invoiceNumber || 'בלי מספר')} · ${scan.lineCount || 0} שורות${scan.editedAt ? ' · ✏️' : ''}</span>
+        </button>`;
+  const first = scans.slice(0, 8);
+  const rest = scans.slice(8);
+  return `<div class="invoice-history-list">${first.map(row).join('')}</div>
+    ${rest.length ? `<details class="invoice-history-more"><summary>עוד ${rest.length} סריקות</summary>
+      <div class="invoice-history-list">${rest.map(row).join('')}</div></details>` : ''}`;
 }
 
 function escapeAttr(str) {
@@ -435,7 +486,8 @@ export async function renderInvoiceReview(container, ctx) {
   let supplierDraft = proposeSupplierFromInvoice(parsed, { categories });
   let createSupplierOpen = isUnknownInvoiceSupplier(parsed, suppliers);
   let createdNewSupplier = false;
-  const firstQueue = drafts.filter((d) => d.action !== 'skip' && (d.firstScan || !d.materialId));
+  const reedit = ctx.reedit || null;
+  const firstQueue = reedit ? [] : drafts.filter((d) => d.action !== 'skip' && (d.firstScan || !d.materialId));
   let wizardIndex = 0;
 
   const paint = async () => {
@@ -446,12 +498,13 @@ export async function renderInvoiceReview(container, ctx) {
     const wizardMat = wizard ? materials.find((m) => Number(m.id) === Number(wizard.materialId)) : null;
     const wizardHist = wizardMat ? await getCombinedPriceHistory(wizardMat.id) : [];
     const wizardUnknown = wizard && !wizard.materialId;
-    const duplicate = findDuplicateInvoiceScan(await listInvoiceScans(), {
+    const duplicate = reedit ? null : findDuplicateInvoiceScan(await listInvoiceScans(), {
       supplierId, supplierName: parsed.supplierName, invoiceNumber: parsed.invoiceNumber,
     });
 
     host.innerHTML = `
-      <h3 class="card-title">בדיקה לפני שמירה</h3>
+      <h3 class="card-title">${reedit ? `✏️ תיקון סריקה — חשבונית ${escapeHtml(parsed.invoiceNumber || '')}` : 'בדיקה לפני שמירה'}</h3>
+      ${reedit ? '<p class="form-hint invoice-reedit-hint">שנה את השיוך בשורות שטעית בהן ולחץ «שמור תיקונים». רק שורות ששונו יתעדכנו. המלאי לא נקלט שוב. בחומר הקודם יוסר שם החשבונית; אם נכנס אליו מחיר שגוי — מתקנים אותו בפרופיל החומר.</p>' : ''}
       ${createSupplierOpen ? renderNewSupplierCard(supplierDraft, categories, parsed) : ''}
       ${createdNewSupplier && !createSupplierOpen ? renderNewSupplierCard(supplierDraft, categories, parsed, { created: true }) : ''}
       <div class="form-group">
@@ -462,7 +515,7 @@ export async function renderInvoiceReview(container, ctx) {
       </div>
       <p class="form-hint">חשבונית ${escapeHtml(parsed.invoiceNumber || '—')} · ${escapeHtml(parsed.invoiceDate || '—')}</p>
       ${duplicate ? `<div class="invoice-duplicate-warning">⚠️ החשבונית הזו כבר נסרקה ב-${escapeHtml(formatDateTime(duplicate.scannedAt))}${duplicate.supplierName ? ` (${escapeHtml(duplicate.supplierName)})` : ''}. שמירה נוספת תעדכן מחירים ותקלוט למחסן שוב.</div>` : ''}
-      ${wizard ? `
+      ${wizard && !reedit ? `
         <div class="invoice-wizard">
           <h4>${wizardUnknown ? 'חומר לא מוכר' : 'סריקה ראשונה'} ${wizardIndex + 1} / ${firstQueue.length}</h4>
           ${wizardMat ? materialProfileHTML(wizardMat, { suppliers, history: wizardHist }) : '<p class="form-hint">אין פרופיל קיים — בחר חומר דומה או צור חדש.</p>'}
@@ -474,11 +527,12 @@ export async function renderInvoiceReview(container, ctx) {
             <button type="button" class="btn btn-primary" id="wiz-confirm">${wizardUnknown ? 'המשך' : 'אשר ושדרג את הפרופיל'}</button>
             <button type="button" class="btn btn-secondary" id="wiz-skip">דלג</button>
           </div>
-        </div>` : '<p class="form-hint">אין שורות ראשונות שממתינות לאישור פרופיל.</p>'}
+        </div>` : ''}
       <div class="invoice-lines">
         ${drafts.map((line, idx) => renderLineCard(line, idx, materials, suppliers, categories)).join('')}
       </div>
-      <button type="button" class="btn btn-primary" id="invoice-save" style="width:100%;margin-top:12px">${duplicate ? 'שמור בכל זאת' : 'שמור סריקה והחל שינויים'}</button>
+      <button type="button" class="btn btn-primary" id="invoice-save" style="width:100%;margin-top:12px">${reedit ? '💾 שמור תיקונים' : (duplicate ? 'שמור בכל זאת' : 'שמור סריקה והחל שינויים')}</button>
+      ${reedit ? '<button type="button" class="btn btn-secondary" id="invoice-reedit-cancel" style="width:100%;margin-top:8px">ביטול</button>' : ''}
       ${(ctx.queueRest || []).length ? `<button type="button" class="btn btn-secondary" id="invoice-skip-invoice" style="width:100%;margin-top:8px">דלג על החשבונית הזו (${ctx.queueRest.length} נשארו)</button>` : ''}
     `;
 
@@ -604,9 +658,53 @@ export async function renderInvoiceReview(container, ctx) {
     host.querySelector('#invoice-skip-invoice')?.addEventListener('click', () => {
       renderInvoiceScan(container, { pendingQueue: ctx.queueRest || [], pendingTotal: ctx.queueTotal || 0 });
     });
+    host.querySelector('#invoice-reedit-cancel')?.addEventListener('click', () => {
+      renderInvoiceScan(container);
+    });
     host.querySelector('#invoice-save')?.addEventListener('click', async () => {
       supplierDraft = readSupplierDraftFromForm(supplierDraft);
       readWizardEdits(wizard, materials);
+      if (reedit) {
+        const btn = host.querySelector('#invoice-save');
+        btn.disabled = true;
+        try {
+          let changed = 0;
+          for (const line of drafts) {
+            const orig = line.savedOriginal || {};
+            const moved = orig.action !== line.action || Number(orig.materialId || 0) !== Number(line.materialId || 0);
+            const priceFix = line.updatePrice && line.price?.status === 'mismatch';
+            if (!moved && !priceFix) continue;
+            changed += 1;
+            if (moved && orig.materialId && Number(orig.materialId) !== Number(line.materialId || 0)) {
+              await detachInvoiceNameFromMaterial(orig.materialId, line.name);
+            }
+            if (line.action === 'skip' || line.action === 'review') continue;
+            const res = await applyInvoiceLine(line, {
+              supplierId,
+              categories,
+              updatePrice: priceFix,
+              invoiceDate: parsed.invoiceDate,
+              invoiceNumber: parsed.invoiceNumber,
+            });
+            if (res?.materialId) {
+              line.materialId = res.materialId;
+              if (line.action === 'create') line.action = 'link';
+            }
+          }
+          await updateInvoiceScan(reedit.scanId, {
+            supplierId,
+            supplierName: parsed.supplierName,
+            lines: drafts,
+          });
+          requestAutoBackupNow().catch(() => {});
+          showToast(changed ? `התיקונים נשמרו · ${changed} שורות עודכנו` : 'לא שונה כלום');
+          await renderInvoiceScan(container);
+        } catch (err) {
+          btn.disabled = false;
+          showToast(err.message || 'שמירת התיקונים נכשלה');
+        }
+        return;
+      }
       try {
         const variantUpdates = [];
         const addedSkus = [];
@@ -630,7 +728,7 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=647');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=648');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
@@ -677,8 +775,8 @@ export async function renderInvoiceReview(container, ctx) {
 async function renderReceivePanel(host, {
   items, supplierId, supplierName, invoiceNumber, invoiceDate, onDone,
 }) {
-  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=647');
-  const { db } = await import('../db.js?v=647');
+  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=648');
+  const { db } = await import('../db.js?v=648');
   const rows = [];
   for (const { line, materialId } of items) {
     const mat = await db.rawMaterials.get(Number(materialId));
@@ -734,7 +832,7 @@ async function renderReceivePanel(host, {
     const status = host.querySelector(`.receive-label-status[data-i="${i}"]`);
     if (status) status.textContent = 'קורא את המדבקה...';
     try {
-      const { parseLabelImage } = await import('../label-scan.js?v=647');
+      const { parseLabelImage } = await import('../label-scan.js?v=648');
       const label = await parseLabelImage(file);
       const lotEl = host.querySelector(`.receive-lot[data-i="${i}"]`);
       const expEl = host.querySelector(`.receive-exp[data-i="${i}"]`);
