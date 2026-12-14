@@ -3,35 +3,35 @@ import {
   getProductionTotals, getTarget, getEntriesInRange, getProcessLogsForDate,
   getProcessLogsForMonth, getEntriesForCategory, getCategoryGroups,
   getActiveProductionRuns, deleteProductionEntryFully, getSetting,
-} from '../db.js?v=650';
+} from '../db.js?v=651';
 import {
-  progressBar, pct, progressBadge, formatMoney, currentMonth, monthLabel,
+  pct, formatMoney, currentMonth, monthLabel,
   todayISO, formatDateHebrew, escapeHtml, formatDate, showToast, formatProductQuantity,
-  wrapDateInputWithToday, bindTodayDateButtons,
+  todayDateButtonHTML, bindTodayDateButtons,
   formatPortionCount, formatDecimal,
-} from '../utils.js?v=650';
-import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=650';
+} from '../utils.js?v=651';
+import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=651';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, mapGetById,
-  compareReportProducts,
-} from '../calc.js?v=650';
-import { requestAutoBackupNow } from '../backup-service.js?v=650';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=650';
-import { findStaleOpenRuns, STALE_PRODUCT_RUN_DAYS, STALE_PROCESS_RUN_DAYS } from '../calc.js?v=650';
-import { listExpiryNotices } from '../process-materials.js?v=650';
-import { bindExpiryBanner, expiryBannerHTML } from './process-materials-ui.js?v=650';
+  compareReportProducts, productProductionCost,
+} from '../calc.js?v=651';
+import { requestAutoBackupNow } from '../backup-service.js?v=651';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=651';
+import { findStaleOpenRuns, STALE_PRODUCT_RUN_DAYS, STALE_PROCESS_RUN_DAYS } from '../calc.js?v=651';
+import { listExpiryNotices } from '../process-materials.js?v=651';
+import { bindExpiryBanner, expiryBannerHTML } from './process-materials-ui.js?v=651';
 import {
   computeHomeMaterialUsage,
   formatMaterialUsageQty,
-} from '../kitchen-db.js?v=650';
+} from '../kitchen-db.js?v=651';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
   dismissOrderReminderForCurrentWeek,
-} from '../order-reminder.js?v=650';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=650';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=650';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=650';
+} from '../order-reminder.js?v=651';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=651';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=651';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=651';
 
 function homeRunTitleParts(run, catMap, productMap, groupMap) {
   let targetName = 'תהליך';
@@ -104,8 +104,8 @@ function staleRunItemHTML({ run, isProcess, days }) {
 
 /** חומרי גלם במחסן שהתוקף שלהם עבר או מתקרב */
 async function buildStockExpiryBanner(today) {
-  const { findExpiringStockLots, STOCK_EXPIRY_WARN_DAYS } = await import('../inventory-db.js?v=650');
-  const { db } = await import('../db.js?v=650');
+  const { findExpiringStockLots, STOCK_EXPIRY_WARN_DAYS } = await import('../inventory-db.js?v=651');
+  const { db } = await import('../db.js?v=651');
   if (!db.activeLots) return '';
   const hits = findExpiringStockLots(await db.activeLots.toArray(), today);
   if (!hits.length) return '';
@@ -363,7 +363,7 @@ function productsForHomeCards(allProducts, byProduct) {
 
 async function pullProductionHistoryForHome() {
   try {
-    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=650');
+    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=651');
     await ensureProductionHistoryPull();
     return await pullRecentProductionHistory({ notify: true, force: false });
   } catch (err) {
@@ -490,15 +490,6 @@ async function renderCategoryHistory(container, categoryId) {
   bindProductionEntryDeletes(container, () => renderCategoryHistory(container, categoryId));
 }
 
-function renderHomeQtyValueLabels() {
-  return `
-    <div class="report-qty-value-row report-qty-value-row--labels home-cat-col-labels" role="row">
-      <span class="report-qty-value-label report-qty-value-label--name">מוצר</span>
-      <span class="report-qty-value-label">יחידות</span>
-      <span class="report-qty-value-label">ערך</span>
-    </div>`;
-}
-
 function formatHomeProductQty(product, qty) {
   return formatProductQuantity(product, qty);
 }
@@ -512,13 +503,50 @@ function renderHomeQtyValueProductRow(product, qty, value) {
     </div>`;
 }
 
-function renderHomeQtyValueTotalsRow(label, qty, value) {
+/** פס יעד: כחול בדרך, ירוק כשהגענו. בלי אדום — חסר ביעד באמצע היום הוא לא תקלה. */
+function homeTargetBar(current, target, label, { compact = false } = {}) {
+  const cur = Number(current) || 0;
+  const tgt = Number(target) || 0;
+  const p = pct(cur, tgt);
+  const done = tgt > 0 && cur >= tgt;
+  const left = Math.max(0, tgt - cur);
+  const hint = done
+    ? '✓ הגעת ליעד'
+    : `עוד ${formatDecimal(left)} יח' ליעד`;
   return `
-    <div class="report-qty-value-row report-qty-value-row--totals home-cat-totals-row" role="row">
-      <span class="report-qty-value-name"><strong>${escapeHtml(label)}</strong></span>
-      <span class="report-qty-value-num"><strong>${formatPortionCount(qty)}</strong></span>
-      <span class="report-qty-value-num"><strong>${formatMoney(value)}</strong></span>
+    <div class="home-target${compact ? ' home-target--compact' : ''}${done ? ' is-done' : ''}">
+      <div class="home-target-row">
+        <span class="home-target-name">${escapeHtml(label)}</span>
+        <span class="home-target-hint">${hint}</span>
+      </div>
+      <div class="progress-bar home-target-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(p, 100)}">
+        <div class="progress-fill home-target-fill" style="width:${Math.min(p, 100)}%"></div>
+      </div>
+      <div class="home-target-nums">${formatDecimal(cur)} מתוך ${formatDecimal(tgt)} (${p}%)</div>
     </div>`;
+}
+
+/** רווח גולמי: ערך ללקוח פחות עלות (חומרי גלם + אריזה + נוספות) לפי המחירים שבכרטיס המוצר. */
+function computeHomeProfit(allProducts, byProduct) {
+  let cost = 0;
+  const missing = [];
+  for (const p of allProducts || []) {
+    const c = productProductionCost(p, byProduct);
+    if (!(c.qty > 0)) continue;
+    cost += c.cost;
+    if (!(c.cost > 0)) missing.push(p.name);
+  }
+  return { cost: Math.round(cost), missing };
+}
+
+function shiftDay(iso, n) {
+  return addDays(iso, n);
+}
+
+function shiftMonth(monthIso, n) {
+  const { year, month } = parseMonthValue(monthIso);
+  const d = new Date(year, month - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
 async function buildCategorySections(categories, allProducts, activeProducts, totals, targetPeriod, periodLabel, isDay) {
@@ -527,8 +555,6 @@ async function buildCategorySections(categories, allProducts, activeProducts, to
     const { qty, value: catValue } = sumCategoryTotals(cat.id, activeProducts, totals.byProduct);
     if (qty === 0) continue;
     const catTarget = await getTarget('category', cat.id, targetPeriod);
-    const catPct = pct(qty, catTarget);
-    const catBadge = progressBadge(catPct);
     const targetLabel = targetPeriod === 'daily' ? 'יעד יומי' : 'יעד חודשי';
 
     const productLines = activeProducts
@@ -543,23 +569,17 @@ async function buildCategorySections(categories, allProducts, activeProducts, to
 
     const productTable = productLines ? `
       <div class="report-qty-value-block home-cat-product-list">
-        ${renderHomeQtyValueLabels()}
         ${productLines}
-        ${renderHomeQtyValueTotalsRow('סה"כ', qty, catValue)}
       </div>` : '';
 
     html += `
       <div class="card home-cat-card" data-cat-id="${cat.id}" role="button" tabindex="0" aria-label="היסטוריית ייצור — ${escapeHtml(cat.name)}">
-        <div class="section-header home-cat-header">
+        <div class="home-cat-header">
           <span class="category-chip" style="${categoryChipStyle(cat.color, cat.id)}">${escapeHtml(cat.name)}</span>
-          <span class="home-cat-open-hint">לחץ לצפייה בהיסטוריה ›</span>
+          <span class="home-cat-totals">${formatPortionCount(qty)} יח' · <strong>${formatMoney(catValue)}</strong></span>
+          <span class="home-cat-open-hint" aria-hidden="true">›</span>
         </div>
-        ${catTarget > 0 ? `
-          <div class="home-cat-target-badge">
-            <span class="badge ${catBadge.cls}">${catBadge.text} · ${catPct}% מהיעד</span>
-          </div>
-          ${progressBar(qty, catTarget, targetLabel)}
-        ` : ''}
+        ${catTarget > 0 ? homeTargetBar(qty, catTarget, targetLabel, { compact: true }) : ''}
         ${productTable || `<p class="home-cat-empty">${periodLabel}</p>`}
       </div>`;
   }
@@ -587,7 +607,6 @@ function buildProcessSection(processLogs, catMap, viewMode, periodLabel) {
       <div class="section-header home-section-header">
         <h2>תיעוד תהליכים</h2>
       </div>
-      <p class="home-section-subtitle">${periodLabel}</p>
       <div class="card process-card">${sorted.map(renderLog).join('')}</div>`;
   }
 
@@ -605,7 +624,6 @@ function buildProcessSection(processLogs, catMap, viewMode, periodLabel) {
     <div class="section-header home-section-header">
       <h2>תיעוד תהליכים</h2>
     </div>
-    <p class="home-section-subtitle">${periodLabel}</p>
     <div class="card process-card">${body}</div>`;
 }
 
@@ -626,14 +644,13 @@ function buildMaterialsUsageSection(usage, { isDay, periodLabel }) {
   const skipped = usage?.skippedPortions || usage?.skippedProducts || [];
 
   if (!items.length) {
-    const skipHint = skipped.length
-      ? `יש מנות בלי מתכון מקושר (${skipped.slice(0, 3).map((p) => escapeHtml(p.name)).join(', ')}${skipped.length > 3 ? '…' : ''})`
-      : 'אין תיעוד מנות עם מתכון בתקופה זו';
+    if (!skipped.length) return '';
+    const skipHint = `יש מנות בלי מתכון מקושר (${skipped.slice(0, 3).map((p) => escapeHtml(p.name)).join(', ')}${skipped.length > 3 ? '…' : ''})`;
     return `
       <div class="section-header home-section-header">
         <h2>${title}</h2>
       </div>
-      <p class="home-section-subtitle">${periodLabel} · ${qtyHint}</p>
+      <p class="home-section-subtitle">${qtyHint}</p>
       <div class="card home-materials-card">
         <p class="home-cat-empty">${skipHint}</p>
       </div>`;
@@ -666,7 +683,7 @@ function buildMaterialsUsageSection(usage, { isDay, periodLabel }) {
     <div class="section-header home-section-header">
       <h2>${title}</h2>
     </div>
-    <p class="home-section-subtitle">${periodLabel} · ${qtyHint}</p>
+    <p class="home-section-subtitle">${qtyHint}</p>
     <div class="card home-materials-card">
       ${body}
       <p class="home-materials-hint">סה"כ ${items.length} חומרי גלם</p>
@@ -746,11 +763,15 @@ export async function renderHome(container) {
   const activeProducts = productsForHomeCards(allProducts, totals.byProduct);
 
   const totalTarget = await getTarget('total', null, targetPeriod);
-  const totalPct = pct(totals.total, totalTarget);
-  const totalBadge = progressBadge(totalPct);
+  const profit = computeHomeProfit(allProducts, totals.byProduct);
+  const profitValue = Math.round((Number(totals.totalValue) || 0) - profit.cost);
   const targetTitle = isDay ? 'יעד יומי' : 'יעד חודשי';
   const qtyLabel = isDay ? 'ייצור יומי (יח\')' : 'ייצור החודש (יח\')';
   const valueLabel = isDay ? 'ערך יומי' : 'ערך החודש';
+  const profitLabel = isDay ? 'רווח גולמי היום' : 'רווח גולמי החודש';
+  const missingCostNote = profit.missing.length
+    ? `<p class="home-profit-warn">⚠️ ל-${profit.missing.length} ${profit.missing.length === 1 ? 'מוצר' : 'מוצרים'} אין עלות (${profit.missing.slice(0, 3).map(escapeHtml).join(', ')}${profit.missing.length > 3 ? '…' : ''}) — הרווח בפועל נמוך יותר</p>`
+    : '';
 
   const categorySectionTitle = isDay ? 'ייצור יומי לפי קטגוריה' : 'ייצור חודשי לפי קטגוריה';
   const noProductionHint = isDay ? 'אין ייצור ביום זה' : 'אין ייצור בחודש זה';
@@ -768,7 +789,7 @@ export async function renderHome(container) {
   );
   let staleDays;
   try {
-    staleDays = await (await import('../db.js?v=650')).getStaleAlertDays();
+    staleDays = await (await import('../db.js?v=651')).getStaleAlertDays();
   } catch {
     staleDays = undefined;
   }
@@ -805,14 +826,16 @@ export async function renderHome(container) {
   document.getElementById('page-subtitle').textContent = periodLabel;
 
   container.innerHTML = `
-    <div class="card home-filter-card">
-      <div class="tabs home-view-tabs">
+    <div class="card home-period-bar">
+      <div class="tabs home-view-tabs" role="tablist">
         <button type="button" class="tab ${isDay ? 'active' : ''}" data-view="day">יום</button>
         <button type="button" class="tab ${!isDay ? 'active' : ''}" data-view="month">חודש</button>
       </div>
-      <div class="form-group home-date-field">
-        <label for="home-date">${isDay ? 'תאריך' : 'חודש'}</label>
-        ${wrapDateInputWithToday(`<input type="${isDay ? 'date' : 'month'}" id="home-date" value="${dateInputValue}">`)}
+      <div class="home-date-nav date-input-row">
+        <button type="button" class="home-date-step" data-step="-1" aria-label="${isDay ? 'יום קודם' : 'חודש קודם'}">‹</button>
+        <input type="${isDay ? 'date' : 'month'}" id="home-date" value="${dateInputValue}" aria-label="${isDay ? 'תאריך' : 'חודש'}">
+        <button type="button" class="home-date-step" data-step="1" aria-label="${isDay ? 'יום הבא' : 'חודש הבא'}">›</button>
+        ${todayDateButtonHTML()}
       </div>
     </div>
 
@@ -822,9 +845,7 @@ export async function renderHome(container) {
     ${restoreModeWarning ? `<div class="card" style="border-color:var(--danger)"><p class="form-hint" style="color:var(--danger);margin:0;line-height:1.5"><strong>מצב שחזור.</strong> ${escapeHtml(restoreModeWarning)}</p></div>` : ''}
     ${duplicateWarning ? `<div class="card" style="border-color:var(--danger)"><p class="form-hint" style="color:var(--danger);margin:0;line-height:1.5"><strong>התראת תקלה.</strong> ${escapeHtml(duplicateWarning)}</p></div>` : ''}
 
-    <h2 class="home-section-title">${isDay ? 'ייצור יומי' : 'ייצור חודשי'}</h2>
-    <p class="home-section-subtitle">${periodLabel}</p>
-    <div class="stat-grid">
+    <div class="stat-grid home-stat-grid">
       <div class="stat-box stat-box-clickable ${isDay ? 'stat-box-day' : ''}" id="home-open-prod-list" role="button" tabindex="0" title="לחץ לרשימת ייצור">
         <div class="stat-value">${formatDecimal(totals.total)}</div>
         <div class="stat-label">${qtyLabel}</div>
@@ -834,17 +855,21 @@ export async function renderHome(container) {
         <div class="stat-value">${formatMoney(totals.totalValue)}</div>
         <div class="stat-label">${valueLabel}</div>
       </div>
+      <div class="stat-box home-profit-box ${profitValue < 0 ? 'is-loss' : ''}">
+        <div class="home-profit-main">
+          <div class="stat-value">${formatMoney(profitValue)}</div>
+          <div class="stat-label">${profitLabel}</div>
+        </div>
+        <div class="home-profit-calc">ערך ${formatMoney(Math.round(Number(totals.totalValue) || 0))} − עלות ${formatMoney(profit.cost)}</div>
+        ${missingCostNote}
+      </div>
     </div>
 
     ${staleRunsBanner}
 
     ${totalTarget > 0 ? `
     <div class="card home-target-card">
-      <div class="card-title home-target-title">${targetTitle}
-        <span class="badge ${totalBadge.cls}">${totalBadge.text}</span>
-      </div>
-      <p class="home-section-subtitle home-target-period">${periodLabel}</p>
-      ${progressBar(totals.total, totalTarget, 'התקדמות')}
+      ${homeTargetBar(totals.total, totalTarget, targetTitle)}
     </div>` : ''}
 
     <div class="section-header home-section-header">
@@ -887,23 +912,13 @@ export async function renderHome(container) {
           <p id="pie-chart-summary" class="chart-summary"></p>
         </div>
       </div>
-    </details>
-
-    <div class="card home-backup-card">
-      <div class="home-backup-row">
-        <div>
-          <div class="card-title" style="margin-bottom:4px">💾 גיבוי ושחזור</div>
-          <p class="form-hint" style="margin:0">גיבוי אוטומטי · בחירת מיקום · שחזור</p>
-        </div>
-        <button type="button" class="btn btn-secondary btn-sm" id="home-open-backup">פתח</button>
-      </div>
-    </div>`;
+    </details>`;
 
   bindCategoryCardClicks(container);
 
   container.querySelector('[data-order-reminder-go]')?.addEventListener('click', async () => {
     sessionStorage.setItem('yitzurSupplierTab', 'order');
-    const { navigateToWorkspace } = await import('../app.js?v=650');
+    const { navigateToWorkspace } = await import('../app.js?v=651');
     navigateToWorkspace('suppliers', 'suppliers');
   });
   container.querySelector('[data-order-reminder-dismiss]')?.addEventListener('click', () => {
@@ -930,7 +945,7 @@ export async function renderHome(container) {
     if (btnOrCard.dataset.runDate) main.dataset.selectedDate = btnOrCard.dataset.runDate;
     main.dataset.view = 'run';
     main.dataset.runId = runId;
-    const { navigate } = await import('../app.js?v=650');
+    const { navigate } = await import('../app.js?v=651');
     navigate('process');
   };
 
@@ -954,11 +969,6 @@ export async function renderHome(container) {
     });
   });
 
-  document.getElementById('home-open-backup')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=650');
-    navigate('backup');
-  });
-
   container.querySelectorAll('.home-view-tabs .tab').forEach((tab) => {
     tab.addEventListener('click', () => {
       const next = tab.dataset.view;
@@ -975,7 +985,20 @@ export async function renderHome(container) {
   bindTodayDateButtons(container);
   bindExpiryBanner();
   container.querySelector('#home-stale-days-edit')?.addEventListener('click', async () => {
-    (await import('./stale-days-ui.js?v=650')).openStaleDaysEditor({ onSaved: () => renderHome(container) });
+    (await import('./stale-days-ui.js?v=651')).openStaleDaysEditor({ onSaved: () => renderHome(container) });
+  });
+  container.querySelectorAll('.home-date-step').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const step = Number(btn.dataset.step) || 0;
+      if (isDay) {
+        const next = shiftDay(selectedDay, step);
+        container.dataset.homeDay = next;
+        container.dataset.homeMonth = monthFromDay(next);
+      } else {
+        container.dataset.homeMonth = shiftMonth(selectedMonth.iso, step);
+      }
+      renderHome(container);
+    });
   });
   document.getElementById('home-date').addEventListener('change', (e) => {
     if (isDay) {

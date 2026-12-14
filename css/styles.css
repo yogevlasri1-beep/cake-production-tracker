@@ -15874,3 +15874,183 @@ html.ss-open, html.ss-open body{overflow:hidden}
 [data-theme="dark"] .pm-pu-source-name,
 [data-theme="dark"] .pm-pu-kg { color: #ffcf80; }
 [data-theme="dark"] .pm-auto-weight { background: #1f3a24; }
+
+/* ── בית: סידור מחדש (פס תאריך קומפקטי, רווח גולמי, יעד בלי אדום, קטגוריות צפופות) ── */
+.home-period-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+}
+
+.home-period-bar .home-view-tabs {
+  flex: 1 1 130px;
+  margin: 0;
+  padding: 3px;
+}
+
+.home-period-bar .home-view-tabs .tab {
+  padding: 7px 10px;
+}
+
+.home-date-nav {
+  flex: 1 1 230px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.home-date-nav input[type="date"],
+.home-date-nav input[type="month"] {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 10px;
+  text-align: center;
+}
+
+.home-date-step {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  padding: 0 0 3px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface, #fff);
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.home-date-step:active {
+  transform: scale(0.96);
+}
+
+.home-stat-grid {
+  margin-bottom: 12px;
+}
+
+.home-profit-box {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.home-profit-calc {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-profit-box.is-loss .stat-value {
+  color: var(--danger);
+}
+
+.home-profit-warn {
+  flex-basis: 100%;
+  margin: 6px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.home-target-card {
+  padding: 12px 16px;
+}
+
+.home-target-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.home-target-name {
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.home-target-hint {
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--primary);
+}
+
+.home-target-fill {
+  background: var(--primary);
+}
+
+.home-target.is-done .home-target-fill {
+  background: #10b981;
+}
+
+.home-target.is-done .home-target-hint {
+  color: #059669;
+}
+
+.home-target-nums {
+  margin-top: 4px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-target--compact {
+  margin: 10px 0 2px;
+}
+
+.home-target--compact .home-target-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.home-screen .home-cat-card {
+  padding: 12px 16px;
+}
+
+.home-screen .home-cat-header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  text-align: start;
+  margin: 0;
+}
+
+.home-cat-totals {
+  margin-inline-start: auto;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-cat-totals strong {
+  color: var(--text);
+  font-weight: 750;
+}
+
+.home-screen .home-cat-open-hint {
+  display: inline;
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--text-muted);
+}
+
+.home-screen .home-cat-product-list {
+  margin-top: 6px;
+}
