@@ -4,7 +4,7 @@
  * המספרים זהים למסך הבית: שווי = כל הייצור לפי מחיר ללקוח; עלות = מה שמוגדר במוצר;
  * מוצר בלי עלות נספר בשווי אבל לא בעלות — ולכן מסומן באזהרה.
  */
-import { computeProductProfitability, mapGetById } from './calc.js?v=655';
+import { computeProductProfitability, mapGetById } from './calc.js?v=656';
 
 const HE_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
@@ -226,23 +226,35 @@ function within(a, b) {
   return r <= PRICE_MAX_STEP && r >= 1 / PRICE_MAX_STEP;
 }
 
-/**
- * מחיר לק״ג מתוך רשומת היסטוריה. בהיסטוריה יש גם מחירי ק״ג וגם מחירי שק/אריזה —
- * מחיר שגדול בהרבה ממחיר ק״ג סביר (לפי המחיר הנוכחי) נחשב מחיר אריזה ומחולק במשקל שלה.
- */
-export function historyPricePerKg(price, material) {
-  const p = Number(price);
-  const pkgKg = Number(material?.packageWeightGrams) > 0 ? Number(material.packageWeightGrams) / 1000 : null;
+/** המחיר לק״ג שרשום עכשיו במחסן (מחיר אריזה ÷ משקל אריזה). בלי משקל — המחיר עצמו. */
+export function materialPricePerKg(material) {
+  const p = Number(material?.unitPrice);
   if (!(p > 0)) return null;
-  if (!pkgKg || pkgKg <= 1.5) return { value: p, perKg: !!pkgKg && pkgKg === 1 };
-  const nowPerKg = Number(material?.unitPrice) > 0 ? Number(material.unitPrice) / pkgKg : null;
-  const looksLikePackage = nowPerKg ? p > nowPerKg * pkgKg * 0.4 : p > 20;
-  return { value: looksLikePackage ? p / pkgKg : p, perKg: true };
+  const pkgKg = Number(material?.packageWeightGrams) > 0 ? Number(material.packageWeightGrams) / 1000 : null;
+  return pkgKg ? p / pkgKg : p;
 }
 
 /**
- * שינויי מחיר בטווח, לק״ג. עוברים על ההיסטוריה לפי הסדר: מחיר שקופץ יותר מפי 1.67
- * מהמחיר הקודם לא נספר (כנראה טעות) — אלא אם המחיר שאחריו מאשר אותו (מעבר אמיתי לרמה אחרת).
+ * מחיר לק״ג מתוך רשומת היסטוריה. בהיסטוריה יש גם מחירי ק״ג וגם מחירי שק/אריזה —
+ * בוחרים את הפירוש (לק״ג או לאריזה) שקרוב יותר למחיר שרשום היום במחסן.
+ */
+export function historyPricePerKg(price, material) {
+  const p = Number(price);
+  if (!(p > 0)) return null;
+  const pkgKg = Number(material?.packageWeightGrams) > 0 ? Number(material.packageWeightGrams) / 1000 : null;
+  if (!pkgKg) return { value: p, perKg: false };
+  if (pkgKg <= 1.5) return { value: p / pkgKg, perKg: true };
+  const asPkg = p / pkgKg;
+  const ref = materialPricePerKg(material);
+  if (!ref) return { value: p > 20 ? asPkg : p, perKg: true };
+  const dist = (x) => Math.abs(Math.log(x / ref));
+  return { value: dist(asPkg) <= dist(p) ? asPkg : p, perKg: true };
+}
+
+/**
+ * שינויי מחיר בטווח, לק״ג. המחיר שרשום היום במחסן הוא נקודת האמת: הולכים מהחדש לישן,
+ * ומחיר שרחוק יותר מפי 1.67 מהמחיר שאחריו לא נספר (כנראה טעות) — אלא אם המחיר שלפניו
+ * מאשר אותו (מעבר אמיתי לרמה אחרת; אז לא משווים מעבר לנקודה הזו).
  * מחזיר { changes, suspicious }: שינויים אמיתיים, ומחירים חשודים שכדאי לבדוק.
  */
 export function priceChangesInRange(history, materials, from, to) {
@@ -260,38 +272,38 @@ export function priceChangesInRange(history, materials, from, to) {
   const changes = [];
   const suspicious = [];
   for (const [id, rows] of byMat) {
-    rows.sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at));
+    const mat = matById.get(id);
+    const name = mat?.name || `חומר #${id}`;
+    rows.sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at)); // מהחדש לישן
     const accepted = [];
-    let pending = null;
     const rejected = [];
+    let anchor = materialPricePerKg(mat);
+    let pending = null;
+    let segEnd = null; // כמה מחירים (מהחדש) שייכים לרמה הנוכחית
     for (const row of rows) {
-      const ref = accepted[accepted.length - 1];
-      if (!ref || within(row.price, ref.price)) {
+      if (anchor == null || within(row.price, anchor)) {
         accepted.push(row);
+        anchor = row.price;
         pending = null;
       } else if (pending && within(row.price, pending.price)) {
-        // שני מחירים רצופים מסכימים — עוברים לרמה החדשה, בלי לספור את הקפיצה כהתייקרות
-        accepted.push({ ...pending, rebase: true }, row);
-        rejected.splice(rejected.indexOf(pending), 1);
+        rejected.pop();
+        if (segEnd == null && accepted.length) segEnd = accepted.length;
+        accepted.push(pending, row);
+        anchor = row.price;
         pending = null;
       } else {
         pending = row;
         rejected.push(row);
       }
     }
-    const mat = matById.get(id);
-    const name = mat?.name || `חומר #${id}`;
     const badInRange = rejected.filter((r) => r.date >= from);
     if (badInRange.length) {
-      suspicious.push({ rawMaterialId: id, name, prices: badInRange.map((r) => ({ date: r.date, price: r.raw })) });
+      suspicious.push({ rawMaterialId: id, name, prices: badInRange.reverse().map((r) => ({ date: r.date, price: r.raw })) });
     }
-    const current = accepted[accepted.length - 1];
+    const usable = segEnd ? accepted.slice(0, segEnd) : accepted;
+    const current = usable[0];
     if (!current || current.date < from) continue;
-    const lastRebase = accepted.map((r, i) => (r.rebase ? i : -1)).filter((i) => i >= 0).pop();
-    const startIdx = lastRebase != null && lastRebase >= 0 ? lastRebase : 0;
-    const usable = accepted.slice(startIdx);
-    const before = usable.filter((r) => r.date < from);
-    const base = before.length ? before[before.length - 1] : (usable.length > 1 ? usable[0] : null);
+    const base = usable.find((r) => r.date < from) || (usable.length > 1 ? usable[usable.length - 1] : null);
     if (!base || base === current || Math.abs(current.price - base.price) < 0.005) continue;
     changes.push({
       rawMaterialId: id,
