@@ -60,6 +60,25 @@
 - `npm test` — יחידה + אינטגרציה בכרום headless, שרת מקומי בלבד (לא נוגע בפרודקשן).
 - להריץ לפני כל PR. לבדיקה ויזואלית: `python3 scripts/http-server.py` ודפדפן.
 
+## מה חשוב ליוגב בעיצוב ובפיצ'רים
+
+- **תצוגה צפופה, בלי לשבור מילים**, מעט גלילה ומעט לחיצות. בעבודה אין לו זמן להתעסק.
+- כל פיצ'ר נבדק גם לפי **כמה לחיצות הוא חוסך לעובדים**. לדווח על זה בסוף.
+- **כלל נגד כפילויות:** לכל נתון יש **מקום אחד** לרשום אותו. לא בונים מסך/כפתור שני שכותב את
+  אותו דבר; אם צריך כניסה נוספת — היא כותבת לאותו רישום בדיוק, ומונעת רישום כפול (נעילה, אזהרה,
+  הגנה מלחיצה כפולה, ומחיקה שמחזירה את הכמות).
+
+## תזרים חומרים (חומרים בתהליך) — מפה קצרה
+
+- `js/process-materials.js` (לוגיקה), `js/screens/process-materials-ui.js` (מסך), `js/screens/process-flow-workspace.js` (בנייה ועריכה).
+- תזרים חומר (`flowKind: 'process'`, למשל «בצק שטרודל») משויך לתזרימי מוצר דרך «מופיע בתזרימי מוצר»
+  (`linkedProductFlowIds`).
+- **משקל אוטומטי** (מגרסה 650): בסוף התהליך, אם לא נרשם משקל — המתכון × כמה פעמים (`outputAuto`,
+  `outputAutoKg`). משקל שנרשם ביד לא נדרס.
+- **השיוך למוצר** נעשה רק בתוך «🍽 מנות» של תזרים המוצר, בחלק הכתום «🥣 מתזרים חומרים».
+  הרישום: `processAllocations` על אצוות החומר + `processUseCopies` על אצוות המוצר, **עם אותו id**,
+  תמיד ביחד ובאותה טרנזקציה. מנה רגילה של אותו מתכון נעולה.
+
 ## 🛡 כללי הגנה על הדאטה — חובה
 
 1. **Supabase בקריאה בלבד.** ה-MCP מוגדר `read_only=true`. אסור לכתוב לענן ישירות.
@@ -79,6 +98,45 @@
 9. **Preview של Vercel מחובר לאותו Supabase של הפרודקשן** — בדיקה ב-preview = דאטה אמיתית.
 
 ה-hook ב-`.claude/hooks/guard-data.mjs` חוסם את רוב הנ"ל אוטומטית. אם הוא חוסם — לא לעקוף; להסביר ליוגב.
+
+## כמה שיחות במקביל
+
+- יכולות לעבוד כמה שיחות של Claude על הפרויקט בו-זמנית. בתחילת עבודה: `git status`, `git branch --show-current`, `git worktree list`.
+- **כל שיחה בענף משלה** (עדיף worktree משלה). לא להחליף ענף בתיקייה הראשית כשיש בה שינויים
+  שלא נשמרו, ולא לגעת ב-worktree של שיחה אחרת.
+- **לא לעשות commit לקבצים ש-Claude לא יצר בשיחה הזו**: למשל `דוגמה-מדבקה-GoLabel.ezpx`,
+  `tests/home-design-preview.html`. רק `git add` לקבצים ספציפיים / `git add -u`.
+
+## העלאה לאוויר — פקודות מדויקות
+
+```bash
+git switch -c <branch> origin/main          # עבודה
+npm test                                    # חובה לפני PR
+LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 ./scripts/bump-version.sh          # בלי LANG נכשל על עברית
+LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 ruby scripts/verify-offline-assets.rb
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin <branch>
+gh pr create ...   ;  gh pr checks --watch --interval 15   ;  gh pr merge <N> --squash
+```
+
+- אחרי מיזוג: לבדוק ש-`https://yogevcakee.vercel.app/js/version.js` מחזיר את הגרסה החדשה (כל 10 שניות),
+  ואז לפתוח `/?force-update=1` ולוודא שהמסך החדש עובד.
+- commit ו-PR בעברית.
+
+## מיגרציה — איך מעבירים ליוגב
+
+1. כותבים קובץ חדש ב-`supabase/migrations/` (לא עורכים קיים) ומבקשים «שמור נקודה טובה».
+2. Claude מעתיק את ה-SQL ללוח (`pbcopy < file`) ופותח את
+   `https://supabase.com/dashboard/project/ravhjceukjsjfigcqgob/sql/new`.
+3. **יוגב** מדביק ומריץ, וכותב «החלתי». Claude לא מריץ בעצמו.
+4. Claude מוודא **בקריאה בלבד** (למשל REST עם המשתמש המחובר; ש-anon מקבל 401), ורק אז ממזג את ה-PR.
+
+## בדיקה ויזואלית בלי לגעת בדאטה אמיתית
+
+- `python3 scripts/http-server.py 8765` ← `http://localhost:8765/tests/index.html?norun=1`.
+- לפני כל כתיבה בדפדפן: לוודא `location.hostname === 'localhost'`. בסוף — למחוק את נתוני הניסיון
+  ולעצור את השרת.
+- לשונית האתר החי (`yogevcakee.vercel.app`) מחוברת עם המשתמש של יוגב: **קריאה בלבד**, לא ללחוץ
+  על כפתורים ששומרים, לא להתנתק, לא להקליד סיסמאות.
 
 ## הערות
 
