@@ -15839,3 +15839,38 @@ html.ss-open, html.ss-open body{overflow:hidden}
 /* כרטיס שורה עם מחיר שלא תואם — רק המסגרת אדומה, לא כל הטקסט */
 #main-content .invoice-line-card.invoice-price-mismatch { color: inherit; font-weight: normal; margin: 0; }
 #main-content .invoice-line-card.invoice-price-mismatch .invoice-line-title { color: var(--text); }
+
+/* ===== מנות — חלק 🥣 מתזרים חומרים (גרסה 650) ===== */
+.pm-portion-use {
+  background: #fff7e6;
+  border: 2px solid #f0a830;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 8px 0;
+}
+.pm-portion-use .run-portions-subsection-title { color: #8a4b00; }
+.pm-pu-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
+.pm-pu-item {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  background: #ffe7b8; border-radius: 8px; padding: 6px 8px;
+  border-inline-start: 4px solid #f0a830;
+}
+.pm-pu-name { flex: 1 1 auto; min-width: 0; word-break: normal; overflow-wrap: anywhere; }
+.pm-pu-kg { white-space: nowrap; font-weight: 600; color: #8a4b00; }
+.pm-pu-source { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #f0c070; }
+.pm-pu-source-name { font-weight: 700; color: #8a4b00; margin-bottom: 4px; }
+.pm-pu-batch { width: 100%; }
+.pm-pu-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); align-items: end; gap: 6px; margin-top: 6px; }
+.pm-pu-field { display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: 0.85em; white-space: nowrap; min-width: 0; }
+.pm-pu-field input { width: 100%; min-width: 0; box-sizing: border-box; }
+.pm-pu-row .pm-pu-save { white-space: nowrap; }
+.pm-pu-preview { margin: 4px 0 0; }
+.pm-pu-over { color: #c62828; font-weight: 600; }
+.pm-pu-warning { background: #ffebee; color: #b71c1c; border-radius: 8px; padding: 6px 8px; margin: 6px 0; }
+.pm-auto-weight { background: #e8f5e9; border-radius: 8px; padding: 6px 8px; margin: 0 0 8px; }
+[data-theme="dark"] .pm-portion-use { background: #3a2a10; border-color: #c98a20; }
+[data-theme="dark"] .pm-pu-item { background: #4a3514; }
+[data-theme="dark"] .pm-portion-use .run-portions-subsection-title,
+[data-theme="dark"] .pm-pu-source-name,
+[data-theme="dark"] .pm-pu-kg { color: #ffcf80; }
+[data-theme="dark"] .pm-auto-weight { background: #1f3a24; }
