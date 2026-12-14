@@ -2,23 +2,24 @@ import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight, findMaterialSkuLineForInvoice, sanitizeSkuVariants,
-} from '../kitchen-db.js?v=657';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=657';
-import { openModal, closeModal } from '../modal.js?v=657';
+  updateSupplier,
+} from '../kitchen-db.js?v=658';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=658';
+import { openModal, closeModal } from '../modal.js?v=658';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
   isUnknownInvoiceSupplier, proposeSupplierFromInvoice, collectMaterialUpgradeFromLine,
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
   guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate, isNewSkuForMaterial, invoiceLineReceiveQty,
-  findDuplicateInvoiceScan,
-} from '../invoice-match.js?v=657';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=657';
+  findDuplicateInvoiceScan, defaultInvoicePriceUpdate, planSupplierUpdateFromInvoice,
+} from '../invoice-match.js?v=658';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=658';
 import {
   listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice,
   updateInvoiceScan, detachInvoiceNameFromMaterial,
-} from '../invoice-scan-db.js?v=657';
-import { requestAutoBackupNow } from '../backup-service.js?v=657';
+} from '../invoice-scan-db.js?v=658';
+import { requestAutoBackupNow } from '../backup-service.js?v=658';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -81,9 +82,24 @@ function lineDraftFromParsed(line, materials, suppliers, supplierId) {
     action: material ? 'link' : 'review',
     firstScan: material ? isFirstMaterialScan(material) : true,
     price,
-    updatePrice: false,
+    ...priceDefaults(price),
     supplierId,
   };
+}
+
+/** «עדכן מחיר» מסומן כשהמחיר שונה — אלא אם הקפיצה לא הגיונית */
+function priceDefaults(price) {
+  const d = defaultInvoicePriceUpdate(price);
+  return { updatePrice: d.updatePrice, priceSuspicious: d.suspicious };
+}
+
+/** חישוב מחדש של השוואת המחיר אחרי שינוי פרטים/שיוך (בלי לדרוס V שהמשתמש סימן בעצמו) */
+function refreshLinePrice(line, materials) {
+  const mat = materials.find((m) => Number(m.id) === Number(line.materialId));
+  line.price = mat ? compareInvoicePrice(line, skuCompareTarget(mat, line)) : { status: 'unknown' };
+  const d = priceDefaults(line.price);
+  line.priceSuspicious = d.priceSuspicious;
+  if (!line.updatePriceTouched) line.updatePrice = d.updatePrice;
 }
 
 /** כמה קבצים → תור חשבוניות: כל תמונה חשבונית נפרדת, או כולם עמודים של חשבונית אחת */
@@ -311,7 +327,7 @@ async function openScanForReedit(container, scanId, { suppliers, materials, cate
     base.firstScan = false;
     base.updatePrice = false;
     base.savedLineId = saved.id;
-    base.savedOriginal = { action: base.action, materialId: base.materialId };
+    base.savedOriginal = { action: base.action, materialId: base.materialId, details: lineDetailsKey(base) };
     return base;
   });
   const parsed = {
@@ -387,11 +403,10 @@ function readWizardEdits(wizard, materials = []) {
   if (basis) wizard.priceBasis = basis;
   if (kind) wizard.materialKind = normalizeMaterialKind(kind);
   wizard.upgrade = collectMaterialUpgradeFromLine(wizard);
-  const mat = materials.find((m) => Number(m.id) === Number(wizard.materialId));
-  wizard.price = mat ? compareInvoicePrice(wizard, skuCompareTarget(mat, wizard)) : { status: 'unknown' };
+  refreshLinePrice(wizard, materials);
 }
 
-function renderNewSupplierCard(draft, categories, parsed, { created = false } = {}) {
+function renderNewSupplierCard(draft, categories, parsed, { created = false, suggestions = [] } = {}) {
   if (created) {
     return `
       <div class="invoice-new-supplier invoice-new-supplier-done">
@@ -405,6 +420,14 @@ function renderNewSupplierCard(draft, categories, parsed, { created = false } = 
     <div class="invoice-new-supplier" id="invoice-new-supplier">
       <h4>ספק חדש מהחשבונית</h4>
       <p>החשבונית שייכת ל«<strong>${escapeHtml(parsed.supplierName || draft.name || '')}</strong>» — הספק לא קיים במערכת.</p>
+      ${suggestions.length ? `
+      <div class="invoice-sup-suggest">
+        <strong>אולי זה ספק שכבר קיים אצלך?</strong>
+        <div class="invoice-similar-btns">${suggestions.map((h) => `
+          <button type="button" class="btn btn-primary btn-sm new-sup-pick" data-id="${h.supplier.id}">✓ זה «${escapeHtml(h.supplier.name)}»</button>`).join('')}
+        </div>
+        <p class="form-hint" style="margin:4px 0 0">הספק הקיים יקבל את השם מהחשבונית ואת הפרטים (ח.פ., טלפון, כתובת). השם שלו נשמר ככינוי.</p>
+      </div>` : ''}
       <p class="form-hint">ליצור ספק חדש? אפשר לערוך את כל הפרטים לפני האישור. הם יישמרו בפרופיל הספק.</p>
       <div class="form-group"><label>שם</label><input type="text" id="new-sup-name" value="${escapeAttr(draft.name || '')}"></div>
       <div class="form-group">
@@ -490,6 +513,21 @@ export async function renderInvoiceReview(container, ctx) {
   const firstQueue = reedit ? [] : drafts.filter((d) => d.action !== 'skip' && (d.firstScan || !d.materialId));
   let wizardIndex = 0;
 
+  /** ספק קיים ← השם המקצועי מהחשבונית (השם הקודם נשמר ככינוי) + פרטים חסרים */
+  const applyInvoiceDetailsToSupplier = async (sid) => {
+    const sup = suppliers.find((x) => String(x.id) === String(sid));
+    if (!sup) return;
+    const patch = planSupplierUpdateFromInvoice(sup, supplierDraft);
+    if (!Object.keys(patch).length) return;
+    try {
+      await updateSupplier(sup.id, patch);
+      Object.assign(sup, patch);
+      showToast(patch.name ? `הספק עודכן: «${patch.name}» (השם «${patch.synonyms?.slice(-1)[0] || ''}» נשמר ככינוי)` : 'פרטי הספק עודכנו מהחשבונית');
+    } catch (err) {
+      showToast(err.message || 'עדכון הספק נכשל');
+    }
+  };
+
   const paint = async () => {
     const supplierOpts = [`<option value="">לא זוהה / בחר ספק</option>`]
       .concat(suppliers.map((s) => `<option value="${s.id}" ${String(s.id) === String(supplierId) ? 'selected' : ''}>${escapeHtml(s.name)}</option>`))
@@ -505,11 +543,14 @@ export async function renderInvoiceReview(container, ctx) {
     host.innerHTML = `
       <h3 class="card-title">${reedit ? `✏️ תיקון סריקה — חשבונית ${escapeHtml(parsed.invoiceNumber || '')}` : 'בדיקה לפני שמירה'}</h3>
       ${reedit ? '<p class="form-hint invoice-reedit-hint">שנה את השיוך בשורות שטעית בהן ולחץ «שמור תיקונים». רק שורות ששונו יתעדכנו. המלאי לא נקלט שוב. בחומר הקודם יוסר שם החשבונית; אם נכנס אליו מחיר שגוי — מתקנים אותו בפרופיל החומר.</p>' : ''}
-      ${createSupplierOpen ? renderNewSupplierCard(supplierDraft, categories, parsed) : ''}
+      ${createSupplierOpen ? renderNewSupplierCard(supplierDraft, categories, parsed, {
+    suggestions: suggestSupplierMatches(parsed.supplierName, suppliers, { vatId: parsed.supplierVatId, limit: 3 }),
+  }) : ''}
       ${createdNewSupplier && !createSupplierOpen ? renderNewSupplierCard(supplierDraft, categories, parsed, { created: true }) : ''}
       <div class="form-group">
         <label>ספק (מהחשבונית: ${escapeHtml(parsed.supplierName || 'לא זוהה')})</label>
         <select id="invoice-supplier">${supplierOpts}</select>
+        ${supplierUpdatePromptHTML(suppliers.find((x) => String(x.id) === String(supplierId)), supplierDraft, createdNewSupplier)}
         ${!createSupplierOpen && !createdNewSupplier && parsed.supplierName && !supplierId ? `
           <button type="button" class="btn btn-secondary" id="new-sup-reopen" style="width:100%;margin-top:8px">צור ספק חדש מהחשבונית</button>` : ''}
       </div>
@@ -630,7 +671,7 @@ export async function renderInvoiceReview(container, ctx) {
           line.action = 'link';
           line.materialId = Number(val);
           const mat = materials.find((m) => Number(m.id) === Number(val));
-          line.price = mat ? compareInvoicePrice(line, skuCompareTarget(mat, line)) : { status: 'unknown' };
+          refreshLinePrice(line, materials);
           line.firstScan = mat ? isFirstMaterialScan(mat) : true;
         }
         paint();
@@ -652,7 +693,41 @@ export async function renderInvoiceReview(container, ctx) {
     });
     host.querySelectorAll('.invoice-update-price').forEach((box) => {
       box.addEventListener('change', () => {
-        drafts[Number(box.dataset.idx)].updatePrice = box.checked;
+        const line = drafts[Number(box.dataset.idx)];
+        line.updatePrice = box.checked;
+        line.updatePriceTouched = true;
+      });
+    });
+    // ✏️ כל הפרטים של השורה — נשמרים בשורה ומחשבים מחדש את המחיר
+    host.querySelectorAll('.invoice-line-edit').forEach((box) => {
+      box.addEventListener('toggle', () => { drafts[Number(box.dataset.idx)].editOpen = box.open; });
+    });
+    host.querySelectorAll('.inv-edit').forEach((input) => {
+      input.addEventListener('change', () => {
+        readWizardEdits(wizard, materials);
+        supplierDraft = readSupplierDraftFromForm(supplierDraft);
+        const line = drafts[Number(input.dataset.idx)];
+        applyLineDetailEdit(line, input.dataset.field, input.value);
+        refreshLinePrice(line, materials);
+        line.editOpen = true;
+        paint();
+      });
+    });
+    host.querySelector('#sup-apply-invoice')?.addEventListener('click', async () => {
+      supplierDraft = readSupplierDraftFromForm(supplierDraft);
+      readWizardEdits(wizard, materials);
+      await applyInvoiceDetailsToSupplier(supplierId);
+      paint();
+    });
+    host.querySelectorAll('.new-sup-pick').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        supplierDraft = readSupplierDraftFromForm(supplierDraft);
+        readWizardEdits(wizard, materials);
+        supplierId = btn.dataset.id;
+        drafts.forEach((d) => { d.supplierId = supplierId; });
+        createSupplierOpen = false;
+        await applyInvoiceDetailsToSupplier(supplierId);
+        paint();
       });
     });
     host.querySelector('#invoice-skip-invoice')?.addEventListener('click', () => {
@@ -673,7 +748,8 @@ export async function renderInvoiceReview(container, ctx) {
             const orig = line.savedOriginal || {};
             const moved = orig.action !== line.action || Number(orig.materialId || 0) !== Number(line.materialId || 0);
             const priceFix = line.updatePrice && line.price?.status === 'mismatch';
-            if (!moved && !priceFix) continue;
+            const detailsChanged = orig.details != null && orig.details !== lineDetailsKey(line);
+            if (!moved && !priceFix && !detailsChanged) continue;
             changed += 1;
             if (moved && orig.materialId && Number(orig.materialId) !== Number(line.materialId || 0)) {
               await detachInvoiceNameFromMaterial(orig.materialId, line.name);
@@ -719,7 +795,10 @@ export async function renderInvoiceReview(container, ctx) {
           });
           if (res?.variantPriceUpdated) variantUpdates.push({ ...res.variantPriceUpdated, name: line.name });
           if (res?.skuVariantAdded) addedSkus.push(res.skuVariantAdded.sku);
-          if (res?.materialId) received.push({ line, materialId: res.materialId });
+          if (res?.materialId) {
+            if (line.action === 'link' || line.action === 'create') line.materialId = res.materialId;
+            received.push({ line, materialId: res.materialId });
+          }
         }
         if (addedSkus.length) showToast(`נוספו מק״טים חדשים לחומרים קיימים: ${addedSkus.join(', ')}`);
         if (variantUpdates.length) {
@@ -728,7 +807,7 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=657');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=658');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
@@ -775,8 +854,8 @@ export async function renderInvoiceReview(container, ctx) {
 async function renderReceivePanel(host, {
   items, supplierId, supplierName, invoiceNumber, invoiceDate, onDone,
 }) {
-  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=657');
-  const { db } = await import('../db.js?v=657');
+  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=658');
+  const { db } = await import('../db.js?v=658');
   const rows = [];
   for (const { line, materialId } of items) {
     const mat = await db.rawMaterials.get(Number(materialId));
@@ -832,7 +911,7 @@ async function renderReceivePanel(host, {
     const status = host.querySelector(`.receive-label-status[data-i="${i}"]`);
     if (status) status.textContent = 'קורא את המדבקה...';
     try {
-      const { parseLabelImage } = await import('../label-scan.js?v=657');
+      const { parseLabelImage } = await import('../label-scan.js?v=658');
       const label = await parseLabelImage(file);
       const lotEl = host.querySelector(`.receive-lot[data-i="${i}"]`);
       const expEl = host.querySelector(`.receive-exp[data-i="${i}"]`);
@@ -987,6 +1066,73 @@ function similarMaterialWarningHTML(line, idx) {
     </div>`;
 }
 
+/** מה נחשב «פרטי שורה» — לזיהוי שינוי בתיקון סריקה */
+function lineDetailsKey(line) {
+  return [line.name, line.sku, line.unit, line.packageWeightKg, line.unitPrice, line.quantity, line.priceBasis, line.materialKind]
+    .map((v) => String(v ?? '')).join('|');
+}
+
+function applyLineDetailEdit(line, field, raw) {
+  const value = String(raw ?? '').trim();
+  const num = Number(value.replace(',', '.'));
+  if (field === 'name') { if (value) line.name = value; } else if (field === 'sku') line.sku = value;
+  else if (field === 'unit') line.unit = value;
+  else if (field === 'packageWeightKg') line.packageWeightKg = num > 0 ? num : null;
+  else if (field === 'unitPrice') { if (Number.isFinite(num) && num >= 0) line.unitPrice = num; } else if (field === 'quantity') { if (Number.isFinite(num) && num >= 0) line.quantity = num; } else if (field === 'priceBasis') line.priceBasis = value;
+  else if (field === 'materialKind') line.materialKind = normalizeMaterialKind(value);
+}
+
+/** ✏️ כל הפרטים של שורה — פתוח לבד כשהשורה צריכה בדיקה */
+function lineDetailsEditorHTML(line, idx) {
+  const basis = line.priceBasis || guessPriceBasis(line);
+  const kind = normalizeMaterialKind(line.materialKind || guessMaterialKindFromLine(line));
+  const needs = line.action === 'create' || line.action === 'review' || line.price?.status === 'mismatch' || line.priceSuspicious;
+  const open = line.editOpen ?? needs;
+  const f = (field, label, value, type = 'text', step = '') => `
+      <label class="inv-edit-field"><span>${label}</span><input class="inv-edit" data-idx="${idx}" data-field="${field}" type="${type}"${step ? ` step="${step}" inputmode="decimal"` : ''} value="${escapeAttr(value ?? '')}"></label>`;
+  return `
+    <details class="invoice-line-edit" data-idx="${idx}"${open ? ' open' : ''}>
+      <summary>✏️ פרטים</summary>
+      <div class="inv-edit-grid">
+        ${f('name', 'שם', line.name)}
+        ${f('unitPrice', 'מחיר', line.unitPrice, 'number', '0.01')}
+        <label class="inv-edit-field"><span>המחיר הוא</span><select class="inv-edit" data-idx="${idx}" data-field="priceBasis">
+          <option value="per_kg" ${basis === 'per_kg' ? 'selected' : ''}>לק״ג</option>
+          <option value="per_package" ${basis === 'per_package' ? 'selected' : ''}>לאריזה</option>
+          <option value="per_unit" ${basis === 'per_unit' ? 'selected' : ''}>ליחידה</option>
+        </select></label>
+        ${f('packageWeightKg', 'אריזה (ק״ג)', line.packageWeightKg, 'number', '0.001')}
+        ${f('quantity', 'כמות', line.quantity, 'number', '0.01')}
+        ${f('unit', 'יחידה', line.unit)}
+        ${f('sku', 'מק״ט', line.sku)}
+        <label class="inv-edit-field"><span>סוג</span><select class="inv-edit" data-idx="${idx}" data-field="materialKind">
+          <option value="raw" ${kind === 'raw' ? 'selected' : ''}>חומר גלם</option>
+          <option value="packaging" ${kind === 'packaging' ? 'selected' : ''}>אריזה</option>
+          <option value="cleaning" ${kind === 'cleaning' ? 'selected' : ''}>ניקיון</option>
+        </select></label>
+      </div>
+    </details>`;
+}
+
+/** ספק שנבחר — להציע לעדכן אותו בשם המקצועי ובפרטים מהחשבונית */
+function supplierUpdatePromptHTML(supplier, draft, createdNew) {
+  if (!supplier || createdNew) return '';
+  const patch = planSupplierUpdateFromInvoice(supplier, draft);
+  if (!Object.keys(patch).length) return '';
+  const parts = [];
+  if (patch.name) parts.push(`שם: «${escapeHtml(patch.name)}» (השם «${escapeHtml(supplier.name)}» יישמר ככינוי)`);
+  if (patch.vatId) parts.push(`ח.פ. ${escapeHtml(patch.vatId)}`);
+  if (patch.phone) parts.push(`טלפון ${escapeHtml(patch.phone)}`);
+  if (patch.address) parts.push('כתובת');
+  if (patch.email) parts.push('אימייל');
+  if (!parts.length) return '';
+  return `
+        <div class="invoice-sup-update">
+          📇 לעדכן את «${escapeHtml(supplier.name)}» לפי החשבונית? ${parts.join(' · ')}
+          <button type="button" class="btn btn-secondary btn-sm" id="sup-apply-invoice">עדכן ספק</button>
+        </div>`;
+}
+
 function renderLineCard(line, idx, materials, suppliers, categories = []) {
   const mat = skuCompareTarget(materials.find((m) => Number(m.id) === Number(line.materialId)), line);
   const rawMat = materials.find((m) => Number(m.id) === Number(line.materialId));
@@ -1013,6 +1159,8 @@ function renderLineCard(line, idx, materials, suppliers, categories = []) {
       <label class="form-hint">שיוך</label>
       ${matchPickerHTML(line, idx, materials, categories)}
       ${mismatch ? `<label class="invoice-update-price-row"><input type="checkbox" class="invoice-update-price" data-idx="${idx}" ${line.updatePrice ? 'checked' : ''}> עדכן מחיר חומר גלם (יישמר בהיסטוריה)</label>` : ''}
+      ${mismatch && line.priceSuspicious ? '<div class="invoice-price-mismatch">⚠️ הפרש חד מדי — כנראה יחידה/אריזה לא נכונה. בדוק ב«✏️ פרטים» לפני שמסמנים עדכון.</div>' : ''}
+      ${lineDetailsEditorHTML(line, idx)}
       ${line.action === 'create' ? `<p class="form-hint">ייפתח ${escapeHtml(materialKindLabel(line.materialKind))} חדש רק אם אין התאמה קיימת.</p>` : ''}
       ${similarMaterialWarningHTML(line, idx)}
       ${rawMat && line.action === 'link' && !(Number(rawMat.unitPrice) > 0) && !rawMat.isFree

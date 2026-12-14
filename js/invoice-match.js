@@ -298,38 +298,96 @@ export function normalizeVatId(vatId) {
   return String(vatId || '').replace(/[^\dA-Za-z]/g, '');
 }
 
+/**
+ * מפתח להשוואת שמות ספקים: בלי «בע״מ», בלי שנה/מספר בסוגריים, בלי מקפים ורווחים.
+ * «פלסטו-ווק (1990) בע״מ» ו«פלסטווק» → אותו מפתח.
+ */
+export function supplierNameKey(name) {
+  return looseInvoiceName(String(name || '')
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/(^|[^\p{L}])(בע["״׳']?\s*מ|ltd\.?|inc\.?)(?=$|[^\p{L}])/giu, '$1 '))
+    .replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+function supplierNames(supplier) {
+  const syn = Array.isArray(supplier?.synonyms) ? supplier.synonyms : [];
+  return [supplier?.name, ...syn].filter((n) => String(n || '').trim());
+}
+
 export function suggestSupplierMatches(name, suppliers = [], { limit = 5, vatId = '' } = {}) {
   const key = looseInvoiceName(name);
+  const compact = supplierNameKey(name);
   const vat = normalizeVatId(vatId);
   return (suppliers || [])
     .map((supplier) => {
-      const n = looseInvoiceName(supplier.name);
       const supplierVat = normalizeVatId(supplier.vatId);
-      let score = 0;
-      let reason = '';
-      if (vat && supplierVat && vat === supplierVat) {
-        score = 100;
-        reason = 'ח.פ. זהה';
-      } else if (key && n === key) {
-        score = 100;
-        reason = 'שם זהה';
-      } else if (key && n && (n.includes(key) || key.includes(n))) {
-        score = 80;
-        reason = 'שם כלול';
-      } else if (key) {
-        const aTok = new Set(tokensOf(key));
-        const bTok = new Set(tokensOf(n));
-        const overlap = [...aTok].filter((t) => bTok.has(t));
-        if (overlap.length) {
-          score = Math.min(75, overlap.length * 25);
-          reason = 'מילים חופפות';
+      let best = { score: 0, reason: '' };
+      const consider = (score, reason) => { if (score > best.score) best = { score, reason }; };
+      if (vat && supplierVat && vat === supplierVat) consider(100, 'ח.פ. זהה');
+      for (const candidate of supplierNames(supplier)) {
+        const n = looseInvoiceName(candidate);
+        const c = supplierNameKey(candidate);
+        if (key && n === key) consider(100, 'שם זהה');
+        else if (compact && c && compact === c) consider(95, 'אותו שם (בלי בע״מ/מקף)');
+        else if (compact && c && Math.min(compact.length, c.length) >= 4 && levenshtein(compact, c) <= 1) consider(85, 'כמעט אותו שם');
+        else if (compact && c && Math.min(compact.length, c.length) >= 4 && (c.includes(compact) || compact.includes(c))) consider(80, 'שם כלול');
+        else if (key && n) {
+          const aTok = new Set(tokensOf(key));
+          const bTok = new Set(tokensOf(n));
+          const overlap = [...aTok].filter((t) => bTok.has(t));
+          if (overlap.length) consider(Math.min(75, overlap.length * 25), 'מילים חופפות');
         }
       }
-      return { supplier, score, reason };
+      return { supplier, score: best.score, reason: best.reason };
     })
     .filter((row) => row.score >= 40)
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
+}
+
+/**
+ * כשבוחרים ספק קיים לחשבונית: השם המקצועי מהחשבונית הופך לשם הספק, והשם הקודם נשמר
+ * ככינוי. פרטים חסרים (ח.פ., טלפון, כתובת, אימייל) מתמלאים — פרטים קיימים לא נדרסים.
+ * @returns {object} patch לספק (ריק אם אין מה לעדכן)
+ */
+export function planSupplierUpdateFromInvoice(supplier = {}, draft = {}) {
+  const patch = {};
+  const proName = String(draft.name || '').trim();
+  const synonyms = Array.isArray(supplier.synonyms) ? [...supplier.synonyms] : [];
+  const hasName = (n) => [supplier.name, ...synonyms].some((x) => looseInvoiceName(x) === looseInvoiceName(n));
+  if (proName && looseInvoiceName(proName) !== looseInvoiceName(supplier.name)) {
+    if (supplier.name && !synonyms.some((x) => looseInvoiceName(x) === looseInvoiceName(supplier.name))) synonyms.push(supplier.name);
+    patch.name = proName;
+    const idx = synonyms.findIndex((x) => looseInvoiceName(x) === looseInvoiceName(proName));
+    if (idx >= 0) synonyms.splice(idx, 1);
+    patch.synonyms = synonyms;
+  } else if (proName && !hasName(proName)) {
+    patch.synonyms = [...synonyms, proName];
+  }
+  for (const field of ['vatId', 'address', 'email']) {
+    const v = String(draft[field] || '').trim();
+    if (v && !String(supplier[field] || '').trim()) patch[field] = v;
+  }
+  const phone = String(draft.phone || draft.whatsapp || '').trim();
+  if (phone && !String(supplier.phone || '').trim() && !String(supplier.whatsapp || '').trim()) {
+    patch.phone = phone;
+    patch.whatsapp = phone;
+  }
+  return patch;
+}
+
+/**
+ * לסמן «עדכן מחיר» כברירת מחדל? כן כשהמחיר שונה — אלא אם הקפיצה לא הגיונית
+ * (יותר מפי 1.67 לק״ג), ואז לא מסמנים ומזהירים.
+ */
+export function defaultInvoicePriceUpdate(price = {}) {
+  if (price?.status !== 'mismatch') return { updatePrice: false, suspicious: false };
+  const a = Number(price.invoicePerKg) || Number(price.invoicePackage);
+  const b = Number(price.invoicePerKg) ? Number(price.storedPerKg) : Number(price.storedPackage);
+  if (!(a > 0) || !(b > 0)) return { updatePrice: true, suspicious: false };
+  const r = a / b;
+  const suspicious = r > 1.67 || r < 1 / 1.67;
+  return { updatePrice: !suspicious, suspicious };
 }
 
 export function findExistingSupplierForInvoice(parsed = {}, suppliers = []) {
@@ -470,4 +528,28 @@ export function buildReviewedLine({ line, material = null, action = 'skip', supp
     upgrade: material && action !== 'skip' ? planMaterialUpgrade(material, line) : {},
     firstScan: material ? isFirstMaterialScan(material) : true,
   };
+}
+
+/**
+ * זוגות ספקים שנראים כמו אותו ספק (שם כמעט זהה / ח.פ. זהה). הוותיק (מזהה נמוך) נשאר.
+ * @returns {Array<{ keep: object, drop: object, reason: string, score: number }>}
+ */
+export function findDuplicateSupplierPairs(suppliers = []) {
+  const list = [...(suppliers || [])].sort((a, b) => Number(a.id) - Number(b.id));
+  const pairs = [];
+  const used = new Set();
+  for (let i = 0; i < list.length; i += 1) {
+    for (let j = i + 1; j < list.length; j += 1) {
+      const a = list[i];
+      const b = list[j];
+      if (used.has(b.id)) continue;
+      const hit = suggestSupplierMatches(b.name, [a], { vatId: b.vatId })[0]
+        || supplierNames(b).slice(1).map((n) => suggestSupplierMatches(n, [a])[0]).find(Boolean);
+      if (hit && hit.score >= 80) {
+        pairs.push({ keep: a, drop: b, reason: hit.reason, score: hit.score });
+        used.add(b.id);
+      }
+    }
+  }
+  return pairs;
 }

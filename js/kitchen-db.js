@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=657';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=657';
+import { resolvePortionRefs } from './portion-resolve.js?v=658';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=658';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=657';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=657';
-import { logAuditEvent } from './audit.js?v=657';
-import { markMetaDeleted } from './sync/id-map.js?v=657';
+} from './validators.js?v=658';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=658';
+import { logAuditEvent } from './audit.js?v=658';
+import { markMetaDeleted } from './sync/id-map.js?v=658';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=657';
+} from './sync/recipe-catalog-repair.js?v=658';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4891,6 +4891,7 @@ export async function updateSupplier(id, patch) {
   if ('vatId' in data) data.vatId = sanitizeSupplierVatId(data.vatId);
   if ('address' in data) data.address = sanitizeSupplierAddress(data.address);
   if ('email' in data) data.email = sanitizeSupplierEmail(data.email);
+  if ('synonyms' in data) data.synonyms = sanitizeSupplierSynonyms(data.synonyms, data.name);
   const prev = await db.suppliers.get(sid);
   await db.suppliers.update(sid, data);
   if (prev && 'categoryId' in data && data.categoryId && data.categoryId !== prev.categoryId) {
@@ -4916,6 +4917,78 @@ export async function updateSupplier(id, patch) {
       await db.rawMaterials.update(m.id, patch);
     }
   }
+}
+
+/** כינויים של ספק (שמות נוספים) — מחרוזות קצרות, בלי כפולים ובלי השם עצמו */
+export function sanitizeSupplierSynonyms(list, ownName = '') {
+  const raw = Array.isArray(list) ? list : String(list || '').split(/[,\n]/);
+  const own = String(ownName || '').trim().toLocaleLowerCase('he');
+  const out = [];
+  for (const item of raw) {
+    const v = String(item || '').trim().slice(0, 60);
+    const k = v.toLocaleLowerCase('he');
+    if (!v || k === own || out.some((x) => x.toLocaleLowerCase('he') === k)) continue;
+    out.push(v);
+  }
+  return out.slice(0, 12);
+}
+
+/**
+ * מיזוג ספק כפול לתוך ספק קיים: החומרים, הסריקות, האצוות והחוסרים עוברים לספק שנשאר,
+ * הפרטים החסרים מתמלאים, והכפול נמחק. השם המקצועי (של הספק עם ח.פ. מהחשבונית) נשאר שם הספק,
+ * והשם השני נשמר ככינוי. המזהה של הספק שנשאר לא משתנה.
+ */
+export async function mergeSuppliers(keepId, dropId) {
+  const kid = sanitizeProductId(keepId);
+  const did = sanitizeProductId(dropId);
+  if (!kid || !did || sameNumericId(kid, did)) throw new ValidationError('בחר שני ספקים שונים');
+  return db.transaction('rw', [db.suppliers, db.rawMaterials, db.invoiceScans, db.activeLots, db.supplierShortages], async () => {
+    const keep = await db.suppliers.get(kid);
+    const drop = await db.suppliers.get(did);
+    if (!keep || !drop) throw new ValidationError('אחד הספקים כבר לא קיים');
+    const dropIsPro = !!String(drop.vatId || '').trim() && !String(keep.vatId || '').trim();
+    const name = sanitizeName(dropIsPro ? drop.name : keep.name, 60) || keep.name;
+    const otherName = dropIsPro ? keep.name : drop.name;
+    const patch = {
+      name,
+      synonyms: sanitizeSupplierSynonyms([
+        ...(Array.isArray(keep.synonyms) ? keep.synonyms : []),
+        ...(Array.isArray(drop.synonyms) ? drop.synonyms : []),
+        otherName,
+      ], name),
+    };
+    for (const f of ['vatId', 'address', 'email', 'phone', 'whatsapp']) {
+      if (!String(keep[f] || '').trim() && String(drop[f] || '').trim()) patch[f] = drop[f];
+    }
+    const dropNotes = String(drop.notes || '').trim();
+    if (dropNotes && !String(keep.notes || '').includes(dropNotes)) {
+      patch.notes = [String(keep.notes || '').trim(), dropNotes].filter(Boolean).join('\n').slice(0, 500);
+    }
+    const counts = { materials: 0, scans: 0, lots: 0, shortages: 0 };
+    for (const m of await db.rawMaterials.toArray()) {
+      if (!sameNumericId(m.supplierId, did)) continue;
+      await db.rawMaterials.update(m.id, { supplierId: kid });
+      counts.materials += 1;
+    }
+    for (const sc of await db.invoiceScans.toArray()) {
+      if (!sameNumericId(sc.supplierId, did)) continue;
+      await db.invoiceScans.update(sc.id, { supplierId: kid });
+      counts.scans += 1;
+    }
+    for (const lot of await db.activeLots.toArray()) {
+      if (!sameNumericId(lot.supplierId, did)) continue;
+      await db.activeLots.update(lot.id, { supplierId: kid, supplierName: name });
+      counts.lots += 1;
+    }
+    for (const sh of await db.supplierShortages.toArray()) {
+      if (!sameNumericId(sh.supplierId, did)) continue;
+      await db.supplierShortages.update(sh.id, { supplierId: kid });
+      counts.shortages += 1;
+    }
+    await db.suppliers.update(kid, patch);
+    await db.suppliers.delete(did);
+    return { ...counts, name };
+  });
 }
 
 export async function deleteSupplier(id) {

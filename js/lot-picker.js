@@ -1,5 +1,5 @@
-import { escapeHtml, escapeAttr, formatDecimal } from './utils.js?v=657';
-import { openBarcodeScanner } from './barcode-scan.js?v=657';
+import { escapeHtml, escapeAttr, formatDecimal } from './utils.js?v=658';
+import { openBarcodeScanner } from './barcode-scan.js?v=658';
 
 let uid = 0;
 
@@ -36,16 +36,16 @@ export async function bindLotPickerFields(root) {
     .map((w) => (w.dataset.rawMaterialId ? Number(w.dataset.rawMaterialId) : null))
     .filter(Boolean);
   if (materialIds.length) {
-    ({ listActiveLots } = await import('./inventory-db.js?v=657'));
+    ({ listActiveLots } = await import('./inventory-db.js?v=658'));
   }
 
   let recentIndex = null;
   try {
-    const { loadRecentLots } = await import('./recent-lots.js?v=657');
+    const { loadRecentLots } = await import('./recent-lots.js?v=658');
     recentIndex = await loadRecentLots();
   } catch { recentIndex = null; }
   let recentLotsFor = null;
-  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=657'));
+  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=658'));
 
   for (const wrap of wrappers) {
     const input = wrap.querySelector('input');
