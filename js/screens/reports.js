@@ -1,4 +1,4 @@
-import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=651';
+import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=652';
 import {
   getCategories, getProducts, getEntriesForDate, getEntriesForMonth,
   getEntriesInRange, getProductionTotals, getProcessLogsInRange,
@@ -12,34 +12,35 @@ import {
   getManagerShiftNotes, getManagerEmployees, getManagerResponsibilityAreas,
   getDepartmentCleaningLists, getDepartmentCleaningTasks, getTargets,
   getFlowAliasLookup, canonicalFlowIdForRun,
-} from '../db.js?v=651';
+} from '../db.js?v=652';
 import {
   todayISO, formatDate, formatDateHebrew, formatMoney, currentMonth,
   showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatDecimal, formatDuration, runDurationMs, stepDurationMs, formatDateTime, formatProductQuantity,
   addDaysISO,
-} from '../utils.js?v=651';
+} from '../utils.js?v=652';
 import {
   exportProductionExcel, exportProcessExcel, exportCombinedExcel,
   summarizeProcessLogs, monthRange, weekRange,
-} from '../export.js?v=651';
-import { openModal, closeModal } from '../modal.js?v=651';
+} from '../export.js?v=652';
+import { openModal, closeModal } from '../modal.js?v=652';
 import {
   renderSheetsStatusHTML, bindSheetsStatusEvents, exportReportToSheets,
   openSheetsSetupModal,
-} from '../sheets-flow.js?v=651';
-import { isSheetsConfigured } from '../google-sheets.js?v=651';
+} from '../sheets-flow.js?v=652';
+import { isSheetsConfigured } from '../google-sheets.js?v=652';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, productProductionCost,
   mapGetById, sortProductsForReport, compareReportProducts,
   productUnitCost, productLineValue, entryQuantityForProduct,
   metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT,
-} from '../calc.js?v=651';
-import { defaultColorForIndex } from '../chart.js?v=651';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=651';
-import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=651';
+} from '../calc.js?v=652';
+import { defaultColorForIndex } from '../chart.js?v=652';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=652';
+import { renderReportsOverviewHTML, bindReportsOverview } from './reports-overview.js?v=652';
+import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=652';
 import {
   getPurchaseCategories, getPurchaseItems, PURCHASE_STATUS_LABELS,
-} from '../purchasing-db.js?v=651';
+} from '../purchasing-db.js?v=652';
 
 const MANAGER_PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const MANAGER_TASK_STATUS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
@@ -89,6 +90,7 @@ function reportSectionForType(type) {
 }
 
 const REPORT_COLLAPSE_STORAGE = 'yitzur-reports-collapse-v1';
+const LEGACY_OPEN_KEY = 'yitzur-reports-legacy-open';
 
 function getReportCollapseState() {
   try {
@@ -2203,8 +2205,8 @@ async function bindProfitCostFix(container) {
   const ids = String(host.dataset.ids || '').split(',').map(Number).filter(Boolean);
   if (!ids.length) return;
   try {
-    const { db } = await import('../db.js?v=651');
-    const kd = await import('../kitchen-db.js?v=651');
+    const { db } = await import('../db.js?v=652');
+    const kd = await import('../kitchen-db.js?v=652');
     const [rc, pc] = await Promise.all([
       db.productRecipeComponents ? db.productRecipeComponents.toArray() : [],
       db.productPortionComponents ? db.productPortionComponents.toArray() : [],
@@ -3813,13 +3815,38 @@ export async function renderReports(container) {
         <div id="audit-results"></div>
       </div>`;
 
+  const legacyOpen = (() => {
+    try { return sessionStorage.getItem(LEGACY_OPEN_KEY) === '1'; } catch { return false; }
+  })();
   container.innerHTML = `
-    ${filtersCard}
+    <div id="reports-overview-slot"><p class="form-hint">טוען דוחות…</p></div>
+    <details class="reports-legacy" id="reports-legacy"${legacyOpen ? ' open' : ''}>
+      <summary class="reports-legacy-summary">📂 דוחות מפורטים (העמדה הישנה)</summary>
+      ${filtersCard}
 
-    ${renderCollapsibleReportSection('tools', 'הפקת דוחות, יבוא ובדיקה', toolsBody, {
+      ${renderCollapsibleReportSection('tools', 'הפקת דוחות, יבוא ובדיקה', toolsBody, {
     defaultOpen: false,
     className: 'report-tools-section',
-  })}`;
+  })}
+    </details>`;
+
+  container.querySelector('#reports-legacy')?.addEventListener('toggle', (e) => {
+    try { sessionStorage.setItem(LEGACY_OPEN_KEY, e.target.open ? '1' : '0'); } catch { /* */ }
+  });
+  const fillOverview = async () => {
+    const slot = container.querySelector('#reports-overview-slot');
+    if (!slot) return;
+    try {
+      const html = await renderReportsOverviewHTML(container);
+      if (!slot.isConnected) return;
+      slot.innerHTML = html;
+      bindReportsOverview(container, fillOverview);
+    } catch (err) {
+      console.warn('reports overview', err);
+      slot.innerHTML = `<p class="report-empty">הדוח לא נטען: ${escapeHtml(err.message || '')}</p>`;
+    }
+  };
+  fillOverview();
 
   bindFilterEvents(container);
   bindReportCollapse(container);
@@ -4025,5 +4052,5 @@ export async function renderReports(container) {
 }
 
 export function reportsMeta() {
-  return { title: 'דוחות', subtitle: 'ייצור · תזרימים · מוצרים · מנות · מנהל · רווח והפסד' };
+  return { title: 'דוחות', subtitle: 'תמונת מצב · רווחיות מוצרים · מגמה' };
 }

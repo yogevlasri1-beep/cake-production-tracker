@@ -16054,3 +16054,80 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .home-screen .home-cat-product-list {
   margin-top: 6px;
 }
+
+/* ===== דוחות — שלב א׳: תמונת מצב, רווחיות, מגמה (גרסה 652) ===== */
+.rov-card { margin-bottom: 10px; }
+.rov-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.rov-head .card-title { margin: 0; }
+.rov-periods, .rov-sorts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.rov-sorts > span { font-size: 0.85em; color: var(--text-secondary, #666); }
+.rov-chip {
+  border: 1px solid var(--border, #d0d7de); background: var(--surface, #fff); color: inherit;
+  border-radius: 999px; padding: 5px 10px; font-size: 0.88em; white-space: nowrap; cursor: pointer;
+}
+.rov-periods { gap: 4px; }
+.rov-chip--sm { padding: 3px 10px; font-size: 0.82em; }
+.rov-chip.active { background: var(--primary, #2f6fed); border-color: var(--primary, #2f6fed); color: #fff; font-weight: 600; }
+.rov-range { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; margin-top: 8px; }
+.rov-range label { display: flex; flex-direction: column; font-size: 0.85em; gap: 2px; }
+.rov-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 700px) { .rov-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.rov-stat { background: var(--surface-2, #f6f8fa); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.rov-stat--profit { background: #e8f5e9; }
+.rov-stat-label { font-size: 0.82em; color: var(--text-secondary, #666); white-space: nowrap; }
+.rov-stat-value { font-size: 1.35em; font-weight: 700; white-space: nowrap; }
+.rov-delta { font-size: 0.8em; white-space: nowrap; }
+.rov-delta--good { color: #2e7d32; }
+.rov-delta--bad { color: #c62828; }
+.rov-delta--none { color: var(--text-secondary, #888); }
+.rov-pos { color: #2e7d32; }
+.rov-neg { color: #c62828; }
+.rov-line { margin: 8px 0 2px; font-size: 0.92em; }
+.rov-compare, .rov-hint { margin: 2px 0 0; font-size: 0.8em; color: var(--text-secondary, #777); }
+.rov-empty { margin: 4px 0; color: var(--text-secondary, #777); }
+.rov-ok { margin: 8px 0 0; color: #2e7d32; font-size: 0.9em; }
+.rov-warn { margin-top: 8px; background: #fff4e5; border: 1px solid #ffcc80; border-radius: 10px; padding: 8px 10px; }
+.rov-warn-title { font-weight: 700; margin-bottom: 4px; }
+.rov-warn ul { margin: 0 0 6px; padding-inline-start: 18px; font-size: 0.9em; }
+.rov-ranking { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.rov-rank { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--border, #eee); }
+.rov-rank-num { color: var(--text-secondary, #888); font-size: 0.85em; text-align: center; }
+.rov-rank-name { font-weight: 600; overflow-wrap: anywhere; word-break: normal; }
+.rov-rank-meta { font-size: 0.8em; color: var(--text-secondary, #777); }
+.rov-rank-profit { text-align: left; white-space: nowrap; display: flex; flex-direction: column; align-items: flex-end; }
+.rov-rank-profit span { font-size: 0.8em; color: var(--text-secondary, #777); }
+.rov-bar { height: 5px; background: var(--surface-2, #eef1f4); border-radius: 3px; margin-top: 3px; overflow: hidden; }
+.rov-bar span { display: block; height: 100%; background: #43a047; border-radius: 3px; }
+.rov-bar span.rov-bar--neg { background: #e53935; }
+.rov-badge { display: inline-block; font-size: 0.72em; font-weight: 600; border-radius: 6px; padding: 1px 6px; white-space: nowrap; background: #eceff1; color: #455a64; }
+.rov-badge--loss { background: #ffebee; color: #b71c1c; }
+.rov-badge--low { background: #fff3e0; color: #e65100; }
+.rov-badge--missing-cost, .rov-badge--missing-price, .rov-badge--suspect { background: #fff8e1; color: #8d6e00; }
+.rov-trend-filter { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.rov-trend-filter select { flex: 1; min-width: 0; }
+.rov-chart { width: 100%; height: auto; max-height: 220px; display: block; direction: ltr; }
+.rov-c-profit { fill: #66bb6a; }
+.rov-c-cost { fill: #b0bec5; }
+.rov-c-label { font-size: 9px; fill: var(--text-secondary, #777); }
+.rov-c-axis { stroke: var(--border, #ccc); stroke-width: 1; }
+.rov-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 0.8em; color: var(--text-secondary, #666); margin-top: 2px; }
+.rov-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-inline-end: 4px; vertical-align: middle; }
+.rov-c-cost-dot { background: #b0bec5; }
+.rov-c-profit-dot { background: #66bb6a; }
+.rov-table { font-size: 0.88em; width: 100%; }
+.rov-table td, .rov-table th { white-space: nowrap; padding: 5px 6px; }
+.rov-miss { margin-inline-start: 3px; }
+.rov-row-empty td { color: var(--text-secondary, #aaa); }
+.rov-miss { font-size: 0.8em; }
+.rov-print-title { display: none; }
+.reports-legacy { margin-top: 14px; }
+.reports-legacy-summary { cursor: pointer; padding: 10px 12px; border-radius: 10px; background: var(--surface-2, #f6f8fa); font-weight: 600; }
+.reports-legacy[open] > .reports-legacy-summary { margin-bottom: 10px; }
+@media print {
+  .rov-no-print { display: none !important; }
+  .rov-print-title { display: block; font-size: 1.3em; font-weight: 700; margin-bottom: 8px; }
+}
+[data-theme="dark"] .rov-stat--profit { background: #1f3a24; }
+[data-theme="dark"] .rov-warn { background: #3a2a10; border-color: #8a5a00; }
+[data-theme="dark"] .rov-pos, [data-theme="dark"] .rov-delta--good { color: #81c784; }
+[data-theme="dark"] .rov-neg, [data-theme="dark"] .rov-delta--bad { color: #ef9a9a; }
