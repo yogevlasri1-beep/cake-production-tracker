@@ -16133,3 +16133,11 @@ html.ss-open, html.ss-open body{overflow:hidden}
 [data-theme="dark"] .rov-warn { background: #3a2a10; border-color: #8a5a00; }
 [data-theme="dark"] .rov-pos, [data-theme="dark"] .rov-delta--good { color: #81c784; }
 [data-theme="dark"] .rov-neg, [data-theme="dark"] .rov-delta--bad { color: #ef9a9a; }
+
+/* ===== דוחות — שלב ב׳: מחירים, תזרימים, שבוע (גרסה 654) ===== */
+.rov-price { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--border, #eee); }
+.rov-badge--good { background: #e8f5e9; color: #1b5e20; }
+.rov-warn--cold { background: #e3f2fd; border-color: #90caf9; }
+.rov-cell-name { white-space: normal !important; overflow-wrap: anywhere; word-break: normal; min-width: 90px; }
+[data-theme="dark"] .rov-warn--cold { background: #102a3a; border-color: #2a5d80; }
+[data-theme="dark"] .rov-badge--good { background: #1f3a24; color: #a5d6a7; }
