@@ -1,4 +1,4 @@
-import { escapeHtml, showToast, todayISO } from '../utils.js?v=660';
+import { escapeHtml, showToast, todayISO } from '../utils.js?v=661';
 import {
   FINANCE_CATEGORIES,
   FINANCE_CATEGORY_LABELS,
@@ -7,7 +7,7 @@ import {
   FINANCE_SOURCES,
   listFinanceAccountMap,
   requireManualPeriod,
-} from '../finance-db.js?v=660';
+} from '../finance-db.js?v=661';
 import {
   FINANCE_COLUMN_ROLES,
   FINANCE_COLUMN_ROLE_LABELS,
@@ -21,10 +21,10 @@ import {
   uniqueAccountsFromLines,
   mappingHasRequiredRoles,
   commitFinanceImport,
-} from '../finance-import.js?v=660';
+} from '../finance-import.js?v=661';
 import {
   loadMonthlyProfitability, PROFIT_EXPENSE_ORDER, expenseCategoryLabel, MATERIALS_GAP_ALERT_PCT,
-} from '../finance-profit.js?v=660';
+} from '../finance-profit.js?v=661';
 
 export function financeMeta() {
   return { title: 'כספים', subtitle: 'רווחיות חודשית · דוחות חשבשבת' };
