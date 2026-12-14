@@ -7,7 +7,7 @@
  */
 import {
   db, buildProductsCatalogLayout, getCategoryGroups, getCategories, getProducts,
-} from './db.js?v=645';
+} from './db.js?v=646';
 
 const normName = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('he');
 const BIG = 1e9;
