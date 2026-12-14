@@ -10,8 +10,8 @@ import {
   getProducts,
   getCategories,
   isWasteProductionEntry,
-} from './db.js?v=653';
-import { buildTraceGraph } from './trace-chain.js?v=653';
+} from './db.js?v=654';
+import { buildTraceGraph } from './trace-chain.js?v=654';
 
 function norm(s) {
   return String(s || '').trim().toLocaleLowerCase('he');

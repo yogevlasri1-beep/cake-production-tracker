@@ -4,7 +4,7 @@
  * המספרים זהים למסך הבית: שווי = כל הייצור לפי מחיר ללקוח; עלות = מה שמוגדר במוצר;
  * מוצר בלי עלות נספר בשווי אבל לא בעלות — ולכן מסומן באזהרה.
  */
-import { computeProductProfitability, mapGetById } from './calc.js?v=653';
+import { computeProductProfitability, mapGetById } from './calc.js?v=654';
 
 const HE_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
@@ -76,7 +76,7 @@ export function overviewPeriodRange(key, today, { from = '', to = '' } = {}) {
     const dow = new Date(Date.UTC(t.y, t.m - 1, t.d)).getUTCDay();
     const start = addDays(today, -dow);
     return {
-      key, from: start, to: today, label: `השבוע (${shortDate(start)}–${shortDate(today)})`,
+      key, from: start, to: today, label: `השבוע (${shortDate(start)} עד ${shortDate(today)})`,
       prevFrom: addDays(start, -7), prevTo: addDays(today, -7), prevLabel: 'אותם ימים בשבוע שעבר',
     };
   }
@@ -93,7 +93,7 @@ export function overviewPeriodRange(key, today, { from = '', to = '' } = {}) {
     const len = dayCount(from, to);
     const prevTo = addDays(from, -1);
     return {
-      key, from, to, label: `${shortDate(from)}–${shortDate(to)}`,
+      key, from, to, label: `${shortDate(from)} עד ${shortDate(to)}`,
       prevFrom: addDays(prevTo, -(len - 1)), prevTo, prevLabel: `${len} הימים שלפני`,
     };
   }
@@ -210,4 +210,200 @@ export function sortProfitRows(rows, by = 'profit') {
     value: (r) => r.value,
   }[by] || ((r) => r.profit);
   return [...(rows || [])].sort((a, b) => (key(b) - key(a)) || String(a.name).localeCompare(String(b.name), 'he'));
+}
+
+/* ───────────── שלב ב׳ (מגרסה 654) ───────────── */
+
+/** שינוי מחיר אמיתי בין שתי חשבוניות רצופות כמעט אף פעם לא גדול מזה. מעבר לזה = טעות/יחידה אחרת. */
+export const PRICE_MAX_STEP = 1.67;
+
+function historyDate(row) {
+  return String(row?.effectiveDate || row?.createdAt || '').slice(0, 10);
+}
+
+function within(a, b) {
+  const r = a / b;
+  return r <= PRICE_MAX_STEP && r >= 1 / PRICE_MAX_STEP;
+}
+
+/**
+ * מחיר לק״ג מתוך רשומת היסטוריה. בהיסטוריה יש גם מחירי ק״ג וגם מחירי שק/אריזה —
+ * מחיר שגדול בהרבה ממחיר ק״ג סביר (לפי המחיר הנוכחי) נחשב מחיר אריזה ומחולק במשקל שלה.
+ */
+export function historyPricePerKg(price, material) {
+  const p = Number(price);
+  const pkgKg = Number(material?.packageWeightGrams) > 0 ? Number(material.packageWeightGrams) / 1000 : null;
+  if (!(p > 0)) return null;
+  if (!pkgKg || pkgKg <= 1.5) return { value: p, perKg: !!pkgKg && pkgKg === 1 };
+  const nowPerKg = Number(material?.unitPrice) > 0 ? Number(material.unitPrice) / pkgKg : null;
+  const looksLikePackage = nowPerKg ? p > nowPerKg * pkgKg * 0.4 : p > 20;
+  return { value: looksLikePackage ? p / pkgKg : p, perKg: true };
+}
+
+/**
+ * שינויי מחיר בטווח, לק״ג. עוברים על ההיסטוריה לפי הסדר: מחיר שקופץ יותר מפי 1.67
+ * מהמחיר הקודם לא נספר (כנראה טעות) — אלא אם המחיר שאחריו מאשר אותו (מעבר אמיתי לרמה אחרת).
+ * מחזיר { changes, suspicious }: שינויים אמיתיים, ומחירים חשודים שכדאי לבדוק.
+ */
+export function priceChangesInRange(history, materials, from, to) {
+  const matById = new Map((materials || []).map((m) => [Number(m.id), m]));
+  const byMat = new Map();
+  for (const row of history || []) {
+    const id = Number(row?.rawMaterialId);
+    const date = historyDate(row);
+    if (!id || !date || date > to) continue;
+    const norm = historyPricePerKg(row?.price, matById.get(id));
+    if (!norm) continue;
+    if (!byMat.has(id)) byMat.set(id, []);
+    byMat.get(id).push({ date, price: norm.value, perKg: norm.perKg, raw: Number(row.price), at: String(row.createdAt || '') });
+  }
+  const changes = [];
+  const suspicious = [];
+  for (const [id, rows] of byMat) {
+    rows.sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at));
+    const accepted = [];
+    let pending = null;
+    const rejected = [];
+    for (const row of rows) {
+      const ref = accepted[accepted.length - 1];
+      if (!ref || within(row.price, ref.price)) {
+        accepted.push(row);
+        pending = null;
+      } else if (pending && within(row.price, pending.price)) {
+        // שני מחירים רצופים מסכימים — עוברים לרמה החדשה, בלי לספור את הקפיצה כהתייקרות
+        accepted.push({ ...pending, rebase: true }, row);
+        rejected.splice(rejected.indexOf(pending), 1);
+        pending = null;
+      } else {
+        pending = row;
+        rejected.push(row);
+      }
+    }
+    const mat = matById.get(id);
+    const name = mat?.name || `חומר #${id}`;
+    const badInRange = rejected.filter((r) => r.date >= from);
+    if (badInRange.length) {
+      suspicious.push({ rawMaterialId: id, name, prices: badInRange.map((r) => ({ date: r.date, price: r.raw })) });
+    }
+    const current = accepted[accepted.length - 1];
+    if (!current || current.date < from) continue;
+    const lastRebase = accepted.map((r, i) => (r.rebase ? i : -1)).filter((i) => i >= 0).pop();
+    const startIdx = lastRebase != null && lastRebase >= 0 ? lastRebase : 0;
+    const usable = accepted.slice(startIdx);
+    const before = usable.filter((r) => r.date < from);
+    const base = before.length ? before[before.length - 1] : (usable.length > 1 ? usable[0] : null);
+    if (!base || base === current || Math.abs(current.price - base.price) < 0.005) continue;
+    changes.push({
+      rawMaterialId: id,
+      name,
+      oldPrice: round(base.price, 2),
+      newPrice: round(current.price, 2),
+      perKg: current.perKg,
+      oldDate: base.date,
+      newDate: current.date,
+      changePct: round(((current.price - base.price) / base.price) * 100, 1),
+    });
+  }
+  changes.sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct));
+  return { changes, suspicious };
+}
+
+/** השפעה בשקלים לחודש: ק״ג שנצרכו ב-30 יום × ההפרש לק״ג. רק כשהמחיר הוא לק״ג. */
+export function monthlyPriceImpact(change, usageKg) {
+  const kg = Number(usageKg);
+  if (!(kg > 0) || !change?.perKg) return null;
+  return round((change.newPrice - change.oldPrice) * kg);
+}
+
+function median(nums) {
+  const arr = nums.filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+  if (!arr.length) return null;
+  const mid = Math.floor(arr.length / 2);
+  return arr.length % 2 ? arr[mid] : (arr[mid - 1] + arr[mid]) / 2;
+}
+
+/**
+ * זמני תזרימים: אצוות שהסתיימו בטווח, לפי תזרים — כמה, זמן רגיל (חציון — לא מושפע מאצווה
+ * שנשכחה פתוחה), והאחרונה. durationOf מקבל אצווה ומחזיר מילישניות.
+ */
+export function flowDurations(runs, from, to, durationOf) {
+  const groups = new Map();
+  for (const run of runs || []) {
+    if (!run || run.status !== 'completed' || !run.completedAt) continue;
+    const day = String(run.completedAt).slice(0, 10);
+    if (day < from || day > to) continue;
+    const ms = durationOf(run);
+    if (!(ms > 0)) continue;
+    const name = String(run.flowName || '').trim() || 'תזרים בלי שם';
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push({ run, ms, at: String(run.completedAt) });
+  }
+  return [...groups.entries()].map(([name, list]) => {
+    list.sort((a, b) => a.at.localeCompare(b.at));
+    const usual = median(list.map((x) => x.ms));
+    const last = list[list.length - 1];
+    return {
+      name,
+      count: list.length,
+      usualMs: usual,
+      lastMs: last.ms,
+      lastBatch: last.run.processBatchCode || last.run.batchNumber || '',
+      slower: list.length >= 3 && usual > 0 && last.ms > usual * 1.3,
+      isProcess: last.run.flowKind === 'process',
+    };
+  }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'he'));
+}
+
+/**
+ * השבוע מול הרגיל (ומול תוכנית אם נרשמה): לכל מוצר — כמה יוצר השבוע, ממוצע 8 השבועות
+ * הקודמים, וכמה תוכנן. weekStart = יום ראשון.
+ */
+export function weekVsUsual(entries, productMap, weekStart, upTo, planItems = [], weeks = 8) {
+  const weekEnd = addDays(weekStart, 6);
+  const end = upTo && upTo < weekEnd ? upTo : weekEnd;
+  const histFrom = addDays(weekStart, -7 * weeks);
+  const plan = new Map((planItems || []).map((i) => [Number(i.productId), Number(i.plannedPortions) || 0]));
+  const rows = new Map();
+  const row = (pid) => {
+    if (!rows.has(pid)) {
+      const product = mapGetById(productMap, pid);
+      rows.set(pid, { productId: pid, name: product?.name || `#${pid}`, week: 0, hist: 0, weeksActive: new Set(), plan: plan.get(pid) || 0 });
+    }
+    return rows.get(pid);
+  };
+  for (const e of entries || []) {
+    const d = String(e?.date || '').slice(0, 10);
+    const pid = Number(e?.productId);
+    const qty = Number(e?.quantity) || 0;
+    if (!pid || !d || e?.isWaste) continue;
+    if (d >= weekStart && d <= end) row(pid).week += qty;
+    else if (d >= histFrom && d < weekStart) {
+      const r = row(pid);
+      r.hist += qty;
+      const idx = Math.floor(dayCount(histFrom, d) / 7.0001);
+      r.weeksActive.add(idx);
+    }
+  }
+  for (const pid of plan.keys()) row(pid);
+  // שבוע עבודה ≈ 5 ימים (א׳–ה׳). באמצע השבוע משווים למה שצפוי עד עכשיו, לא לשבוע שלם.
+  const elapsed = Math.min(5, dayCount(weekStart, end));
+  const share = elapsed / 5;
+  const out = [...rows.values()].map((r) => {
+    const usual = round(r.hist / weeks, 1);
+    const expected = round(usual * share, 1);
+    const regular = r.weeksActive.size >= Math.ceil(weeks / 2);
+    let flag = '';
+    if (r.plan > 0) flag = r.week >= r.plan ? 'plan-ok' : 'plan-short';
+    else if (regular && r.week === 0 && elapsed >= 3) flag = 'missing';
+    else if (expected > 0 && r.week > expected * 1.25) flag = 'up';
+    else if (expected > 0 && r.week > 0 && r.week < expected * 0.75) flag = 'down';
+    return {
+      productId: r.productId, name: r.name, week: round(r.week, 1), usual, expected, plan: r.plan, regular, flag,
+    };
+  }).filter((r) => r.week > 0 || r.plan > 0 || r.regular);
+  return {
+    weekStart, end, fullWeek: end === weekEnd, elapsedDays: elapsed,
+    hasPlan: plan.size > 0,
+    rows: out.sort((a, b) => (b.week - a.week) || (b.usual - a.usual)),
+  };
 }

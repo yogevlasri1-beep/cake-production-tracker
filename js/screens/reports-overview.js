@@ -2,15 +2,19 @@
  * עמדת דוחות — שלב א׳ (מגרסה 652): 📊 תמונת מצב · 🏆 רווחיות מוצרים · 📈 מגמה של 12 חודשים.
  * קריאה בלבד: לא כותב שום דבר לדאטה.
  */
-import { getCategories, getProducts, getEntriesInRange } from '../db.js?v=653';
-import { buildProductMap } from '../calc.js?v=653';
-import { escapeHtml, formatMoney, formatDecimal, todayISO } from '../utils.js?v=653';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=653';
-import { printReportElement } from '../report-page-export.js?v=653';
+import { db, getCategories, getProducts, getEntriesInRange } from '../db.js?v=654';
+import { computeHomeMaterialUsage } from '../kitchen-db.js?v=654';
+import { findStaleOpenRuns } from '../calc.js?v=654';
+import { listExpiryNotices } from '../process-materials.js?v=654';
+import { buildProductMap } from '../calc.js?v=654';
+import { escapeHtml, formatMoney, formatDecimal, todayISO, runDurationMs, formatDuration, weekStartISO } from '../utils.js?v=654';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=654';
+import { printReportElement } from '../report-page-export.js?v=654';
 import {
   OVERVIEW_PERIODS, overviewPeriodRange, entriesInRange, summarizePeriod, changePct,
   lastMonths, monthlyTrend, sortProfitRows, shortMonth, monthLabel,
-} from '../report-overview.js?v=653';
+  addDays, priceChangesInRange, monthlyPriceImpact, flowDurations, weekVsUsual,
+} from '../report-overview.js?v=654';
 
 const STATUS_LABELS = {
   low: 'רווח נמוך',
@@ -224,6 +228,180 @@ function trendHTML(trend, categories, state) {
       <p class="rov-hint">⚠️ ליד חודש = מוצרים בלי עלות באותו חודש, ולכן האחוז שם גבוה מהאמת.</p>` : '<p class="rov-empty">אין ייצור ב-12 החודשים האחרונים בקטגוריה הזו.</p>'}`;
 }
 
+/* ───────────── שלב ב׳ ───────────── */
+
+function shortDay(iso) {
+  const [, m, d] = String(iso).split('-').map(Number);
+  return m && d ? `${d}.${m}` : String(iso);
+}
+
+async function loadPriceReport(range, today) {
+  const to = range.to > today ? today : range.to;
+  const windowFrom = [range.from, addDays(to, -89)].sort()[0];
+  const [history, materials, recipeIngs, recipes, comps, products] = await Promise.all([
+    db.rawMaterialPriceHistory.toArray(),
+    db.rawMaterials.toArray(),
+    db.recipeIngredients.toArray(),
+    db.recipes.toArray(),
+    db.productRecipeComponents ? db.productRecipeComponents.toArray() : [],
+    db.products.toArray(),
+  ]);
+  const { changes, suspicious } = priceChangesInRange(history, materials, windowFrom, to);
+  let usage = new Map();
+  if (changes.length) {
+    try {
+      const u = await computeHomeMaterialUsage({ from: addDays(to, -29), to });
+      usage = new Map((u.items || [])
+        .filter((i) => i.rawMaterialId && i.unitKind === 'kg')
+        .map((i) => [Number(i.rawMaterialId), Number(i.totalQty) || 0]));
+    } catch (err) {
+      console.warn('material usage', err);
+    }
+  }
+  const recipeName = new Map(recipes.map((r) => [Number(r.id), r.name]));
+  const productName = new Map(products.map((p) => [Number(p.id), p.name]));
+  for (const c of changes) {
+    const recipeIds = [...new Set(recipeIngs.filter((i) => Number(i.rawMaterialId) === c.rawMaterialId).map((i) => Number(i.recipeId)))];
+    c.recipes = recipeIds.map((id) => recipeName.get(id)).filter(Boolean);
+    c.products = [...new Set(comps.filter((x) => recipeIds.includes(Number(x.recipeId))).map((x) => productName.get(Number(x.productId))).filter(Boolean))];
+    c.usageKg = usage.get(c.rawMaterialId) || 0;
+    c.impact = monthlyPriceImpact(c, c.usageKg);
+  }
+  changes.sort((a, b) => Math.abs(b.impact || 0) - Math.abs(a.impact || 0) || Math.abs(b.changePct) - Math.abs(a.changePct));
+  return { changes, suspicious, windowFrom, to, extended: windowFrom < range.from };
+}
+
+function suspiciousHTML(list) {
+  if (!list?.length) return '';
+  return `
+    <div class="rov-warn">
+      <div class="rov-warn-title">🔎 מחירים לא הגיוניים — כדאי לבדוק (לא נספרו)</div>
+      <ul>${list.slice(0, 6).map((x) => `<li><strong>${escapeHtml(x.name)}</strong>: ${x.prices.map((p) => `${money2(p.price)} (${shortDay(p.date)})`).join(', ')}</li>`).join('')}</ul>
+      <p class="rov-hint" style="margin:0">קפיצה חדה מול המחיר הקודם — כנראה מחיר של כמה שקים, יחידה אחרת או טעות בסריקה. מתקנים במחסן ← החומר ← היסטוריית מחירים.</p>
+    </div>`;
+}
+
+function money2(n) {
+  return formatMoney(Math.round((Number(n) || 0) * 100) / 100);
+}
+
+function priceReportHTML(data) {
+  const { changes } = data;
+  const header = `<p class="rov-compare">מ־${shortDay(data.windowFrom)} עד ${shortDay(data.to)}${data.extended ? ' (תמיד לפחות 3 חודשים אחורה)' : ''} · ההשפעה לפי מה שנצרך ב-30 הימים האחרונים</p>`;
+  if (!changes.length) return `${header}<p class="rov-empty">לא השתנו מחירים בתקופה. מחירים מתעדכנים מסריקת חשבוניות ומהמחסן.</p>${suspiciousHTML(data.suspicious)}`;
+  const ups = changes.filter((c) => c.changePct > 0);
+  const totalImpact = changes.reduce((sum, c) => sum + (c.impact || 0), 0);
+  const rows = changes.slice(0, 15).map((c) => {
+    const up = c.changePct > 0;
+    const affects = c.products.length ? c.products : c.recipes;
+    return `
+      <li class="rov-price">
+        <div class="rov-price-main">
+          <div class="rov-rank-name">${escapeHtml(c.name)} <span class="rov-badge ${up ? 'rov-badge--loss' : 'rov-badge--good'}">${up ? '▲' : '▼'} ${Math.abs(c.changePct)}%</span></div>
+          <div class="rov-rank-meta">${money2(c.oldPrice)} ← ${money2(c.newPrice)}${c.perKg ? ' לק״ג' : ''} (${shortDay(c.oldDate)} ← ${shortDay(c.newDate)})${c.usageKg ? ` · נצרך ${formatDecimal(Math.round(c.usageKg))} ק״ג בחודש` : ''}</div>
+          ${affects.length ? `<div class="rov-rank-meta">משפיע על: ${affects.slice(0, 3).map(escapeHtml).join(', ')}${affects.length > 3 ? ` ועוד ${affects.length - 3}` : ''}</div>` : ''}
+        </div>
+        <div class="rov-rank-profit">
+          ${c.impact != null ? `<strong class="${c.impact > 0 ? 'rov-neg' : 'rov-pos'}">${c.impact > 0 ? '+' : ''}${money(c.impact)}</strong><span>לחודש</span>` : '<span>—</span>'}
+        </div>
+      </li>`;
+  }).join('');
+  return `
+    ${header}
+    <p class="rov-line">${changes.length} חומרים שינו מחיר · ${ups.length} התייקרו${Math.round(totalImpact) ? ` · השפעה כוללת לפי הצריכה: <strong class="${totalImpact > 0 ? 'rov-neg' : 'rov-pos'}">${totalImpact > 0 ? '+' : '−'}${money(Math.abs(totalImpact))} בחודש</strong>` : ''}</p>
+    <ol class="rov-ranking">${rows}</ol>
+    ${changes.length > 15 ? `<p class="rov-hint">מוצגים 15 מתוך ${changes.length}.</p>` : ''}
+    ${suspiciousHTML(data.suspicious)}
+    <p class="rov-hint">המחירים מושווים לק״ג (מחיר שק מחולק במשקל השק). כדי שהעלות של המוצרים תתעדכן, פותחים את המוצר ← «סנכרן עלות».</p>`;
+}
+
+async function loadFlowsReport(range, today) {
+  const runs = await db.productionRuns.toArray();
+  const to = range.to > today ? today : range.to;
+  const durations = flowDurations(runs, range.from, to, runDurationMs);
+  const stale = findStaleOpenRuns(runs);
+  let expiry = [];
+  try { expiry = await listExpiryNotices(today); } catch { /* */ }
+  return { durations, stale, expiry };
+}
+
+function flowsReportHTML(data) {
+  const { durations, stale, expiry } = data;
+  const staleHTML = stale.length ? `
+    <div class="rov-warn">
+      <div class="rov-warn-title">⏳ ${stale.length} אצוות פתוחות יותר מדי זמן</div>
+      <ul>${stale.slice(0, 8).map((s) => `<li><strong>${escapeHtml(s.run.flowName || 'תזרים')}</strong> · ${escapeHtml(s.run.processBatchCode || s.run.batchNumber || '')} · פתוחה ${s.days} ימים${s.isProcess ? ' (חומר בלי משקל)' : ''}</li>`).join('')}</ul>
+      <p class="rov-hint" style="margin:0">אם הן כבר הסתיימו — סוגרים אותן בתזרים, אחרת הזמנים והעלויות לא מדויקים.</p>
+    </div>` : '<p class="rov-ok">✓ אין אצוות שנשכחו פתוחות</p>';
+  const expiryHTML = expiry.length ? `
+    <div class="rov-warn rov-warn--cold">
+      <div class="rov-warn-title">🧊 חומרים במקרר שעומדים לפוג</div>
+      <ul>${expiry.slice(0, 6).map((n) => `<li><strong>${escapeHtml(n.name)}</strong> ${escapeHtml(n.code || '')} · ${n.status === 'expired' ? 'פג תוקף' : n.status === 'today' ? 'תוקף היום' : 'תוקף מחר'}${n.remainingKg != null ? ` · נשאר ${formatDecimal(n.remainingKg)} ק״ג` : ''}</li>`).join('')}</ul>
+    </div>` : '';
+  const table = durations.length ? `
+    <div class="report-table-wrap">
+      <table class="report-table rov-table">
+        <thead><tr><th>תזרים</th><th>אצוות</th><th>זמן רגיל</th><th>אחרונה</th></tr></thead>
+        <tbody>${durations.map((d) => `
+          <tr>
+            <td class="rov-cell-name">${d.isProcess ? '🥣 ' : ''}${escapeHtml(d.name)}</td>
+            <td>${d.count}</td>
+            <td>${escapeHtml(formatDuration(d.usualMs))}</td>
+            <td class="${d.slower ? 'rov-neg' : ''}">${escapeHtml(formatDuration(d.lastMs))}${d.slower ? ' 🐢' : ''}</td>
+          </tr>`).join('')}</tbody>
+      </table>
+    </div>
+    <p class="rov-hint">«זמן רגיל» = האמצע של כל האצוות בתקופה (אצווה שנשכחה פתוחה לא מקלקלת אותו). 🐢 = האחרונה איטית ביותר מ-30% מהרגיל.</p>`
+    : '<p class="rov-empty">לא הסתיימו אצוות בתקופה.</p>';
+  return `${staleHTML}${expiryHTML}${table}`;
+}
+
+async function loadWeekReport(entries, productMap, range, today) {
+  const anchor = range.to > today ? today : range.to;
+  const weekStart = weekStartISO(anchor);
+  // קריאה בלבד — לא יוצרים תוכנית אם אין
+  const plan = await db.weeklyProductionPlans.where('weekStart').equals(weekStart).first();
+  const items = plan ? await db.weeklyProductionPlanItems.where('planId').equals(plan.id).toArray() : [];
+  return weekVsUsual(entries, productMap, weekStart, anchor, items.filter((i) => Number(i.plannedPortions) > 0));
+}
+
+const WEEK_FLAGS = {
+  'plan-ok': ['✓ עמד בתוכנית', 'good'],
+  'plan-short': ['מתחת לתוכנית', 'low'],
+  missing: ['לא יוצר השבוע', 'loss'],
+  up: ['▲ יותר מהרגיל', 'good'],
+  down: ['▼ פחות מהרגיל', 'low'],
+};
+
+function weekReportHTML(data) {
+  const { rows } = data;
+  const head = `<p class="rov-compare">שבוע ${shortDay(data.weekStart)} עד ${shortDay(addDays(data.weekStart, 6))}${data.fullWeek ? '' : ` · עד ${shortDay(data.end)} (באמצע השבוע משווים למה שצפוי עד עכשיו)`} · «רגיל» = ממוצע 8 השבועות הקודמים</p>`;
+  const planNote = data.hasPlan ? '' : '<p class="rov-hint">💡 לא נרשמה תוכנית לשבוע הזה. כשרושמים כמויות ב«מנהל ← תוכנית שבועית», תופיע כאן גם עמודת תוכנית.</p>';
+  if (!rows.length) return `${head}<p class="rov-empty">אין ייצור השבוע וגם לא ב-8 השבועות הקודמים.</p>${planNote}`;
+  const flagged = rows.filter((r) => r.flag && r.flag !== 'plan-ok');
+  return `
+    ${head}
+    ${flagged.length ? `<p class="rov-line">${flagged.length} מוצרים שונים מהרגיל${rows.some((r) => r.flag === 'missing') ? ` · <strong class="rov-neg">${rows.filter((r) => r.flag === 'missing').length} מוצרים קבועים עוד לא יוצרו</strong>` : ''}</p>` : '<p class="rov-ok">✓ השבוע דומה לרגיל</p>'}
+    <div class="report-table-wrap">
+      <table class="report-table rov-table">
+        <thead><tr><th>מוצר</th>${data.hasPlan ? '<th>תוכנית</th>' : ''}<th>השבוע</th><th>רגיל</th><th></th></tr></thead>
+        <tbody>${rows.slice(0, 25).map((r) => {
+    const f = WEEK_FLAGS[r.flag];
+    return `
+          <tr>
+            <td class="rov-cell-name">${escapeHtml(r.name)}</td>
+            ${data.hasPlan ? `<td>${r.plan ? formatDecimal(r.plan) : '—'}</td>` : ''}
+            <td><strong>${formatDecimal(r.week)}</strong></td>
+            <td>${r.usual ? formatDecimal(r.usual) : '—'}</td>
+            <td>${f ? `<span class="rov-badge rov-badge--${f[1]}">${f[0]}</span>` : ''}</td>
+          </tr>`;
+  }).join('')}</tbody>
+      </table>
+    </div>
+    ${rows.length > 25 ? `<p class="rov-hint">מוצגים 25 מתוך ${rows.length}.</p>` : ''}
+    ${planNote}`;
+}
+
 export async function renderReportsOverviewHTML(container) {
   const state = stateOf(container);
   const today = todayISO();
@@ -240,6 +418,16 @@ export async function renderReportsOverviewHTML(container) {
   const cur = summarizePeriod(entriesInRange(entries, range.from, range.to), productMap);
   const prev = summarizePeriod(entriesInRange(entries, range.prevFrom, range.prevTo), productMap);
   const trend = monthlyTrend(entries, productMap, months, { categoryId: state.trendCat || null });
+  const safe = (promise, label) => promise.catch((err) => {
+    console.warn(label, err);
+    return null;
+  });
+  const [priceData, flowsData, weekData] = await Promise.all([
+    safe(loadPriceReport(range, today), 'price report'),
+    safe(loadFlowsReport(range, today), 'flows report'),
+    safe(loadWeekReport(entries, productMap, range, today), 'week report'),
+  ]);
+  const failed = '<p class="rov-empty">הדוח לא נטען. נסה לרענן.</p>';
   // רק קטגוריות שהיה בהן ייצור ב-12 החודשים
   const activeCatIds = new Set();
   for (const e of entriesInRange(entries, `${months[0]}-01`, today)) {
@@ -272,6 +460,18 @@ export async function renderReportsOverviewHTML(container) {
         <div class="card rov-card">
           <div class="card-title">📈 מגמה — 12 חודשים</div>
           ${trendHTML(trend, usedCats, state)}
+        </div>
+        <div class="card rov-card">
+          <div class="card-title">💰 מחירי חומרי גלם</div>
+          ${priceData ? priceReportHTML(priceData) : failed}
+        </div>
+        <div class="card rov-card">
+          <div class="card-title">⏱ תזרימים וזמנים</div>
+          ${flowsData ? flowsReportHTML(flowsData) : failed}
+        </div>
+        <div class="card rov-card">
+          <div class="card-title">📋 השבוע מול תוכנית / מול הרגיל</div>
+          ${weekData ? weekReportHTML(weekData) : failed}
         </div>
       </div>
     </div>`;
@@ -312,7 +512,7 @@ export function bindReportsOverview(container, rerender) {
     printReportElement(root.querySelector('#rov-print-area'));
   });
   root.querySelector('#rov-open-products')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=653');
+    const { navigate } = await import('../app.js?v=654');
     navigate('products');
   });
 }
