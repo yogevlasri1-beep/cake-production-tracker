@@ -1,6 +1,7 @@
 import {
   getSupplierCategories, getSuppliers, addSupplierCategory, updateSupplierCategory, deleteSupplierCategory,
   addSupplier, updateSupplier, deleteSupplier, mergeSuppliers,
+  listItemsWithoutSupplier, assignMaterialSupplier, assignLotSupplier,
   getRawMaterials, addRawMaterial, updateRawMaterial, deleteRawMaterial, findRawMaterialsByName, findRawMaterialsByBarcode,
   findRawMaterialBySupplierAndName,
   computeHomeMaterialUsage, formatMaterialUsageQty, formatKgWeight,
@@ -45,26 +46,26 @@ import {
   findRawMaterialsByAlias,
   normalizeMaterialKey,
   deletePriceHistoryEntry,
-} from '../kitchen-db.js?v=659';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=659';
-import { sanitizeProductId } from '../validators.js?v=659';
+} from '../kitchen-db.js?v=660';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=660';
+import { sanitizeProductId } from '../validators.js?v=660';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=659';
+} from '../supplier-import.js?v=660';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=659';
-import { openModal, closeModal } from '../modal.js?v=659';
-import { findDuplicateSupplierPairs } from '../invoice-match.js?v=659';
-import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=659';
-import { requestAutoBackupNow } from '../backup-service.js?v=659';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=659';
-import { openBarcodeScanner } from '../barcode-scan.js?v=659';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=659';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=659';
+} from '../utils.js?v=660';
+import { openModal, closeModal } from '../modal.js?v=660';
+import { findDuplicateSupplierPairs, suggestSupplierMatches } from '../invoice-match.js?v=660';
+import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=660';
+import { requestAutoBackupNow } from '../backup-service.js?v=660';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=660';
+import { openBarcodeScanner } from '../barcode-scan.js?v=660';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=660';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=660';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -72,7 +73,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=659';
+} from '../order-reminder.js?v=660';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 const PENDING_MATERIAL_KEY = 'yitzurOpenSupplierMaterial';
@@ -162,7 +163,7 @@ export function initSuppliersSubNav() {
   });
   document.querySelectorAll('.suppliers-nav-btn[data-supplier-sheet]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openSupplierSheet } = await import('./supplier-sheet.js?v=659');
+      const { openSupplierSheet } = await import('./supplier-sheet.js?v=660');
       openSupplierSheet();
     });
   });
@@ -243,7 +244,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=659');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=660');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -2022,7 +2023,9 @@ async function renderBrowseTab(body, container) {
 async function fillSupplierCleanup(container) {
   const slot = document.getElementById('supplier-cleanup-slot');
   if (!slot) return;
-  const [suppliers, allCross, mats] = await Promise.all([getSuppliers(), listCrossSupplierScanLines(), getRawMaterials()]);
+  const [suppliers, allCross, mats, orphans] = await Promise.all([
+    getSuppliers(), listCrossSupplierScanLines(), getRawMaterials(), listItemsWithoutSupplier(),
+  ]);
   const pairs = findDuplicateSupplierPairs(suppliers);
   // שורה בין שני ספקים שהם בעצם אותו ספק — המיזוג מסדר אותה; לא מציעים «העבר» לפניו (אחרת תיפתח שורה כפולה)
   const samePair = (x, y) => pairs.some((p) => (String(p.keep.id) === String(x) && String(p.drop.id) === String(y))
@@ -2031,10 +2034,44 @@ async function fillSupplierCleanup(container) {
     const from = mats.find((m) => String(m.id) === String(c.material.id))?.supplierId;
     return !samePair(from, c.toSupplier.id);
   });
-  if (!pairs.length && !cross.length) {
+  if (!pairs.length && !cross.length && !orphans.materials.length && !orphans.lots.length) {
     slot.innerHTML = '';
     return;
   }
+  const supOptions = (selected) => `<option value="">— בחר ספק —</option>${[...suppliers]
+    .sort((x, y) => String(x.name).localeCompare(String(y.name), 'he'))
+    .map((x) => `<option value="${x.id}"${String(x.id) === String(selected ?? '') ? ' selected' : ''}>${escapeHtml(x.name)}</option>`).join('')}`;
+  const lotSuggestion = (name) => suggestSupplierMatches(name, suppliers, { limit: 1 })[0]?.supplier?.id ?? null;
+  const loose = orphans.materials.filter((m) => !m.dangling);
+  const orphanMatRows = (list) => list.map((m) => `
+        <div class="sup-orphan-row">
+          <div><strong>${escapeHtml(m.name)}</strong> <span class="form-hint">${m.dangling ? '· הספק שלו נמחק' : '· יש מחיר, אין ספק'}</span></div>
+          <div class="sup-orphan-pick">
+            <select class="orphan-mat-sup" data-id="${m.id}">${supOptions(m.suggestedSupplierId)}</select>
+            <button type="button" class="btn btn-primary btn-sm orphan-mat-go" data-id="${m.id}">שייך</button>
+          </div>
+        </div>`).join('');
+  // מה שחייב טיפול נספר; «יש מחיר בלי ספק» — מקופל ולא נספר
+  const orphanCount = orphans.materials.length - loose.length + orphans.lots.length;
+  const orphanHTML = (orphanCount || loose.length) ? `
+      <div class="sup-cleanup-block">
+        <div class="sup-cleanup-title">🏷 חומרים ואצוות בלי ספק (${orphanCount})</div>
+        ${orphanMatRows(orphans.materials.filter((m) => m.dangling))}
+        ${orphans.lots.map((l) => `
+        <div class="sup-orphan-row">
+          <div><strong>אצווה במלאי${l.lotCode ? ` ${escapeHtml(l.lotCode)}` : ''}</strong> <span class="form-hint">· הספק «${escapeHtml(l.supplierName || '—')}» לא קיים ברשימה</span></div>
+          <div class="sup-orphan-pick">
+            <select class="orphan-lot-sup" data-id="${l.id}">${supOptions(lotSuggestion(l.supplierName))}</select>
+            <button type="button" class="btn btn-primary btn-sm orphan-lot-go" data-id="${l.id}">שייך</button>
+          </div>
+        </div>`).join('')}
+        ${loose.length ? `
+        <details class="sup-orphan-more">
+          <summary>עוד ${loose.length} חומרים עם מחיר ובלי ספק (לא חובה)</summary>
+          ${orphanMatRows(loose)}
+        </details>` : ''}
+        <p class="form-hint" style="margin:6px 0 0">ספק שלא קיים ברשימה? מוסיפים אותו ב«+» ואז משייכים כאן.</p>
+      </div>` : '';
   const count = (sid) => mats.filter((m) => String(m.supplierId) === String(sid)).length;
   const pairsHTML = pairs.length ? `
       <div class="sup-cleanup-block">
@@ -2062,7 +2099,29 @@ async function fillSupplierCleanup(container) {
         ${cross.length > 1 ? '<button type="button" class="btn btn-primary btn-sm" id="scan-line-move-all" style="width:100%;margin-top:6px">העבר הכל</button>' : ''}
         <p class="form-hint" style="margin:6px 0 0">כל חומר יקבל שורה אצל הספק של החשבונית, עם המחיר שלו. אחרי ההעברה כדאי להציץ בהיסטוריית המחירים של הספק הקודם — ייתכן שנכנס אליה מחיר מהחשבונית הזו (🗑).</p>
       </div>` : '';
-  slot.innerHTML = `<div class="card sup-cleanup-card"><div class="card-title">🧹 לסדר (${pairs.length + cross.length})</div>${pairsHTML}${crossHTML}</div>`;
+  slot.innerHTML = `<div class="card sup-cleanup-card"><div class="card-title">🧹 לסדר (${pairs.length + cross.length + orphanCount})</div>${pairsHTML}${crossHTML}${orphanHTML}</div>`;
+
+  const bindAssign = (btnSel, selectSel, fn) => {
+    slot.querySelectorAll(btnSel).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (btn.disabled) return;
+        const sid = slot.querySelector(`${selectSel}[data-id="${btn.dataset.id}"]`)?.value;
+        if (!sid) { showToast('בחר ספק'); return; }
+        btn.disabled = true;
+        try {
+          await fn(btn.dataset.id, sid);
+          showToast('שויך ✓');
+          requestAutoBackupNow().catch(() => {});
+          await fillSupplierCleanup(container);
+        } catch (e) {
+          btn.disabled = false;
+          showToast(e.message || 'השיוך נכשל');
+        }
+      });
+    });
+  };
+  bindAssign('.orphan-mat-go', '.orphan-mat-sup', assignMaterialSupplier);
+  bindAssign('.orphan-lot-go', '.orphan-lot-sup', assignLotSupplier);
 
   slot.querySelectorAll('.sup-merge').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -2985,7 +3044,7 @@ async function renderEditTab(body, container, categories, selectedMatCat, select
 
   document.getElementById('material-allergens-btn')?.addEventListener('click', async () => {
     try {
-      (await import('./material-allergens-ui.js?v=659')).openMaterialAllergenReview();
+      (await import('./material-allergens-ui.js?v=660')).openMaterialAllergenReview();
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
@@ -4787,7 +4846,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=659');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=660');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -4809,7 +4868,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=659');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=660');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -4827,7 +4886,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=659');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=660');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -5078,7 +5137,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=659');
+    const inv = await import('../inventory-db.js?v=660');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];
