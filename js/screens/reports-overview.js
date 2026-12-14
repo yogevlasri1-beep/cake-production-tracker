@@ -2,19 +2,19 @@
  * עמדת דוחות — שלב א׳ (מגרסה 652): 📊 תמונת מצב · 🏆 רווחיות מוצרים · 📈 מגמה של 12 חודשים.
  * קריאה בלבד: לא כותב שום דבר לדאטה.
  */
-import { db, getCategories, getProducts, getEntriesInRange } from '../db.js?v=654';
-import { computeHomeMaterialUsage } from '../kitchen-db.js?v=654';
-import { findStaleOpenRuns } from '../calc.js?v=654';
-import { listExpiryNotices } from '../process-materials.js?v=654';
-import { buildProductMap } from '../calc.js?v=654';
-import { escapeHtml, formatMoney, formatDecimal, todayISO, runDurationMs, formatDuration, weekStartISO } from '../utils.js?v=654';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=654';
-import { printReportElement } from '../report-page-export.js?v=654';
+import { db, getCategories, getProducts, getEntriesInRange } from '../db.js?v=655';
+import { computeHomeMaterialUsage } from '../kitchen-db.js?v=655';
+import { findStaleOpenRuns } from '../calc.js?v=655';
+import { listExpiryNotices } from '../process-materials.js?v=655';
+import { buildProductMap } from '../calc.js?v=655';
+import { escapeHtml, formatMoney, formatDecimal, todayISO, runDurationMs, formatDuration, weekStartISO } from '../utils.js?v=655';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=655';
+import { printReportElement } from '../report-page-export.js?v=655';
 import {
   OVERVIEW_PERIODS, overviewPeriodRange, entriesInRange, summarizePeriod, changePct,
   lastMonths, monthlyTrend, sortProfitRows, shortMonth, monthLabel,
   addDays, priceChangesInRange, monthlyPriceImpact, flowDurations, weekVsUsual,
-} from '../report-overview.js?v=654';
+} from '../report-overview.js?v=655';
 
 const STATUS_LABELS = {
   low: 'רווח נמוך',
@@ -150,7 +150,7 @@ function rankingHTML(cur, state) {
           ${r.complete ? `<div class="rov-bar"><span class="${r.profit < 0 ? 'rov-bar--neg' : ''}" style="width:${width}%"></span></div>` : ''}
         </div>
         <div class="rov-rank-profit">
-          <strong class="${r.profit < 0 ? 'rov-neg' : ''}">${r.complete ? money(r.profit) : '—'}</strong>
+          <strong class="${r.profit < 0 ? 'rov-neg' : ''}">${r.complete ? `${r.profit < 0 ? '−' : ''}${money(Math.abs(r.profit))}` : '—'}</strong>
           <span>${r.complete ? pct(r.marginPct) : ''}</span>
         </div>
       </li>`;
@@ -302,7 +302,7 @@ function priceReportHTML(data) {
           ${affects.length ? `<div class="rov-rank-meta">משפיע על: ${affects.slice(0, 3).map(escapeHtml).join(', ')}${affects.length > 3 ? ` ועוד ${affects.length - 3}` : ''}</div>` : ''}
         </div>
         <div class="rov-rank-profit">
-          ${c.impact != null ? `<strong class="${c.impact > 0 ? 'rov-neg' : 'rov-pos'}">${c.impact > 0 ? '+' : ''}${money(c.impact)}</strong><span>לחודש</span>` : '<span>—</span>'}
+          ${c.impact != null ? `<strong class="${c.impact > 0 ? 'rov-neg' : 'rov-pos'}">${c.impact > 0 ? '+' : '−'}${money(Math.abs(c.impact))}</strong><span>לחודש</span>` : '<span>—</span>'}
         </div>
       </li>`;
   }).join('');
@@ -512,7 +512,7 @@ export function bindReportsOverview(container, rerender) {
     printReportElement(root.querySelector('#rov-print-area'));
   });
   root.querySelector('#rov-open-products')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=654');
+    const { navigate } = await import('../app.js?v=655');
     navigate('products');
   });
 }
