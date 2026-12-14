@@ -84,6 +84,8 @@ export const COLLECTION_TABLE = {
   financeAccountMap: 'sync_finance_account_map',
   financeImports: 'sync_finance_imports',
   financeLines: 'sync_finance_lines',
+  invoiceScans: 'sync_invoice_scans',
+  invoiceScanLines: 'sync_invoice_scan_lines',
   settings: 'sync_app_settings',
 };
 
@@ -204,6 +206,8 @@ export const COLLECTION_FKS = {
     fieldId: 'productionMachineFields',
   },
   financeLines: { importId: 'financeImports' },
+  invoiceScans: { supplierId: 'suppliers' },
+  invoiceScanLines: { scanId: 'invoiceScans', materialId: 'rawMaterials' },
   suppliers: { categoryId: 'supplierCategories' },
   rawMaterials: {
     supplierCategoryId: 'supplierCategories',
@@ -350,6 +354,8 @@ export const SYNC_ORDER = [
   'financeAccountMap',
   'financeImports',
   'financeLines',
+  'invoiceScans',
+  'invoiceScanLines',
   'settings',
 ];
 
@@ -456,6 +462,14 @@ export function rowFingerprint(collection, row) {
     case 'financeImports':
       return row.reportType && row.periodStart
         ? `${collection}|${row.reportType}|${row.periodStart}|${row.periodEnd ?? ''}`
+        : '';
+    case 'invoiceScans':
+      return row.scannedAt
+        ? `${collection}|${normName(row.supplierName)}|${String(row.invoiceNumber || '').trim()}|${row.scannedAt}`
+        : '';
+    case 'invoiceScanLines':
+      return row.scanId != null
+        ? `${collection}|${row.scanId}|${row.sortOrder ?? ''}|${n}`
         : '';
     case 'financeLines':
       return row.importId != null && row.accountCode
