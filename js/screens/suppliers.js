@@ -44,24 +44,25 @@ import {
   sanitizeSkuVariants,
   findRawMaterialsByAlias,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=656';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=656';
-import { sanitizeProductId } from '../validators.js?v=656';
+  deletePriceHistoryEntry,
+} from '../kitchen-db.js?v=657';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=657';
+import { sanitizeProductId } from '../validators.js?v=657';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=656';
+} from '../supplier-import.js?v=657';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=656';
-import { openModal, closeModal } from '../modal.js?v=656';
-import { requestAutoBackupNow } from '../backup-service.js?v=656';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=656';
-import { openBarcodeScanner } from '../barcode-scan.js?v=656';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=656';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=656';
+} from '../utils.js?v=657';
+import { openModal, closeModal } from '../modal.js?v=657';
+import { requestAutoBackupNow } from '../backup-service.js?v=657';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=657';
+import { openBarcodeScanner } from '../barcode-scan.js?v=657';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=657';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=657';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -69,7 +70,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=656';
+} from '../order-reminder.js?v=657';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 const PENDING_MATERIAL_KEY = 'yitzurOpenSupplierMaterial';
@@ -159,7 +160,7 @@ export function initSuppliersSubNav() {
   });
   document.querySelectorAll('.suppliers-nav-btn[data-supplier-sheet]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openSupplierSheet } = await import('./supplier-sheet.js?v=656');
+      const { openSupplierSheet } = await import('./supplier-sheet.js?v=657');
       openSupplierSheet();
     });
   });
@@ -240,7 +241,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=656');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=657');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -836,26 +837,14 @@ async function openCatalogMaterialDetailModal(container, catalogItem, categories
       <p class="form-hint">הכוכב קובע איזו שורה נכנסת למתכון. אם מולא מחיר לאחר עיבוד — המתכון מציג אותו, ומחיר הקילו נשאר מחיר הרכישה. «נתק» מוריד כינוי בלי למחוק שורה.</p>
       <div class="material-detail-history">
         <h4 class="material-detail-subtitle">היסטוריית מחירים</h4>
-        ${history.length
-    ? `<table class="price-history-table combined-history-table">
-          <thead><tr><th>תאריך</th><th>ספק</th><th>מחיר</th><th>מחיר/ק"ג</th></tr></thead>
-          <tbody>
-            ${history.map((h, i) => `
-            <tr class="${i === 0 ? 'is-current' : ''}">
-              <td>${formatDate(h.effectiveDate)}</td>
-              <td>${escapeHtml(h.supplierName || '—')}</td>
-              <td><strong>${formatMoney(h.price)}</strong></td>
-              <td>${h.pricePerKg != null ? formatMoney(h.pricePerKg) : '—'}</td>
-            </tr>`).join('')}
-          </tbody>
-        </table>`
-    : '<p class="form-hint">אין היסטוריה</p>'}
+        ${renderCombinedPriceHistoryHTML(history, 'אין היסטוריה')}
       </div>`,
     footerHTML: `<button type="button" class="btn btn-danger btn-sm" id="catalog-delete-material" style="margin-inline-end:auto">🗑 מחק מהמחסן</button>
       <button type="button" class="btn btn-secondary modal-cancel">סגור</button>`,
   });
 
   document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  bindPriceHistoryDelete();
   document.getElementById('catalog-delete-material')?.addEventListener('click', async () => {
     const ids = catalogItem.offers.map((o) => o.id);
     const recipes = new Set();
@@ -2629,22 +2618,55 @@ function bindAddSupplierOfferForm(container, mat, { simplePrice = false, current
   });
 }
 
-function renderCombinedPriceHistoryHTML(history) {
+function renderCombinedPriceHistoryHTML(history, emptyText = 'אין היסטוריה — עדכן מחיר בטבלת הספקים') {
   if (!history.length) {
-    return '<p class="form-hint">אין היסטוריה — עדכן מחיר בטבלת הספקים</p>';
+    return `<p class="form-hint">${emptyText}</p>`;
+  }
+  // המחיר האחרון של כל חומר הוא המחיר הנוכחי שלו — בלי כפתור מחיקה
+  const currentIds = new Set();
+  const seen = new Set();
+  for (const h of history) {
+    const key = String(h.rawMaterialId);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    currentIds.add(String(h.id));
   }
   return `<table class="price-history-table combined-history-table">
-    <thead><tr><th>תאריך</th><th>ספק</th><th>מחיר</th><th>מחיר/ק״ג</th></tr></thead>
+    <thead><tr><th>תאריך</th><th>ספק</th><th>מחיר</th><th>מחיר/ק״ג</th><th></th></tr></thead>
     <tbody>
       ${history.map((h, i) => `
-      <tr class="${i === 0 ? 'is-current' : ''}">
+      <tr class="${i === 0 ? 'is-current' : ''}" data-hist-row="${h.id}">
         <td>${formatDate(h.effectiveDate)}</td>
         <td>${escapeHtml(h.supplierName || '—')}</td>
         <td><strong>${formatMoney(h.price)}</strong></td>
         <td>${h.pricePerKg != null ? formatMoney(h.pricePerKg) : '—'}</td>
+        <td>${currentIds.has(String(h.id))
+    ? '<span class="form-hint" title="המחיר הנוכחי — משנים ב«עריכה»">נוכחי</span>'
+    : `<button type="button" class="btn btn-secondary btn-sm price-hist-delete" data-hist-id="${h.id}" data-hist-label="${escapeHtml(`${formatMoney(h.price)} מ־${formatDate(h.effectiveDate)}`)}" title="מחק מחיר שגוי">🗑</button>`}</td>
       </tr>`).join('')}
     </tbody>
-  </table>`;
+  </table>
+  <p class="form-hint">🗑 מוחק מחיר שגוי מההיסטוריה בלבד — מחיר החומר ועלות המתכונים לא משתנים.</p>`;
+}
+
+/** כפתורי 🗑 בהיסטוריית המחירים — אישור, הגנה מלחיצה כפולה, ומחיקה של השורה מהמסך */
+function bindPriceHistoryDelete() {
+  document.querySelectorAll('.price-hist-delete').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (btn.disabled) return;
+      if (!confirm(`למחוק מההיסטוריה את המחיר ${btn.dataset.histLabel}?\n\nמחיר החומר ועלות המתכונים לא משתנים.`)) return;
+      btn.disabled = true;
+      try {
+        await deletePriceHistoryEntry(btn.dataset.histId);
+        btn.closest('tr')?.remove();
+        showToast('המחיר נמחק מההיסטוריה');
+        requestAutoBackupNow().catch(() => {});
+      } catch (e) {
+        btn.disabled = false;
+        showToast(e?.message || 'המחיקה נכשלה');
+      }
+    });
+  });
 }
 
 async function reopenMaterialDetailAfterChange(container, materialId) {
@@ -2786,6 +2808,7 @@ async function openMaterialDetailModal(container, materialId) {
   });
 
   document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  bindPriceHistoryDelete();
   bindMaterialBarcodeScanButtons(document.querySelector('.modal-material-detail') || document, {
     onAssigned: async () => {
       await reopenMaterialDetailAfterChange(container, mat.id);
@@ -2866,7 +2889,7 @@ async function renderEditTab(body, container, categories, selectedMatCat, select
 
   document.getElementById('material-allergens-btn')?.addEventListener('click', async () => {
     try {
-      (await import('./material-allergens-ui.js?v=656')).openMaterialAllergenReview();
+      (await import('./material-allergens-ui.js?v=657')).openMaterialAllergenReview();
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
@@ -4637,7 +4660,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=656');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=657');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -4659,7 +4682,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=656');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=657');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -4677,7 +4700,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=656');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=657');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -4928,7 +4951,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=656');
+    const inv = await import('../inventory-db.js?v=657');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];
