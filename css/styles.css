@@ -16204,3 +16204,18 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .mat-group-actions { display: flex; gap: 4px; flex: 0 0 auto; }
 .mat-group-actions .btn { width: auto; }
 .grp-merge-row.is-locked { opacity: .6; cursor: default; }
+
+/* רשימת אריזה למוצר (מגרסה 668) */
+.pack-items-editor { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border, #e5e7eb); }
+.pack-items-head, .pack-item-row { display: grid; grid-template-columns: minmax(0, 1fr) 52px 58px 32px; gap: 6px; align-items: center; }
+.pack-items-head { margin-bottom: 4px; font-size: 0.78rem; }
+.pack-item-row { margin-bottom: 6px; }
+.pack-item-row select, .pack-item-row input { min-width: 0; width: 100%; }
+.pack-item-cost { font-weight: 600; white-space: nowrap; text-align: center; }
+.pack-item-del { padding: 4px 0; }
+.pack-items-total { margin: 8px 0; }
+.pack-apply { margin: 8px 0; }
+.pack-apply summary { cursor: pointer; font-weight: 600; }
+.pack-apply-group { margin: 6px 0; }
+.pack-apply-products { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-inline-start: 22px; }
+.pack-apply-products label, .pack-apply-cat { white-space: nowrap; font-size: 0.88rem; }

@@ -1,16 +1,17 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=667';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=667';
+import { resolvePortionRefs } from './portion-resolve.js?v=668';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=668';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=667';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=667';
-import { logAuditEvent } from './audit.js?v=667';
-import { markMetaDeleted } from './sync/id-map.js?v=667';
+} from './validators.js?v=668';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=668';
+import { logAuditEvent } from './audit.js?v=668';
+import { markMetaDeleted } from './sync/id-map.js?v=668';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=668';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=667';
+} from './sync/recipe-catalog-repair.js?v=668';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -3024,6 +3025,10 @@ export async function getMaterialsByIngredientName(name) {
 async function syncRecipesAffectedByMaterial(materialId) {
   const mat = await db.rawMaterials.get(Number(materialId));
   if (!mat) return;
+  // פריט אריזה — עלות האריזה של המוצרים שמשתמשים בו
+  try {
+    await syncProductsPackagingForMaterial(materialId);
+  } catch { /* לא מפיל עדכון מחיר */ }
   // שם החומר + שמות נרדפים: שורת מתכון "גבינה לבנה 9%" מתומחרת לפי "גבינה 9%" דרך synonyms
   const keys = new Set([mat.name, ...(Array.isArray(mat.synonyms) ? mat.synonyms : [])]
     .map((n) => normalizeMaterialKey(n))
@@ -5576,7 +5581,7 @@ export async function addRawMaterial({
 }
 
 const COST_AFFECTING_MATERIAL_FIELDS = [
-  'unitPrice', 'packageWeightGrams', 'processedPricePerKg', 'processedYieldPct', 'isFree', 'kgPerLiter', 'name', 'synonyms', 'active',
+  'unitPrice', 'packageWeightGrams', 'processedPricePerKg', 'processedYieldPct', 'isFree', 'kgPerLiter', 'name', 'synonyms', 'active', 'packUnitsCount',
 ];
 
 export async function updateRawMaterial(id, patch) {
