@@ -9,7 +9,7 @@ import {
   setRecipeOrder, setRecipeGroupOrder, setRecipeSubCategoryOrder, moveRecipesToCategory,
   importParsedRecipes, scaleRecipeIngredients,
   listRecipeVersions, setDefaultRecipeVersion, renameRecipeVersion, addRecipeVersion,
-  createRecipeVersionFromScaled, deleteRecipeVersion, ensureDefaultRecipeVersion,
+  createRecipeVersionFromScaled, createRecipeFromScaled, recipeNameExists, deleteRecipeVersion, ensureDefaultRecipeVersion,
   compareRecipeVersions,
   findOrCreateWordImportCategory, IMPORT_WORD_GROUP, IMPORT_WORD_SUB,  getExistingRecipeNameKeys, normalizeRecipeImportKey, formatRecipeIngredientsTotal,
   formatRecipeQuantity,
@@ -3136,7 +3136,7 @@ function printRatioSnapshot(snapshot) {
   }
 }
 
-function bindRatioCalculator(recipe, hostEl, { onVersionSaved } = {}) {
+export function bindRatioCalculator(recipe, hostEl, { onVersionSaved } = {}) {
   const ingredients = recipe.ingredients || [];
   if (!ingredients.length) {
     hostEl.innerHTML = '<p class="form-hint">אין חומרים במתכון זה</p>';
@@ -3359,6 +3359,23 @@ function bindRatioCalculator(recipe, hostEl, { onVersionSaved } = {}) {
     <div class="ratio-actions">
       <button type="button" class="btn btn-secondary btn-sm" id="ratio-print-btn">🖨️ הדפס</button>
       ${!recipe.parentRecipeId ? '<button type="button" class="btn btn-primary btn-sm" id="ratio-save-version-btn">💾 שמור כגרסה חדשה</button>' : ''}
+      ${!recipe.parentRecipeId && canEditRecipes(getCurrentUserRole()) ? '<button type="button" class="btn btn-secondary btn-sm" id="ratio-save-new-recipe-btn">📄 שמור כמתכון חדש</button>' : ''}
+    </div>
+    <div id="ratio-new-recipe-panel" class="ratio-new-recipe-panel" hidden>
+      <div class="form-group">
+        <label for="ratio-new-recipe-name">שם המתכון החדש</label>
+        <input type="text" id="ratio-new-recipe-name" maxlength="80" value="${escapeHtml(`${recipe.name} — עותק`)}">
+        <p class="form-hint" id="ratio-new-recipe-warn" hidden></p>
+      </div>
+      <div class="form-group">
+        <label for="ratio-new-recipe-cat">קטגוריה</label>
+        <select id="ratio-new-recipe-cat"><option value="${Number(recipe.categoryId) || ''}">טוען…</option></select>
+      </div>
+      <p class="form-hint">נשמר עם הכמויות המחושבות כאן ופרטי האפייה. לא מקושר למוצרים של המקורי. המתכון המקורי לא משתנה.</p>
+      <div class="ratio-new-recipe-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="ratio-new-recipe-save">שמור ופתח את המתכון</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="ratio-new-recipe-cancel">ביטול</button>
+      </div>
     </div>
     <p class="form-hint ratio-intro">סמן חומר גלם לשינוי, הזן כמות יעד — או הזן משקל יחידה ומספר יחידות. השדות מסתנכרנים אוטומטית. שמירה כגרסה חדשה משאירה את הגרסה הנוכחית כמו שהיא.</p>
     <div id="ratio-change-banner" class="ratio-change-banner"></div>
@@ -3421,6 +3438,72 @@ function bindRatioCalculator(recipe, hostEl, { onVersionSaved } = {}) {
 
   hostEl.querySelector('#ratio-print-btn')?.addEventListener('click', () => {
     printRatioSnapshot(hostEl._ratioPrintSnapshot);
+  });
+
+  const currentScaledIngredients = () => {
+    const cakeWG = getCakeWeightGrams();
+    const cakeCountNum = Number(state.cakeCount);
+    if (state.scaleMode === 'units' && cakeCountNum > 0 && cakeWG) {
+      return scaleIngredientsToTargetGrams(ingredients, cakeCountNum * cakeWG);
+    }
+    return scaleRecipeIngredients(ingredients, state.anchorId, Number(state.targetQty));
+  };
+
+  const newPanel = hostEl.querySelector('#ratio-new-recipe-panel');
+  const newName = hostEl.querySelector('#ratio-new-recipe-name');
+  const newWarn = hostEl.querySelector('#ratio-new-recipe-warn');
+  const checkNewName = async () => {
+    const exists = await recipeNameExists(newName?.value);
+    if (newWarn) {
+      newWarn.hidden = !exists;
+      newWarn.textContent = exists ? '⚠️ כבר יש מתכון בשם הזה — כדאי לבחור שם אחר' : '';
+    }
+    return exists;
+  };
+  hostEl.querySelector('#ratio-save-new-recipe-btn')?.addEventListener('click', async () => {
+    if (!hostEl._ratioPrintSnapshot?.rows?.length) return showToast('אין כמויות מחושבות לשמירה');
+    if (!newPanel) return;
+    newPanel.hidden = !newPanel.hidden;
+    if (newPanel.hidden) return;
+    const catSel = hostEl.querySelector('#ratio-new-recipe-cat');
+    try {
+      const layout = await getRecipesCatalogLayout();
+      if (catSel) {
+        catSel.innerHTML = buildRecipeCategorySelectOptions(layout, recipe.categoryId);
+        const origCat = String(Number(recipe.categoryId) || '');
+        if (origCat && ![...catSel.options].some((o) => o.value === origCat)) {
+          catSel.insertAdjacentHTML('afterbegin', `<option value="${origCat}">הקטגוריה של המתכון המקורי</option>`);
+        }
+        if (origCat) catSel.value = origCat;
+      }
+    } catch { /* נשארת הקטגוריה של המקורי */ }
+    await checkNewName();
+    newName?.focus();
+    newName?.select();
+  });
+  newName?.addEventListener('input', () => { checkNewName(); });
+  hostEl.querySelector('#ratio-new-recipe-cancel')?.addEventListener('click', () => {
+    if (newPanel) newPanel.hidden = true;
+  });
+  hostEl.querySelector('#ratio-new-recipe-save')?.addEventListener('click', async (e) => {
+    if (!canEditRecipes(getCurrentUserRole())) return showToast(PERMISSION_DENIED_MESSAGE);
+    const name = String(newName?.value || '').trim();
+    if (!name) return showToast('הזן שם למתכון');
+    if (await checkNewName() && !confirm(`כבר יש מתכון בשם «${name}». לשמור בכל זאת?`)) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const categoryId = Number(hostEl.querySelector('#ratio-new-recipe-cat')?.value) || recipe.categoryId;
+      const newId = await createRecipeFromScaled(recipe.id, currentScaledIngredients(), { name, categoryId });
+      showToast(`נשמר כמתכון חדש «${name}» ✓`);
+      closeModal();
+      requestOpenRecipe(newId);
+      const { navigateToWorkspace } = await import('../app.js?v=671');
+      await navigateToWorkspace('recipes', 'recipes');
+    } catch (err) {
+      btn.disabled = false;
+      showToast(err.message || 'שגיאה בשמירת המתכון');
+    }
   });
 
   hostEl.querySelector('#ratio-save-version-btn')?.addEventListener('click', async () => {

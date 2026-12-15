@@ -16235,3 +16235,10 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .proc-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 @media (max-width: 480px) { .proc-row { grid-template-columns: 1fr 1fr; } .proc-row .form-group:first-child { grid-column: 1 / -1; } }
 .proc-extra { margin: 0 0 8px; }
+/* מחשבון יחס — שמירה כמתכון חדש (מגרסה 670) */
+.ratio-new-recipe-panel { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border, #e5e7eb); border-radius: 10px; background: var(--surface-2, #f8fafc); }
+.ratio-new-recipe-panel .form-group { margin-bottom: 8px; }
+.ratio-new-recipe-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ratio-actions { flex-wrap: wrap; gap: 6px; }
+.ratio-actions .btn { white-space: nowrap; width: auto; flex: 0 0 auto; }
+.ratio-new-recipe-actions .btn { flex: 1 1 auto; white-space: nowrap; }

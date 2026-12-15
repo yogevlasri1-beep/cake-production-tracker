@@ -5550,6 +5550,45 @@ export async function runAllTests() {
     }
   });
 
+  test('מחשבון יחס — שמור כמתכון חדש: כמויות מחושבות, אפייה, בלי קישור למוצרים (מגרסה 670)', async () => {
+    const K = await import('../js/kitchen-db.js?v=671');
+    const { db } = await import('../js/db.js?v=671');
+    const groupId = await K.addRecipeGroup({ name: 'קבוצה 669', linkedCategoryGroupId: null });
+    const catId = await K.addRecipeSubCategory({ groupId, name: 'קטגוריה 669', linkedCategoryId: null });
+    const srcId = await K.addRecipe({ categoryId: catId, name: 'בצק 669', hasBaking: true, bakeTempC: 180, bakeTimeMinutes: 25 });
+    await K.addRecipeIngredient(srcId, { name: 'קמח 669', quantity: 1000, unit: 'גרם' });
+    await K.addRecipeIngredient(srcId, { name: 'סוכר 669', quantity: 200, unit: 'גרם' });
+    const prod = await db.products.add({ name: 'מוצר 669', categoryId: 1 });
+    await K.setRecipeProductLinks(srcId, [prod]);
+    let newId = null;
+    try {
+      const src = await K.getRecipe(srcId);
+      const flour = src.ingredients.find((i) => i.name === 'קמח 669');
+      const scaled = K.scaleRecipeIngredients(src.ingredients, flour.id, 500);
+      assertOk(await K.recipeNameExists('בצק 669'), 'שם קיים מזוהה');
+      assertOk(!(await K.recipeNameExists('בצק חדש 669')));
+      newId = await K.createRecipeFromScaled(srcId, scaled, { name: 'בצק חדש 669' });
+      const r = await K.getRecipe(newId);
+      assertEqual(r.name, 'בצק חדש 669');
+      assertEqual(Number(r.categoryId), Number(catId), 'אותה קטגוריה');
+      assertEqual(r.ingredients.map((i) => `${i.name}:${i.quantity}`).sort().join(','), 'סוכר 669:100,קמח 669:500', 'הכמויות המחושבות');
+      assertEqual(Number(r.bakeTempC), 180, 'פרטי האפייה עברו');
+      assertEqual((await db.recipeProductLinks.where('recipeId').equals(newId).count()), 0, 'לא מקושר למוצרים');
+      const orig = await K.getRecipe(srcId);
+      assertEqual(orig.ingredients.map((i) => i.quantity).sort((a, b) => a - b).join(','), '200,1000', 'המקורי לא השתנה');
+    } finally {
+      for (const rid of [srcId, newId].filter(Boolean)) {
+        await db.recipeIngredients.where('recipeId').equals(rid).delete();
+        await db.recipeVersions.where('recipeId').equals(rid).delete();
+        await db.recipeProductLinks.where('recipeId').equals(rid).delete();
+        await db.recipes.delete(rid);
+      }
+      await db.products.delete(prod);
+      await K.deleteRecipeSubCategory?.(catId).catch?.(() => {});
+      await K.deleteRecipeGroup?.(groupId).catch?.(() => {});
+    }
+  });
+
   test('נהלי עבודה — טקסט מוצע בלי כתיבה, שמירה לרשומת PRP אחת, הדפסה, והצטרפות לתכנית HACCP (מגרסה 671)', async () => {
     const W = await import('../js/work-procedures.js?v=671');
     const H = await import('../js/haccp-db.js?v=671');
@@ -7337,6 +7376,34 @@ export async function runAllTests() {
     assertEqual(doc.getElementsByTagName('SerialFormat')[0].getElementsByTagName('string').length, 100);
     assertOk(xml.includes('\r\n') && !xml.includes('<GoLabel '), 'שורות CRLF כמו GoLabel');
     assertEqual(labelFileBase(labels[0]), 'label_127_פלטה-סולת', 'שם קובץ');
+  });
+
+  test('מדבקת אצווה — QR בקובץ ezpx לפי הדוגמה מ-GoLabel, בלי לעלות על טקסט', async () => {
+    const L = await import('../js/batch-label.js?v=671');
+    const url = 'https://yogevcakee.vercel.app/b/bf1bad96-5dc8-48a6-8f35-012d3395f866';
+    const long = 'מכיל: גלוטן (חיטה), ביצים, חלב, סויה, שומשום, אגוזי לוז, שקדים, בוטנים ועוד';
+    const base = { title: 'שטרודל תפוח ללס 40', subtitle: 'שטרודל תפוחים', prodDate: '13/12/2026', batch: '2634703', url };
+    const xml = L.buildEzpx(base);
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    assertEqual(doc.getElementsByTagName('parsererror').length, 0, 'XML תקין');
+    const qr = [...doc.getElementsByTagName('GraphicShape')].find((g) => g.getAttribute('xsi:type') === 'QRCode');
+    assertOk(qr, 'יש QR');
+    assertEqual(qr.getElementsByTagName('Data')[0].textContent, url, 'הכתובת של האצווה');
+    assertEqual(`${qr.getAttribute('ErrorCorrectionLevel')}|${qr.getAttribute('Multiple')}|${qr.getAttribute('CaptionAlignment')}`, '77|5|None', 'כמו בדוגמה');
+    assertEqual(qr.getElementsByTagName('MultiLineCaption').length, 1, 'MultiLineCaption כמו ב-GoLabel');
+    for (const lab of [base, { ...base, expiry: '13/03/2027', allergens: long, mayContain: long }]) {
+      const q = L.ezpxQrLayout(lab);
+      const items = L.ezpxTextLayout(lab);
+      const batch = items[items.length - 1];
+      for (const t of items.slice(0, -1)) {
+        const bottom = t.y + Math.round(t.pt * 2.83) * (t.lines || 1) + 4;
+        assertOk(bottom <= q.y, `QR מתחת ל«${t.text}»`);
+      }
+      assertOk(q.y + q.size <= batch.y, 'QR מעל שורת האצווה');
+      assertOk(q.x >= 16 && q.x + q.size <= 784, 'בתוך המסגרת');
+    }
+    assertEqual(L.ezpxQrLayout({ ...base, url: '' }), null, 'בלי ענן — בלי QR');
+    assertOk(!L.buildEzpx({ ...base, url: '' }).includes('QRCode'));
   });
 
   test('פעמון realtime — מצטרף, מצלצל רק על מכשיר אחר, נופל לבדיקה רגילה', async () => {
