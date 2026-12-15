@@ -1,4 +1,4 @@
-import { APP_VERSION } from './version.js?v=668';
+import { APP_VERSION } from './version.js?v=669';
 
 export async function loadXLSX() {
   if (window.XLSX) return window.XLSX;
