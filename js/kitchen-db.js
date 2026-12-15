@@ -1,17 +1,17 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=669';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=669';
+import { resolvePortionRefs } from './portion-resolve.js?v=670';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=670';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=669';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=669';
-import { logAuditEvent } from './audit.js?v=669';
-import { markMetaDeleted } from './sync/id-map.js?v=669';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=669';
+} from './validators.js?v=670';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=670';
+import { logAuditEvent } from './audit.js?v=670';
+import { markMetaDeleted } from './sync/id-map.js?v=670';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=670';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=669';
+} from './sync/recipe-catalog-repair.js?v=670';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -1974,6 +1974,63 @@ export async function createRecipeVersionFromScaled(recipeId, scaledIngredients,
     ingredients: scaledIngredients,
     setAsDefault,
   });
+}
+
+/**
+ * «שמור כמתכון חדש» ממחשבון היחס (מגרסה 670): מתכון נפרד עם הכמויות המחושבות,
+ * באותה קטגוריה (או אחרת) ועם פרטי האפייה של המקורי. לא מקושר למוצרים של המקורי —
+ * כדי שעלות מוצר לא תיספר פעמיים. המתכון המקורי לא משתנה.
+ * @returns {Promise<number>} מזהה המתכון החדש
+ */
+export async function createRecipeFromScaled(sourceRecipeId, scaledIngredients, { name = '', categoryId = null } = {}) {
+  const src = await db.recipes.get(Number(sourceRecipeId));
+  if (!src) throw new ValidationError('המתכון המקורי לא נמצא');
+  const rows = uniqueRecipeIngredientsByName(scaledIngredients || []).filter((ing) => {
+    const qty = ing.scaledQuantity != null ? Number(ing.scaledQuantity) : Number(ing.quantity);
+    return Number.isFinite(qty) && qty > 0;
+  });
+  if (!rows.length) throw new ValidationError('אין חומרים לשמירה');
+  const recipeId = await addRecipe({
+    categoryId: categoryId || src.categoryId,
+    name,
+    portionWeightGrams: src.portionWeightGrams ?? null,
+    notes: src.notes || '',
+    hasBaking: src.hasBaking,
+    bakingProfileId: src.bakingProfileId,
+    bakeTempC: src.bakeTempC,
+    bakeTimeMinutes: src.bakeTimeMinutes,
+    bakeSteamSeconds: src.bakeSteamSeconds,
+    bakeDryMinutes: src.bakeDryMinutes,
+    bakeOvenType: src.bakeOvenType,
+  });
+  const def = await ensureDefaultRecipeVersion(recipeId);
+  let order = 0;
+  for (const ing of rows) {
+    order += 1;
+    const qty = ing.scaledQuantity != null ? Number(ing.scaledQuantity) : Number(ing.quantity);
+    const kind = ing.unitKind || normalizeRecipeUnitKind(ing.unit);
+    await db.recipeIngredients.add({
+      recipeId,
+      recipeVersionId: def?.id || null,
+      rawMaterialId: ing.rawMaterialId || null,
+      name: sanitizeName(ing.name, 80) || 'חומר',
+      quantity: roundQty(qty),
+      unit: formatRecipeUnitKind(kind),
+      unitKind: kind,
+      sortOrder: order,
+      priceSource: ing.priceSource === 'supplier' ? 'supplier' : 'max',
+    });
+  }
+  await syncRecipePortionPresets(recipeId);
+  await syncRawMaterialsActiveFromRecipes();
+  return recipeId;
+}
+
+/** יש כבר מתכון בשם הזה? (להזהרה לפני שמירה) */
+export async function recipeNameExists(name) {
+  const key = String(name || '').trim().toLocaleLowerCase('he');
+  if (!key) return false;
+  return (await db.recipes.toArray()).some((r) => String(r.name || '').trim().toLocaleLowerCase('he') === key);
 }
 
 export async function deleteRecipeVersion(recipeId, versionId) {
