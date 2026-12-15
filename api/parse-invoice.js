@@ -47,6 +47,19 @@ const PAYROLL_PROMPT = `אתה קורא «דוח מעסיק» חודשי מתו�
 - הדוח בעברית מימין לשמאל: שים לב שכל מספר נכנס לעמודה הנכונה לפי הכותרת שמעליו.
 - אם משהו לא קריא — כתוב ב-notes.`;
 
+// חייב להיות זהה ל-trialBalanceParsePrompt() ב-js/trial-balance-import.js (מגרסה 673)
+const TRIAL_BALANCE_PROMPT = `אתה קורא «מאזן בוחן» חודשי מחשבשבת (עברית). העמודות: מיון, חשבון, שם חשבון, חובה, זכות, הפרש.
+צריך רק את חלק רווח והפסד: חשבונות שמספר המיון שלהם 700 ומעלה (הכנסות, קניות, הוצאות רכב, הנהלה וכלליות, מימון וכו').
+אל תחזיר חשבונות מאזן (מיון מתחת ל-700: קופות, בנקים, לקוחות, ספקים, מע״מ, עובדים, רכוש קבוע).
+חלץ JSON בלבד, בלי markdown:
+{"companyName":"","periodStart":"YYYY-MM-DD","periodEnd":"YYYY-MM-DD","accounts":[{"sortCode":"","accountCode":"","accountName":"","debit":0,"credit":0}],"groupTotals":[{"sortCode":"","debit":0,"credit":0}],"plTotal":{"debit":0,"credit":0},"notes":""}
+חשוב:
+- periodStart/periodEnd: מ«ת.אסמכתא: מ- 01/11/26 עד- 30/11/26» (יום/חודש/שנה) → "2026-11-01" / "2026-11-30".
+- debit = עמודת חובה, credit = עמודת זכות. תא ריק = 0. מספרים בלי פסיקים.
+- groupTotals: שורות «סה״כ לקבוצה: <מיון>» רק כשהמיון הוא 3 ספרות (למשל 700, 710, 740, 750) ומ-700 ומעלה.
+- plTotal: שורת «סה״כ לקבוצה: **7» (סה״כ כל רווח והפסד).
+- שורה לכל חשבון בדיוק כמו בדוח. אל תמציא ואל תדלג. אם משהו לא קריא — כתוב ב-notes.`;
+
 // ציבוריים ממילא (נמצאים גם בקוד הלקוח, js/supabase-backup.js) — משמשים רק לאימות המשתמש.
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://ravhjceukjsjfigcqgob.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_sqjU-cQOQnQiqh7-_5Fi4g_6azXKnad';
@@ -119,9 +132,9 @@ function hebrewGeminiError(raw, status) {
   return text || 'Gemini נכשל';
 }
 
-async function fetchGeminiModel(apiKey, model, parts) {
+async function fetchGeminiModel(apiKey, model, parts, timeoutMs = GEMINI_TIMEOUT_MS) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), GEMINI_TIMEOUT_MS);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -142,7 +155,7 @@ async function fetchGeminiModel(apiKey, model, parts) {
   }
 }
 
-async function parseGemini(files, catalog, apiKey, prompt = PROMPT) {
+async function parseGemini(files, catalog, apiKey, prompt = PROMPT, timeoutMs = GEMINI_TIMEOUT_MS) {
   const parts = [
     { text: prompt },
     { text: `קטלוג מקומי לעזרה:\n${JSON.stringify(catalog || {}).slice(0, 12000)}` },
@@ -165,7 +178,7 @@ async function parseGemini(files, catalog, apiKey, prompt = PROMPT) {
   let lastErr = null;
   for (const model of GEMINI_INVOICE_MODELS) {
     try {
-      const { res, data } = await fetchGeminiModel(apiKey, model, parts);
+      const { res, data } = await fetchGeminiModel(apiKey, model, parts, timeoutMs);
       if (!res.ok) {
         const raw = data?.error?.message || '';
         lastErr = new Error(hebrewGeminiError(raw, res.status));
@@ -249,13 +262,20 @@ export default async function handler(req, res) {
     }
     const isLabel = body.mode === 'label';
     const isPayroll = body.mode === 'payroll';
-    const prompt = isPayroll ? PAYROLL_PROMPT : isLabel ? LABEL_PROMPT : PROMPT;
+    const isTrialBalance = body.mode === 'trial_balance';
+    const prompt = isTrialBalance ? TRIAL_BALANCE_PROMPT : isPayroll ? PAYROLL_PROMPT : isLabel ? LABEL_PROMPT : PROMPT;
+    // מאזן בוחן = כמה עמודים → יותר זמן לדגם (מגבלת הפונקציה 30 שנ׳)
+    const timeoutMs = isTrialBalance ? 25000 : GEMINI_TIMEOUT_MS;
     const result = geminiKey
-      ? await parseGemini(files, body.catalog, geminiKey, prompt)
+      ? await parseGemini(files, body.catalog, geminiKey, prompt, timeoutMs)
       : await parseOpenAi(files, body.catalog, openAiKey, prompt);
     const source = geminiKey ? 'gemini' : 'openai';
     if (isPayroll) {
       json(res, 200, { payroll: result, source });
+      return;
+    }
+    if (isTrialBalance) {
+      json(res, 200, { trialBalance: result, source });
       return;
     }
     json(res, 200, isLabel
