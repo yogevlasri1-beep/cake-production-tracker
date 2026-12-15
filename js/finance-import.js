@@ -2,8 +2,8 @@
  * אשף ייבוא כספים — פענוח קובץ ומיפוי עמודות.
  * לא מפענח פורמט קשיח של חשבשבת. התקופה לא נגזרת מהקובץ.
  */
-import { getSetting, setSetting, ValidationError } from './db.js?v=667';
-import { loadXLSX } from './xlsx-loader.js?v=667';
+import { getSetting, setSetting, ValidationError } from './db.js?v=668';
+import { loadXLSX } from './xlsx-loader.js?v=668';
 import {
   FINANCE_REPORT_TYPES,
   parseFinanceAmount,
@@ -13,7 +13,7 @@ import {
   replaceFinanceImportBatch,
   signedAmountForCategory,
   isIgnoredCategory,
-} from './finance-db.js?v=667';
+} from './finance-db.js?v=668';
 
 export const FINANCE_COLUMN_ROLES = {
   accountCode: 'accountCode',

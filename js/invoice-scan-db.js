@@ -1,17 +1,17 @@
-import { db } from './db.js?v=667';
+import { db } from './db.js?v=668';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
   findMaterialSkuLineForInvoice, sanitizeSkuVariants, setSkuVariantPrice, recordInvoicePurchaseOnMaterial,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
   getMaterialCluster, sameNumericId, addRawMaterialPriceEntry,
-} from './kitchen-db.js?v=667';
+} from './kitchen-db.js?v=668';
 import {
   planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, isNewSkuForMaterial,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
   compareInvoicePrice, defaultInvoicePriceUpdate,
-} from './invoice-match.js?v=667';
-import { todayISO } from './utils.js?v=667';
+} from './invoice-match.js?v=668';
+import { todayISO } from './utils.js?v=668';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -240,8 +240,10 @@ export async function applyInvoiceLine(line, {
     // מק״ט נוסף (לא זה שבמתכונים) — מעדכנים את המחיר שלו בלבד
     const variant = sanitizeSkuVariants(material.skuVariants)[skuHit.index];
     const plan = planInvoicePriceUpdate(line, variant || {});
-    if (variant && Number(plan.unitPrice) > 0 && Math.abs(Number(plan.unitPrice) - (Number(variant.unitPrice) || 0)) > 0.05) {
-      await setSkuVariantPrice(materialId, skuHit.index, plan.unitPrice);
+    const fillWeight = variant && !(Number(variant.packageWeightGrams) > 0) && plan.packageWeightGrams;
+    if (variant && Number(plan.unitPrice) > 0
+      && (fillWeight || Math.abs(Number(plan.unitPrice) - (Number(variant.unitPrice) || 0)) > 0.05)) {
+      await setSkuVariantPrice(materialId, skuHit.index, plan.unitPrice, { packageWeightGrams: plan.packageWeightGrams });
       variantPriceUpdated = { index: skuHit.index, sku: variant.sku, unitPrice: plan.unitPrice };
     }
   } else if (updatePrice || (action === 'link' && !(Number(material.unitPrice) > 0) && !material.isFree)) {
