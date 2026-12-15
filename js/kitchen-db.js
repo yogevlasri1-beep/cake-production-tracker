@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=663';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=663';
+import { resolvePortionRefs } from './portion-resolve.js?v=664';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=664';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=663';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=663';
-import { logAuditEvent } from './audit.js?v=663';
-import { markMetaDeleted } from './sync/id-map.js?v=663';
+} from './validators.js?v=664';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=664';
+import { logAuditEvent } from './audit.js?v=664';
+import { markMetaDeleted } from './sync/id-map.js?v=664';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=663';
+} from './sync/recipe-catalog-repair.js?v=664';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -2973,7 +2973,7 @@ export async function setRawMaterialRecipeDefault(materialId, enabled = true) {
     for (const sibling of siblings) {
       const next = enabled && sibling.id === mid;
       if (!!sibling.isRecipeDefault !== next) {
-        await db.rawMaterials.update(sibling.id, { isRecipeDefault: next });
+        await db.rawMaterials.update(sibling.id, { isRecipeDefault: next, updatedAt: localDateTimeISO() });
       }
     }
   });
@@ -6729,7 +6729,7 @@ export async function mergeSelectedRawMaterials(keepId, mergeIds) {
     for (const mat of absorb) {
       await mergeMaterialIntoKeep(keep, mat.id, { productsCache });
     }
-    const patch = { ...fillPatch, synonyms };
+    const patch = { ...fillPatch, synonyms, updatedAt: localDateTimeISO() };
     if (Object.keys(patch).length) {
       await db.rawMaterials.update(keep, patch);
     }
@@ -6738,7 +6738,7 @@ export async function mergeSelectedRawMaterials(keepId, mergeIds) {
     if (keepCat) {
       for (const mat of link) {
         if (!sameNumericId(mat.supplierCategoryId, keepCat)) {
-          await db.rawMaterials.update(mat.id, { supplierCategoryId: keepCat });
+          await db.rawMaterials.update(mat.id, { supplierCategoryId: keepCat, updatedAt: localDateTimeISO() });
         }
       }
     }
@@ -6791,7 +6791,7 @@ export async function absorbMaterialsAsSynonyms(keepId, dropIds) {
     for (const mat of others) {
       await mergeMaterialIntoKeep(keep, mat.id, { productsCache, skipCurrentPrice: true, keepOwnHistory: true });
     }
-    await db.rawMaterials.update(keep, { ...kept, synonyms });
+    await db.rawMaterials.update(keep, { ...kept, synonyms, updatedAt: localDateTimeISO() });
   });
   if (hadDefault && !keepMat.isRecipeDefault) await setRawMaterialRecipeDefault(keep, true);
   await syncRecipesAffectedByMaterial(keep);
@@ -6850,6 +6850,7 @@ export async function absorbMaterialsIntoDefault(keepId, otherIds) {
       synonyms,
       barcode: barcodes[0] || null,
       barcodes,
+      updatedAt: localDateTimeISO(),
     });
   });
 
