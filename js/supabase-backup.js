@@ -1,13 +1,13 @@
-import { getSetting, setSetting } from './db.js?v=666';
-import { formatBackupSummary, restoreBackupPayload } from './backup.js?v=666';
-import { ValidationError } from './validators.js?v=666';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=666';
+import { getSetting, setSetting } from './db.js?v=667';
+import { formatBackupSummary, restoreBackupPayload } from './backup.js?v=667';
+import { ValidationError } from './validators.js?v=667';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=667';
 import {
   MAX_PINNED_BACKUPS,
   MAX_ROTATING_CLOUD,
   MAX_SAFETY_BACKUPS,
   selectBackupsToPrune,
-} from './backup-guard.js?v=666';
+} from './backup-guard.js?v=667';
 
 const SETTINGS_KEY = 'supabaseBackup';
 const DEVICE_ID_KEY = 'deviceId';
@@ -63,7 +63,7 @@ export function buildSupabaseHeaders(anonKey, extra = {}) {
 /** JWT של המשתמש המחובר — ל-RLS. דינמי כדי למנוע ייבוא מעגלי עם auth.js. */
 export async function resolveSupabaseUserAccessToken() {
   try {
-    const { getValidSession } = await import('./auth.js?v=666');
+    const { getValidSession } = await import('./auth.js?v=667');
     const session = await getValidSession();
     return session?.access_token || null;
   } catch {
