@@ -14910,6 +14910,65 @@ details.card > summary.card-title {
 .pm-lot-row { display: flex; gap: 6px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 6px; }
 .pm-lot-row .lot-picker-field { flex: 1; min-width: 10rem; }
 .pm-lot-row .pm-lot-kg { width: 6rem; }
+
+/* ─── תזרים חומרים: טבלת מספרי מנה צפופה ─── */
+.pm-lots-head-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 10px 0 4px; }
+.pm-lots-count { font-size: 0.8rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+.pm-lots-count.is-missing { background: #fff1e0; color: #8a4b00; }
+.pm-lots-count.is-ok { background: #e3f6e8; color: #1e7b3a; }
+.pm-lots-table { border: 1px solid var(--border, #e2e8f0); border-radius: 8px; overflow: hidden; }
+.pm-lots-tr {
+  display: grid; grid-template-columns: minmax(3.8rem, 5.4rem) minmax(0, 1fr) 1.6rem;
+  gap: 4px; align-items: start; padding: 4px 6px; border-bottom: 1px solid var(--border, #e2e8f0);
+  border-inline-start: 3px solid transparent;
+}
+.pm-lots-tr:last-child { border-bottom: 0; }
+.pm-lots-tr.is-missing { border-inline-start-color: #f0b45a; }
+.pm-lots-tr.is-ok { border-inline-start-color: #3fb26b; }
+.pm-lots-name { display: flex; flex-direction: column; line-height: 1.2; padding-top: 6px; min-width: 0; word-break: keep-all; overflow-wrap: normal; hyphens: none; }
+.pm-lots-name strong { font-size: 0.84rem; }
+.pm-lots-name small { font-size: 0.72rem; color: var(--text-muted, #666); white-space: nowrap; }
+.pm-lots-cells { min-width: 0; }
+.pm-lots-tr .pm-lot-row { display: grid; grid-template-columns: minmax(0, 1fr) 3rem; gap: 3px; margin: 0 0 2px; }
+.pm-lots-tr .pm-lot-row .lot-picker-field { min-width: 0; }
+.pm-lots-tr .lot-picker-input-row { gap: 2px; }
+.pm-lots-tr input.pm-lot-code, .pm-lots-tr input.pm-lot-kg { min-height: 34px; padding: 4px 5px; font-size: 0.9rem; width: 100%; }
+.pm-lots-tr input.pm-lot-kg { text-align: center; padding: 4px 2px; }
+.pm-lots-tr .lot-picker-scan-btn { min-width: 26px; width: 26px; min-height: 34px; padding: 0; flex: 0 0 26px; font-size: 0.85rem; }
+.pm-lots-tr .lot-picker-active-select-slot select { margin-top: 2px; min-height: 30px; padding: 2px 4px; font-size: 0.78rem; }
+.pm-lots-tr .lot-picker-suggest-hint { display: none; }
+.pm-lots-tr .lot-picker-recent { margin-top: 2px; gap: 3px; }
+.pm-lots-tr .lot-picker-recent-label { display: none; }
+.pm-lots-tr .lot-picker-chip { min-height: 24px; padding: 1px 7px; font-size: 0.75rem; }
+.pm-add-lot { border: 1px dashed var(--border, #cbd5e1); background: transparent; border-radius: 6px; min-height: 34px; padding: 0; color: var(--primary, #2563eb); font-size: 1rem; cursor: pointer; }
+.pm-lots-actions { display: flex; gap: 6px; margin-top: 6px; }
+.pm-lots-actions .btn { width: auto; flex: 1 1 auto; margin: 0; }
+.pm-lots-hint { margin: 4px 0 0; }
+
+/* תוקף — שורה אחת, מחושב מבניית התזרים */
+.pm-expiry-line { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 10px 0 6px; padding: 6px 8px; border-radius: 8px; background: var(--bg-muted, #f1f5f9); }
+.pm-expiry-line.pm-expiry--expired { background: #fde8e8; }
+.pm-expiry-line.pm-expiry--today, .pm-expiry-line.pm-expiry--tomorrow { background: #fff1e0; }
+.pm-expiry-main { min-width: 0; }
+.pm-expiry-main small { color: var(--text-muted, #666); }
+.pm-expiry-actions { display: flex; align-items: center; gap: 4px; }
+.pm-expiry-actions .btn { width: auto; margin: 0; }
+.pm-expiry-edit { position: relative; }
+.pm-expiry-edit > summary { list-style: none; cursor: pointer; min-width: 32px; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; }
+.pm-expiry-edit > summary::-webkit-details-marker { display: none; }
+.pm-expiry-edit[open] input { margin-top: 4px; width: 10.5rem; }
+.pm-shelf-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pm-shelf-row .form-group { margin-bottom: 0; }
+.pm-shelf-hint { margin: 4px 0 10px; }
+
+/* «לאן הלך» — סגור כברירת מחדל */
+.pm-where-went { margin-top: 10px; border: 1px solid var(--border, #e2e8f0); border-radius: 8px; padding: 0 8px; }
+.pm-where-went > summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
+.pm-where-went[open] { padding-bottom: 8px; }
+.pm-waste-row { display: grid; grid-template-columns: 4.6rem minmax(0, 1fr) auto; gap: 4px; margin-top: 8px; }
+.pm-waste-row input { min-height: 36px; padding: 4px 6px; width: 100%; }
+.pm-waste-row .btn { width: auto; margin: 0; white-space: nowrap; }
+.pm-where-went-badge { font-weight: 400; font-size: 0.82rem; color: var(--text-muted, #666); }
 .lot-picker-recent { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 4px; }
 .lot-picker-recent-label { font-size: 0.78rem; color: var(--text-muted, #666); }
 .lot-picker-chip { border: 1px solid var(--primary, #2563eb); background: #eef4ff; color: var(--primary, #2563eb); border-radius: 14px; padding: 3px 10px; font-size: 0.85rem; cursor: pointer; min-height: 30px; }
