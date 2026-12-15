@@ -35,6 +35,18 @@ const LABEL_PROMPT = `אתה קורא מדבקה או הדפסה על אריזת
 - sku: מק״ט/קוד פריט של הספק אם כתוב.
 - אל תמציא. שדה לא קריא — מחרוזת ריקה. ציין ב-notes מה לא היה ברור.`;
 
+// חייב להיות זהה ל-payrollParsePrompt() ב-js/payroll-import.js (מגרסה 672)
+const PAYROLL_PROMPT = `אתה קורא «דוח מעסיק» חודשי מתוכנת שכר ישראלית (שיקלולית או דומה) — טבלה של עובדים.
+חלץ JSON בלבד, בלי markdown:
+{"companyName":"","month":"YYYY-MM","employees":[{"employeeNo":"","lastName":"","firstName":"","gross":0,"nationalInsurance":0,"healthTax":0,"incomeTax":0,"pension":0,"netPay":0,"employerCost":0,"hoursActual":0,"hoursPaid":0,"daysPaid":0,"daysActual":0}],"totals":{"employeeCount":0,"gross":0,"netPay":0,"employerCost":0,"hoursActual":0,"hoursPaid":0},"notes":""}
+עמודות נפוצות: מספר עובד, שם משפחה, שם פרטי, ברוטו, ב.ל. (=nationalInsurance), דמי בריאות (=healthTax), מס הכנסה (=incomeTax), גמל+קה״ל (=pension), נטו לתשלום (=netPay), עלות מעסיק (=employerCost), שעות בפועל (=hoursActual), שעות משולמות (=hoursPaid), ימים משולמים, ימים בפועל.
+חשוב:
+- שורה לכל עובד בדיוק כמו בטבלה. אל תמציא ואל תדלג. שורת «סה״כ» נכנסת ל-totals, לא ל-employees.
+- מספרים בלי פסיקים ובלי ₪. תא ריק = 0.
+- month: מכותרת הדוח («דוח מעסיק לחודש 11/2026» → "2026-11"), לא מתאריך ההפקה.
+- הדוח בעברית מימין לשמאל: שים לב שכל מספר נכנס לעמודה הנכונה לפי הכותרת שמעליו.
+- אם משהו לא קריא — כתוב ב-notes.`;
+
 // ציבוריים ממילא (נמצאים גם בקוד הלקוח, js/supabase-backup.js) — משמשים רק לאימות המשתמש.
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://ravhjceukjsjfigcqgob.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_sqjU-cQOQnQiqh7-_5Fi4g_6azXKnad';
@@ -236,10 +248,16 @@ export default async function handler(req, res) {
       return;
     }
     const isLabel = body.mode === 'label';
-    const prompt = isLabel ? LABEL_PROMPT : PROMPT;
+    const isPayroll = body.mode === 'payroll';
+    const prompt = isPayroll ? PAYROLL_PROMPT : isLabel ? LABEL_PROMPT : PROMPT;
     const result = geminiKey
       ? await parseGemini(files, body.catalog, geminiKey, prompt)
       : await parseOpenAi(files, body.catalog, openAiKey, prompt);
+    const source = geminiKey ? 'gemini' : 'openai';
+    if (isPayroll) {
+      json(res, 200, { payroll: result, source });
+      return;
+    }
     json(res, 200, isLabel
       ? { label: result, source: geminiKey ? 'gemini' : 'openai' }
       : { invoice: result, source: geminiKey ? 'gemini' : 'openai' });
