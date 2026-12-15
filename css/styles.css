@@ -16261,3 +16261,14 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .payroll-actions .btn { width: auto; white-space: nowrap; }
 .fin-alert ul { margin: 4px 0 0; padding-inline-start: 18px; }
 .payroll-card .fin-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* כספים — מאזן בוחן מ-PDF (מגרסה 673) */
+.tb-draft { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #cbd5e1; }
+.tb-edit th small { display: block; font-weight: 400; font-size: .72rem; color: #64748b; }
+.tb-edit { font-size: .8rem; }
+.tb-edit th, .tb-edit td { padding: 4px 3px; }
+.tb-edit th { min-width: 84px; white-space: normal; }
+.tb-edit input { width: 66px; min-width: 0; padding: 3px 4px; font-size: .8rem; }
+.tb-edit select { display: block; width: 100%; max-width: 150px; margin-top: 3px; padding: 3px 2px; font-size: .8rem; }
+.tb-edit tr.tb-new th, .tb-edit tr.tb-new td { background: #eff6ff; }
+.tb-edit tfoot th, .tb-edit tfoot td { font-weight: 700; border-top: 2px solid #cbd5e1; }

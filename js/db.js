@@ -1,4 +1,4 @@
-import { compareProductsByCatalog, compareFlowsByCatalog, flowCatalogRank } from './catalog-order.js?v=672';
+import { compareProductsByCatalog, compareFlowsByCatalog, flowCatalogRank } from './catalog-order.js?v=673';
 import {
   ValidationError,
   isValidISODate,
@@ -11,12 +11,12 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=672';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=672';
-import { defaultColorForIndex } from './chart.js?v=672';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=672';
-import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=672';
-import { logAuditEvent } from './audit.js?v=672';
+} from './validators.js?v=673';
+import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=673';
+import { defaultColorForIndex } from './chart.js?v=673';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=673';
+import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=673';
+import { logAuditEvent } from './audit.js?v=673';
 
 export { ValidationError };
 
@@ -3623,7 +3623,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=672');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=673');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3987,7 +3987,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=672');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=673');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -6976,7 +6976,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=672');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=673');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
