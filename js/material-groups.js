@@ -6,8 +6,12 @@
  * קבוצה שייכת לתפקיד (raw / packaging / cleaning). שיוך לקבוצה של תפקיד אחר
  * מעביר את החומר גם לקטגוריית התפקיד (למשל נייר אפייה → אריזות).
  */
-import { db, getSetting, setSetting, ValidationError } from './db.js?v=663';
-import { clusterMaterialRows, ensureRoleSupplierCategories } from './kitchen-db.js?v=663';
+import { db, getSetting, setSetting, ValidationError } from './db.js?v=664';
+import { clusterMaterialRows, ensureRoleSupplierCategories } from './kitchen-db.js?v=664';
+import { localDateTimeISO } from './utils.js?v=664';
+
+/** חותמת זמן חדשה — בלעדיה הסנכרון שולח לענן את הזמן הישן של השורה, ומכשירים אחרים לא רואים את השינוי. */
+const stamp = () => ({ updatedAt: localDateTimeISO() });
 
 export const MATERIAL_GROUPS_KEY = 'materialGroups';
 export const GROUP_ROLES = ['raw', 'packaging', 'cleaning'];
@@ -111,13 +115,13 @@ export async function saveMaterialGroups(list) {
   await setSetting(MATERIAL_GROUPS_KEY, groups);
   const all = await db.rawMaterials.toArray();
   const orphans = all.filter((m) => m.groupId && !ids.has(String(m.groupId)));
-  for (const m of orphans) await db.rawMaterials.update(m.id, { groupId: null, groupRole: null });
+  for (const m of orphans) await db.rawMaterials.update(m.id, { groupId: null, groupRole: null, ...stamp() });
   // קבוצה שעברה סוג (למשל מחומרי גלם לאריזות) — החומרים שלה עוברים איתה
   const byId = new Map(groups.map((g) => [g.id, g]));
   const moved = all.filter((m) => m.groupId && byId.has(String(m.groupId)) && m.groupRole !== byId.get(String(m.groupId)).role);
   if (moved.length) {
     const roleCats = await roleCategoryIds();
-    for (const m of moved) await db.rawMaterials.update(m.id, categoryPatch(m, byId.get(String(m.groupId)), roleCats));
+    for (const m of moved) await db.rawMaterials.update(m.id, { ...categoryPatch(m, byId.get(String(m.groupId)), roleCats), ...stamp() });
   }
   return { groups, cleared: orphans.length };
 }
@@ -182,7 +186,7 @@ export async function assignMaterialGroup(materialId, groupId) {
   const rows = cluster?.members?.length ? cluster.members : all.filter((m) => Number(m.id) === mid);
   const roleCats = group ? await roleCategoryIds() : {};
   for (const row of rows) {
-    await db.rawMaterials.update(row.id, { groupId: group ? group.id : null, ...categoryPatch(row, group, roleCats) });
+    await db.rawMaterials.update(row.id, { groupId: group ? group.id : null, ...categoryPatch(row, group, roleCats), ...stamp() });
   }
   return rows.length;
 }
@@ -208,7 +212,7 @@ export async function autoAssignMaterialGroups() {
     const group = suggestMaterialGroup(canonical.name, groups, { roles });
     if (!group) { left += 1; continue; }
     for (const row of members) {
-      await db.rawMaterials.update(row.id, { groupId: group.id, ...categoryPatch(row, group, roleCats) });
+      await db.rawMaterials.update(row.id, { groupId: group.id, ...categoryPatch(row, group, roleCats), ...stamp() });
     }
     assigned += 1;
   }
