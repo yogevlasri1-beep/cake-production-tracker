@@ -1,6 +1,6 @@
-import { db, ValidationError, uniqueFlowsByName } from './db.js?v=670';
-import { sanitizeName, sanitizeProductId } from './validators.js?v=670';
-import { logAuditEvent } from './audit.js?v=670';
+import { db, ValidationError, uniqueFlowsByName } from './db.js?v=671';
+import { sanitizeName, sanitizeProductId } from './validators.js?v=671';
+import { logAuditEvent } from './audit.js?v=671';
 
 /** שלבי מפת הדרכים לפי מדריך משרד הבריאות */
 export const HACCP_STEPS = [
@@ -3171,9 +3171,20 @@ export async function seedHaccpPrpControls(planId) {
   if (!plan) throw new ValidationError('תכנית לא נמצאה');
   const existing = await getHaccpPrpControls(pid);
   const have = new Set(existing.map((r) => r.topicId));
+  // נהלים כלליים (בלי תכנית) שנכתבו בעמדת המנהל → «נהלי עבודה» — מצטרפים לתכנית ולא משוכפלים (מגרסה 671)
+  const planless = (await db.haccpPrpControls.toArray()).filter((r) => !r.planId);
   let added = 0;
   for (const topic of HACCP_PRP_TOPICS) {
     if (have.has(topic.id)) continue;
+    const loose = planless
+      .filter((r) => r.topicId === topic.id)
+      .sort((a, b) => Number(!!String(b.procedureSummary || '').trim()) - Number(!!String(a.procedureSummary || '').trim())
+        || Number(a.id) - Number(b.id))[0];
+    if (loose) {
+      await db.haccpPrpControls.update(loose.id, { planId: pid });
+      added += 1;
+      continue;
+    }
     await addHaccpPrpControl(pid, {
       topicId: topic.id,
       status: 'not_started',

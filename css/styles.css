@@ -16220,6 +16220,21 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .pack-apply-products { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-inline-start: 22px; }
 .pack-apply-products label, .pack-apply-cat { white-space: nowrap; font-size: 0.88rem; }
 
+/* עמדת מנהל — נהלי עבודה (מגרסה 671) */
+.proc-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.proc-actions .btn { width: auto; white-space: nowrap; }
+.proc-card { padding: 0; }
+.proc-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; cursor: pointer; list-style: none; flex-wrap: wrap; }
+.proc-summary::-webkit-details-marker { display: none; }
+.proc-title { font-weight: 700; white-space: nowrap; }
+.proc-badge { font-size: 0.78rem; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.proc-badge-ok { background: #dcfce7; color: #166534; }
+.proc-badge-draft { background: #fef3c7; color: #92400e; }
+.proc-body { padding: 0 14px 14px; }
+.proc-body textarea { width: 100%; font-size: 0.9rem; line-height: 1.45; }
+.proc-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+@media (max-width: 480px) { .proc-row { grid-template-columns: 1fr 1fr; } .proc-row .form-group:first-child { grid-column: 1 / -1; } }
+.proc-extra { margin: 0 0 8px; }
 /* מחשבון יחס — שמירה כמתכון חדש (מגרסה 670) */
 .ratio-new-recipe-panel { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--border, #e5e7eb); border-radius: 10px; background: var(--surface-2, #f8fafc); }
 .ratio-new-recipe-panel .form-group { margin-bottom: 8px; }

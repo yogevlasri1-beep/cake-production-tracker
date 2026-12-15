@@ -2,12 +2,12 @@
  * סימון אלרגנים לחומרי גלם — פעם אחת לכל חומר. הצעה לפי השם, ואישור ידני לכל שורה.
  * חומר שאושר (גם בלי אלרגנים) נחשב «נבדק», ורק אז המדבקה מדפיסה «מכיל:».
  */
-import { openModal, closeModal } from '../modal.js?v=670';
-import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=670';
-import { db } from '../db.js?v=670';
+import { openModal, closeModal } from '../modal.js?v=671';
+import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=671';
+import { db } from '../db.js?v=671';
 import {
   PRODUCT_ALLERGENS, inferAllergensFromName, sanitizeProductAllergenIds, updateRawMaterial,
-} from '../kitchen-db.js?v=670';
+} from '../kitchen-db.js?v=671';
 
 const SHORT = {
   gluten: 'גלוטן', milk: 'חלב', eggs: 'ביצים', peanuts: 'בוטנים', tree_nuts: 'אגוזים', sesame: 'שומשום',
