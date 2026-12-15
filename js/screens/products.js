@@ -1,4 +1,4 @@
-import { compareRecipesByCatalog } from '../catalog-order.js?v=667';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=668';
 import {
   getProductsCatalogLayout, getCategories, getCategoryGroups, addCategory, updateCategory, deleteCategory,
   addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, setCategoriesInGroup,
@@ -8,7 +8,7 @@ import {
   getProductsWithEntryStats, mergeSelectedProducts,
   getLinkedFlowsForProduct, getCandidateFlowsForProduct, setProductFlowLinks,
   getPortionPresetsForProduct,
-} from '../db.js?v=667';
+} from '../db.js?v=668';
 import {
   getProductDetail,
   buildProductProfileCompleteness,
@@ -34,12 +34,16 @@ import {
   getPackagingMaterials, syncProductPackagingToMaterial, computePackagingCostPerProduct,
   getPackagingKindLabel, getSuppliers,
   portionMaterialDefaultWeightGrams,
-} from '../kitchen-db.js?v=667';
-import { formatMoney, showToast, escapeHtml, productUnitLabel, productPriceUnitLabel, formatDecimal } from '../utils.js?v=667';
-import { openModal, closeModal } from '../modal.js?v=667';
-import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=667';
-import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=667';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=667';
+} from '../kitchen-db.js?v=668';
+import { formatMoney, showToast, escapeHtml, productUnitLabel, productPriceUnitLabel, formatDecimal } from '../utils.js?v=668';
+import { openModal, closeModal } from '../modal.js?v=668';
+import {
+  sanitizePackagingItems, computeProductPackaging, packagingUnitCost,
+  setProductsPackagingItems, listProductsByCategoryForPackaging,
+} from '../product-packaging.js?v=668';
+import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=668';
+import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=668';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=668';
 
 const EXPANDED_CATS_KEY = 'yitzurExpandedCategories';
 const EXPANDED_GROUPS_KEY = 'yitzurExpandedCategoryGroups';
@@ -621,7 +625,7 @@ export async function renderProducts(container) {
   });
 
   document.getElementById('open-backup-screen')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=667');
+    const { navigate } = await import('../app.js?v=668');
     navigate('backup');
   });
 
@@ -963,9 +967,149 @@ function bindProductDetailOpen(container) {
   });
 }
 
+/** תווית לפריט אריזה ברשימה: שם · ספק · מחיר ליחידה */
+function packagingOptionLabel(m, supMap) {
+  const sup = supMap.get(Number(m.supplierId)) || '';
+  const unit = packagingUnitCost(m);
+  return `${m.name}${sup ? ` — ${sup}` : ''}${unit != null ? ` · ${formatMoney(unit)}` : ' · אין מחיר'}`;
+}
+
+/**
+ * רשימת אריזה למוצר: כמה פריטים, ולכל פריט «כמה מוצרים נכנסים בו» (ברירת מחדל 1, קרטון — למשל 10).
+ * עלות האריזה למוצר מחושבת לבד ומתעדכנת כשמחיר האריזה משתנה בסריקה.
+ */
+export function productPackagingEditorHTML(product, packMats, supMap, productGroups) {
+  const items = sanitizePackagingItems(product.packagingItems);
+  const options = (packMats || []).map((m) => `<option value="${m.id}">${escapeHtml(packagingOptionLabel(m, supMap))}</option>`).join('');
+  const groupsHtml = (productGroups || []).map((g) => {
+    const others = g.products.filter((p) => Number(p.id) !== Number(product.id));
+    if (!others.length) return '';
+    return `
+        <div class="pack-apply-group">
+          <label class="pack-apply-cat"><input type="checkbox" class="pack-apply-cat-box" data-cat="${g.categoryId}"> <strong>${escapeHtml(g.name)}</strong> <span class="form-hint">(כל הקטגוריה)</span></label>
+          <div class="pack-apply-products">${others.map((p) => `
+            <label><input type="checkbox" class="pack-apply-box" data-cat="${g.categoryId}" value="${p.id}"> ${escapeHtml(p.name)}${p.hasItems ? ' <span class="form-hint">· יש אריזה</span>' : ''}</label>`).join('')}
+          </div>
+        </div>`;
+  }).join('');
+  return `
+      <div class="pack-items-editor" id="pack-items-editor" data-items='${escapeHtml(JSON.stringify(items))}'>
+        <p class="product-detail-subtitle">📦 אריזה למוצר</p>
+        ${packMats?.length ? '' : '<p class="form-hint">אין פריטי אריזה במחסן — סרוק חשבונית של אריזות או הוסף בספקים.</p>'}
+        <template id="pack-item-options"><option value="">— בחר פריט אריזה —</option>${options}</template>
+        <div class="pack-items-head form-hint"><span>פריט</span><span>מוצרים בו</span><span>למוצר</span><span></span></div>
+        <div id="pack-items-rows"></div>
+        <button type="button" class="btn btn-secondary btn-sm" id="pack-item-add" ${packMats?.length ? '' : 'disabled'}>+ פריט אריזה</button>
+        <div class="pack-items-total">עלות אריזה למוצר: <strong id="pack-items-total">—</strong></div>
+        ${groupsHtml ? `
+        <details class="pack-apply">
+          <summary>להחיל את אותה אריזה גם על מוצרים נוספים <span class="form-hint" id="pack-apply-count"></span></summary>
+          ${groupsHtml}
+        </details>` : ''}
+        <button type="button" class="btn btn-primary btn-sm" id="pack-items-save">שמור אריזה</button>
+      </div>`;
+}
+
+export function bindProductPackagingEditor(container, productId, refreshModal) {
+  const root = document.getElementById('pack-items-editor');
+  if (!root) return;
+  let state = [];
+  try { state = JSON.parse(root.dataset.items || '[]'); } catch { state = []; }
+  const optionsHtml = document.getElementById('pack-item-options')?.innerHTML || '';
+  const rowsEl = document.getElementById('pack-items-rows');
+  let matsById = new Map();
+
+  async function loadMats() {
+    const mats = await getRawMaterials();
+    matsById = new Map(mats.map((m) => [Number(m.id), m]));
+  }
+
+  function renderRows() {
+    const calc = computeProductPackaging(state.filter((it) => it.materialId), matsById);
+    const perById = new Map(calc.lines.map((l) => [l.materialId, l.perProduct]));
+    rowsEl.innerHTML = state.map((it, idx) => {
+      const per = perById.get(Number(it.materialId));
+      return `
+        <div class="pack-item-row" data-idx="${idx}">
+          <select class="pack-item-mat" data-idx="${idx}">${optionsHtml}</select>
+          <input type="number" class="pack-item-per" data-idx="${idx}" min="1" step="1" inputmode="numeric" value="${it.productsPer || 1}" aria-label="כמה מוצרים נכנסים בפריט">
+          <span class="pack-item-cost">${per != null ? formatMoney(per) : '—'}</span>
+          <button type="button" class="btn btn-secondary btn-sm pack-item-del" data-idx="${idx}" aria-label="הסר">✕</button>
+        </div>`;
+    }).join('') || '<p class="form-hint">עוד לא נבחרה אריזה.</p>';
+    rowsEl.querySelectorAll('.pack-item-mat').forEach((sel) => {
+      sel.value = String(state[Number(sel.dataset.idx)]?.materialId || '');
+    });
+    const total = document.getElementById('pack-items-total');
+    if (total) total.textContent = calc.lines.length ? `${formatMoney(calc.total)}${calc.missing ? ` (חסר מחיר ל-${calc.missing})` : ''}` : '—';
+  }
+
+  rowsEl.addEventListener('change', (e) => {
+    const idx = Number(e.target.dataset.idx);
+    if (!state[idx]) return;
+    if (e.target.classList.contains('pack-item-mat')) {
+      const mid = Number(e.target.value) || null;
+      if (mid && state.some((it, i) => i !== idx && Number(it.materialId) === mid)) {
+        showToast('הפריט כבר ברשימה');
+        e.target.value = String(state[idx].materialId || '');
+        return;
+      }
+      state[idx].materialId = mid;
+    } else if (e.target.classList.contains('pack-item-per')) {
+      state[idx].productsPer = Math.max(1, Math.floor(Number(e.target.value)) || 1);
+    }
+    renderRows();
+  });
+  rowsEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.pack-item-del');
+    if (!btn) return;
+    state.splice(Number(btn.dataset.idx), 1);
+    renderRows();
+  });
+  document.getElementById('pack-item-add')?.addEventListener('click', () => {
+    state.push({ materialId: null, productsPer: 1 });
+    renderRows();
+  });
+
+  const updateApplyCount = () => {
+    const n = root.querySelectorAll('.pack-apply-box:checked').length;
+    const el = document.getElementById('pack-apply-count');
+    if (el) el.textContent = n ? `· ${n} נבחרו` : '';
+  };
+  root.querySelectorAll('.pack-apply-cat-box').forEach((box) => {
+    box.addEventListener('change', () => {
+      root.querySelectorAll(`.pack-apply-box[data-cat="${box.dataset.cat}"]`).forEach((b) => { b.checked = box.checked; });
+      updateApplyCount();
+    });
+  });
+  root.querySelectorAll('.pack-apply-box').forEach((b) => b.addEventListener('change', updateApplyCount));
+
+  const saveBtn = document.getElementById('pack-items-save');
+  saveBtn?.addEventListener('click', async () => {
+    const items = sanitizePackagingItems(state);
+    if (state.some((it) => !it.materialId)) return showToast('בחר פריט אריזה בכל שורה (או הסר שורה ריקה)');
+    const others = [...root.querySelectorAll('.pack-apply-box:checked')].map((b) => Number(b.value));
+    saveBtn.disabled = true;
+    try {
+      const res = await setProductsPackagingItems([productId, ...others], items);
+      showToast(others.length
+        ? `אריזה נשמרה ל-${res.count} מוצרים ✓ · ${formatMoney(res.total)} למוצר`
+        : `אריזה נשמרה ✓ · ${formatMoney(res.total)} למוצר`);
+      await refreshModal();
+      renderProducts(container);
+    } catch (err) {
+      saveBtn.disabled = false;
+      showToast(err.message || 'שגיאה');
+    }
+  });
+
+  loadMats().then(renderRows).catch(() => renderRows());
+}
+
 function buildProductDetailHTML(detail, {
   allRecipes, portionMaterials = [], bakingProfiles, profileMap, linkedFlows = [], candidateFlows = [],
   packagingMaterial = null, packagingSupplierName = '', portionPresets = [],
+  packMats = [], packSupMap = new Map(), packProductGroups = [],
 }) {
   const { product, category, components, linkedRecipes, bakingProfile, bakingProfileLink, totalWeightGrams } = detail;
   const totalWeightText = totalWeightGrams > 0 ? formatKgWeight(totalWeightGrams / 1000) : '—';
@@ -1227,7 +1371,8 @@ function buildProductDetailHTML(detail, {
         </div>
       </div>
       <button type="button" class="btn btn-primary btn-sm" id="product-detail-save-sell" style="margin-top:10px">שמור מחיר ומשקל</button>
-      <p class="form-hint" style="margin-top:8px">אריזה מספקים ועלויות נוספות — ב«עריכת פרטים» בתחתית.</p>
+      ${productPackagingEditorHTML(product, packMats, packSupMap, packProductGroups)}
+      <p class="form-hint" style="margin-top:8px">עלויות נוספות — ב«עריכת פרטים» בתחתית.</p>
     </details>`;
 
   const recipeOptions = availableRecipes.length
@@ -1394,7 +1539,7 @@ function buildProductDetailHTML(detail, {
             <span>${formatMoney(detail.currentCosts.rawMaterialsCost)}</span>
           </div>
           <div class="product-pricing-row">
-            <span>אריזה${packagingMaterial ? ` · ${escapeHtml(packagingMaterial.name)}` : ''}</span>
+            <span>אריזה${sanitizePackagingItems(product.packagingItems).length ? ` · ${sanitizePackagingItems(product.packagingItems).length} פריטים` : (packagingMaterial ? ` · ${escapeHtml(packagingMaterial.name)}` : '')}</span>
             <span>${formatMoney(detail.currentCosts.packagingCost)}</span>
           </div>
           ${packagingMaterial ? `
@@ -1431,6 +1576,9 @@ async function openProductDetailModal(container, productId) {
   let profileMap = new Map();
   let packagingMaterial = null;
   let packagingSupplierName = '';
+  let packagingMats = [];
+  let packagingSupMap = new Map();
+  let packagingProductGroups = [];
   let portionPresets = [];
 
   let linkedFlows = [];
@@ -1456,6 +1604,9 @@ async function openProductDetailModal(container, productId) {
     profileMap = new Map(profiles.map((p) => [p.id, p]));
     const mid = Number(d?.product?.packagingMaterialId);
     packagingMaterial = mid ? (packMats.find((m) => m.id === mid) || null) : null;
+    packagingMats = packMats || [];
+    packagingSupMap = new Map((suppliers || []).map((s) => [Number(s.id), s.name]));
+    packagingProductGroups = await listProductsByCategoryForPackaging();
     packagingSupplierName = packagingMaterial?.supplierId
       ? (suppliers.find((s) => s.id === packagingMaterial.supplierId)?.name || '')
       : '';
@@ -1474,6 +1625,7 @@ async function openProductDetailModal(container, productId) {
   const detailOpts = () => ({
     allRecipes, portionMaterials, bakingProfiles, profileMap, linkedFlows, candidateFlows,
     packagingMaterial, packagingSupplierName, portionPresets,
+    packMats: packagingMats, packSupMap: packagingSupMap, packProductGroups: packagingProductGroups,
   });
 
   async function refreshModal() {
@@ -1763,6 +1915,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
   });
 
   bindProductPriceUnitFields();
+  bindProductPackagingEditor(container, productId, refreshModal);
 
   document.getElementById('product-detail-save-sell')?.addEventListener('click', async () => {
     const root = document.querySelector('.modal-body') || document;
@@ -1791,8 +1944,8 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     const id = Number(recipeId);
     if (!id) return;
     try {
-      const { requestOpenRecipe } = await import('./recipes.js?v=667');
-      const { navigateToWorkspace } = await import('../app.js?v=667');
+      const { requestOpenRecipe } = await import('./recipes.js?v=668');
+      const { navigateToWorkspace } = await import('../app.js?v=668');
       requestOpenRecipe(id);
       closeModal();
       await navigateToWorkspace('recipes', 'recipes');
@@ -1811,7 +1964,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-share-baking')?.addEventListener('click', async () => {
     try {
-      const { shareBakingForProduct } = await import('./recipes.js?v=667');
+      const { shareBakingForProduct } = await import('./recipes.js?v=668');
       const method = await shareBakingForProduct(productId);
       if (method === 'cancelled') return;
       if (method === 'share') showToast('נפתח Share — אפשר לשלוח או להדפיס');
@@ -1833,7 +1986,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-allergens-recompute')?.addEventListener('click', async () => {
     try {
-      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=667');
+      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=668');
       const computed = await computeProductAllergensFromComposition(productId);
       const ids = new Set(sanitizeProductAllergenIds(computed.allergenIds));
       document.querySelectorAll('.product-allergen-cb').forEach((cb) => {
@@ -1853,7 +2006,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     let allergens = [...document.querySelectorAll('.product-allergen-cb:checked')].map((cb) => cb.value);
     try {
       if (mode === 'auto') {
-        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=667');
+        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=668');
         const computed = await computeProductAllergensFromComposition(productId);
         allergens = sanitizeProductAllergenIds(computed.allergenIds);
       } else {
@@ -2540,6 +2693,7 @@ async function showProductForm(container, opts) {
     getSuppliers(),
   ]);
   const categories = layout.allCategories.map((c) => ({ id: c.id, name: c.name }));
+  const hasPackList = sanitizePackagingItems(opts.packagingItems).length > 0;
   const selectedPackId = Number(opts.packagingMaterialId) || '';
   const selectedPack = selectedPackId
     ? packagingMaterials.find((m) => m.id === selectedPackId)
@@ -2567,14 +2721,6 @@ async function showProductForm(container, opts) {
       </div>
       ${productPriceUnitFieldsHTML(opts)}
       <div class="form-group">
-        <label for="prod-packaging-material">אריזה מספקים</label>
-        <select id="prod-packaging-material">
-          <option value="">— ללא שיוך —</option>
-          ${packingOptions}
-        </select>
-        <p class="form-hint">שיוך לקרטון/אריזה מרשימת הספקים</p>
-      </div>
-      <div class="form-group">
         <label for="prod-units-per-carton">יחידות בקרטון</label>
         <input type="number" id="prod-units-per-carton" min="1" step="1" inputmode="numeric"
           value="${opts.unitsPerCarton != null && opts.unitsPerCarton !== '' ? opts.unitsPerCarton : (selectedPack?.packProductsPerUnit || '')}"
@@ -2582,8 +2728,11 @@ async function showProductForm(container, opts) {
         <p class="form-hint">כמה יחידות אורזים בקרטון אחד · מסונכרן עם האריזה המשויכת</p>
       </div>
       ${rawMaterialsCostSourceFieldsHTML({ ...opts, rawMaterialsCostPreview })}
-      ${optionalPriceInput('prod-pack', 'מחיר אריזה (₪)', opts.packagingCost)}
-      <p class="form-hint" id="prod-pack-cost-hint" style="margin-top:-6px"></p>
+      ${hasPackList
+    ? `<div class="form-group"><label>מחיר אריזה (₪)</label><input type="number" id="prod-pack" value="${Number(opts.packagingCost) || 0}" readonly>
+        <p class="form-hint">מחושב מרשימת האריזה בפרופיל המוצר (📦 אריזה למוצר)</p></div>`
+    : `${optionalPriceInput('prod-pack', 'מחיר אריזה (₪)', opts.packagingCost)}
+      <p class="form-hint" id="prod-pack-cost-hint" style="margin-top:-6px">אפשר גם לבנות רשימת אריזה בפרופיל המוצר — העלות תחושב לבד</p>`}
       ${optionalPriceInput('prod-extra', 'עלויות נוספות (₪)', opts.additionalCosts)}`,
     footerHTML: `
       <button class="btn btn-secondary modal-cancel">ביטול</button>
@@ -2593,38 +2742,6 @@ async function showProductForm(container, opts) {
   bindProductPriceUnitFields();
   bindRawMaterialsCostSourceFields({ productId: opts.id });
 
-  const packSelect = document.getElementById('prod-packaging-material');
-  const unitsInput = document.getElementById('prod-units-per-carton');
-  const packCostInput = document.getElementById('prod-pack');
-  const packCostHint = document.getElementById('prod-pack-cost-hint');
-  const syncPackagingFromSelect = ({ fillCost = false } = {}) => {
-    const mid = Number(packSelect?.value);
-    const mat = mid ? packagingMaterials.find((m) => m.id === mid) : null;
-    if (mat?.packProductsPerUnit && unitsInput && !unitsInput.value) {
-      unitsInput.value = String(mat.packProductsPerUnit);
-    }
-    if (mat?.packProductsPerUnit && unitsInput && document.activeElement !== unitsInput) {
-      /* keep user value if already set */
-    }
-    const cost = mat ? computePackagingCostPerProduct(mat) : null;
-    if (packCostHint) {
-      packCostHint.textContent = cost != null
-        ? `עלות אריזה מחושבת מהספקים: ${formatMoney(cost)} (לחיצה על «מלא מחישוב» תעדכן)`
-        : (mat ? 'לא ניתן לחשב עלות — חסר מחיר/כמות באריזה' : '');
-    }
-    if (fillCost && cost != null && packCostInput) {
-      packCostInput.value = String(cost);
-    }
-  };
-  packSelect?.addEventListener('change', () => {
-    const mid = Number(packSelect.value);
-    const mat = mid ? packagingMaterials.find((m) => m.id === mid) : null;
-    if (mat?.packProductsPerUnit && unitsInput) {
-      unitsInput.value = String(mat.packProductsPerUnit);
-    }
-    syncPackagingFromSelect({ fillCost: true });
-  });
-  syncPackagingFromSelect();
 
   document.querySelector('.modal-cancel').addEventListener('click', closeModal);
   document.getElementById('save-prod').addEventListener('click', async () => {
@@ -2632,7 +2749,7 @@ async function showProductForm(container, opts) {
     if (!name) return showToast('יש להזין שם מוצר');
 
     const rawMaterialsCostSource = document.querySelector('input[name="prod-raw-source"]:checked')?.value || 'recipes';
-    const packagingMaterialId = document.getElementById('prod-packaging-material')?.value || null;
+    const packagingMaterialId = opts.packagingMaterialId || null;
     const unitsPerCarton = document.getElementById('prod-units-per-carton')?.value ?? '';
     const data = {
       name,
