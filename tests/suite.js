@@ -7336,6 +7336,34 @@ export async function runAllTests() {
     assertEqual(labelFileBase(labels[0]), 'label_127_פלטה-סולת', 'שם קובץ');
   });
 
+  test('מדבקת אצווה — QR בקובץ ezpx לפי הדוגמה מ-GoLabel, בלי לעלות על טקסט', async () => {
+    const L = await import('../js/batch-label.js?v=670');
+    const url = 'https://yogevcakee.vercel.app/b/bf1bad96-5dc8-48a6-8f35-012d3395f866';
+    const long = 'מכיל: גלוטן (חיטה), ביצים, חלב, סויה, שומשום, אגוזי לוז, שקדים, בוטנים ועוד';
+    const base = { title: 'שטרודל תפוח ללס 40', subtitle: 'שטרודל תפוחים', prodDate: '13/12/2026', batch: '2634703', url };
+    const xml = L.buildEzpx(base);
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    assertEqual(doc.getElementsByTagName('parsererror').length, 0, 'XML תקין');
+    const qr = [...doc.getElementsByTagName('GraphicShape')].find((g) => g.getAttribute('xsi:type') === 'QRCode');
+    assertOk(qr, 'יש QR');
+    assertEqual(qr.getElementsByTagName('Data')[0].textContent, url, 'הכתובת של האצווה');
+    assertEqual(`${qr.getAttribute('ErrorCorrectionLevel')}|${qr.getAttribute('Multiple')}|${qr.getAttribute('CaptionAlignment')}`, '77|5|None', 'כמו בדוגמה');
+    assertEqual(qr.getElementsByTagName('MultiLineCaption').length, 1, 'MultiLineCaption כמו ב-GoLabel');
+    for (const lab of [base, { ...base, expiry: '13/03/2027', allergens: long, mayContain: long }]) {
+      const q = L.ezpxQrLayout(lab);
+      const items = L.ezpxTextLayout(lab);
+      const batch = items[items.length - 1];
+      for (const t of items.slice(0, -1)) {
+        const bottom = t.y + Math.round(t.pt * 2.83) * (t.lines || 1) + 4;
+        assertOk(bottom <= q.y, `QR מתחת ל«${t.text}»`);
+      }
+      assertOk(q.y + q.size <= batch.y, 'QR מעל שורת האצווה');
+      assertOk(q.x >= 16 && q.x + q.size <= 784, 'בתוך המסגרת');
+    }
+    assertEqual(L.ezpxQrLayout({ ...base, url: '' }), null, 'בלי ענן — בלי QR');
+    assertOk(!L.buildEzpx({ ...base, url: '' }).includes('QRCode'));
+  });
+
   test('פעמון realtime — מצטרף, מצלצל רק על מכשיר אחר, נופל לבדיקה רגילה', async () => {
     const { createRealtimeDoorbell, realtimeSocketUrl } = await import('../js/sync/realtime.js?v=670');
     const { planLiveSyncTick } = await import('../js/sync/cloud-first.js?v=670');

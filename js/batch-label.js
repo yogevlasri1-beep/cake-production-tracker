@@ -81,7 +81,8 @@ export function allergenEzpxLines(text, y0 = 37) {
  * ezpx אמיתי של GoLabel (QLabelSDK) — לפי קובץ שנשמר בתוכנה אצל יוגב (מדפסת GoDEX ZX420i, 203dpi).
  * מבנה: <PrintJob><Label>…<qlabel> צורות GraphicShape </qlabel>…</Label><Setup …/>…</PrintJob>.
  * מיקומים ביחידות נקודה (8 לכל מ״מ). גופן David בעברית, כמו בתבנית שלו.
- * ברקוד QR לא נכלל: אין לנו עדיין דוגמה של QR שנשמר ב-GoLabel (בתמונה PNG יש QR).
+ * ברקוד QR (כתובת דף האצווה) — לפי קובץ דוגמה עם QR ששמר יוגב ב-GoLabel (15.12): צורה QRCode,
+ * Multiple=5 → 185 נקודות. ממוקם משמאל, ברווח הריק שבין הטקסטים לשורת האצווה, כדי שלא יעלה על טקסט.
  */
 const CRLF = '\r\n';
 
@@ -160,6 +161,101 @@ function ezpxRectShape({ id, x, y, width, height, stroke = 4 }) {
   ].join(CRLF);
 }
 
+/** ברקוד QR כמו שנשמר ב-GoLabel (QLabelSDK), כולל MultiLineCaption מוסתר (CaptionAlignment="None") */
+function ezpxQrShape({ id, x, y, size, data }) {
+  const d = xmlEsc(data);
+  const rect = (pad, w, h, px, py) => [
+    `${pad}<BoundRect>`,
+    `${pad}  <Location>`,
+    `${pad}    <X>${px}</X>`,
+    `${pad}    <Y>${py}</Y>`,
+    `${pad}  </Location>`,
+    `${pad}  <Size>`,
+    `${pad}    <Width>${w}</Width>`,
+    `${pad}    <Height>${h}</Height>`,
+    `${pad}  </Size>`,
+    `${pad}  <X>${px}</X>`,
+    `${pad}  <Y>${py}</Y>`,
+    `${pad}  <Width>${w}</Width>`,
+    `${pad}  <Height>${h}</Height>`,
+    `${pad}</BoundRect>`,
+  ];
+  return [
+    `      <GraphicShape xsi:type="QRCode" Style="Cross" IsPrint="true" PageAlignment="None" Locked="false" bStroke="true" bFill="true" Direction="Angle0" X="${x}" Y="${y}" Alignment="Center" AlignPointX="${x}" AlignPointY="${y}" FontScript="Default" bSingleLine="false" CaptionWidth="150" bGS1="false" CaptionAlignment="None" FontCmd="Arial,12&#xD;&#xA;" Mode="Auto" Type="2" ErrorCorrectionLevel="77" QrcodeVersion="0" Mask="8" Multiple="5" IsUTF8="true" CodePage="0">`,
+    '        <qHitOnCircumferance>false</qHitOnCircumferance>',
+    '        <Selected>false</Selected>',
+    '        <iBackground_color>4294967295</iBackground_color>',
+    `        <Id>${id}</Id>`,
+    `        <ItemLabel>QRCode_${id}</ItemLabel>`,
+    '        <ObjectDrawMode>FW</ObjectDrawMode>',
+    '        <Name>W</Name>',
+    '        <ReplaceInfoItems />',
+    '        <FormatType>None</FormatType>',
+    '        <P1 />',
+    '        <P2 />',
+    '        <P3 />',
+    '        <P4 />',
+    '        <DataField>None</DataField>',
+    '        <Prompt>None</Prompt>',
+    `        <BoundRectWidth>${size}</BoundRectWidth>`,
+    `        <DispData>${d}</DispData>`,
+    '        <bRemovePreZeroAndEmpty>false</bRemovePreZeroAndEmpty>',
+    `        <Data>${d}</Data>`,
+    `        <BoundRectHeight>${size}</BoundRectHeight>`,
+    ...rect('        ', size, size, x, y),
+    '        <BLegacy>true</BLegacy>',
+    '        <MultiLineCaption Style="Cross" IsPrint="true" PageAlignment="None" Locked="false" bStroke="true" bFill="true" Direction="Angle0" Alignment="Left" AlignPointX="0" AlignPointY="0" FontScript="Default" FontCmd="Microsoft Sans Serif,24&#xD;&#xA;" LineSpacing="Single" LineHeight="0" Multiple="10" DotBeforePara="0" DotAfterPara="0" FontWidth="24" BTrueType="true">',
+    '          <qHitOnCircumferance>false</qHitOnCircumferance>',
+    '          <Selected>false</Selected>',
+    '          <iBackground_color>4294967295</iBackground_color>',
+    `          <Id>${id + 1}</Id>`,
+    `          <ItemLabel>W${id + 1}</ItemLabel>`,
+    '          <ObjectDrawMode>FW</ObjectDrawMode>',
+    '          <Name>W</Name>',
+    '          <ReplaceInfoItems />',
+    '          <FormatType>None</FormatType>',
+    '          <P1 />',
+    '          <P2 />',
+    '          <P3 />',
+    '          <P4 />',
+    '          <DataField>None</DataField>',
+    '          <Prompt>None</Prompt>',
+    '          <BoundRectWidth>100.1</BoundRectWidth>',
+    `          <DispData>${d}</DispData>`,
+    '          <bRemovePreZeroAndEmpty>false</bRemovePreZeroAndEmpty>',
+    `          <Data>${d}</Data>`,
+    '          <BoundRectHeight>100.3</BoundRectHeight>',
+    ...rect('          ', 100.1, 100.3, 0, 0),
+    '          <SplitDataByAI>false</SplitDataByAI>',
+    '          <WrapMode>WordWrap</WrapMode>',
+    '          <TextSpace>0</TextSpace>',
+    '        </MultiLineCaption>',
+    '        <bWrapBarCodeWidth>false</bWrapBarCodeWidth>',
+    '      </GraphicShape>',
+  ].join(CRLF);
+}
+
+/** גובה תיבת טקסט בנקודות (כמו ב-ezpxTextShape) */
+function ezpxTextHeight(t) {
+  return lineHeightDots(t.pt) * (t.lines || 1) + 4;
+}
+
+/**
+ * מיקום ה-QR ב-ezpx (נקודות): משמאל, באמצע הרווח שבין הטקסט האחרון לשורת האצווה.
+ * גם במדבקה הכי מלאה (תפוגה + 2 שורות אלרגנים + 2 שורות «עלול להכיל») נשאר רווח של ~198 נקודות.
+ * בלי כתובת (האצווה עוד לא בענן) — אין QR.
+ */
+export function ezpxQrLayout(label) {
+  if (!String(label?.url || '').trim()) return null;
+  const size = 185;
+  const items = ezpxTextLayout(label);
+  const batch = items[items.length - 1];
+  const rest = items.slice(0, -1);
+  const top = rest.length ? Math.max(...rest.map((t) => t.y + ezpxTextHeight(t))) : 22;
+  const y = top + Math.max(4, Math.floor((batch.y - top - size) / 2));
+  return { x: 32, y, size, data: String(label.url).trim() };
+}
+
 /** רשימת הטקסטים במדבקה (משותף ל-ezpx ולבדיקות) — y ו-pt ביחידות GoLabel */
 export function ezpxTextLayout(label) {
   const W = LABEL_WIDTH_MM * DOTS_PER_MM;
@@ -192,6 +288,8 @@ export function buildEzpx(label) {
     ezpxRectShape({ id: 1, x: 8, y: 8, width: W - 16, height: H - 16, stroke: 4 }),
     ...ezpxTextLayout(label).map((t, i) => ezpxTextShape({ id: i + 2, ...t })),
   ];
+  const qr = ezpxQrLayout(label);
+  if (qr) shapes.push(ezpxQrShape({ id: shapes.length + 1, ...qr }));
   return [
     '<?xml version="1.0" encoding="utf-8"?>',
     '<PrintJob xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">',
