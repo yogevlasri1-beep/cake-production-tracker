@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=665';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=665';
+import { resolvePortionRefs } from './portion-resolve.js?v=666';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=666';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=665';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=665';
-import { logAuditEvent } from './audit.js?v=665';
-import { markMetaDeleted } from './sync/id-map.js?v=665';
+} from './validators.js?v=666';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=666';
+import { logAuditEvent } from './audit.js?v=666';
+import { markMetaDeleted } from './sync/id-map.js?v=666';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=665';
+} from './sync/recipe-catalog-repair.js?v=666';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -6660,7 +6660,15 @@ async function mergeMaterialIntoKeep(keep, mid, { productsCache, skipCurrentPric
     await db.recipeIngredients.update(ing.id, { rawMaterialId: keep });
   }
 
-  const price = Number(fromMat.unitPrice) || 0;
+  // מחיר משורה עם אריזה בגודל אחר מומר לגודל האריזה של היעד (₪155 ל-10 ק״ג → ₪31 ל-2 ק״ג),
+  // אחרת המחיר לק״ג של היעד משתבש
+  const keepMat = await db.rawMaterials.get(keep);
+  const keepGrams = Number(keepMat?.packageWeightGrams) || 0;
+  const fromGrams = Number(fromMat.packageWeightGrams) || 0;
+  const ratio = keepGrams > 0 && fromGrams > 0 && keepGrams !== fromGrams ? keepGrams / fromGrams : 1;
+  const convert = (p) => (ratio === 1 ? p : Math.round(Number(p) * ratio * 100) / 100);
+
+  const price = convert(Number(fromMat.unitPrice) || 0);
   if (!skipCurrentPrice && !keepOwnHistory && price > 0) {
     const date = todayISO();
     if (!(await priceHistoryEntryExists(keep, date, price))) {
@@ -6676,11 +6684,12 @@ async function mergeMaterialIntoKeep(keep, mid, { productsCache, skipCurrentPric
   // keepOwnHistory: המחיר של השורה הנספגת לא עובר (היסטוריה נשארת עליה, לא נמחקת)
   const history = keepOwnHistory ? [] : await db.rawMaterialPriceHistory.where('rawMaterialId').equals(mid).toArray();
   for (const h of history) {
-    const exists = await priceHistoryEntryExists(keep, h.effectiveDate, h.price);
+    const hPrice = convert(h.price);
+    const exists = await priceHistoryEntryExists(keep, h.effectiveDate, hPrice);
     if (exists) {
       await db.rawMaterialPriceHistory.delete(h.id);
     } else {
-      await db.rawMaterialPriceHistory.update(h.id, { rawMaterialId: keep });
+      await db.rawMaterialPriceHistory.update(h.id, { rawMaterialId: keep, price: sanitizeMoney(hPrice) });
     }
   }
 

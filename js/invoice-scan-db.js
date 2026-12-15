@@ -1,17 +1,17 @@
-import { db } from './db.js?v=665';
+import { db } from './db.js?v=666';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
   findMaterialSkuLineForInvoice, sanitizeSkuVariants, setSkuVariantPrice, recordInvoicePurchaseOnMaterial,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
   getMaterialCluster, sameNumericId, addRawMaterialPriceEntry,
-} from './kitchen-db.js?v=665';
+} from './kitchen-db.js?v=666';
 import {
   planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, isNewSkuForMaterial,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
   compareInvoicePrice, defaultInvoicePriceUpdate,
-} from './invoice-match.js?v=665';
-import { todayISO } from './utils.js?v=665';
+} from './invoice-match.js?v=666';
+import { todayISO } from './utils.js?v=666';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -158,7 +158,8 @@ export async function applyInvoiceLine(line, {
     const initial = invoiceComparablePrices(line, {});
     const storedPrice = simplePrice
       ? (Number(line.unitPrice) || Number(initial.invoicePackage) || 0)
-      : (Number(initial.invoicePackage) || 0);
+      // מחיר לק״ג בלי גודל אריזה — נשמר כמחיר לק״ג (בלי משקל אריזה = מחיר לק״ג), לא ₪0
+      : (Number(initial.invoicePackage) || Number(initial.invoicePerKg) || 0);
     materialId = await addRawMaterial({
       name: line.name,
       sku: line.sku || '',
