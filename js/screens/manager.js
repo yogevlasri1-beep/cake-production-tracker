@@ -17,21 +17,22 @@ import {
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=668';
+} from '../db.js?v=671';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
   weekStartISO, weekDayLabels, addDaysISO, progressBar, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=668';
-import { openModal, closeModal } from '../modal.js?v=668';
-import { renderTargets } from './targets.js?v=668';
-import { renderPurchasingInManager } from './purchasing.js?v=668';
-import { forceAppUpdate } from '../sw-register.js?v=668';
-import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=668';
-import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=668';
+} from '../utils.js?v=671';
+import { openModal, closeModal } from '../modal.js?v=671';
+import { renderTargets } from './targets.js?v=671';
+import { renderPurchasingInManager } from './purchasing.js?v=671';
+import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=671';
+import { forceAppUpdate } from '../sw-register.js?v=671';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=671';
+import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=671';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=668';
+} from '../daily-plan-export.js?v=671';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();
@@ -51,6 +52,7 @@ const TABS = [
   { id: 'weekly', label: 'תוכנית שבועית', icon: '🗓' },
   { id: 'team', label: 'צוות', icon: '👥' },
   { id: 'cleaning', label: 'ניקוי מחלקות', icon: '🧹' },
+  { id: 'procedures', label: 'נהלי עבודה', icon: '📋' },
   { id: 'tasks', label: 'משימות', icon: '✅' },
   { id: 'improvements', label: 'שיפור העסק', icon: '💡' },
   { id: 'purchasing', label: 'רכישות לשיפור העסק', icon: '🛒' },
@@ -234,6 +236,7 @@ async function renderOverview(container) {
         <button type="button" class="btn btn-secondary btn-sm" data-quick="incident">⚠️ דווח תקלה</button>
         <button type="button" class="btn btn-secondary btn-sm" data-goto-tab="notes">📝 הערת משמרת</button>
         <button type="button" class="btn btn-secondary btn-sm" data-goto-tab="improvements">💡 נקודת שיפור</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-goto-tab="procedures">📋 נהלי עבודה</button>
         <button type="button" class="btn btn-secondary btn-sm" id="manager-force-update">🔄 עדכן אפליקציה</button>
       </div>
     </div>`;
@@ -3007,6 +3010,22 @@ export async function renderManager(container) {
         rootContainer: container,
         refresh: () => renderManager(container),
       });
+      return;
+    }
+    case 'procedures': {
+      container.innerHTML = managerTabsHTML('procedures');
+      bindManagerTabs(container);
+      const inner = document.createElement('div');
+      inner.className = 'manager-procedures-embed';
+      container.appendChild(inner);
+      // שמירה על הנוהל הפתוח אחרי שמירה
+      const keepOpen = () => [...inner.querySelectorAll('.proc-card[open]')].map((d) => d.dataset.topic);
+      const refresh = async () => {
+        const open = new Set(keepOpen());
+        await renderWorkProceduresInManager(inner, { refresh });
+        inner.querySelectorAll('.proc-card').forEach((d) => { if (open.has(d.dataset.topic)) d.open = true; });
+      };
+      await renderWorkProceduresInManager(inner, { refresh });
       return;
     }
     case 'incidents': return renderIncidents(container);
