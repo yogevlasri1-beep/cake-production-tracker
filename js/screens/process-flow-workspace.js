@@ -1,7 +1,7 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=673';
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=673';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=673';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=673';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=674';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=674';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=674';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=674';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -14,10 +14,10 @@ import {
   setProcessMaterialPull,
   repairProcessMaterialLinks,
   updateProcessStep,
-} from '../process-materials.js?v=673';
+} from '../process-materials.js?v=674';
 import {
   PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, isProcessFlow, formatStepParams, processStepLabel,
-} from '../process-materials-math.js?v=673';
+} from '../process-materials-math.js?v=674';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -54,10 +54,11 @@ function expiryLabel(run, today) {
   if (!run?.expiresAt) return 'בלי תוקף';
   const status = expiryStatus(run.expiresAt, today);
   const date = formatDate(run.expiresAt);
-  if (status === 'expired') return `פג תוקף ${date}`;
-  if (status === 'today') return `תוקף היום ${date}`;
-  if (status === 'tomorrow') return `תוקף מחר ${date}`;
-  return `בתוקף עד ${date}`;
+  const ice = run.frozenAt ? '🧊 ' : '';
+  if (status === 'expired') return `${ice}פג תוקף ${date}`;
+  if (status === 'today') return `${ice}תוקף היום ${date}`;
+  if (status === 'tomorrow') return `${ice}תוקף מחר ${date}`;
+  return `${ice}בתוקף עד ${date}`;
 }
 
 function moneyLabel(value) {
@@ -182,7 +183,7 @@ function quickStartHTML({ flows, runs, categories, groups, steps, today }) {
             <li class="pm-row pm-quick-row" data-pm-flow="${flow.id}" data-search="${searchText(flow.name, bucket.label, ...(flow.materials || []).map((row) => row.name))}">
               <span class="pm-row-main">
                 <span class="pm-row-name">${escapeHtml(flow.name)}</span>
-                <span class="pm-row-meta">${flowSteps.length ? `${flowSteps.length} שלבים` : '<span class="pm-warn">אין שלבים</span>'}${flow.shelfLifeDays ? ` · ${flow.shelfLifeDays} ימי תוקף` : ''} ${stockLabel(flow.id)}</span>
+                <span class="pm-row-meta">${flowSteps.length ? `${flowSteps.length} שלבים` : '<span class="pm-warn">אין שלבים</span>'}${flow.shelfLifeDays ? ` · ${flow.shelfLifeDays} ימי תוקף` : ''}${flow.frozenShelfLifeDays ? ` · 🧊 ${flow.frozenShelfLifeDays}` : ''} ${stockLabel(flow.id)}</span>
               </span>
               <button type="button" class="btn btn-secondary btn-sm pm-opening" data-flow-id="${flow.id}" title="אצווה שכבר במקרר">🧊</button>
               <button type="button" class="btn btn-primary btn-sm pm-start" data-flow-id="${flow.id}"${flowSteps.length ? '' : ' disabled'}>▶ התחל</button>
@@ -329,10 +330,17 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
             </label>
           </div>
         </div>
-        <div class="form-group">
-          <label>ימי תוקף (רשות)</label>
-          <input type="number" class="pm-edit-days" min="1" step="1" value="${flow.shelfLifeDays || ''}" placeholder="אפשר להשאיר ריק">
+        <div class="pm-shelf-row">
+          <div class="form-group">
+            <label>ימי תוקף</label>
+            <input type="number" class="pm-edit-days" min="1" step="1" inputmode="numeric" value="${flow.shelfLifeDays || ''}" placeholder="רשות">
+          </div>
+          <div class="form-group">
+            <label>🧊 ימי תוקף בהקפאה</label>
+            <input type="number" class="pm-edit-frozen-days" min="1" step="1" inputmode="numeric" value="${flow.frozenShelfLifeDays || ''}" placeholder="רשות">
+          </div>
         </div>
+        <p class="form-hint pm-shelf-hint">התוקף של כל אצווה נקבע מכאן לבד. עם ימי הקפאה מופיע באצווה כפתור «🧊 הקפאתי».</p>
         <div class="form-group">
           <label>תפוקה רגילה אחרי בישול או אפייה (%)</label>
           <input type="number" class="pm-edit-yield" min="1" max="100" step="0.1" value="${flow.expectedYieldPct || ''}" placeholder="למשל 60">
@@ -449,10 +457,17 @@ function newFlowFormHTML({ flows, groups, recipes }) {
           <input type="text" id="pm-new-name" placeholder="מתמלא אוטומטית מבחירת המתכון">
           <p class="form-hint" id="pm-new-name-hint">בחרו מתכון והשם יתמלא. אפשר לשנות אותו לפני השמירה.</p>
         </div>
-        <div class="form-group">
-          <label for="pm-new-days">ימי תוקף (רשות)</label>
-          <input type="number" id="pm-new-days" min="1" step="1" inputmode="numeric" placeholder="אפשר להשאיר ריק">
+        <div class="pm-shelf-row">
+          <div class="form-group">
+            <label for="pm-new-days">ימי תוקף</label>
+            <input type="number" id="pm-new-days" min="1" step="1" inputmode="numeric" placeholder="רשות">
+          </div>
+          <div class="form-group">
+            <label for="pm-new-frozen-days">🧊 ימי תוקף בהקפאה</label>
+            <input type="number" id="pm-new-frozen-days" min="1" step="1" inputmode="numeric" placeholder="רשות">
+          </div>
         </div>
+        <p class="form-hint pm-shelf-hint">למשל בצק: 7 ימים במקרר, 30 במקפיא.</p>
         <div class="form-group">
           <label for="pm-new-yield">תפוקה רגילה אחרי בישול או אפייה (%)</label>
           <input type="number" id="pm-new-yield" min="1" max="100" step="0.1" inputmode="decimal" placeholder="למשל 60">
@@ -531,7 +546,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=673');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=674');
     const flowId = Number(host.dataset.flowId);
     host.innerHTML = await flowChecklistsManageHTML(flowId);
     bindFlowChecklistsManage(host, flowId);

@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=673';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=673';
-import { todayISO, localDateTimeISO } from './utils.js?v=673';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=674';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=674';
+import { todayISO, localDateTimeISO } from './utils.js?v=674';
 import {
   getRecipe,
   getRecipes,
@@ -10,10 +10,11 @@ import {
   scaleIngredientsToTargetGrams,
   computeRecipeMaterialsCostFiltered,
   computePricePerKg,
-} from './kitchen-db.js?v=673';
+} from './kitchen-db.js?v=674';
 import {
   addDaysToISO,
   expiryStatus,
+  frozenExpiry,
   foldStepWeights,
   formatProcessBatchCode,
   isProcessBatchCode,
@@ -42,10 +43,11 @@ import {
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=673';
+} from './process-materials-math.js?v=674';
 
 export {
   expiryStatus,
+  frozenExpiry,
   formatProcessBatchCode,
   isProcessBatchCode,
   isProcessFlow,
@@ -119,6 +121,7 @@ export async function createProcessFlow({
   recipeId = null,
   categoryGroupId = null,
   shelfLifeDays = null,
+  frozenShelfLifeDays = null,
   expectedYieldPct = null,
   linkedProductFlowIds = [],
   followRecipePrep = null,
@@ -131,6 +134,7 @@ export async function createProcessFlow({
   if (conflict) throw new ValidationError(processFlowConflictMessage(conflict));
   const maxOrder = flows.reduce((max, flow) => Math.max(max, flow.sortOrder ?? 0), 0);
   const days = Number(shelfLifeDays);
+  const frozenDays = Number(frozenShelfLifeDays);
   const expected = Number(expectedYieldPct);
   const links = [...new Set((linkedProductFlowIds || []).map((id) => Number(id)).filter(Boolean))];
   const category = await categoryFields(categoryGroupId);
@@ -145,6 +149,7 @@ export async function createProcessFlow({
     recipeId: recipe ? Number(recipe.id) : null,
     recipeName: recipe?.name || null,
     shelfLifeDays: Number.isFinite(days) && days > 0 ? Math.round(days) : null,
+    frozenShelfLifeDays: Number.isFinite(frozenDays) && frozenDays > 0 ? Math.round(frozenDays) : null,
     expectedYieldPct: Number.isFinite(expected) && expected > 0 ? roundQty(expected, 1) : null,
     linkedProductFlowIds: links,
     materials,
@@ -280,6 +285,10 @@ export async function updateProcessFlow(flowId, patch = {}) {
   if ('shelfLifeDays' in patch) {
     const days = Number(patch.shelfLifeDays);
     next.shelfLifeDays = Number.isFinite(days) && days > 0 ? Math.round(days) : null;
+  }
+  if ('frozenShelfLifeDays' in patch) {
+    const frozenDays = Number(patch.frozenShelfLifeDays);
+    next.frozenShelfLifeDays = Number.isFinite(frozenDays) && frozenDays > 0 ? Math.round(frozenDays) : null;
   }
   if ('expectedYieldPct' in patch) {
     const expected = Number(patch.expectedYieldPct);
@@ -1057,6 +1066,57 @@ export async function updateProcessExpiry(runId, expiresAt) {
   if (!run || !isProcessRun(run)) throw new ValidationError('אצוות חומר לא נמצאה');
   const value = String(expiresAt || '').trim();
   await db.productionRuns.update(run.id, { expiresAt: value || null });
+}
+
+/**
+ * «🧊 הקפאתי»: התוקף עובר ליום ההקפאה + ימי תוקף בהקפאה (מבניית התזרים).
+ * התוקף הקודם נשמר, כדי שביטול יחזיר אותו בדיוק.
+ */
+export async function freezeProcessBatch(runId, { date = null } = {}) {
+  const run = await getProductionRun(runId, { normalize: false });
+  if (!run || !isProcessRun(run)) throw new ValidationError('אצוות חומר לא נמצאה');
+  if (run.frozenAt) throw new ValidationError('האצווה כבר מסומנת כקפואה');
+  const flow = run.flowId ? await db.flows.get(Number(run.flowId)) : null;
+  const days = Number(flow?.frozenShelfLifeDays);
+  if (!(days > 0)) throw new ValidationError('לא הוגדרו «ימי תוקף בהקפאה» בבניית התזרים');
+  const day = date || todayISO();
+  const expiresAt = frozenExpiry(day, days, run.expiresAt || null);
+  await db.productionRuns.update(run.id, {
+    frozenAt: day,
+    expiresAtBeforeFreeze: run.expiresAt || null,
+    expiresAt,
+  });
+  return expiresAt;
+}
+
+export async function unfreezeProcessBatch(runId) {
+  const run = await getProductionRun(runId, { normalize: false });
+  if (!run || !isProcessRun(run)) throw new ValidationError('אצוות חומר לא נמצאה');
+  if (!run.frozenAt) return run.expiresAt || null;
+  const expiresAt = run.expiresAtBeforeFreeze ?? null;
+  await db.productionRuns.update(run.id, { frozenAt: null, expiresAtBeforeFreeze: null, expiresAt });
+  return expiresAt;
+}
+
+/** שמירת מספרי מנה לכמה חומרים בבת אחת — כתיבה אחת לאצווה */
+export async function saveAllMaterialLots(runId, groups = []) {
+  const run = await getProductionRun(runId, { normalize: false });
+  if (!run || !isProcessRun(run)) throw new ValidationError('אצוות חומר לא נמצאה');
+  const byId = new Map((run.materialLots || []).map((row) => [String(row.materialId), row]));
+  for (const group of groups) {
+    if (group?.materialId == null || group.materialId === '') continue;
+    const clean = [];
+    for (const lot of group.lots || []) {
+      const code = String(lot?.code || '').trim().slice(0, 80);
+      if (!code) continue;
+      const kg = Number(lot?.kg);
+      clean.push({ id: String(lot?.id || newRowId()), code, kg: Number.isFinite(kg) && kg > 0 ? roundQty(kg) : null });
+    }
+    byId.set(String(group.materialId), { materialId: String(group.materialId), lots: clean });
+  }
+  const materialLots = [...byId.values()];
+  await db.productionRuns.update(run.id, { materialLots });
+  return materialLots;
 }
 
 export async function closeProcessBatch(runId) {

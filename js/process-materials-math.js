@@ -1,6 +1,6 @@
 /** חישובים טהורים לחומר גלם בתהליך. בלי גישה למסד. */
 
-import { flowNameKey } from './sync/collections.js?v=673';
+import { flowNameKey } from './sync/collections.js?v=674';
 
 export function roundQty(n, digits = 3) {
   const x = Number(n);
@@ -236,6 +236,25 @@ export function processFlowConflictMessage(kind) {
   if (kind === 'name') return 'כבר יש תזרים בשם הזה';
   if (kind === 'recipe') return 'למתכון הזה כבר יש תזרים';
   return '';
+}
+
+/**
+ * תוקף אחרי הקפאה: יום ההקפאה + ימי תוקף בהקפאה.
+ * הקפאה לא מקצרת תוקף — אם התוקף הרגיל מאוחר יותר, הוא נשאר.
+ */
+export function frozenExpiry(freezeDate, frozenDays, currentExpiry = null) {
+  const next = addDaysToISO(freezeDate, frozenDays);
+  if (!next) return null;
+  return currentExpiry && currentExpiry > next ? currentExpiry : next;
+}
+
+/** ימים שלמים בין שני תאריכי ISO (חיובי = עתיד) */
+export function daysBetweenISO(fromIso, toIso) {
+  if (!fromIso || !toIso) return null;
+  const a = new Date(`${fromIso}T12:00:00`);
+  const b = new Date(`${toIso}T12:00:00`);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return null;
+  return Math.round((b - a) / 86400000);
 }
 
 export function expiryStatus(expiresAt, today) {
