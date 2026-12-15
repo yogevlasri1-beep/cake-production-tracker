@@ -1,5 +1,5 @@
-import { signIn, signUp } from '../auth.js?v=664';
-import { escapeHtml } from '../utils.js?v=664';
+import { signIn, signUp } from '../auth.js?v=665';
+import { escapeHtml } from '../utils.js?v=665';
 
 export function renderLoginGate(onSuccess, options = {}) {
   const overlay = document.createElement('div');
