@@ -1,26 +1,26 @@
-import { escapeHtml, showToast } from '../utils.js?v=665';
-import { openModal, closeModal } from '../modal.js?v=665';
+import { escapeHtml, showToast } from '../utils.js?v=666';
+import { openModal, closeModal } from '../modal.js?v=666';
 import {
   getProductsCatalogLayout,
   setProductCatalogVisibility,
   setProductCatalogImage,
   isProductInCatalog,
-} from '../db.js?v=665';
-import { getProductDetail } from '../kitchen-db.js?v=665';
-import { getCurrentUserRole } from '../auth.js?v=665';
-import { canManageProductCatalog } from '../permissions.js?v=665';
+} from '../db.js?v=666';
+import { getProductDetail } from '../kitchen-db.js?v=666';
+import { getCurrentUserRole } from '../auth.js?v=666';
+import { canManageProductCatalog } from '../permissions.js?v=666';
 import {
   compressImageForCatalog,
   filterCatalogLayout,
   catalogProductMetaLines,
   catalogImageHtml,
   formatCatalogAllergens,
-} from '../product-catalog.js?v=665';
+} from '../product-catalog.js?v=666';
 import {
   exportProductCatalogHtml,
   exportProductCatalogExcel,
-} from '../product-catalog-export.js?v=665';
-import { describeDownloadMethod } from '../download.js?v=665';
+} from '../product-catalog-export.js?v=666';
+import { describeDownloadMethod } from '../download.js?v=666';
 
 const FILTER_KEY = 'yitzurProductCatalogFilter';
 const SEARCH_KEY = 'yitzurProductCatalogSearch';
