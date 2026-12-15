@@ -6,8 +6,8 @@
  * קבוצה שייכת לתפקיד (raw / packaging / cleaning). שיוך לקבוצה של תפקיד אחר
  * מעביר את החומר גם לקטגוריית התפקיד (למשל נייר אפייה → אריזות).
  */
-import { db, getSetting, setSetting, ValidationError } from './db.js?v=662';
-import { clusterMaterialRows, ensureRoleSupplierCategories } from './kitchen-db.js?v=662';
+import { db, getSetting, setSetting, ValidationError } from './db.js?v=663';
+import { clusterMaterialRows, ensureRoleSupplierCategories } from './kitchen-db.js?v=663';
 
 export const MATERIAL_GROUPS_KEY = 'materialGroups';
 export const GROUP_ROLES = ['raw', 'packaging', 'cleaning'];
