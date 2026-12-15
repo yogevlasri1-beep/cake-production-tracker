@@ -1,4 +1,4 @@
-import { escapeHtml, showToast, todayISO } from '../utils.js?v=671';
+import { escapeHtml, showToast, todayISO } from '../utils.js?v=672';
 import {
   FINANCE_CATEGORIES,
   FINANCE_CATEGORY_LABELS,
@@ -7,7 +7,7 @@ import {
   FINANCE_SOURCES,
   listFinanceAccountMap,
   requireManualPeriod,
-} from '../finance-db.js?v=671';
+} from '../finance-db.js?v=672';
 import {
   FINANCE_COLUMN_ROLES,
   FINANCE_COLUMN_ROLE_LABELS,
@@ -21,10 +21,10 @@ import {
   uniqueAccountsFromLines,
   mappingHasRequiredRoles,
   commitFinanceImport,
-} from '../finance-import.js?v=671';
+} from '../finance-import.js?v=672';
 import {
   loadMonthlyProfitability, PROFIT_EXPENSE_ORDER, expenseCategoryLabel, MATERIALS_GAP_ALERT_PCT,
-} from '../finance-profit.js?v=671';
+} from '../finance-profit.js?v=672';
 
 export function financeMeta() {
   return { title: 'כספים', subtitle: 'רווחיות חודשית · דוחות חשבשבת' };
@@ -452,13 +452,16 @@ export function renderProfitDashboardHTML(rows = []) {
         <div class="fin-kpi"><span>ערך ייצור</span><strong>${money(latest.productionValue)}</strong></div>
         <div class="fin-kpi"><span>חומרים + אריזה (לפי מתכון)</span><strong>${money(latest.theoreticalCost)}</strong></div>
         <div class="fin-kpi"><span>רווח על חומרים</span><strong class="${signCls(latest.theoreticalProfit)}">${money(latest.theoreticalProfit)}</strong><em>${pctText(latest.theoreticalMarginPct)}</em></div>
-        <div class="fin-kpi"><span>יחידות</span><strong>${Math.round(latest.units).toLocaleString('he-IL')}</strong></div>
+        ${latest.hasPayroll
+          ? `<div class="fin-kpi"><span>רווח אחרי שכר</span><strong class="${signCls(latest.profitAfterLabor)}">${money(latest.profitAfterLabor)}</strong><em>${pctText(latest.profitAfterLaborPct)} · שכר ${money(latest.laborCost)}</em></div>`
+          : `<div class="fin-kpi"><span>יחידות</span><strong>${Math.round(latest.units).toLocaleString('he-IL')}</strong></div>`}
       </div>
       <p class="form-hint">עוד אין דוח מחשבשבת ל${escapeHtml(formatFinanceMonth(latest.month))} — מוצג רק הצד של האפליקציה. אחרי העלאת מאזן בוחן יופיעו הכנסות, שכר והוצאות אמיתיות.</p>`;
 
   const expenseCols = PROFIT_EXPENSE_ORDER.filter((c) => recent.some((r) => r.expenses?.[c]));
   const head = `<tr>
       <th>חודש</th><th>יחידות</th><th>ערך ייצור</th><th>חומרים לפי מתכון</th><th>רווח על חומרים</th>
+      <th class="fin-sep">שכר (דוח מעסיק)</th><th>שכר % מערך</th><th>לשעה</th>
       <th class="fin-sep">דוח</th><th>הכנסות</th><th>חומרים בפועל</th><th>פער חומרים</th>
       ${expenseCols.filter((c) => c !== 'materials' && c !== 'packaging').map((c) => `<th>${escapeHtml(expenseCategoryLabel(c))}</th>`).join('')}
       <th>רווח תפעולי</th><th>%</th><th>עלות ליחידה</th></tr>`;
@@ -468,6 +471,9 @@ export function renderProfitDashboardHTML(rows = []) {
       <td>${money(r.productionValue)}</td>
       <td>${money(r.theoreticalCost)}</td>
       <td class="${signCls(r.theoreticalProfit)}">${money(r.theoreticalProfit)} <small>${pctText(r.theoreticalMarginPct)}</small></td>
+      <td class="fin-sep">${r.hasPayroll ? money(r.laborCost) : '<span class="fin-missing">חסר</span>'}</td>
+      <td>${r.hasPayroll ? pctText(r.laborPctOfValue) : ''}</td>
+      <td>${r.hasPayroll ? money(r.laborCostPerHour) : ''}</td>
       <td class="fin-sep">${r.hasFinance ? '✅' : '<span class="fin-missing">חסר</span>'}</td>
       <td>${r.hasFinance ? money(r.revenue) : ''}</td>
       <td>${r.hasFinance ? money(r.materialsActual) : ''}</td>
@@ -487,6 +493,7 @@ export function renderProfitDashboardHTML(rows = []) {
           <tbody>${body}</tbody>
         </table>
       </div>
+      <p class="form-hint">«שכר (דוח מעסיק)» = עלות מעסיק מהדוח של שיקלולית; «% מערך» = כמה מתוך ערך הייצור הלך לשכר. אם במאזן הבוחן של החודש אין שכר — נלקח השכר מדוח המעסיק (לא נספר פעמיים).</p>
       <p class="form-hint">«חומרים לפי מתכון» = מה שהייצור היה אמור לעלות לפי עלות המוצרים (חומרים, אריזה ועלויות נוספות). «פער חומרים» = חומרים ואריזה שנקנו בפועל לפי חשבשבת פחות מה שהמתכונים אומרים — פער של ${MATERIALS_GAP_ALERT_PCT}% ומעלה מסומן באדום.</p>
     </div>`;
 }
@@ -495,16 +502,26 @@ export async function renderFinance(container, opts = {}) {
   const wizardOpen = wizard.step > 1 || !!wizard.fileName || !!wizard.result;
   container.innerHTML = `
     <div id="finance-dashboard"><div class="card"><p class="form-hint">מחשב רווחיות...</p></div></div>
+    <div id="finance-payroll"></div>
     <details class="card fin-upload" id="finance-upload"${wizardOpen ? ' open' : ''}>
       <summary class="card-title">⬆️ העלאת דוח מחשבשבת</summary>
       <div id="finance-wizard"></div>
     </details>`;
   renderStep(document.getElementById('finance-wizard'));
   bind(container, opts);
-  try {
+  const refreshDashboard = async () => {
     const rows = await loadMonthlyProfitability();
     const dash = document.getElementById('finance-dashboard');
     if (dash) dash.innerHTML = renderProfitDashboardHTML(rows);
+  };
+  const payrollHost = document.getElementById('finance-payroll');
+  if (payrollHost) {
+    import('./payroll-ui.js?v=672')
+      .then(({ renderPayrollCard }) => renderPayrollCard(payrollHost, { onSaved: refreshDashboard }))
+      .catch((err) => { payrollHost.innerHTML = `<div class="card"><p class="form-hint">שגיאה בטעינת השכר: ${escapeHtml(err.message || String(err))}</p></div>`; });
+  }
+  try {
+    await refreshDashboard();
   } catch (err) {
     const dash = document.getElementById('finance-dashboard');
     if (dash) dash.innerHTML = `<div class="card"><p class="form-hint">שגיאה בחישוב: ${escapeHtml(err.message || String(err))}</p></div>`;

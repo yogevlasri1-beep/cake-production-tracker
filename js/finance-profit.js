@@ -9,11 +9,11 @@
  */
 import {
   mapGetById, productLineValue, entryQuantityForProduct, isWasteProductionRecord,
-} from './calc.js?v=671';
-import { roundMoney } from './validators.js?v=671';
+} from './calc.js?v=672';
+import { roundMoney } from './validators.js?v=672';
 import {
   FINANCE_CATEGORIES, FINANCE_CATEGORY_LABELS, isIncomeCategory, isExpenseCategory, isIgnoredCategory,
-} from './finance-db.js?v=671';
+} from './finance-db.js?v=672';
 
 /** קטגוריות הוצאה לפי סדר התצוגה בלוח */
 export const PROFIT_EXPENSE_ORDER = [
@@ -120,17 +120,55 @@ export function summarizeFinanceByMonth({ imports = [], lines = [], accounts = [
   return out;
 }
 
+/**
+ * שכר מ«דוח מעסיק» (reportType='payroll') לפי חודש — הייבוא האחרון של כל חודש (מגרסה 672).
+ * שורה = עובד; הסכום נשמר כהוצאה (שלילי), השעות ב-rawRow.
+ */
+export function summarizePayrollByMonth({ imports = [], lines = [] } = {}) {
+  const latest = {};
+  for (const imp of imports) {
+    if (imp?.reportType !== 'payroll') continue;
+    const month = monthOf(imp.periodStart);
+    if (!month) continue;
+    if (!latest[month] || String(imp.importedAt || '') > String(latest[month].importedAt || '')) latest[month] = imp;
+  }
+  const byImport = new Map(Object.entries(latest).map(([month, imp]) => [imp.id, month]));
+  const out = {};
+  for (const line of lines) {
+    const month = byImport.get(line.importId);
+    if (!month) continue;
+    const m = (out[month] ||= { employerCost: 0, hours: 0, employees: 0 });
+    const raw = line.rawRow && typeof line.rawRow === 'object' ? line.rawRow : {};
+    m.employerCost += Math.abs(Number(line.amount) || 0);
+    m.hours += Number(raw.hoursActual) || Number(raw.hoursPaid) || 0;
+    m.employees += 1;
+  }
+  for (const m of Object.values(out)) {
+    m.employerCost = roundMoney(m.employerCost);
+    m.hours = Math.round(m.hours * 100) / 100;
+    m.costPerHour = m.hours > 0 ? roundMoney(m.employerCost / m.hours) : null;
+  }
+  return out;
+}
+
 const pct = (part, whole) => (whole > 0 ? Math.round((part / whole) * 1000) / 10 : null);
 
 /**
  * שורה לכל חודש שיש בו ייצור או דוחות, מהחדש לישן.
  * בלי דוחות: רק הצד של האפליקציה («רווח תיאורטי» = ערך ייצור − עלות תיאורטית).
  */
-export function buildMonthlyProfitability(production = {}, finance = {}) {
-  const months = [...new Set([...Object.keys(production), ...Object.keys(finance)])].sort().reverse();
+export function buildMonthlyProfitability(production = {}, finance = {}, payroll = {}) {
+  const months = [...new Set([...Object.keys(production), ...Object.keys(finance), ...Object.keys(payroll)])].sort().reverse();
   return months.map((month) => {
     const p = production[month] || { ...blankProduction(), theoreticalCost: 0, missingPrice: [], missingCost: [] };
-    const f = finance[month] || null;
+    const pay = payroll[month] || null;
+    let f = finance[month] || null;
+    // אין שכר במאזן הבוחן של החודש — משתמשים בדוח המעסיק (בלי לספור פעמיים)
+    let payrollFromReport = false;
+    if (f && pay && !(f.expenses?.payroll)) {
+      f = { ...f, expenses: { ...f.expenses, payroll: pay.employerCost }, totalExpenses: roundMoney(f.totalExpenses + pay.employerCost) };
+      payrollFromReport = true;
+    }
     const row = {
       month,
       units: p.units,
@@ -143,8 +181,21 @@ export function buildMonthlyProfitability(production = {}, finance = {}) {
       missingPrice: p.missingPrice,
       missingCost: p.missingCost,
       hasFinance: !!f,
+      hasPayroll: !!pay,
     };
+    if (pay) {
+      Object.assign(row, {
+        laborCost: pay.employerCost,
+        laborHours: pay.hours,
+        laborCostPerHour: pay.costPerHour,
+        laborPctOfValue: pct(pay.employerCost, p.value),
+        laborPerUnit: p.units > 0 ? roundMoney(pay.employerCost / p.units) : null,
+        profitAfterLabor: roundMoney(p.value - p.theoreticalCost - pay.employerCost),
+      });
+      row.profitAfterLaborPct = pct(row.profitAfterLabor, p.value);
+    }
     if (!f) return row;
+    row.payrollFromReport = payrollFromReport;
     const materialsActual = roundMoney((f.expenses.materials || 0) + (f.expenses.packaging || 0));
     const grossProfit = roundMoney(f.revenue - materialsActual);
     const operatingProfit = roundMoney(f.revenue - f.totalExpenses);
@@ -175,7 +226,7 @@ export function expenseCategoryLabel(category) {
 
 /** טוען הכול מהמכשיר ומחזיר שורות חודשיות */
 export async function loadMonthlyProfitability() {
-  const { db } = await import('./db.js?v=671');
+  const { db } = await import('./db.js?v=672');
   const [entries, products, imports, lines, accounts] = await Promise.all([
     db.productionEntries.toArray(),
     db.products.toArray(),
@@ -186,5 +237,6 @@ export async function loadMonthlyProfitability() {
   const productMap = new Map(products.map((p) => [p.id, p]));
   const production = computeMonthlyProduction(entries, productMap);
   const finance = summarizeFinanceByMonth({ imports, lines, accounts });
-  return buildMonthlyProfitability(production, finance);
+  const payroll = summarizePayrollByMonth({ imports, lines });
+  return buildMonthlyProfitability(production, finance, payroll);
 }
