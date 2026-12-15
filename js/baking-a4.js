@@ -2,8 +2,8 @@
  * דף אפיות — עמוד A4 אחד: כותרת «אפיות», טבלת תנור גדול וטבלת תנור קטן.
  * הכתב מוקטן אוטומטית עד שהכול נכנס בעמוד אחד.
  */
-import { escapeHtml as esc } from './utils.js?v=666';
-import { RECIPE_OVEN_TYPES } from './kitchen-db.js?v=666';
+import { escapeHtml as esc } from './utils.js?v=667';
+import { RECIPE_OVEN_TYPES } from './kitchen-db.js?v=667';
 
 function param(value) {
   if (value == null || value === '') return '—';

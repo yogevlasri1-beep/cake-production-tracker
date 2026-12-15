@@ -198,8 +198,19 @@ export function findDuplicateInvoiceScan(scans = [], { supplierId = null, suppli
   }) || null;
 }
 
+/**
+ * המק״ט בחשבונית הוא מק״ט נוסף של החומר → משווים למחיר ולאריזה של המק״ט הזה, לא של הראשי
+ * (לכל מק״ט משקל, שם ומחיר משלו).
+ */
+export function invoiceComparisonTarget(line, material) {
+  const key = normalizeSku(line?.sku);
+  if (!key || !material || normalizeSku(material.sku) === key) return material;
+  const v = (Array.isArray(material.skuVariants) ? material.skuVariants : []).find((x) => normalizeSku(x?.sku) === key);
+  return v ? { ...material, unitPrice: v.unitPrice, packageWeightGrams: v.packageWeightGrams } : material;
+}
+
 export function compareInvoicePrice(line, material, { pct = 0.02, abs = 0.1 } = {}) {
-  const c = invoiceComparablePrices(line, material);
+  const c = invoiceComparablePrices(line, invoiceComparisonTarget(line, material));
   const pairs = [];
   if (c.invoicePerKg && c.storedPerKg) pairs.push([c.invoicePerKg, c.storedPerKg, 'per_kg']);
   if (c.invoicePackage && c.storedPackage) pairs.push([c.invoicePackage, c.storedPackage, 'package']);
