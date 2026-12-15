@@ -1,16 +1,16 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=661';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=661';
+import { resolvePortionRefs } from './portion-resolve.js?v=662';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=662';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=661';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=661';
-import { logAuditEvent } from './audit.js?v=661';
-import { markMetaDeleted } from './sync/id-map.js?v=661';
+} from './validators.js?v=662';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=662';
+import { logAuditEvent } from './audit.js?v=662';
+import { markMetaDeleted } from './sync/id-map.js?v=662';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=661';
+} from './sync/recipe-catalog-repair.js?v=662';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4709,6 +4709,13 @@ export async function ensureRoleSupplierCategories() {
  */
 export function inferRawMaterialSupplierRole(material, catById = null) {
   if (!material) return 'raw';
+  // המשתמש שייך לקבוצה במחסן — ההחלטה שלו קובעת (מגרסה 662)
+  if (material.groupRole === 'packaging' || material.groupRole === 'cleaning') return material.groupRole;
+  if (material.groupRole === 'raw') {
+    const c = mapGetById(catById, material.supplierCategoryId);
+    const cn = String(c?.name || '');
+    return /יי?בוא/.test(cn) && /מתכו/.test(cn) ? 'import' : 'raw';
+  }
   const name = String(material.name || '');
   if (/ניקיון|אקונומיק|סבון|דטרגנט|מחטא|כלור|אקונומיה|ממחטות|מגבונ/.test(name)) {
     return 'cleaning';
@@ -6642,7 +6649,7 @@ async function foldSkuVariantsInto(keepId, fromMat) {
 /**
  * סופג רשומה ליעד: מעביר קישורים והיסטוריית מחיר, בלי לשנות את שם המרכיב במתכון.
  */
-async function mergeMaterialIntoKeep(keep, mid, { productsCache, skipCurrentPrice = false } = {}) {
+async function mergeMaterialIntoKeep(keep, mid, { productsCache, skipCurrentPrice = false, keepOwnHistory = false } = {}) {
   if (!keep || !mid || keep === mid) return;
   const fromMat = await db.rawMaterials.get(mid);
   if (!fromMat) return;
@@ -6654,7 +6661,7 @@ async function mergeMaterialIntoKeep(keep, mid, { productsCache, skipCurrentPric
   }
 
   const price = Number(fromMat.unitPrice) || 0;
-  if (!skipCurrentPrice && price > 0) {
+  if (!skipCurrentPrice && !keepOwnHistory && price > 0) {
     const date = todayISO();
     if (!(await priceHistoryEntryExists(keep, date, price))) {
       await db.rawMaterialPriceHistory.add({
@@ -6666,7 +6673,8 @@ async function mergeMaterialIntoKeep(keep, mid, { productsCache, skipCurrentPric
     }
   }
 
-  const history = await db.rawMaterialPriceHistory.where('rawMaterialId').equals(mid).toArray();
+  // keepOwnHistory: המחיר של השורה הנספגת לא עובר (היסטוריה נשארת עליה, לא נמחקת)
+  const history = keepOwnHistory ? [] : await db.rawMaterialPriceHistory.where('rawMaterialId').equals(mid).toArray();
   for (const h of history) {
     const exists = await priceHistoryEntryExists(keep, h.effectiveDate, h.price);
     if (exists) {
@@ -6751,6 +6759,43 @@ export async function mergeSelectedRawMaterials(keepId, mergeIds) {
     await syncRecipesAffectedByMaterial(oid);
   }
   return { keepId: keep, preservedOfferIds: linkedIds, absorbedIds: absorb.map((m) => m.id) };
+}
+
+/**
+ * איחוד «רק שם» (מגרסה 662): השורה הנספגת היא כפילות בלי ספק / עם מחיר לא נכון.
+ * השם שלה (והמילים הנרדפות שלה) נכנסים כמילה נרדפת לחומר הראשי, מתכונים ואצוות עוברים אליו,
+ * והשורה נמחקת. המחיר שלה לא עובר — לא כמחיר נוכחי ולא כהיסטוריה (שנשארת רשומה על השורה שנמחקה).
+ * המחיר, הספק, המשקל וברירת המחדל של הראשי לא משתנים.
+ */
+export async function absorbMaterialsAsSynonyms(keepId, dropIds) {
+  const keep = sanitizeProductId(keepId);
+  if (!keep) throw new ValidationError('חומר לא תקין');
+  const keepMat = await db.rawMaterials.get(keep);
+  if (!keepMat) throw new ValidationError('חומר היעד לא נמצא');
+  const ids = [...new Set((dropIds || []).map(sanitizeProductId).filter((id) => id && id !== keep))];
+  const others = [];
+  for (const mid of ids) {
+    const mat = await db.rawMaterials.get(mid);
+    if (mat) others.push(mat);
+  }
+  if (!others.length) throw new ValidationError('לא נמצאו חומרים לאיחוד');
+  const synonyms = buildMergedMaterialSynonyms(keepMat, others);
+  const kept = {
+    unitPrice: keepMat.unitPrice,
+    supplierId: keepMat.supplierId ?? null,
+    packageWeightGrams: keepMat.packageWeightGrams ?? null,
+  };
+  const hadDefault = others.some((m) => m.isRecipeDefault);
+  await db.transaction('rw', ...materialMergeTxTables(), async () => {
+    const productsCache = db.products ? await db.products.toArray() : null;
+    for (const mat of others) {
+      await mergeMaterialIntoKeep(keep, mat.id, { productsCache, skipCurrentPrice: true, keepOwnHistory: true });
+    }
+    await db.rawMaterials.update(keep, { ...kept, synonyms });
+  });
+  if (hadDefault && !keepMat.isRecipeDefault) await setRawMaterialRecipeDefault(keep, true);
+  await syncRecipesAffectedByMaterial(keep);
+  return { keepId: keep, absorbedIds: others.map((m) => m.id) };
 }
 
 /**
