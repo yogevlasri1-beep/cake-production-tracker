@@ -1,10 +1,10 @@
-import { escapeHtml, showToast, formatDateTime } from '../utils.js?v=662';
+import { escapeHtml, showToast, formatDateTime } from '../utils.js?v=663';
 import {
   getCurrentUserEmail,
   getStoredSession,
   userRoleLabel,
   userStatusLabel,
-} from '../auth.js?v=662';
+} from '../auth.js?v=663';
 import {
   listAccountProfiles,
   updateAccountProfile,
@@ -13,28 +13,28 @@ import {
   confirmAccountEmail,
   roleOptionsHtml,
   effectiveWorkspaceAccess,
-} from '../accounts-api.js?v=662';
+} from '../accounts-api.js?v=663';
 import {
   MANAGEABLE_WORKSPACES,
   workspaceLabel,
   defaultWorkspacesForRole,
   sanitizeWorkspaceAccess,
-} from '../permissions.js?v=662';
+} from '../permissions.js?v=663';
 import {
   fetchAuditEvents,
   auditActionLabel,
   auditEntityLabel,
   formatAuditSnapshotSummary,
   auditKnownEntityTables,
-} from '../audit.js?v=662';
-import { openModal, closeModal } from '../modal.js?v=662';
+} from '../audit.js?v=663';
+import { openModal, closeModal } from '../modal.js?v=663';
 import {
   getAppShareUrl,
   createAppQrDataUrl,
   downloadAppQrImage,
   copyTextToClipboard,
-} from '../app-qr.js?v=662';
-import { describeDownloadMethod } from '../download.js?v=662';
+} from '../app-qr.js?v=663';
+import { describeDownloadMethod } from '../download.js?v=663';
 
 const TAB_KEY = 'yitzurAccountsTab';
 const TAB_SUBTITLES = {

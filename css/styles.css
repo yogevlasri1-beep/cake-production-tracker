@@ -16201,3 +16201,6 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .grp-merge-row.is-keep .grp-merge-what { color: #1b7f3b; }
 .grp-merge-row input { width: 20px; height: 20px; flex: 0 0 auto; margin: 0; }
 .mat-group-merge { flex: 0 0 auto; width: auto; }
+.mat-group-actions { display: flex; gap: 4px; flex: 0 0 auto; }
+.mat-group-actions .btn { width: auto; }
+.grp-merge-row.is-locked { opacity: .6; cursor: default; }
