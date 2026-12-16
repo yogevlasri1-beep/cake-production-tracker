@@ -15945,6 +15945,7 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .pm-pu-field { display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: 0.85em; white-space: nowrap; min-width: 0; }
 .pm-pu-field input { width: 100%; min-width: 0; box-sizing: border-box; }
 .pm-pu-row .pm-pu-save { white-space: nowrap; }
+.pm-pu-all { display: block; width: 100%; margin-top: 6px; white-space: nowrap; }
 .pm-pu-preview { margin: 4px 0 0; }
 .pm-pu-over { color: #c62828; font-weight: 600; }
 .pm-pu-warning { background: #ffebee; color: #b71c1c; border-radius: 8px; padding: 6px 8px; margin: 6px 0; }

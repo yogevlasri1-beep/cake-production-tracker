@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=678';
-import { getRecipes } from '../kitchen-db.js?v=678';
-import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=678';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=679';
+import { getRecipes } from '../kitchen-db.js?v=679';
+import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=679';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -34,10 +34,10 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=678';
-import { addDaysToISO, expiryStatus, frozenExpiry, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=678';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=678';
-import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=678';
+} from '../process-materials.js?v=679';
+import { addDaysToISO, expiryStatus, frozenExpiry, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=679';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=679';
+import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=679';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -847,7 +847,7 @@ export function bindProcessSlot(container, run, rerender) {
   });
 
   root.querySelector('.pm-fill-last')?.addEventListener('click', async () => {
-    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=678');
+    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=679');
     const index = await loadRecentLots({ fresh: true });
     let filled = 0;
     let none = 0;
@@ -865,7 +865,7 @@ export function bindProcessSlot(container, run, rerender) {
         ? `מולאו ${filled} חומרים${none ? ` · ל־${none} אין רישום קודם` : ''}`
         : (none ? 'אין רישום קודם לחומרים החסרים' : 'כל החומרים כבר מולאו'));
       if (filled) {
-        const { clearRecentLotsCache } = await import('../recent-lots.js?v=678');
+        const { clearRecentLotsCache } = await import('../recent-lots.js?v=679');
         clearRecentLotsCache();
         rerender();
       }
@@ -876,7 +876,7 @@ export function bindProcessSlot(container, run, rerender) {
 
   root.querySelectorAll('.pm-batch-report').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openBatchReport } = await import('./trace-report.js?v=678');
+      const { openBatchReport } = await import('./trace-report.js?v=679');
       openBatchReport(btn.dataset.runId);
     });
   });
@@ -895,7 +895,7 @@ export function bindProcessSlot(container, run, rerender) {
     }));
     try {
       await saveAllMaterialLots(run.id, groups);
-      (await import('../recent-lots.js?v=678')).clearRecentLotsCache();
+      (await import('../recent-lots.js?v=679')).clearRecentLotsCache();
       const filled = groups.filter((g) => g.lots.some((l) => String(l.code || '').trim())).length;
       showToast(`מספרי המנה נשמרו · ${filled}/${groups.length} חומרים ✓`);
       rerender();
@@ -1161,12 +1161,13 @@ export async function renderProductPortionUseHTML(run) {
           </select>
           ${usable.length ? `
           <div class="pm-pu-row">
-            ${unit ? `<label class="pm-pu-field"><span>מנות (${formatDecimal(unit)} ק״ג)</span>
-              <input type="number" class="pm-pu-portions" min="0.1" step="0.1" inputmode="decimal" placeholder="כמה"></label>` : ''}
+            ${unit ? `<label class="pm-pu-field"><span>יח׳ · ${formatDecimal(unit)} ק״ג</span>
+              <input type="number" class="pm-pu-portions" min="0.1" step="0.1" inputmode="decimal" placeholder="כמה יח׳"></label>` : ''}
             <label class="pm-pu-field"><span>${unit ? 'או ק״ג' : 'כמה ק״ג'}</span>
               <input type="number" class="pm-pu-kg" min="0.001" step="0.001" inputmode="decimal" placeholder="ק״ג"></label>
             <button type="button" class="btn btn-primary btn-sm pm-pu-save">🥣 שייך</button>
           </div>
+          <button type="button" class="btn btn-secondary btn-sm pm-pu-all" title="משייך בלחיצה אחת את כל מה שנשאר באצווה">🥣 כל המנה</button>
           <p class="form-hint pm-pu-preview"></p>` : ''}` : `<p class="form-hint" style="margin:4px 0 0">אין אצווה פתוחה של ${escapeHtml(source.flow.name)}. פותחים אותה ב«🥣 חומרים» ← ▶ הפעלה.</p>`}
       </div>`;
   }).join('') : '';
@@ -1229,29 +1230,48 @@ export function bindProductPortionUse(container, run, rerender) {
         : `= ${formatDecimal(kg)} ק״ג${left > 0 ? ` · יישאר באצווה ${formatDecimal(Math.round((left - kg) * 1000) / 1000)} ק״ג` : ''}`;
       note.classList.toggle('pm-pu-over', over);
     };
+    const allBtn = box.querySelector('.pm-pu-all');
+    const leftKg = () => {
+      const left = Number(select?.selectedOptions?.[0]?.dataset.left);
+      return left > 0 ? Math.round(left * 1000) / 1000 : null;
+    };
+    const updateAll = () => {
+      if (!allBtn) return;
+      const left = leftKg();
+      allBtn.textContent = left ? `🥣 כל המנה · ${formatDecimal(left)} ק״ג` : '🥣 כל המנה';
+      allBtn.disabled = !left;
+    };
     portionsIn?.addEventListener('input', () => { if (kgIn && portionsIn.value) kgIn.value = ''; update(); });
     kgIn?.addEventListener('input', () => { if (portionsIn && kgIn.value) portionsIn.value = ''; update(); });
-    select?.addEventListener('change', update);
-    saveBtn?.addEventListener('click', async () => {
-      if (saveBtn.dataset.saving === '1') return;
-      saveBtn.dataset.saving = '1';
-      saveBtn.disabled = true;
+    select?.addEventListener('change', () => { update(); updateAll(); });
+    updateAll();
+    // שמירה אחת בכל פעם — גם «שייך» וגם «כל המנה» נועלים את שני הכפתורים (אין לחיצה כפולה)
+    const save = async (wholeBatch) => {
+      if (box.dataset.saving === '1') return;
+      const kg = wholeBatch ? leftKg() : (Number(kgIn?.value) > 0 ? kgIn.value : null);
+      if (wholeBatch && !kg) return;
+      box.dataset.saving = '1';
+      if (saveBtn) saveBtn.disabled = true;
+      if (allBtn) allBtn.disabled = true;
       try {
         const copy = await assignProcessUseFromPortion({
           sourceRunId: select?.value,
           productRunId: run.id,
-          kg: Number(kgIn?.value) > 0 ? kgIn.value : null,
-          portions: Number(portionsIn?.value) > 0 ? portionsIn.value : null,
+          kg,
+          portions: !wholeBatch && Number(portionsIn?.value) > 0 ? portionsIn.value : null,
           unitKg: unit,
         });
         showToast(`🥣 שויך: ${formatDecimal(copy.kg)} ק״ג מ־${copy.sourceCode} ✓`);
         rerender();
       } catch (err) {
-        saveBtn.dataset.saving = '';
-        saveBtn.disabled = false;
+        box.dataset.saving = '';
+        if (saveBtn) saveBtn.disabled = false;
+        updateAll();
         showToast(err.message || 'שגיאה');
       }
-    });
+    };
+    saveBtn?.addEventListener('click', () => save(false));
+    allBtn?.addEventListener('click', () => save(true));
   });
 
   root.querySelectorAll('.pm-pu-remove').forEach((btn) => {
