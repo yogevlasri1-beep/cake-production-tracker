@@ -11,7 +11,7 @@ import {
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
   isUnknownInvoiceSupplier, proposeSupplierFromInvoice, collectMaterialUpgradeFromLine,
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
-  guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate, planInvoicePackUpdate, isNewSkuForMaterial, invoiceLineReceiveQty,
+  guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate, planInvoicePackUpdate, planInvoiceUnitsUpdate, sanitizeInvoiceUnitsPerPackage, isNewSkuForMaterial, invoiceLineReceiveQty,
   findDuplicateInvoiceScan, defaultInvoicePriceUpdate, planSupplierUpdateFromInvoice,
 } from '../invoice-match.js?v=675';
 import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=675';
@@ -309,7 +309,7 @@ async function openScanForReedit(container, scanId, { suppliers, materials, cate
   const drafts = (scan.lines || []).map((saved) => {
     const base = lineDraftFromParsed({
       name: saved.name, sku: saved.sku, quantity: saved.quantity, unit: saved.unit,
-      packageWeightKg: saved.packageWeightKg, unitPrice: saved.unitPrice, lineTotal: saved.lineTotal,
+      packageWeightKg: saved.packageWeightKg, unitsPerPackage: saved.unitsPerPackage, unitPrice: saved.unitPrice, lineTotal: saved.lineTotal,
       priceBasis: saved.priceBasis || undefined, materialKind: saved.materialKind || undefined,
     }, freshMaterials, suppliers, supplierId);
     if (saved.priceBasis) base.priceBasis = saved.priceBasis;
@@ -1057,8 +1057,17 @@ function invoicePriceSuggestionHTML(line, mat) {
 function invoicePackUpdateHTML(line, mat, rawMat, categories = [], addingSku = false) {
   if (!mat || addingSku || line.action === 'skip' || line.action === 'review') return '';
   const cat = (categories || []).find((c) => String(c.id) === String(rawMat?.supplierCategoryId));
-  if (cat && (isPackagingSupplierCategory(cat) || isCleaningSupplierCategory(cat))) return '';
   const usePrice = !!line.updatePrice || line.price?.status !== 'mismatch';
+  if (cat && isPackagingSupplierCategory(cat)) {
+    if (mat.isSkuVariant) return '';
+    const u = planInvoiceUnitsUpdate(line, mat, { usePrice });
+    if (!u) return '';
+    const uPrice = u.unitPrice > 0
+      ? ` · ${formatMoney(u.unitPrice)} לקרטון${u.perUnit != null ? ` (${formatMoney(u.perUnit)} ליח׳)` : ''}`
+      : '';
+    return `<div class="form-hint invoice-pack-update">📦 יח׳ בקרטון יתעדכנו לפי החשבונית: ${u.fromUnits} → <strong>${u.packUnitsCount}</strong>${uPrice}</div>`;
+  }
+  if (cat && isCleaningSupplierCategory(cat)) return '';
   const pack = planInvoicePackUpdate(line, mat, { usePrice });
   if (!pack) return '';
   const price = pack.unitPrice > 0
@@ -1082,7 +1091,7 @@ function similarMaterialWarningHTML(line, idx) {
 
 /** מה נחשב «פרטי שורה» — לזיהוי שינוי בתיקון סריקה */
 function lineDetailsKey(line) {
-  return [line.name, line.sku, line.unit, line.packageWeightKg, line.unitPrice, line.quantity, line.priceBasis, line.materialKind]
+  return [line.name, line.sku, line.unit, line.packageWeightKg, line.unitsPerPackage, line.unitPrice, line.quantity, line.priceBasis, line.materialKind]
     .map((v) => String(v ?? '')).join('|');
 }
 
@@ -1092,6 +1101,7 @@ function applyLineDetailEdit(line, field, raw) {
   if (field === 'name') { if (value) line.name = value; } else if (field === 'sku') line.sku = value;
   else if (field === 'unit') line.unit = value;
   else if (field === 'packageWeightKg') line.packageWeightKg = num > 0 ? num : null;
+  else if (field === 'unitsPerPackage') line.unitsPerPackage = sanitizeInvoiceUnitsPerPackage(value);
   else if (field === 'unitPrice') { if (Number.isFinite(num) && num >= 0) line.unitPrice = num; } else if (field === 'quantity') { if (Number.isFinite(num) && num >= 0) line.quantity = num; } else if (field === 'priceBasis') line.priceBasis = value;
   else if (field === 'materialKind') line.materialKind = normalizeMaterialKind(value);
 }
@@ -1116,6 +1126,7 @@ function lineDetailsEditorHTML(line, idx) {
           <option value="per_unit" ${basis === 'per_unit' ? 'selected' : ''}>ליחידה</option>
         </select></label>
         ${f('packageWeightKg', 'אריזה (ק״ג)', line.packageWeightKg, 'number', '0.001')}
+        ${f('unitsPerPackage', 'יח׳ בקרטון', line.unitsPerPackage, 'number', '1')}
         ${f('quantity', 'כמות', line.quantity, 'number', '0.01')}
         ${f('unit', 'יחידה', line.unit)}
         ${f('sku', 'מק״ט', line.sku)}
@@ -1162,14 +1173,14 @@ function renderLineCard(line, idx, materials, suppliers, categories = []) {
       <div class="invoice-line-title">${escapeHtml(line.name)}</div>
       <div class="form-hint">
         מק״ט ${escapeHtml(line.sku || '—')} · ${line.quantity || ''} ${escapeHtml(line.unit || '')}
-        · אריזה ${line.packageWeightKg || '—'} ק״ג
+        · ${line.unitsPerPackage ? `${line.unitsPerPackage} יח׳ בקרטון` : `אריזה ${line.packageWeightKg || '—'} ק״ג`}
         · ${formatMoney(line.unitPrice)} (${escapeHtml(priceBasisLabel(line.priceBasis))})${perKgHint}
         · ${escapeHtml(materialKindLabel(line.materialKind || guessMaterialKindFromLine(line)))}
       </div>
       ${mismatch ? `<div class="invoice-price-mismatch">מחיר לא תואם למה ששמור אצל הספק${line.price.direction === 'up' ? ' — עליית מחיר' : ''}</div>` : ''}
       ${newSkuHTML(line, idx, materials)}
       ${mat?.isSkuVariant ? `<div class="form-hint">מק״ט נוסף (${escapeHtml(mat.sku || '')}) — לא המחיר שבמתכונים</div>` : ''}
-      ${mat ? `<div class="form-hint">שמור אצלנו: ${formatMoney(mat.unitPrice)}${mat.packageWeightGrams ? ` / ${formatKgWeight(mat.packageWeightGrams / 1000)}` : ''}${computePricePerKg(mat.unitPrice, mat.packageWeightGrams) != null ? ` · ${formatMoney(computePricePerKg(mat.unitPrice, mat.packageWeightGrams))}/ק״ג` : ''}</div>` : ''}
+      ${mat ? `<div class="form-hint">שמור אצלנו: ${formatMoney(mat.unitPrice)}${mat.packageWeightGrams ? ` / ${formatKgWeight(mat.packageWeightGrams / 1000)}` : ''}${!mat.isSkuVariant && Number(mat.packUnitsCount) > 1 ? ` / ${mat.packUnitsCount} יח׳` : ''}${computePricePerKg(mat.unitPrice, mat.packageWeightGrams) != null ? ` · ${formatMoney(computePricePerKg(mat.unitPrice, mat.packageWeightGrams))}/ק״ג` : ''}</div>` : ''}
       ${mat && mismatch && !packHtml ? invoicePriceSuggestionHTML(line, mat) : ''}
       ${packHtml}
       <label class="form-hint">שיוך</label>

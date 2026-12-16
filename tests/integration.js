@@ -15,7 +15,7 @@ import {
   deleteProductionRun as deleteProductionRunForTest,
 } from '../js/db.js?v=675';
 import {
-  addSupplierCategory, addSupplier, addRawMaterial, updateRawMaterial, getRawMaterials,
+  addSupplierCategory, addSupplier, addRawMaterial, updateRawMaterial, getRawMaterials, getSupplierCategories,
   findRawMaterialsByBarcode, getMaterialBarcodes,
   addRecipeCategory, addRecipe, addRecipeIngredient,
   addRecipeVersion, getRecipe, listRecipeVersions,
@@ -2027,6 +2027,32 @@ export async function runIntegrationTests() {
     assertEqual(`${m.packageWeightGrams}/${m.unitPrice}`, '10000/100', 'הראשי לא השתנה');
     assertEqual(`${m.skuVariants[0].packageWeightGrams}/${m.skuVariants[0].unitPrice}`, '2000/22', 'המק״ט הנוסף לפי החשבונית');
     assertEqual(m.skuVariants.length, 1, 'לא נפתחה שורה נוספת');
+  });
+
+  await testAsync('אריזות — יח׳ בקרטון מהחשבונית נשמרות (מק״ט זהה), המחיר ליחידה נשאר נכון; חדש נפתח עם יח׳ בקרטון', async () => {
+    const M = await import('../js/invoice-match.js?v=675');
+    const packCat = await addSupplierCategory('אריזות יח׳ בדיקה', { isPackaging: true });
+    const supId = await addSupplier({ categoryId: packCat, name: 'ספק קופסאות בדיקה' });
+    const cats = await getSupplierCategories();
+    const id = await addRawMaterial({
+      supplierCategoryId: packCat, name: 'קופסת בדיקה', unit: 'קרטון', unitPrice: 105, packUnitsCount: 300, supplierId: supId, sku: 'BX1',
+    });
+    const line = { action: 'link', materialId: id, sku: 'BX1', name: 'קופסת בדיקה 400 יח׳ בקרטון', unit: 'יח', quantity: 800, unitPrice: 0.35, priceBasis: 'per_unit', unitsPerPackage: 400, materialKind: 'packaging' };
+    const cmp = M.compareInvoicePrice(line, await db.rawMaterials.get(id));
+    assertEqual(cmp.status, 'match', '0.35 ליחידה = ₪105 ÷ 300');
+    const res = await applyInvoiceLineForTest({ ...line, price: cmp }, { supplierId: supId, categories: cats, updatePrice: false });
+    let m = await db.rawMaterials.get(id);
+    assertEqual(`${m.packUnitsCount}/${m.unitPrice}`, '400/140', '400 יח׳ × ₪0.35 = ₪140 לקרטון');
+    assertOk(res.packUpdated?.packUnitsCount === 400);
+    // עליית מחיר ליחידה מזוהה (אגורות)
+    assertEqual(M.compareInvoicePrice({ ...line, unitPrice: 0.42 }, m).status, 'mismatch');
+
+    const created = await applyInvoiceLineForTest(
+      { action: 'create', name: 'מכסה בדיקה', sku: 'LD1', unit: 'קרטון', quantity: 2, unitPrice: 250, priceBasis: 'per_package', unitsPerPackage: 1000, materialKind: 'packaging', supplierCategoryId: packCat },
+      { supplierId: supId, categories: cats },
+    );
+    m = await db.rawMaterials.get(created.materialId);
+    assertEqual(`${m.packUnitsCount}/${m.unitPrice}`, '1000/250');
   });
 
   await testAsync('מחסן — קליטה עם lot ותוקף, ניפוק מהתוקף הקרוב', async () => {

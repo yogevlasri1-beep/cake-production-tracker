@@ -6132,6 +6132,10 @@ export async function runAllTests() {
       assertEqual(`${m.unitPrice}/${m.packageWeightGrams}`, '31/2000', 'המחיר לק״ג נשאר 15.5');
       assertEqual(M.planInvoicePackUpdate({ packageWeightKg: 2, unitPrice: 15.5, priceBasis: 'per_kg' }, { packageWeightGrams: 2000, unitPrice: 31 }), null, 'אותה אריזה — אין שינוי');
       assertEqual(M.planInvoicePackUpdate({ packageWeightKg: 25, unitPrice: 15.5, priceBasis: 'per_kg' }, { unitPrice: 31 }), null, 'בלי אריזה שמורה — המילוי הרגיל');
+      assertEqual(M.extractUnitsPerPackageFromName("קופסה 400 יח' בקרטון"), 400);
+      assertEqual(M.extractUnitsPerPackageFromName('שקית 30X40'), null, 'מידות — לא יחידות');
+      assertEqual(M.planInvoiceUnitsUpdate({ unitsPerPackage: 300, unitPrice: 105, priceBasis: 'per_package' }, { packUnitsCount: 300, unitPrice: 105 }), null, 'אותה כמות — אין שינוי');
+      assertEqual(M.planInvoiceUnitsUpdate({ unitsPerPackage: 400, unitPrice: 200, priceBasis: 'per_package', price: { status: 'mismatch' } }, { packUnitsCount: 300, unitPrice: 105 }, { usePrice: false }).unitPrice, 140, 'בלי עדכון מחיר — המחיר ליחידה נשמר');
       // חשבונית של ספק ב׳ על חומר של ספק א׳ → שורה חדשה לספק ב׳, המחיר של א׳ לא נדרס
       const res = await S.applyInvoiceLine({ action: 'link', materialId: egg, name: 'מעורב 10 ק״ג', unitPrice: 16, priceBasis: 'per_kg', packageWeightKg: 10, updatePrice: true, price: { status: 'mismatch' } }, { supplierId: b, categories: [], updatePrice: true, invoiceDate: '2026-12-10' });
       matIds.push(res.materialId);

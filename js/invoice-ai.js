@@ -2,7 +2,7 @@
  * חילוץ חשבונית: קודם API בשרת (Vercel), אחרת Gemini ישירות עם מפתח מקומי.
  */
 import { getSetting, setSetting } from './db.js?v=675';
-import { extractPackageKgFromName, guessPriceBasis } from './invoice-match.js?v=675';
+import { extractPackageKgFromName, guessPriceBasis, sanitizeInvoiceUnitsPerPackage, extractUnitsPerPackageFromName } from './invoice-match.js?v=675';
 
 export const INVOICE_AI_KEY_SETTING = 'invoiceAiKey';
 export const PARSE_INVOICE_PATH = '/api/parse-invoice';
@@ -127,6 +127,7 @@ export function invoiceParsePrompt() {
 חשוב:
 - כל ספק כותב אחרת: מחיר לק״ג / מחיר לאריזה / כמות בתוך שם החומר / עמודה נפרדת.
 - אם כתוב «קמח 25 קג» אז packageWeightKg=25 והשם יכול להישאר «קמח» או השם המלא.
+- אריזות (קרטונים, קופסאות, שקיות): אם כתוב כמה יחידות בתוך האריזה/הקרטון («400 יח' בקרטון», «קרטון 1000 יח'») → unitsPerPackage=400. אחרת null.
 - priceBasis: per_kg אם המחיר לקילו, per_package אם מחיר לשק/קרטון/יחידה, per_unit אם מחיר ליחידה בודדת.
 - unitPrice הוא המחיר לפי priceBasis (לא סכום השורה).
 - אל תמציא שורות. אם לא בטוח — notes עם הספק.
@@ -150,6 +151,7 @@ export function invoiceParsePrompt() {
       "quantity": 0,
       "unit": "",
       "packageWeightKg": null,
+      "unitsPerPackage": null,
       "unitPrice": 0,
       "lineTotal": 0,
       "priceBasis": "per_kg",
@@ -232,6 +234,7 @@ export function normalizeParsedInvoice(raw) {
         quantity: Number(line?.quantity) || 0,
         unit: String(line?.unit || '').trim(),
         packageWeightKg,
+        unitsPerPackage: sanitizeInvoiceUnitsPerPackage(line?.unitsPerPackage) || extractUnitsPerPackageFromName(name),
         unitPrice: Number(line?.unitPrice) || 0,
         lineTotal: Number(line?.lineTotal) || 0,
         priceBasis: guessPriceBasis({ ...line, name, packageWeightKg }),
