@@ -83,6 +83,24 @@ export function extractPackageKgFromName(name) {
   return null;
 }
 
+/** כמות יחידות בתוך אריזה/קרטון (אריזות: «400 יח' בקרטון») — מספר שלם חיובי, אחרת null */
+export function sanitizeInvoiceUnitsPerPackage(value) {
+  const n = Math.floor(Number(String(value ?? '').replace(',', '.')));
+  return Number.isFinite(n) && n > 1 ? Math.min(n, 100000) : null;
+}
+
+/** שורת אריזה (קרטונים/קופסאות) — לפי החומר המשויך או סוג השורה */
+function isPackagingLine(line, material) {
+  return !!material?.packagingKind || line?.materialKind === 'packaging';
+}
+
+/** «קופסה 400 יח' בקרטון» / «קרטון 1000 יח'» → 400 / 1000 */
+export function extractUnitsPerPackageFromName(name) {
+  const s = String(name || '');
+  const m = s.match(/(\d{2,6})\s*(?:יחידות|יח['׳"״]?|pcs\b)/i);
+  return m ? sanitizeInvoiceUnitsPerPackage(m[1]) : null;
+}
+
 export function normalizeInvoicePriceBasis(basis) {
   if (basis === 'per_kg' || basis === 'per_package' || basis === 'per_unit') return basis;
   return '';
@@ -109,7 +127,10 @@ export function invoiceComparablePrices(line = {}, material = {}) {
     if (packKg && unitPrice) invoicePackage = roundMoney(unitPrice * packKg);
   } else {
     invoicePackage = unitPrice || null;
-    if (packKg && unitPrice) invoicePerKg = roundMoney(unitPrice / packKg);
+    // אריזות: מחיר ליחידה בודדת × יחידות בקרטון = מחיר לקרטון (כמו ששמור בחומר)
+    const units = isPackagingLine(line, material) ? sanitizeInvoiceUnitsPerPackage(line.unitsPerPackage) : null;
+    if (basis === 'per_unit' && units && unitPrice) invoicePackage = roundMoney(unitPrice * units);
+    if (packKg && unitPrice) invoicePerKg = roundMoney(invoicePackage / packKg);
   }
   const storedPackage = Number(material.unitPrice) > 0 ? Number(material.unitPrice) : null;
   const storedGrams = Number(material.packageWeightGrams);
@@ -168,6 +189,58 @@ export function planInvoicePriceUpdate(line = {}, material = {}) {
 }
 
 /**
+ * מק״ט זהה → החשבונית קובעת את האריזה: כשבחשבונית אריזה אחרת מהשמורה (25 ק״ג במקום 10),
+ * שורת המק״ט מקבלת את משקל האריזה מהחשבונית ומחיר לאריזה שמתאים לו — כך המחיר לק״ג נשאר נכון.
+ * usePrice=false (מחיר לא תואם שבחרו לא לעדכן) → המחיר השמור מותאם לפי היחס, המחיר לק״ג לא משתנה.
+ * @returns {{ packageWeightGrams: number, fromGrams: number, unitPrice: number|null, perKg: number|null }|null}
+ */
+export function planInvoicePackUpdate(line = {}, target = {}, { usePrice = true } = {}) {
+  const packKg = Number(line?.packageWeightKg) > 0
+    ? Number(line.packageWeightKg)
+    : extractPackageKgFromName(line?.name);
+  const fromGrams = Number(target?.packageWeightGrams) > 0 ? Number(target.packageWeightGrams) : 0;
+  if (!(packKg > 0) || !fromGrams) return null;
+  const grams = Math.round(packKg * 1000);
+  if (grams === fromGrams) return null;
+  const c = invoiceComparablePrices({ ...line, packageWeightKg: packKg }, {});
+  let unitPrice = usePrice && c.invoicePackage > 0 ? c.invoicePackage : null;
+  if (!unitPrice) {
+    const stored = Number(target?.unitPrice) || 0;
+    unitPrice = stored > 0 ? roundMoney(stored * (grams / fromGrams)) : null;
+  }
+  return {
+    packageWeightGrams: grams,
+    fromGrams,
+    unitPrice,
+    perKg: unitPrice ? roundMoney(unitPrice / packKg) : null,
+  };
+}
+
+/**
+ * אריזות, מק״ט זהה → החשבונית קובעת כמה יחידות בקרטון (packUnitsCount) ואת המחיר לקרטון,
+ * כך שהמחיר ליחידה נשאר נכון. usePrice=false → המחיר השמור מותאם לפי היחס.
+ * @returns {{ packUnitsCount: number, fromUnits: number, unitPrice: number|null, perUnit: number|null }|null}
+ */
+export function planInvoiceUnitsUpdate(line = {}, target = {}, { usePrice = true } = {}) {
+  const units = sanitizeInvoiceUnitsPerPackage(line?.unitsPerPackage);
+  if (!units) return null;
+  const fromUnits = Math.max(1, Math.floor(Number(target?.packUnitsCount)) || 1);
+  if (units === fromUnits) return null;
+  const c = invoiceComparablePrices(line, { packagingKind: target?.packagingKind || 'carton' });
+  let unitPrice = usePrice && c.invoicePackage > 0 ? c.invoicePackage : null;
+  if (!unitPrice) {
+    const stored = Number(target?.unitPrice) || 0;
+    unitPrice = stored > 0 ? roundMoney(stored * (units / fromUnits)) : null;
+  }
+  return {
+    packUnitsCount: units,
+    fromUnits,
+    unitPrice,
+    perUnit: unitPrice ? Math.round((unitPrice / units) * 10000) / 10000 : null,
+  };
+}
+
+/**
  * כמה נכנס למחסן משורת חשבונית — בק״ג כשאפשר (2 שקים × 25 ק״ג = 50 ק״ג).
  * @returns {{ qty: number, unit: string } | null}
  */
@@ -212,14 +285,23 @@ export function invoiceComparisonTarget(line, material) {
 export function compareInvoicePrice(line, material, { pct = 0.02, abs = 0.1 } = {}) {
   const c = invoiceComparablePrices(line, invoiceComparisonTarget(line, material));
   const pairs = [];
+  // אריזות עם יח׳ בקרטון: משווים מחיר ליחידה (קרטון של 400 מול קרטון של 300 זה לא שינוי מחיר)
+  const units = material?.packagingKind ? sanitizeInvoiceUnitsPerPackage(line?.unitsPerPackage) : null;
+  if (units && c.invoicePackage && c.storedPackage) {
+    const storedUnits = Math.max(1, Math.floor(Number(material?.packUnitsCount)) || 1);
+    const target = invoiceComparisonTarget(line, material);
+    const tUnits = target === material ? storedUnits : 1;
+    pairs.push([Math.round((c.invoicePackage / units) * 10000) / 10000, Math.round((c.storedPackage / tUnits) * 10000) / 10000, 'per_unit']);
+  }
   if (c.invoicePerKg && c.storedPerKg) pairs.push([c.invoicePerKg, c.storedPerKg, 'per_kg']);
   if (c.invoicePackage && c.storedPackage) pairs.push([c.invoicePackage, c.storedPackage, 'package']);
   if (!pairs.length) {
     return { ...c, status: 'unknown', delta: null, direction: null };
   }
   const [invoice, stored, via] = pairs[0];
-  const delta = roundMoney(invoice - stored);
-  const tol = Math.max(abs, Math.abs(stored) * pct);
+  // מחיר ליחידה של אריזה הוא אגורות — סובלנות באחוזים בלבד
+  const delta = via === 'per_unit' ? Math.round((invoice - stored) * 10000) / 10000 : roundMoney(invoice - stored);
+  const tol = via === 'per_unit' ? Math.abs(stored) * pct + 0.0001 : Math.max(abs, Math.abs(stored) * pct);
   if (Math.abs(delta) <= tol) return { ...c, status: 'match', delta: 0, direction: null, via };
   return {
     ...c,

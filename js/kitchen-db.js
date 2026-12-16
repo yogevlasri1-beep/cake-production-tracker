@@ -1,17 +1,17 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=674';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=674';
+import { resolvePortionRefs } from './portion-resolve.js?v=675';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=675';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=674';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=674';
-import { logAuditEvent } from './audit.js?v=674';
-import { markMetaDeleted } from './sync/id-map.js?v=674';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=674';
+} from './validators.js?v=675';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=675';
+import { logAuditEvent } from './audit.js?v=675';
+import { markMetaDeleted } from './sync/id-map.js?v=675';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=675';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=674';
+} from './sync/recipe-catalog-repair.js?v=675';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -7105,15 +7105,15 @@ export async function recordInvoicePurchaseOnMaterial(materialId, { sku, invoice
 }
 
 /** עדכון מחיר של מק״ט נוסף (לא הראשי) — בלי לגעת במחיר שבמתכונים. */
-export async function setSkuVariantPrice(materialId, index, unitPrice, { packageWeightGrams = null } = {}) {
+export async function setSkuVariantPrice(materialId, index, unitPrice, { packageWeightGrams = null, replaceWeight = false } = {}) {
   const mid = sanitizeProductId(materialId);
   const mat = mid ? await db.rawMaterials.get(mid) : null;
   if (!mat) return false;
   const variants = sanitizeSkuVariants(mat.skuVariants);
   if (!variants[index]) return false;
   const next = { ...variants[index], unitPrice: sanitizeMoney(unitPrice) };
-  // משקל אריזה של המק״ט — רק כשעוד לא נרשם (משקל קיים לא נדרס)
-  if (!(Number(next.packageWeightGrams) > 0) && Number(packageWeightGrams) > 0) {
+  // משקל אריזה של המק״ט — רק כשעוד לא נרשם, או כשהחשבונית של אותו מק״ט קובעת (replaceWeight)
+  if ((replaceWeight || !(Number(next.packageWeightGrams) > 0)) && Number(packageWeightGrams) > 0) {
     next.packageWeightGrams = Math.round(Number(packageWeightGrams));
   }
   variants[index] = next;

@@ -1,17 +1,17 @@
-import { db } from './db.js?v=674';
+import { db } from './db.js?v=675';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
   findMaterialSkuLineForInvoice, sanitizeSkuVariants, setSkuVariantPrice, recordInvoicePurchaseOnMaterial,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
   getMaterialCluster, sameNumericId, addRawMaterialPriceEntry,
-} from './kitchen-db.js?v=674';
+} from './kitchen-db.js?v=675';
 import {
-  planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, isNewSkuForMaterial,
+  planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, planInvoicePackUpdate, planInvoiceUnitsUpdate, isNewSkuForMaterial,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
-  compareInvoicePrice, defaultInvoicePriceUpdate,
-} from './invoice-match.js?v=674';
-import { todayISO } from './utils.js?v=674';
+  compareInvoicePrice, defaultInvoicePriceUpdate, sanitizeInvoiceUnitsPerPackage,
+} from './invoice-match.js?v=675';
+import { todayISO } from './utils.js?v=675';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -88,6 +88,7 @@ export async function saveInvoiceScan({
       quantity: Number(line.quantity) || 0,
       unit: line.unit || '',
       packageWeightKg: line.packageWeightKg || null,
+      unitsPerPackage: sanitizeInvoiceUnitsPerPackage(line.unitsPerPackage),
       unitPrice: Number(line.unitPrice) || 0,
       lineTotal: Number(line.lineTotal) || 0,
       priceBasis: line.priceBasis || '',
@@ -151,13 +152,15 @@ export async function applyInvoiceLine(line, {
   );
   const catId = resolved.categoryId || supplierCategoryId || null;
   const cat = (resolved.categories || categories || []).find((c) => String(c.id) === String(catId));
-  const simplePrice = isPackagingSupplierCategory(cat) || isCleaningSupplierCategory(cat);
+  const isPackaging = isPackagingSupplierCategory(cat);
+  const simplePrice = isPackaging || isCleaningSupplierCategory(cat);
+  const lineUnits = isPackaging ? sanitizeInvoiceUnitsPerPackage(line.unitsPerPackage) : null;
 
   let materialId = line.materialId ? Number(line.materialId) : null;
   if (action === 'create') {
-    const initial = invoiceComparablePrices(line, {});
+    const initial = invoiceComparablePrices(line, isPackaging ? { packagingKind: 'carton' } : {});
     const storedPrice = simplePrice
-      ? (Number(line.unitPrice) || Number(initial.invoicePackage) || 0)
+      ? (Number(initial.invoicePackage) || Number(line.unitPrice) || 0)
       // מחיר לק״ג בלי גודל אריזה — נשמר כמחיר לק״ג (בלי משקל אריזה = מחיר לק״ג), לא ₪0
       : (Number(initial.invoicePackage) || Number(initial.invoicePerKg) || 0);
     materialId = await addRawMaterial({
@@ -171,6 +174,7 @@ export async function applyInvoiceLine(line, {
         ? null
         : (Number(line.packageWeightKg) > 0 ? Math.round(Number(line.packageWeightKg) * 1000) : null),
       synonyms: line.synonymHint ? [line.synonymHint] : [],
+      ...(lineUnits ? { packUnitsCount: lineUnits } : {}),
     });
   }
 
@@ -210,8 +214,8 @@ export async function applyInvoiceLine(line, {
   if (simplePrice) {
     delete patch.packageWeightGrams;
   }
-  // משקל אריזה של חומר שכבר יש לו מחיר לא משתנה לבד — אחרת המחיר לק״ג משתבש
-  // (₪155 לקרטון 10 ק״ג שהפך ל«אריזה 2 ק״ג» = ₪77.5 לק״ג). המחיר מעודכן לפי המשקל השמור.
+  // משקל אריזה של חומר שכבר יש לו מחיר לא משתנה לבד בלי המחיר — אחרת המחיר לק״ג משתבש
+  // (₪155 לקרטון 10 ק״ג שהפך ל«אריזה 2 ק״ג» = ₪77.5 לק״ג). אריזה שונה מעודכנת למטה יחד עם המחיר.
   if ('packageWeightGrams' in patch && Number(material.packageWeightGrams) > 0 && Number(material.unitPrice) > 0
     && Number(patch.packageWeightGrams) !== Number(material.packageWeightGrams)) {
     delete patch.packageWeightGrams;
@@ -222,7 +226,49 @@ export async function applyInvoiceLine(line, {
   let variantPriceUpdated = null;
   let skuVariantAdded = null;
   const skuHit = findMaterialSkuLineForInvoice(material, { sku: line.sku });
-  if (action === 'link' && line.addAsSkuVariant !== false && isNewSkuForMaterial(line, material)) {
+  const addingSku = action === 'link' && line.addAsSkuVariant !== false && isNewSkuForMaterial(line, material);
+
+  // מק״ט זהה → האריזה בחשבונית קובעת: משקל האריזה + מחיר לאריזה שמתאים לו (המחיר לק״ג נשאר נכון)
+  let packUpdated = null;
+  if (!simplePrice && !addingSku) {
+    const usePrice = updatePrice || line.price?.status !== 'mismatch';
+    const fresh = (await db.rawMaterials.get(materialId)) || material;
+    if (skuHit.primary) {
+      const pack = planInvoicePackUpdate(line, fresh, { usePrice });
+      if (pack) {
+        await updateRawMaterial(materialId, { packageWeightGrams: pack.packageWeightGrams });
+        if (pack.unitPrice > 0 && Math.abs(pack.unitPrice - (Number(fresh.unitPrice) || 0)) > 0.005) {
+          await setRawMaterialPrice(materialId, pack.unitPrice, todayISO());
+        }
+        packUpdated = { primary: true, ...pack };
+      }
+    } else {
+      const variant = sanitizeSkuVariants(fresh.skuVariants)[skuHit.index];
+      const pack = variant ? planInvoicePackUpdate(line, variant, { usePrice }) : null;
+      if (pack) {
+        await setSkuVariantPrice(materialId, skuHit.index, pack.unitPrice ?? variant.unitPrice, {
+          packageWeightGrams: pack.packageWeightGrams, replaceWeight: true,
+        });
+        packUpdated = { primary: false, index: skuHit.index, sku: variant.sku, ...pack };
+      }
+    }
+  } else if (isPackaging && !addingSku && skuHit.primary && action !== 'create') {
+    // אריזות, מק״ט זהה → כמה יחידות בקרטון + מחיר לקרטון לפי החשבונית (המחיר ליחידה נשאר נכון)
+    const usePrice = updatePrice || line.price?.status !== 'mismatch';
+    const fresh = (await db.rawMaterials.get(materialId)) || material;
+    const units = planInvoiceUnitsUpdate(line, fresh, { usePrice });
+    if (units) {
+      await updateRawMaterial(materialId, { packUnitsCount: units.packUnitsCount });
+      if (units.unitPrice > 0 && Math.abs(units.unitPrice - (Number(fresh.unitPrice) || 0)) > 0.005) {
+        await setRawMaterialPrice(materialId, units.unitPrice, todayISO());
+      }
+      packUpdated = { primary: true, ...units };
+    }
+  }
+
+  if (packUpdated) {
+    // האריזה והמחיר כבר עודכנו יחד
+  } else if (addingSku) {
     // מק״ט חדש לחומר קיים → שורת מק״ט נוספת (המחיר שבמתכונים לא משתנה)
     const plan = planInvoicePriceUpdate(line, {});
     const packKg = Number(line.packageWeightKg) > 0 ? Number(line.packageWeightKg) : null;
@@ -252,7 +298,7 @@ export async function applyInvoiceLine(line, {
     const stored = Number(fresh.unitPrice) || 0;
     if (simplePrice) {
       const priced = invoiceComparablePrices(line, fresh);
-      const next = Number(line.unitPrice) || Number(priced.invoicePackage) || 0;
+      const next = Number(priced.invoicePackage) || Number(line.unitPrice) || 0;
       if (next > 0 && Math.abs(next - stored) > 0.05) await setRawMaterialPrice(materialId, next, todayISO());
     } else {
       // מחיר לק״ג נשמר נכון גם כשגודל האריזה בחשבונית שונה מהשמור
@@ -269,7 +315,7 @@ export async function applyInvoiceLine(line, {
     });
   } catch { /* פרטי קנייה — לא מפילים שמירה */ }
 
-  return { materialId, categoryId: catId, kind: resolved.kind, variantPriceUpdated, skuVariantAdded };
+  return { materialId, categoryId: catId, kind: resolved.kind, variantPriceUpdated, skuVariantAdded, packUpdated };
 }
 
 /**
@@ -294,6 +340,7 @@ export async function updateInvoiceScan(scanId, { supplierId = null, supplierNam
       quantity: Number(line.quantity) || 0,
       unit: line.unit || '',
       packageWeightKg: line.packageWeightKg || null,
+      unitsPerPackage: sanitizeInvoiceUnitsPerPackage(line.unitsPerPackage),
       unitPrice: Number(line.unitPrice) || 0,
       priceBasis: line.priceBasis || '',
       materialKind: line.materialKind || '',

@@ -15,12 +15,13 @@ const PROMPT = `אתה מפענח חשבוניות ספקים בעברית למ�
 חשוב:
 - כל ספק כותב אחרת: מחיר לק״ג / מחיר לאריזה / כמות בתוך שם החומר / עמודה נפרדת.
 - אם כתוב «קמח 25 קג» אז packageWeightKg=25.
+- אריזות (קרטונים, קופסאות, שקיות): אם כתוב כמה יחידות בתוך האריזה/הקרטון («400 יח' בקרטון», «קרטון 1000 יח'») → unitsPerPackage=400. אחרת null.
 - priceBasis: per_kg | per_package | per_unit.
 - unitPrice לפי priceBasis, לא סכום השורה.
 - אל תמציא שורות.
 - חלץ פרטי ספק שמופיעים בחשבונית בלבד: שם, ח.פ./ע.מ., טלפון, כתובת, אימייל.
 מבנה:
-{"supplierName":"","supplierVatId":"","supplierPhone":"","supplierAddress":"","supplierEmail":"","invoiceNumber":"","invoiceDate":"YYYY-MM-DD","currency":"ILS","notes":"","lines":[{"name":"","sku":"","quantity":0,"unit":"","packageWeightKg":null,"unitPrice":0,"lineTotal":0,"priceBasis":"per_kg","synonymHint":"","notes":""}]}`;
+{"supplierName":"","supplierVatId":"","supplierPhone":"","supplierAddress":"","supplierEmail":"","invoiceNumber":"","invoiceDate":"YYYY-MM-DD","currency":"ILS","notes":"","lines":[{"name":"","sku":"","quantity":0,"unit":"","packageWeightKg":null,"unitsPerPackage":null,"unitPrice":0,"lineTotal":0,"priceBasis":"per_kg","synonymHint":"","notes":""}]}`;
 
 const LABEL_PROMPT = `אתה קורא מדבקה או הדפסה על אריזת חומר גלם במאפייה (שק, קרטון, דלי, בקבוק).
 המדבקות שונות מאוד: לפעמים מדבקה מודפסת, לפעמים הטבעה/הדפסת דיו על האריזה עצמה.
