@@ -168,6 +168,34 @@ export function planInvoicePriceUpdate(line = {}, material = {}) {
 }
 
 /**
+ * מק״ט זהה → החשבונית קובעת את האריזה: כשבחשבונית אריזה אחרת מהשמורה (25 ק״ג במקום 10),
+ * שורת המק״ט מקבלת את משקל האריזה מהחשבונית ומחיר לאריזה שמתאים לו — כך המחיר לק״ג נשאר נכון.
+ * usePrice=false (מחיר לא תואם שבחרו לא לעדכן) → המחיר השמור מותאם לפי היחס, המחיר לק״ג לא משתנה.
+ * @returns {{ packageWeightGrams: number, fromGrams: number, unitPrice: number|null, perKg: number|null }|null}
+ */
+export function planInvoicePackUpdate(line = {}, target = {}, { usePrice = true } = {}) {
+  const packKg = Number(line?.packageWeightKg) > 0
+    ? Number(line.packageWeightKg)
+    : extractPackageKgFromName(line?.name);
+  const fromGrams = Number(target?.packageWeightGrams) > 0 ? Number(target.packageWeightGrams) : 0;
+  if (!(packKg > 0) || !fromGrams) return null;
+  const grams = Math.round(packKg * 1000);
+  if (grams === fromGrams) return null;
+  const c = invoiceComparablePrices({ ...line, packageWeightKg: packKg }, {});
+  let unitPrice = usePrice && c.invoicePackage > 0 ? c.invoicePackage : null;
+  if (!unitPrice) {
+    const stored = Number(target?.unitPrice) || 0;
+    unitPrice = stored > 0 ? roundMoney(stored * (grams / fromGrams)) : null;
+  }
+  return {
+    packageWeightGrams: grams,
+    fromGrams,
+    unitPrice,
+    perKg: unitPrice ? roundMoney(unitPrice / packKg) : null,
+  };
+}
+
+/**
  * כמה נכנס למחסן משורת חשבונית — בק״ג כשאפשר (2 שקים × 25 ק״ג = 50 ק״ג).
  * @returns {{ qty: number, unit: string } | null}
  */

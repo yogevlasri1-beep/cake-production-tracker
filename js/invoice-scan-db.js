@@ -1,17 +1,17 @@
-import { db } from './db.js?v=674';
+import { db } from './db.js?v=675';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
   findMaterialSkuLineForInvoice, sanitizeSkuVariants, setSkuVariantPrice, recordInvoicePurchaseOnMaterial,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
   getMaterialCluster, sameNumericId, addRawMaterialPriceEntry,
-} from './kitchen-db.js?v=674';
+} from './kitchen-db.js?v=675';
 import {
-  planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, isNewSkuForMaterial,
+  planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, planInvoicePackUpdate, isNewSkuForMaterial,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
   compareInvoicePrice, defaultInvoicePriceUpdate,
-} from './invoice-match.js?v=674';
-import { todayISO } from './utils.js?v=674';
+} from './invoice-match.js?v=675';
+import { todayISO } from './utils.js?v=675';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -210,8 +210,8 @@ export async function applyInvoiceLine(line, {
   if (simplePrice) {
     delete patch.packageWeightGrams;
   }
-  // משקל אריזה של חומר שכבר יש לו מחיר לא משתנה לבד — אחרת המחיר לק״ג משתבש
-  // (₪155 לקרטון 10 ק״ג שהפך ל«אריזה 2 ק״ג» = ₪77.5 לק״ג). המחיר מעודכן לפי המשקל השמור.
+  // משקל אריזה של חומר שכבר יש לו מחיר לא משתנה לבד בלי המחיר — אחרת המחיר לק״ג משתבש
+  // (₪155 לקרטון 10 ק״ג שהפך ל«אריזה 2 ק״ג» = ₪77.5 לק״ג). אריזה שונה מעודכנת למטה יחד עם המחיר.
   if ('packageWeightGrams' in patch && Number(material.packageWeightGrams) > 0 && Number(material.unitPrice) > 0
     && Number(patch.packageWeightGrams) !== Number(material.packageWeightGrams)) {
     delete patch.packageWeightGrams;
@@ -222,7 +222,37 @@ export async function applyInvoiceLine(line, {
   let variantPriceUpdated = null;
   let skuVariantAdded = null;
   const skuHit = findMaterialSkuLineForInvoice(material, { sku: line.sku });
-  if (action === 'link' && line.addAsSkuVariant !== false && isNewSkuForMaterial(line, material)) {
+  const addingSku = action === 'link' && line.addAsSkuVariant !== false && isNewSkuForMaterial(line, material);
+
+  // מק״ט זהה → האריזה בחשבונית קובעת: משקל האריזה + מחיר לאריזה שמתאים לו (המחיר לק״ג נשאר נכון)
+  let packUpdated = null;
+  if (!simplePrice && !addingSku) {
+    const usePrice = updatePrice || line.price?.status !== 'mismatch';
+    const fresh = (await db.rawMaterials.get(materialId)) || material;
+    if (skuHit.primary) {
+      const pack = planInvoicePackUpdate(line, fresh, { usePrice });
+      if (pack) {
+        await updateRawMaterial(materialId, { packageWeightGrams: pack.packageWeightGrams });
+        if (pack.unitPrice > 0 && Math.abs(pack.unitPrice - (Number(fresh.unitPrice) || 0)) > 0.005) {
+          await setRawMaterialPrice(materialId, pack.unitPrice, todayISO());
+        }
+        packUpdated = { primary: true, ...pack };
+      }
+    } else {
+      const variant = sanitizeSkuVariants(fresh.skuVariants)[skuHit.index];
+      const pack = variant ? planInvoicePackUpdate(line, variant, { usePrice }) : null;
+      if (pack) {
+        await setSkuVariantPrice(materialId, skuHit.index, pack.unitPrice ?? variant.unitPrice, {
+          packageWeightGrams: pack.packageWeightGrams, replaceWeight: true,
+        });
+        packUpdated = { primary: false, index: skuHit.index, sku: variant.sku, ...pack };
+      }
+    }
+  }
+
+  if (packUpdated) {
+    // האריזה והמחיר כבר עודכנו יחד
+  } else if (addingSku) {
     // מק״ט חדש לחומר קיים → שורת מק״ט נוספת (המחיר שבמתכונים לא משתנה)
     const plan = planInvoicePriceUpdate(line, {});
     const packKg = Number(line.packageWeightKg) > 0 ? Number(line.packageWeightKg) : null;
@@ -269,7 +299,7 @@ export async function applyInvoiceLine(line, {
     });
   } catch { /* פרטי קנייה — לא מפילים שמירה */ }
 
-  return { materialId, categoryId: catId, kind: resolved.kind, variantPriceUpdated, skuVariantAdded };
+  return { materialId, categoryId: catId, kind: resolved.kind, variantPriceUpdated, skuVariantAdded, packUpdated };
 }
 
 /**
