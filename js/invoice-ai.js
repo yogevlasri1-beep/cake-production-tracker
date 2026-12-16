@@ -1,8 +1,8 @@
 /**
  * חילוץ חשבונית: קודם API בשרת (Vercel), אחרת Gemini ישירות עם מפתח מקומי.
  */
-import { getSetting, setSetting } from './db.js?v=675';
-import { extractPackageKgFromName, guessPriceBasis, sanitizeInvoiceUnitsPerPackage, extractUnitsPerPackageFromName } from './invoice-match.js?v=675';
+import { getSetting, setSetting } from './db.js?v=676';
+import { extractPackageKgFromName, guessPriceBasis, sanitizeInvoiceUnitsPerPackage, extractUnitsPerPackageFromName } from './invoice-match.js?v=676';
 
 export const INVOICE_AI_KEY_SETTING = 'invoiceAiKey';
 export const PARSE_INVOICE_PATH = '/api/parse-invoice';
@@ -257,7 +257,7 @@ function parseModelJson(text) {
 }
 
 async function parseViaServer(parts, catalog) {
-  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=675');
+  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=676');
   const accessToken = await resolveSupabaseUserAccessToken();
   const res = await fetch(PARSE_INVOICE_PATH, {
     method: 'POST',

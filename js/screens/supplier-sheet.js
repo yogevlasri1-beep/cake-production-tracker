@@ -1,9 +1,10 @@
 /**
  * טבלת ספקים בסגנון אקסל — למחשב, על כל המסך, להסתכלות בלבד.
  * לשונית לכל ספק (כמו גיליונות באקסל), שורה לכל מק״ט, מחיר לק״ג ותאריך שינוי מחיר.
+ * בכל ספק — חלוקה לפי הקבוצות במחסן (קמחים, סוכרים, קרטון…), בסדר שנקבע ברשימת הקבוצות.
  * מתעדכנת לבד כשמשהו משתנה (גם מסנכרון ממכשיר אחר), ויש «הורד לאקסל».
  */
-import { db } from '../db.js?v=675';
+import { db } from '../db.js?v=676';
 import {
   getSuppliers,
   getRawMaterials,
@@ -12,12 +13,14 @@ import {
   computePricePerKg,
   isPackagingSupplierCategory,
   isCleaningSupplierCategory,
-} from '../kitchen-db.js?v=675';
-import { escapeHtml, formatMoney } from '../utils.js?v=675';
+} from '../kitchen-db.js?v=676';
+import { escapeHtml, formatMoney } from '../utils.js?v=676';
+import { getMaterialGroups, orderMaterialGroups } from '../material-groups.js?v=676';
 
 const ALL_TAB = 'all';
 const NO_SUPPLIER = 'none';
-const WATCH_TABLES = ['rawMaterials', 'suppliers', 'rawMaterialPriceHistory', 'supplierCategories'];
+const WATCH_TABLES = ['rawMaterials', 'suppliers', 'rawMaterialPriceHistory', 'supplierCategories', 'settings'];
+const NO_GROUP_NAME = 'בלי קבוצה';
 
 function isoDay(value) {
   const s = String(value || '');
@@ -36,9 +39,19 @@ export function formatSheetDate(iso) {
  * בונה את הלשוניות והשורות. פונקציה טהורה (לבדיקות).
  * @returns {{ tabs: Array<{ key: string, name: string, rows: object[] }>, updatedAt: string }}
  */
-export function buildSupplierSheet({ materials = [], suppliers = [], categories = [], history = [] } = {}) {
+export function buildSupplierSheet({ materials = [], suppliers = [], categories = [], history = [], groups = [] } = {}) {
   const supById = new Map(suppliers.map((s) => [Number(s.id), s]));
   const catById = new Map(categories.map((c) => [Number(c.id), c]));
+  const ordered = orderMaterialGroups(groups || []);
+  const groupById = new Map(ordered.map((g, i) => [String(g.id), { ...g, order: i }]));
+  // כל השורות של אותו חומר (אצל ספקים שונים) באותה קבוצה — שורה בלי groupId לוקחת מאחות באותו שם
+  const nameKey = (n) => String(n || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('he');
+  const groupByName = new Map();
+  for (const m of materials) {
+    if (m?.groupId && groupById.has(String(m.groupId)) && !groupByName.has(nameKey(m.name))) {
+      groupByName.set(nameKey(m.name), String(m.groupId));
+    }
+  }
   const lastChange = new Map();
   for (const h of history) {
     const id = Number(h.rawMaterialId);
@@ -53,6 +66,8 @@ export function buildSupplierSheet({ materials = [], suppliers = [], categories 
     const perUnit = isPackagingSupplierCategory(cat) || isCleaningSupplierCategory(cat);
     const supKey = supById.has(Number(m.supplierId)) ? String(Number(m.supplierId)) : NO_SUPPLIER;
     const changed = lastChange.get(Number(m.id)) || isoDay(m.lastPurchaseAt) || isoDay(m.updatedAt) || '';
+    const gid = m.groupId && groupById.has(String(m.groupId)) ? String(m.groupId) : groupByName.get(nameKey(m.name));
+    const group = gid ? groupById.get(gid) : null;
     const lines = getMaterialSkuLines(m);
     for (const line of lines) {
       const price = Number(line.unitPrice) || 0;
@@ -64,6 +79,8 @@ export function buildSupplierSheet({ materials = [], suppliers = [], categories 
         sku: line.sku || '',
         name: m.name,
         category: cat?.name || '',
+        group: group?.name || NO_GROUP_NAME,
+        groupOrder: group ? group.order : 1e6,
         packageKg: !perUnit && pkg ? Math.round(pkg) / 1000 : null,
         packagePrice: price > 0 ? price : null,
         perKg,
@@ -85,7 +102,7 @@ export function buildSupplierSheet({ materials = [], suppliers = [], categories 
       rows: sortRows(rows),
     }))
     .sort((a, b) => (a.key === NO_SUPPLIER) - (b.key === NO_SUPPLIER) || a.name.localeCompare(b.name, 'he'));
-  const all = sortRows(tabs.flatMap((tab) => tab.rows.map((row) => ({ ...row, supplier: tab.name }))));
+  const all = tabs.flatMap((tab, i) => tab.rows.map((row) => ({ ...row, supplier: tab.name, supplierOrder: i })));
   return { tabs: [{ key: ALL_TAB, name: 'הכל', rows: all }, ...tabs], updatedAt: new Date().toISOString() };
 }
 
@@ -93,7 +110,7 @@ const COLUMNS = [
   { key: 'sku', label: 'מק״ט', cls: 'ss-sku' },
   { key: 'name', label: 'שם חומר גלם', cls: 'ss-name' },
   { key: 'supplier', label: 'ספק', cls: 'ss-sup', allOnly: true },
-  { key: 'category', label: 'קטגוריה', cls: 'ss-cat' },
+  { key: 'group', label: 'קבוצה', cls: 'ss-cat' },
   { key: 'packageKg', label: 'כמות באריזה (ק״ג)', cls: 'ss-num' },
   { key: 'packagePrice', label: 'מחיר לאריזה', cls: 'ss-num' },
   { key: 'perKg', label: 'מחיר לק״ג', cls: 'ss-num ss-strong' },
@@ -124,7 +141,47 @@ function sortValue(row, key) {
 export function filterSheetRows(rows, query) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return rows;
-  return rows.filter((r) => [r.sku, r.name, r.category, r.supplier].some((v) => String(v || '').toLowerCase().includes(q)));
+  return rows.filter((r) => [r.sku, r.name, r.group, r.category, r.supplier].some((v) => String(v || '').toLowerCase().includes(q)));
+}
+
+/**
+ * שורות הטבלה עם כותרות: בלשונית «הכל» — ספק ואז קבוצות בתוכו; בלשונית ספק — קבוצות.
+ * מיון לפי עמודה נעשה בתוך כל קבוצה (הכותרות נשארות). פונקציה טהורה (לבדיקות ולאקסל).
+ * @returns {Array<{ type: 'supplier'|'group'|'row', name?: string, count?: number, row?: object }>}
+ */
+export function sheetSections(rows, { allTab = false, sort = null } = {}) {
+  const out = [];
+  const pushGroups = (list) => {
+    const byGroup = new Map();
+    for (const r of list) {
+      const key = `${r.groupOrder}|${r.group}`;
+      if (!byGroup.has(key)) byGroup.set(key, []);
+      byGroup.get(key).push(r);
+    }
+    const keys = [...byGroup.keys()].sort((a, b) => Number(a.split('|')[0]) - Number(b.split('|')[0]));
+    for (const key of keys) {
+      const items = sortRows(byGroup.get(key), sort);
+      out.push({ type: 'group', name: items[0].group, count: items.length });
+      for (const row of items) out.push({ type: 'row', row });
+    }
+  };
+  if (!allTab) {
+    pushGroups(rows);
+    return out;
+  }
+  const bySup = new Map();
+  for (const r of rows) {
+    const key = `${r.supplierOrder ?? 0}|${r.supplier || ''}`;
+    if (!bySup.has(key)) bySup.set(key, []);
+    bySup.get(key).push(r);
+  }
+  const keys = [...bySup.keys()].sort((a, b) => Number(a.split('|')[0]) - Number(b.split('|')[0]));
+  for (const key of keys) {
+    const list = bySup.get(key);
+    out.push({ type: 'supplier', name: list[0].supplier, count: list.length });
+    pushGroups(list);
+  }
+  return out;
 }
 
 function sortRows(rows, sort) {
@@ -145,17 +202,29 @@ const state = { el: null, sheet: null, tab: ALL_TAB, query: '', sort: null, hook
 
 function tableHTML(tab) {
   const cols = columnsFor(tab.key);
-  const rows = sortRows(filterSheetRows(tab.rows, state.query), state.sort);
+  const rows = filterSheetRows(tab.rows, state.query);
+  const span = cols.length + 1;
   const head = cols.map((c) => {
     const active = state.sort?.key === c.key;
     const arrow = active ? (state.sort.dir === 'desc' ? ' ▼' : ' ▲') : '';
     return `<th scope="col" class="${c.cls}${active ? ' is-sorted' : ''}" data-sort="${c.key}">${c.label}${arrow}</th>`;
   }).join('');
+  let n = 0;
   const body = rows.length
-    ? rows.map((row, i) => `<tr${row.extraSku ? ' class="ss-extra-sku"' : ''}>
-        <td class="ss-rownum">${i + 1}</td>
+    ? sheetSections(rows, { allTab: tab.key === ALL_TAB, sort: state.sort }).map((item) => {
+      if (item.type === 'supplier') {
+        return `<tr class="ss-supplier-row"><td colspan="${span}">${escapeHtml(item.name)} <span class="ss-head-count">${item.count}</span></td></tr>`;
+      }
+      if (item.type === 'group') {
+        return `<tr class="ss-group-row"><td colspan="${span}">${escapeHtml(item.name)} <span class="ss-head-count">· ${item.count}</span></td></tr>`;
+      }
+      const { row } = item;
+      n += 1;
+      return `<tr${row.extraSku ? ' class="ss-extra-sku"' : ''}>
+        <td class="ss-rownum">${n}</td>
         ${cols.map((c) => `<td class="${c.cls}">${escapeHtml(cellText(row, c.key))}</td>`).join('')}
-      </tr>`).join('')
+      </tr>`;
+    }).join('')
     : `<tr><td class="ss-empty" colspan="${cols.length + 1}">${state.query ? 'אין תוצאות לחיפוש' : 'אין חומרי גלם בלשונית הזו'}</td></tr>`;
   return `
     <table class="ss-table">
@@ -184,13 +253,14 @@ function render() {
 }
 
 async function loadSheet() {
-  const [materials, suppliers, categories, history] = await Promise.all([
+  const [materials, suppliers, categories, history, groups] = await Promise.all([
     getRawMaterials(),
     getSuppliers(),
     getSupplierCategories(),
     db.rawMaterialPriceHistory ? db.rawMaterialPriceHistory.toArray() : [],
+    getMaterialGroups().catch(() => null),
   ]);
-  state.sheet = buildSupplierSheet({ materials, suppliers, categories, history });
+  state.sheet = buildSupplierSheet({ materials, suppliers, categories, history, groups: groups || [] });
   render();
 }
 
@@ -205,7 +275,14 @@ function watchChanges() {
     const table = db[name];
     if (!table?.hook) continue;
     for (const kind of ['creating', 'updating', 'deleting']) {
-      const fn = function onChange() { scheduleReload(); };
+      // הגדרות: רק רשימת הקבוצות (שאר ההגדרות משתנות כל הזמן מהסנכרון)
+      const fn = name === 'settings'
+        ? function onSettingChange(a, b, c) {
+          const key = kind === 'updating' ? b : a;
+          const obj = kind === 'updating' ? c : b;
+          if (String(key ?? obj?.key ?? '') === 'materialGroups') scheduleReload();
+        }
+        : function onChange() { scheduleReload(); };
       table.hook(kind, fn);
       state.hooks.push(() => table.hook(kind).unsubscribe(fn));
     }
@@ -224,15 +301,24 @@ function safeSheetName(name, used) {
 }
 
 async function exportExcel() {
-  const { loadXLSX } = await import('../xlsx-loader.js?v=675');
-  const { downloadBlob, toastAfterDownload } = await import('../download.js?v=675');
+  const { loadXLSX } = await import('../xlsx-loader.js?v=676');
+  const { downloadBlob, toastAfterDownload } = await import('../download.js?v=676');
   const XLSX = await loadXLSX();
   const wb = XLSX.utils.book_new();
   const used = new Set();
   for (const tab of state.sheet.tabs) {
     const cols = columnsFor(tab.key);
     const aoa = [cols.map((c) => c.label)];
-    for (const row of tab.rows) {
+    const nameCol = Math.max(0, cols.findIndex((c) => c.key === 'name'));
+    for (const item of sheetSections(tab.rows, { allTab: tab.key === ALL_TAB })) {
+      if (item.type !== 'row') {
+        // שורת כותרת: ספק (בלשונית «הכל») או קבוצה
+        const line = cols.map(() => '');
+        line[nameCol] = item.type === 'supplier' ? `■ ${item.name} (${item.count})` : `— ${item.name} (${item.count}) —`;
+        aoa.push(line);
+        continue;
+      }
+      const { row } = item;
       aoa.push(cols.map((c) => {
         if (c.key === 'perKg') return row.perUnit ? (row.packagePrice ?? '') : (row.perKg ?? '');
         if (c.key === 'changed') return formatSheetDate(row.changed);
@@ -241,9 +327,9 @@ async function exportExcel() {
       }));
     }
     const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = cols.map((c) => ({ wch: c.key === 'name' ? 34 : (c.key === 'supplier' || c.key === 'category' ? 20 : 14) }));
+    ws['!cols'] = cols.map((c) => ({ wch: c.key === 'name' ? 34 : (c.key === 'supplier' || c.key === 'group' ? 20 : 14) }));
     ws['!views'] = [{ rightToLeft: true, state: 'frozen', ySplit: 1 }];
-    if (tab.rows.length) ws['!autofilter'] = { ref: `A1:${XLSX.utils.encode_cell({ r: tab.rows.length, c: cols.length - 1 })}` };
+    if (aoa.length > 1) ws['!autofilter'] = { ref: `A1:${XLSX.utils.encode_cell({ r: aoa.length - 1, c: cols.length - 1 })}` };
     XLSX.utils.book_append_sheet(wb, ws, safeSheetName(tab.name, used));
   }
   const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
@@ -280,7 +366,7 @@ export async function openSupplierSheet() {
   el.innerHTML = `
     <div class="ss-toolbar">
       <div class="ss-title">📊 טבלת ספקים ומחירים <span class="ss-live" title="מתעדכן לבד">● חי</span></div>
-      <input type="search" class="ss-search" placeholder="🔍 חיפוש לפי מק״ט, שם או קטגוריה…" autocomplete="off">
+      <input type="search" class="ss-search" placeholder="🔍 חיפוש לפי מק״ט, שם או קבוצה…" autocomplete="off">
       <span class="ss-count"></span>
       <span class="ss-updated"></span>
       <button type="button" class="btn btn-secondary ss-link" title="להעתיק קישור קבוע לטבלה — לשמור במועדפים במחשב של המשרד">🔗 קישור קבוע</button>
@@ -323,13 +409,13 @@ export async function openSupplierSheet() {
     const btn = e.currentTarget;
     btn.disabled = true;
     try { await exportExcel(); } catch (err) {
-      const { showToast } = await import('../utils.js?v=675');
+      const { showToast } = await import('../utils.js?v=676');
       showToast?.(err.message || 'שגיאה בהורדה');
     } finally { btn.disabled = false; }
   });
   el.querySelector('.ss-link').addEventListener('click', async () => {
     const url = `${location.origin}${location.pathname}?sheet=suppliers`;
-    const { showToast } = await import('../utils.js?v=675');
+    const { showToast } = await import('../utils.js?v=676');
     try {
       await navigator.clipboard.writeText(url);
       showToast?.('הקישור הועתק — הדבק אותו במועדפים בדפדפן של המשרד');
