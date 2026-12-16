@@ -6869,7 +6869,7 @@ export async function runAllTests() {
     assertOk(S.materialMatchesSearch({ name: 'קופסת עוגה 30' }, 'עוגה קופסת'), 'כל המילים, בכל סדר');
   });
 
-  test('דף אפיות A4 — כותרת, תנור גדול ותנור קטן בעמוד אחד', async () => {
+  test('דף אפיות A4 — תנור גדול ותנור קטן, כל אחד בעמוד A4 נפרד', async () => {
     const B = await import('../js/baking-a4.js?v=679');
     const item = (name, group, temp) => ({ categoryName: name, groupName: group, baking: { profileName: 'פרופיל', bakeTempC: temp, bakeTimeMinutes: 30, bakeSteamSeconds: '', bakeDryMinutes: 5 } });
     const html = B.buildBakingA4Document({
@@ -6883,7 +6883,11 @@ export async function runAllTests() {
     assertEqual((html.match(/class="ba-group"/g) || []).length, 2, 'שורת קבוצה לכל קבוצה');
     assertOk(html.includes('אין אפיות לתנור הזה'), 'תנור ריק — הודעה');
     assertOk(html.includes('<td class="ba-num">180</td>') && html.includes('<td class="ba-num">—</td>'));
-    assertOk(html.includes('@page { size: A4; margin: 0; }') && html.includes('ba-ovens'));
+    assertOk(html.includes('@page { size: A4; margin: 0; }'));
+    assertEqual((html.match(/<div class="ba-page /g) || []).length, 2, 'שני עמודים — אחד לכל תנור');
+    assertOk(html.indexOf('class="ba-page ba-page--large') < html.indexOf('class="ba-page ba-page--small'), 'קודם התנור הגדול');
+    assertOk(/\.ba-page \{[^}]*break-after: page/.test(html), 'מעבר עמוד אחרי כל תנור');
+    assertOk(/td\.ba-num \{[^}]*white-space: nowrap/.test(html), 'מספרים לא נשברים');
     assertEqual(B.groupBakingRows([{ categoryPath: 'א › ב' }, { categoryPath: 'א › ב' }, { categoryPath: 'ג' }], 'product').map((g) => g.rows.length).join(','), '2,1');
   });
 

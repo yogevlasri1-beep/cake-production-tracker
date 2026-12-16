@@ -1298,7 +1298,7 @@ async function renderRecipesBaking(container, { layout, productCatalog }) {
       <div class="section-header baking-profiles-header">
         <h2>פרופילי אפייה</h2>
         <div class="baking-profiles-header-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="baking-a4-btn" title="דף אפיות — עמוד A4 אחד: תנור גדול ותנור קטן">🖨 A4</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="baking-a4-btn" title="דף אפיות — שני עמודי A4: תנור גדול ותנור קטן">🖨 A4</button>
           <button type="button" class="btn btn-secondary btn-sm btn-icon" id="baking-share-btn" title="שתף קובץ אפיות">📤</button>
           <button type="button" class="btn btn-primary btn-sm" id="add-baking-profile-btn">+ פרופיל</button>
         </div>
@@ -1320,7 +1320,7 @@ async function renderRecipesBaking(container, { layout, productCatalog }) {
     openBakingShareChooser(productCatalog, { defaultMode: viewMode });
   });
 
-  // דף אפיות: עמוד A4 אחד — כותרת «אפיות», תנור גדול ותנור קטן (לפי התצוגה שנבחרה)
+  // דף אפיות: שני עמודי A4 — עמוד לתנור הגדול ועמוד לתנור הקטן (לפי התצוגה שנבחרה)
   document.getElementById('baking-a4-btn')?.addEventListener('click', async () => {
     try {
       const html = await buildBakingA4Html(productCatalog, viewMode);
