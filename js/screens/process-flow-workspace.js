@@ -1,7 +1,7 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=675';
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=675';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=675';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=675';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=676';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=676';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=676';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=676';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -14,10 +14,10 @@ import {
   setProcessMaterialPull,
   repairProcessMaterialLinks,
   updateProcessStep,
-} from '../process-materials.js?v=675';
+} from '../process-materials.js?v=676';
 import {
   PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, isProcessFlow, formatStepParams, processStepLabel,
-} from '../process-materials-math.js?v=675';
+} from '../process-materials-math.js?v=676';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -546,7 +546,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=675');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=676');
     const flowId = Number(host.dataset.flowId);
     host.innerHTML = await flowChecklistsManageHTML(flowId);
     bindFlowChecklistsManage(host, flowId);

@@ -15730,6 +15730,10 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .ss-table tr.ss-extra-sku .ss-name{color:#607d8b}
 .ss-table tr.ss-extra-sku .ss-name::before{content:"↳ ";color:#90a4ae}
 .ss-empty{text-align:center!important;color:#90a4ae;padding:30px!important}
+/* v676 — טבלת ספקים: כותרות ספק / קבוצה */
+.ss-table tbody tr.ss-supplier-row td{background:#d7ebdd!important;color:#17603a;font-weight:800;font-size:.95rem;padding:6px 12px;border-bottom:2px solid #9ccfae}
+.ss-table tbody tr.ss-group-row td{background:#eef2f5!important;color:#37474f;font-weight:700;font-size:.85rem;padding:3px 12px}
+.ss-head-count{font-weight:400;color:#78909c;font-size:.8rem}
 .ss-tabs{display:flex;gap:2px;overflow-x:auto;background:#e9ecef;border-top:1px solid #c5ccd2;padding:0 8px;flex-shrink:0;min-height:36px}
 .ss-tab{border:0;background:transparent;padding:8px 14px;font-size:13px;color:#37474f;cursor:pointer;white-space:nowrap;border-bottom:3px solid transparent;max-width:220px;overflow:hidden;text-overflow:ellipsis}
 .ss-tab:hover{background:#dde2e6}
