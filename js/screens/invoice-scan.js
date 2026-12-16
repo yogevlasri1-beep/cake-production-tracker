@@ -3,9 +3,9 @@ import {
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight, findMaterialSkuLineForInvoice, sanitizeSkuVariants,
   updateSupplier, isPackagingSupplierCategory, isCleaningSupplierCategory,
-} from '../kitchen-db.js?v=677';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=677';
-import { openModal, closeModal } from '../modal.js?v=677';
+} from '../kitchen-db.js?v=678';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=678';
+import { openModal, closeModal } from '../modal.js?v=678';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
@@ -13,13 +13,13 @@ import {
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
   guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate, planInvoicePackUpdate, planInvoiceUnitsUpdate, sanitizeInvoiceUnitsPerPackage, isNewSkuForMaterial, invoiceLineReceiveQty,
   findDuplicateInvoiceScan, defaultInvoicePriceUpdate, planSupplierUpdateFromInvoice,
-} from '../invoice-match.js?v=677';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=677';
+} from '../invoice-match.js?v=678';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=678';
 import {
   listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice,
   updateInvoiceScan, detachInvoiceNameFromMaterial,
-} from '../invoice-scan-db.js?v=677';
-import { requestAutoBackupNow } from '../backup-service.js?v=677';
+} from '../invoice-scan-db.js?v=678';
+import { requestAutoBackupNow } from '../backup-service.js?v=678';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -109,13 +109,86 @@ export function buildInvoiceQueue(files = [], { separate = true } = {}) {
   return separate ? list.map((f) => [f]) : [list];
 }
 
+/**
+ * אריזות ישנות בלי packagingKind (נוצרו לפני השדה) — מסמנים לפי הקטגוריה «אריזות»,
+ * כדי שהשוואת מחיר ליחידה ו«יח׳ בקרטון» יעבדו גם להן (עותק לתצוגה בלבד, לא נשמר).
+ */
+export function markPackagingMaterials(materials = [], categories = []) {
+  const packCats = new Set((categories || []).filter((c) => isPackagingSupplierCategory(c)).map((c) => String(c.id)));
+  return (materials || []).map((m) => (m && !m.packagingKind && packCats.has(String(m.supplierCategoryId))
+    ? { ...m, packagingKind: 'carton' } : m));
+}
+
+/** 🔍 בדיקה מול החשבוניות — רשימת אי-התאמות עם «תקן» לכל שורה ו«תקן הכל» */
+async function openScanAuditModal(container) {
+  const { loadScanAudit, applyScanAuditIssue } = await import('../invoice-scan-audit.js?v=678');
+  let issues = await loadScanAudit();
+  const kindLabel = { fix: '', 'fill-sku': 'מק״ט חסר בחומר', 'add-sku': 'מק״ט חדש — להוסיף?', 'dup-material': 'כפילות' };
+  const rowHTML = (it, i) => `
+      <div class="scan-audit-row${it.needsDecision ? ' needs-decision' : ''}">
+        <div class="scan-audit-main">
+          <div class="scan-audit-title"><strong>${escapeHtml(it.materialName)}</strong>${it.supplierName ? ` · ${escapeHtml(it.supplierName)}` : ''}${it.sku ? ` · מק״ט ${escapeHtml(it.sku)}` : ''}${kindLabel[it.kind] ? ` <span class="scan-audit-kind">${kindLabel[it.kind]}</span>` : ''}</div>
+          <div class="scan-audit-diff"><span class="scan-audit-now">${escapeHtml(it.currentText)}</span> → <strong>${escapeHtml(it.proposedText)}</strong></div>
+          ${it.invoiceDate ? `<div class="form-hint scan-audit-src">חשבונית ${escapeHtml(it.invoiceNumber || '')} · ${formatDate(it.invoiceDate)} · «${escapeHtml(it.invoiceName)}»</div>` : ''}
+        </div>
+        ${it.kind === 'dup-material' ? '' : `<button type="button" class="btn ${it.needsDecision ? 'btn-secondary' : 'btn-primary'} btn-sm scan-audit-fix" data-i="${i}">${it.kind === 'add-sku' ? '+ הוסף' : 'תקן'}</button>`}
+      </div>`;
+  const render = () => {
+    const auto = issues.filter((it) => !it.needsDecision);
+    openModal({
+      title: '🔍 בדיקה מול החשבוניות',
+      modalClass: 'modal-scan-audit',
+      bodyHTML: issues.length
+        ? `<p class="form-hint" style="margin:0 0 6px">החשבונית האחרונה של כל מק״ט מול מה ששמור. המק״ט קובע: מק״ט זהה מתעדכן לפי החשבונית (מחיר ראשי נרשם בהיסטוריה).</p>
+          <div class="scan-audit-list">${issues.map(rowHTML).join('')}</div>`
+        : '<p class="report-empty">✅ הכל תואם לחשבוניות</p>',
+      footerHTML: `
+        <button type="button" class="btn btn-secondary modal-cancel">סגור</button>
+        ${auto.length ? `<button type="button" class="btn btn-primary" id="scan-audit-all">תקן הכל (${auto.length})</button>` : ''}`,
+    });
+    document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+    document.querySelectorAll('.scan-audit-fix').forEach((btn) => btn.addEventListener('click', async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        await applyScanAuditIssue(issues[Number(btn.dataset.i)]);
+        showToast('תוקן ✓');
+        requestAutoBackupNow().catch(() => {});
+        issues = await loadScanAudit();
+        render();
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err.message || 'שגיאה');
+      }
+    }));
+    document.getElementById('scan-audit-all')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      let done = 0;
+      try {
+        for (const it of auto) { await applyScanAuditIssue(it); done += 1; }
+        showToast(`תוקנו ${done} מק״טים ✓`);
+      } catch (err) {
+        showToast(`${done} תוקנו · ${err.message || 'שגיאה'}`);
+      }
+      requestAutoBackupNow().catch(() => {});
+      issues = await loadScanAudit();
+      render();
+    });
+  };
+  render();
+  void container;
+}
+
 export async function renderInvoiceScan(container, { pendingQueue = [], pendingTotal = 0 } = {}) {
-  const [suppliers, materials, categories, scans] = await Promise.all([
+  const [suppliers, rawMaterials, categories, scans] = await Promise.all([
     getSuppliers(),
     getRawMaterials(),
     getSupplierCategories(),
     listInvoiceScans(),
   ]);
+  const materials = markPackagingMaterials(rawMaterials, categories);
   const unscanedCount = materials.filter((m) => isFirstMaterialScan(m)).length;
 
   container.innerHTML = `
@@ -143,7 +216,10 @@ export async function renderInvoiceScan(container, { pendingQueue = [], pendingT
     </section>
     <section class="card" id="invoice-review-host"></section>
     <section class="card invoice-history-card">
-      <h3 class="card-title">סריקות קודמות${scans.length ? ` (${scans.length})` : ''}</h3>
+      <div class="invoice-history-head">
+        <h3 class="card-title">סריקות קודמות${scans.length ? ` (${scans.length})` : ''}</h3>
+        ${scans.length ? '<button type="button" class="btn btn-secondary btn-sm" id="invoice-audit-btn" title="משווה כל מק״ט לחשבונית האחרונה שלו">🔍 בדיקה מול החשבוניות</button>' : ''}
+      </div>
       ${scans.length
     ? `<p class="form-hint" style="margin:0 0 6px">לחיצה על סריקה — רואים מה שויך, ואפשר <strong>✏️ לשנות שיוכים</strong>.</p>${renderHistory(scans, suppliers)}`
     : '<p class="report-empty">אין סריקות במכשיר הזה עדיין</p>'}
@@ -170,6 +246,7 @@ export async function renderInvoiceScan(container, { pendingQueue = [], pendingT
   const statusEl = document.getElementById('invoice-parse-status');
   let chosenFiles = [];
 
+  document.getElementById('invoice-audit-btn')?.addEventListener('click', () => openScanAuditModal(container));
   document.getElementById('invoice-ai-key').value = await getInvoiceAiKey();
   document.getElementById('invoice-ai-save')?.addEventListener('click', async () => {
     await setInvoiceAiKey(document.getElementById('invoice-ai-key').value);
@@ -304,7 +381,7 @@ async function openScanForReedit(container, scanId, { suppliers, materials, cate
     showToast('הסריקה לא נמצאה');
     return;
   }
-  const freshMaterials = await getRawMaterials();
+  const freshMaterials = markPackagingMaterials(await getRawMaterials(), categories);
   const supplierId = scan.supplierId || null;
   const drafts = (scan.lines || []).map((saved) => {
     const base = lineDraftFromParsed({
@@ -807,7 +884,7 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=677');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=678');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
@@ -854,8 +931,8 @@ export async function renderInvoiceReview(container, ctx) {
 async function renderReceivePanel(host, {
   items, supplierId, supplierName, invoiceNumber, invoiceDate, onDone,
 }) {
-  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=677');
-  const { db } = await import('../db.js?v=677');
+  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=678');
+  const { db } = await import('../db.js?v=678');
   const rows = [];
   for (const { line, materialId } of items) {
     const mat = await db.rawMaterials.get(Number(materialId));
@@ -911,7 +988,7 @@ async function renderReceivePanel(host, {
     const status = host.querySelector(`.receive-label-status[data-i="${i}"]`);
     if (status) status.textContent = 'קורא את המדבקה...';
     try {
-      const { parseLabelImage } = await import('../label-scan.js?v=677');
+      const { parseLabelImage } = await import('../label-scan.js?v=678');
       const label = await parseLabelImage(file);
       const lotEl = host.querySelector(`.receive-lot[data-i="${i}"]`);
       const expEl = host.querySelector(`.receive-exp[data-i="${i}"]`);

@@ -1,17 +1,17 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=677';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=677';
+import { resolvePortionRefs } from './portion-resolve.js?v=678';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=678';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=677';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=677';
-import { logAuditEvent } from './audit.js?v=677';
-import { markMetaDeleted } from './sync/id-map.js?v=677';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=677';
+} from './validators.js?v=678';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=678';
+import { logAuditEvent } from './audit.js?v=678';
+import { markMetaDeleted } from './sync/id-map.js?v=678';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=678';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=677';
+} from './sync/recipe-catalog-repair.js?v=678';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -5408,7 +5408,7 @@ export function getMaterialSkuLines(material) {
   const primary = {
     sku: sanitizeSku(material?.sku),
     packageWeightGrams: material?.packageWeightGrams ?? null,
-    packUnitsCount: material?.packagingKind ? sanitizeSkuPackUnits(material?.packUnitsCount) : null,
+    packUnitsCount: sanitizeSkuPackUnits(material?.packUnitsCount),
     unitPrice: Number(material?.unitPrice) || 0,
     processedPricePerKg: sanitizeProcessedPricePerKg(material?.processedPricePerKg),
     barcode: sanitizeBarcode(material?.barcode) || null,
@@ -7148,7 +7148,7 @@ export async function promoteSkuVariantToPrimary(materialId, index) {
   await updateRawMaterial(mid, {
     sku: chosen.sku || '',
     packageWeightGrams: chosen.packageWeightGrams,
-    ...(mat.packagingKind ? { packUnitsCount: chosen.packUnitsCount || 1 } : {}),
+    ...(mat.packagingKind || chosen.packUnitsCount ? { packUnitsCount: chosen.packUnitsCount || 1 } : {}),
     processedPricePerKg: chosen.processedPricePerKg,
     invoiceName: chosen.invoiceName,
     lastPurchaseAt: chosen.lastPurchaseAt,
@@ -7186,7 +7186,10 @@ export async function saveMaterialSkuLine(materialId, index, data = {}) {
   if (isPrimary) {
     const patch = { sku, invoiceName };
     if ('packageWeightGrams' in data) patch.packageWeightGrams = grams;
-    if (mat.packagingKind && 'packUnitsCount' in data) patch.packUnitsCount = units || 1;
+    if ('packUnitsCount' in data) {
+      const cat = await db.supplierCategories.get(mat.supplierCategoryId);
+      if (mat.packagingKind || isPackagingSupplierCategory(cat)) patch.packUnitsCount = units || 1;
+    }
     await updateRawMaterial(mid, patch);
     if (price > 0 && Math.abs(price - (Number(mat.unitPrice) || 0)) > 0.0049) {
       await setRawMaterialPrice(mid, price, todayISO());
