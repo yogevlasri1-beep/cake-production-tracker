@@ -15169,25 +15169,43 @@ details.card > summary.card-title {
 .pf-quick-summary-meta { font-size: 0.85rem; color: var(--text-muted, #5b6475); margin-top: 2px; }
 .pf-flow-picker-summary { cursor: pointer; font-weight: 600; color: var(--primary); padding: 4px 0; }
 
-/* טבלת ספקים ומק״טים בפרופיל חומר גלם */
-.material-detail-sku-tables { margin-top: 14px; }
-.sku-supplier-table { margin-bottom: 12px; }
-.sku-supplier-name { font-weight: 700; margin: 6px 0 4px; }
-.sku-table td, .sku-table th { white-space: nowrap; font-size: 0.85rem; }
+/* טבלת ספקים ומק״טים בפרופיל חומר גלם / אריזה — צפופה, בלי שבירת מילים, גם בטלפון (גלילה לצד) */
+.material-detail-sku-tables { margin-top: 12px; }
+.sku-supplier-table { margin-bottom: 10px; }
+.sku-supplier-head { display: flex; align-items: center; gap: 6px; margin: 4px 0 3px; flex-wrap: nowrap; }
+.sku-supplier-name { font-weight: 700; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 0; }
+.sku-supplier-head .btn { width: auto !important; flex: 0 0 auto; margin: 0; padding: 2px 8px; min-height: 0; font-size: 0.78rem; white-space: nowrap; }
+.sku-default-btn { background: transparent; border: 1px solid var(--border, #dbe3ea); color: #64748b; }
+.sku-default-btn.is-on { background: #e0f2fe; border-color: #7dd3fc; color: #0369a1; font-weight: 700; }
+.material-detail-sku-tables .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.sku-table { width: 100%; border-collapse: collapse; }
+.sku-table th, .sku-table td { white-space: nowrap; font-size: 0.8rem; padding: 3px 6px; line-height: 1.25; }
+.sku-table th { font-size: 0.72rem; font-weight: 600; color: var(--text-muted, #64748b); }
+.sku-table tr.sku-row { cursor: pointer; }
+.sku-table tr.sku-row:hover td, .sku-table tr.sku-row:focus td { background: rgba(14, 165, 233, 0.06); }
+.sku-table .sku-c-mark { width: 1%; text-align: center; padding-inline: 2px; }
+.sku-table .sku-c-sku { font-family: ui-monospace, Menlo, monospace; color: #455a64; }
+.sku-table .sku-c-name { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+.sku-table .sku-c-per { font-weight: 700; color: #17603a; }
+.sku-table .sku-c-date { color: #64748b; }
+.sku-table .btn { padding: 1px 6px; min-height: 0; font-size: 0.72rem; width: auto !important; margin: 0; }
+.sku-primary-badge { font-size: 0.7rem; color: #0369a1; font-weight: 700; }
 .sku-table tr.is-recipe-default td { background: rgba(14, 165, 233, 0.08); }
 .sku-table tr.sku-row-newer td { background: rgba(234, 179, 8, 0.12); }
-.sku-newer-hint { color: #a16207; margin-top: 4px; }
-
-/* טבלת מק״טים במסך צר — כל מק״ט ככרטיס */
-@media (max-width: 640px) {
-  .sku-table thead { display: none; }
-  .sku-table, .sku-table tbody, .sku-table tr, .sku-table td { display: block; width: 100%; }
-  .sku-table tr { border: 1px solid var(--border, #dbe3ea); border-radius: 10px; padding: 6px 10px; margin-bottom: 8px; }
-  .sku-table td { display: flex; justify-content: space-between; gap: 10px; white-space: normal; border: 0; padding: 3px 0; }
-  .sku-table td[data-label]::before { content: attr(data-label); color: var(--text-muted, #64748b); font-size: 0.8rem; }
-  .sku-table td.sku-action-cell { justify-content: flex-end; padding-top: 6px; }
-  .sku-table td.sku-action-cell:empty { display: none; }
+.sku-newer-hint { color: #a16207; margin-top: 3px; }
+@media (max-width: 520px) {
+  .sku-table .sku-c-date { display: none; }
+  .sku-table .sku-c-name { max-width: 104px; }
+  .sku-table th, .sku-table td { padding: 3px 4px; }
 }
+/* פרופיל מק״ט */
+.sku-profile-role { margin: 0 0 8px; }
+.sku-profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+.sku-profile-grid .form-group { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: 0.82rem; }
+.sku-profile-grid .sku-profile-wide { grid-column: 1 / -1; }
+.sku-profile-grid strong { font-size: 1rem; color: #17603a; padding-top: 6px; }
+.sku-profile-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.sku-profile-actions .btn { width: auto !important; }
 
 /* סריקת כמה חשבוניות */
 .invoice-file-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }

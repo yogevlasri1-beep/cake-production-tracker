@@ -21,6 +21,7 @@ import {
   getMaterialPurchasePricePerKg, getMaterialEffectivePricePerKg, sanitizeProcessedPricePerKg,
   getMaterialProcessedPricePerKg, materialProcessingLoss,
   sanitizeKgPerLiter, pricePerKgFromPerLiter, OIL_KG_PER_LITER, promoteSkuVariantToPrimary,
+  saveMaterialSkuLine, removeMaterialSkuVariant,
   getSupplierShortagesGrouped, addSupplierShortage, updateSupplierShortage, deleteSupplierShortage,
   clearDoneSupplierShortages, formatSupplierShortagesText,
   PACKAGING_KIND_CARTON, PACKAGING_KIND_PLASTIC,
@@ -46,30 +47,30 @@ import {
   findRawMaterialsByAlias,
   normalizeMaterialKey,
   deletePriceHistoryEntry,
-} from '../kitchen-db.js?v=676';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=676';
-import { sanitizeProductId } from '../validators.js?v=676';
+} from '../kitchen-db.js?v=677';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=677';
+import { sanitizeProductId } from '../validators.js?v=677';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=676';
+} from '../supplier-import.js?v=677';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=676';
-import { openModal, closeModal } from '../modal.js?v=676';
-import { findDuplicateSupplierPairs, suggestSupplierMatches } from '../invoice-match.js?v=676';
-import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=676';
-import { requestAutoBackupNow } from '../backup-service.js?v=676';
+} from '../utils.js?v=677';
+import { openModal, closeModal } from '../modal.js?v=677';
+import { findDuplicateSupplierPairs, suggestSupplierMatches } from '../invoice-match.js?v=677';
+import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=677';
+import { requestAutoBackupNow } from '../backup-service.js?v=677';
 import {
   getMaterialGroups, ensureMaterialGroups, saveMaterialGroups, assignMaterialGroup, autoAssignMaterialGroups,
   splitByMaterialGroups, materialGroupOf, orderMaterialGroups, GROUP_ROLES, GROUP_ROLE_LABELS,
-} from '../material-groups.js?v=676';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=676';
-import { openBarcodeScanner } from '../barcode-scan.js?v=676';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=676';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=676';
+} from '../material-groups.js?v=677';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=677';
+import { openBarcodeScanner } from '../barcode-scan.js?v=677';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=677';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=677';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -77,7 +78,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=676';
+} from '../order-reminder.js?v=677';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 /** רשימת קבוצות המחסן (נטענת בכל רינדור של המסך). null = עוד לא התחילו לחלק לקבוצות. */
@@ -169,7 +170,7 @@ export function initSuppliersSubNav() {
   });
   document.querySelectorAll('.suppliers-nav-btn[data-supplier-sheet]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openSupplierSheet } = await import('./supplier-sheet.js?v=676');
+      const { openSupplierSheet } = await import('./supplier-sheet.js?v=677');
       openSupplierSheet();
     });
   });
@@ -251,7 +252,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=676');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=677');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -2931,76 +2932,84 @@ function skuVariantIndexOf(offer, line) {
 }
 
 /**
- * טבלה לכל ספק, שורה לכל מק״ט: מק״ט, שם בחשבונית, אריזה, מחיר, ₪/ק״ג, קנייה אחרונה.
- * כשהמחיר האחרון שעודכן הוא של מק״ט שאינו ברירת המחדל — מציעים להפוך אותו.
+ * פרופיל חומר: טבלה צפופה לכל ספק, שורה לכל מק״ט (מק״ט, שם מסחרי, כמות באריזה, מחיר, מחיר לק״ג/ליח׳).
+ * ★ בכותרת = הספק שנכנס למתכונים; «ראשי» = המק״ט של הספק שנכנס למתכונים.
+ * לחיצה על שורה → פרופיל המק״ט. כשהמחיר האחרון שנקנה הוא של מק״ט נוסף — השורה צהובה עם «לראשי».
  */
-function renderMaterialSkuTablesHTML(offers, supMap, { simplePrice = false } = {}) {
-  if (simplePrice || !offers?.length) return '';
-  const bySupplier = new Map();
-  for (const o of offers) {
-    const key = o.supplierId ? String(o.supplierId) : 'none';
-    if (!bySupplier.has(key)) bySupplier.set(key, []);
-    bySupplier.get(key).push(o);
-  }
+function renderMaterialSkuTablesHTML(offers, supMap, { simplePrice = false, isPackaging = false, showDefault = true } = {}) {
+  if (!offers?.length) return '<p class="form-hint">אין שיוך לספקים עדיין</p>';
   const fmtDate = (d) => (d ? formatDate(d) : '—');
-  const tables = [...bySupplier.entries()].map(([key, rows]) => {
-    const supplierName = key === 'none' ? 'ללא ספק' : (mapGetById(supMap, key) || '—');
-    const hasDefault = rows.some((o) => o.isRecipeDefault);
-    const body = rows.flatMap((o) => {
-      const lines = getMaterialSkuLines(o);
-      const literKg = sanitizeKgPerLiter(o.kgPerLiter);
-      const unitWord = literKg != null ? 'ליטר' : 'ק״ג';
-      const primaryDate = lines[0]?.lastPurchaseAt || '';
-      return lines.map((line) => {
-        const per = computePricePerKg(line.unitPrice, line.packageWeightGrams);
-        const pack = line.packageWeightGrams
+  const tables = offers.map((o) => {
+    const supplierName = o.supplierId ? (mapGetById(supMap, o.supplierId) || '—') : 'ללא ספק';
+    const isDefault = !!o.isRecipeDefault;
+    const lines = getMaterialSkuLines(o);
+    const literKg = sanitizeKgPerLiter(o.kgPerLiter);
+    const unitWord = literKg != null ? 'ליטר' : 'ק״ג';
+    const primaryDate = lines[0]?.lastPurchaseAt || '';
+    let suggest = false;
+    const body = lines.map((line) => {
+      const price = Number(line.unitPrice) || 0;
+      const idx = line.primary ? -1 : skuVariantIndexOf(o, line);
+      let pack = '—';
+      let per = '—';
+      if (isPackaging) {
+        const units = Number(line.packUnitsCount) || 0;
+        pack = units > 1 ? `${units} יח׳` : '—';
+        per = price > 0 && units > 1 ? `${formatMoney(Math.round((price / units) * 10000) / 10000)}/יח׳` : '—';
+      } else if (!simplePrice) {
+        const ppk = computePricePerKg(price, line.packageWeightGrams);
+        pack = line.packageWeightGrams
           ? (literKg != null ? `${line.packageWeightGrams / 1000} ליטר` : formatWeightGrams(line.packageWeightGrams))
           : '—';
-        const isRecipe = line.primary && o.isRecipeDefault;
-        const newer = !line.primary && line.lastPurchaseAt && line.lastPurchaseAt > primaryDate;
-        const idx = line.primary ? -1 : skuVariantIndexOf(o, line);
-        const action = !line.primary && idx >= 0
-          ? `<button type="button" class="btn btn-sm ${newer ? 'btn-primary' : 'btn-secondary'} sku-promote" data-offer-id="${o.id}" data-index="${idx}">${newer ? 'הפוך לברירת מחדל' : 'לראשי'}</button>`
-          : (line.primary ? `<span class="form-hint">${isRecipe ? '★ במתכונים' : 'ראשי'}</span>` : '');
-        return `
-            <tr class="${isRecipe ? 'is-recipe-default' : ''}${newer ? ' sku-row-newer' : ''}">
-              <td data-label="מק״ט">${escapeHtml(line.sku || '—')}</td>
-              <td data-label="שם בחשבונית">${escapeHtml(line.invoiceName || (line.primary ? o.name : '') || '—')}</td>
-              <td data-label="אריזה">${pack}</td>
-              <td data-label="מחיר">${(Number(line.unitPrice) || 0) > 0 ? formatMoney(line.unitPrice) : '—'}</td>
-              <td data-label="מחיר ליחידה">${per != null ? `${formatMoney(per)}/${unitWord}` : '—'}${literKg != null && per != null ? `<br><span class="form-hint">${formatMoney(pricePerKgFromPerLiter(per, literKg))}/ק״ג</span>` : ''}</td>
-              <td data-label="קנייה אחרונה">${fmtDate(line.lastPurchaseAt)}${line.lastInvoiceNumber ? `<br><span class="form-hint">חשבונית ${escapeHtml(line.lastInvoiceNumber)}</span>` : ''}</td>
-              <td class="sku-action-cell">${action}</td>
+        per = ppk != null ? `${formatMoney(ppk)}/${unitWord}` : '—';
+      }
+      const newer = !line.primary && line.lastPurchaseAt && line.lastPurchaseAt > primaryDate;
+      if (newer) suggest = true;
+      const mark = line.primary
+        ? `<span class="sku-primary-badge" title="${isDefault ? 'נכנס למתכונים' : 'המק״ט הראשי של הספק'}">${isDefault && showDefault ? '★' : 'ראשי'}</span>`
+        : (newer && idx >= 0 ? `<button type="button" class="btn btn-primary btn-sm sku-promote" data-offer-id="${o.id}" data-index="${idx}">לראשי</button>` : '');
+      return `
+            <tr class="sku-row${line.primary && isDefault ? ' is-recipe-default' : ''}${newer ? ' sku-row-newer' : ''}" data-offer-id="${o.id}" data-index="${idx}" tabindex="0" title="פרופיל מק״ט">
+              <td class="sku-c-mark">${mark}</td>
+              <td class="sku-c-sku">${escapeHtml(line.sku || '—')}</td>
+              <td class="sku-c-name">${escapeHtml(line.invoiceName || (line.primary ? o.name : '') || '—')}</td>
+              ${simplePrice && !isPackaging ? '' : `<td>${pack}</td>`}
+              <td>${price > 0 ? formatMoney(price) : '—'}</td>
+              ${simplePrice && !isPackaging ? '' : `<td class="sku-c-per">${per}</td>`}
+              <td class="sku-c-date">${fmtDate(line.lastPurchaseAt)}</td>
             </tr>`;
-      });
     }).join('');
-    const suggest = rows.some((o) => {
-      const lines = getMaterialSkuLines(o);
-      const pd = lines[0]?.lastPurchaseAt || '';
-      return lines.some((l) => !l.primary && l.lastPurchaseAt && l.lastPurchaseAt > pd);
-    });
+    const packHead = isPackaging ? 'יח׳ בקרטון' : 'אריזה';
+    const perHead = isPackaging ? 'ליחידה' : `ל${unitWord}`;
     return `
-      <div class="sku-supplier-table">
-        <div class="sku-supplier-name">${escapeHtml(supplierName)}${hasDefault ? ' <span class="recipe-default-badge">★</span>' : ''}</div>
+      <div class="sku-supplier-table${isDefault ? ' is-recipe-default' : ''}">
+        <div class="sku-supplier-head">
+          <span class="sku-supplier-name">${escapeHtml(supplierName)}</span>
+          ${showDefault ? `<button type="button" class="btn btn-sm sku-default-btn set-offer-default${isDefault ? ' is-on' : ''}" data-id="${o.id}" data-on="${isDefault ? '1' : '0'}" title="${isDefault ? 'הספק הזה נכנס למתכונים — לחץ לביטול' : 'להכניס את הספק הזה למתכונים'}">${isDefault ? '★ במתכונים' : '☆'}</button>` : ''}
+          <button type="button" class="btn btn-secondary btn-sm sku-add" data-offer-id="${o.id}">+ מק״ט</button>
+        </div>
         <div class="table-scroll">
           <table class="data-table sku-table">
-            <thead><tr><th>מק״ט</th><th>שם בחשבונית</th><th>אריזה</th><th>מחיר</th><th>מחיר ליחידה</th><th>קנייה אחרונה</th><th></th></tr></thead>
+            <thead><tr><th></th><th>מק״ט</th><th>שם מסחרי</th>${simplePrice && !isPackaging ? '' : `<th>${packHead}</th>`}<th>מחיר</th>${simplePrice && !isPackaging ? '' : `<th>${perHead}</th>`}<th class="sku-c-date">נקנה</th></tr></thead>
             <tbody>${body}</tbody>
           </table>
         </div>
-        ${suggest ? '<p class="form-hint sku-newer-hint">המחיר האחרון שנקנה הוא של מק״ט שאינו ברירת המחדל — אפשר להפוך אותו לברירת מחדל</p>' : ''}
+        ${suggest ? '<p class="form-hint sku-newer-hint">המחיר האחרון שנקנה הוא של מק״ט שאינו הראשי — «לראשי» מכניס אותו למתכונים</p>' : ''}
       </div>`;
   }).join('');
   return `
       <div class="material-detail-sku-tables">
         <h4 class="material-detail-subtitle">ספקים ומק״טים</h4>
         ${tables}
+        ${showDefault ? '<p class="form-hint">★ — הספק שנכנס למתכונים · לחיצה על שורה פותחת את פרופיל המק״ט</p>' : '<p class="form-hint">לחיצה על שורה פותחת את פרופיל המק״ט</p>'}
       </div>`;
 }
 
-function bindMaterialSkuTables(container, currentId) {
-  document.querySelectorAll('.sku-promote').forEach((btn) => {
-    btn.addEventListener('click', async () => {
+function bindMaterialSkuTables(container, currentId, { simplePrice = false, isPackaging = false } = {}) {
+  const host = document.querySelector('.material-detail-sku-tables');
+  host?.querySelectorAll('.sku-promote').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
       if (btn.dataset.busy) return;
       if (!confirm('להפוך את המק״ט הזה לראשי? המחיר שלו ייכנס למתכונים (נרשם בהיסטוריית המחירים).')) return;
       btn.dataset.busy = '1';
@@ -3009,67 +3018,125 @@ function bindMaterialSkuTables(container, currentId) {
         showToast('המק״ט הפך לראשי ✓');
         requestAutoBackupNow().catch(() => {});
         await reopenMaterialDetailAfterChange(container, currentId);
-      } catch (e) {
+      } catch (err) {
         delete btn.dataset.busy;
-        showToast(e.message || 'שגיאה');
+        showToast(err.message || 'שגיאה');
       }
     });
   });
+  const open = (offerId, index) => openSkuProfileModal(container, currentId, offerId, index, { simplePrice, isPackaging });
+  host?.querySelectorAll('.sku-add').forEach((btn) => {
+    btn.addEventListener('click', () => open(readId(btn.dataset.offerId), null));
+  });
+  host?.querySelectorAll('tr.sku-row').forEach((tr) => {
+    const go = () => open(readId(tr.dataset.offerId), Number(tr.dataset.index));
+    tr.addEventListener('click', (e) => { if (!e.target.closest('button')) go(); });
+    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  });
 }
 
-function renderMaterialSupplierOffersTableHTML(offers, supMap, {
-  currentId, simplePrice = false, showDefault = true,
-} = {}) {
-  if (!offers.length) {
-    return '<p class="form-hint">אין שיוך לספקים עדיין</p>';
-  }
-  return `
-    <div class="material-offers-list">
-      ${offers.map((o) => {
-    const isDefault = !!o.isRecipeDefault;
-    const isCurrent = idsEqual(o.id, currentId);
-    const ppk = getMaterialPurchasePricePerKg(o);
-    const currentVal = simplePrice
-      ? ((Number(o.unitPrice) || 0) > 0 ? o.unitPrice : '')
-      : (ppk != null ? ppk : '');
-    const placeholder = simplePrice ? 'מחיר חדש' : 'מחיר לק״ג';
-    const priceText = simplePrice
-      ? ((Number(o.unitPrice) || 0) > 0 ? formatMoney(o.unitPrice) : '—')
-      : (ppk != null
-        ? (sanitizeKgPerLiter(o.kgPerLiter) != null
-          ? `${formatMoney(ppk)}/ליטר · ${formatMoney(pricePerKgFromPerLiter(ppk, o.kgPerLiter))}/ק״ג`
-          : `${formatMoney(ppk)}/ק״ג`)
-        : '—');
-    const packText = !simplePrice && (Number(o.unitPrice) || 0) > 0
-      ? `מחיר אריזה: ${formatMoney(o.unitPrice)}`
-      : '';
-    const supplierName = o.supplierId ? (mapGetById(supMap, o.supplierId) || '—') : 'ללא ספק';
-    return `
-        <div class="material-offer-card${isDefault ? ' is-recipe-default' : ''}${isCurrent ? ' is-current-offer' : ''}" data-offer-id="${o.id}">
-          <div class="material-offer-card-top">
-            <div class="material-offer-name">
-              ${escapeHtml(supplierName)}
-              ${isDefault ? ' <span class="recipe-default-badge">★</span>' : ''}
-            </div>
-            <div class="material-offer-price">${priceText}</div>
-          </div>
-          ${packText ? `<p class="form-hint material-offer-pack">${packText}</p>` : ''}
-          ${showDefault ? `
-          <button type="button" class="btn btn-sm ${isDefault ? 'btn-primary' : 'btn-secondary'} set-offer-default"
-            data-id="${o.id}" data-on="${isDefault ? '1' : '0'}"
-            title="${isDefault ? 'הסר ברירת מחדל' : 'סמן כברירת מחדל למתכונים'}">
-            ${isDefault ? '★ ברירת מחדל' : 'סמן ברירת מחדל'}
-          </button>` : ''}
-          <div class="offer-price-update">
-            <input type="number" class="offer-price-input" data-id="${o.id}" min="0" step="0.01"
-              value="${currentVal !== '' ? currentVal : ''}" placeholder="${placeholder}" aria-label="${placeholder}">
-            <button type="button" class="btn btn-secondary btn-sm update-offer-price" data-id="${o.id}">עדכן מחיר</button>
-          </div>
-        </div>`;
-  }).join('')}
-    </div>
-    ${showDefault ? '<p class="form-hint">ברירת מחדל — המחיר של הספק המסומן יופיע אוטומטית במתכונים</p>' : ''}
-    <p class="form-hint">עדכון מחיר נשמר בהיסטוריית המחירים של אותו ספק</p>`;
+/**
+ * פרופיל מק״ט: מק״ט, שם מסחרי, כמות באריזה (ק״ג / יח׳ בקרטון), מחיר לאריזה → מחיר לק״ג / ליחידה.
+ * index: ‎-1 ראשי · מספר = מק״ט נוסף · null = מק״ט חדש לספק.
+ */
+async function openSkuProfileModal(container, currentId, offerId, index, { simplePrice = false, isPackaging = false } = {}) {
+  const offer = findById(await getRawMaterials(), offerId);
+  if (!offer) return showToast('חומר לא נמצא');
+  const suppliers = await getSuppliers();
+  const supplierName = offer.supplierId ? (findById(suppliers, offer.supplierId)?.name || '—') : 'ללא ספק';
+  const isNew = index == null;
+  const isPrimary = index === -1;
+  const line = isNew ? {} : (isPrimary ? getMaterialSkuLines(offer)[0] : sanitizeSkuVariants(offer.skuVariants)[index]);
+  if (!line) return showToast('מק״ט לא נמצא');
+  const literKg = sanitizeKgPerLiter(offer.kgPerLiter);
+  const unitWord = literKg != null ? 'ליטר' : 'ק״ג';
+  const showWeight = !simplePrice;
+  const back = () => reopenMaterialDetailAfterChange(container, currentId);
+  const kgVal = line.packageWeightGrams ? line.packageWeightGrams / 1000 : '';
+  const unitsVal = Number(line.packUnitsCount) > 1 ? line.packUnitsCount : '';
+  const priceVal = Number(line.unitPrice) > 0 ? line.unitPrice : '';
+  const role = isNew ? 'מק״ט חדש' : (isPrimary ? (offer.isRecipeDefault ? '★ ראשי — נכנס למתכונים' : 'ראשי') : 'מק״ט נוסף');
+  openModal({
+    title: escapeHtml(`${offer.name} · ${supplierName}`),
+    modalClass: 'modal-sku-profile',
+    bodyHTML: `
+      <p class="form-hint sku-profile-role">${role}${line.lastPurchaseAt ? ` · נקנה ${formatDate(line.lastPurchaseAt)}${line.lastInvoiceNumber ? ` · חשבונית ${escapeHtml(line.lastInvoiceNumber)}` : ''}` : ''}</p>
+      <div class="sku-profile-grid">
+        <label class="form-group"><span>מק״ט</span><input type="text" id="skp-sku" value="${escapeHtml(line.sku || '')}" autocomplete="off"></label>
+        <label class="form-group sku-profile-wide"><span>שם מסחרי (כמו בחשבונית)</span><input type="text" id="skp-name" value="${escapeHtml(line.invoiceName || '')}" placeholder="${escapeHtml(offer.name)}"></label>
+        ${showWeight ? `<label class="form-group"><span>כמות באריזה (${unitWord})</span><input type="number" id="skp-kg" min="0" step="0.001" inputmode="decimal" value="${kgVal}"></label>` : ''}
+        ${isPackaging ? `<label class="form-group"><span>יח׳ בקרטון</span><input type="number" id="skp-units" min="1" step="1" inputmode="numeric" value="${unitsVal}"></label>` : ''}
+        <label class="form-group"><span>${simplePrice && !isPackaging ? 'מחיר' : 'מחיר לאריזה'} (₪)</span><input type="number" id="skp-price" min="0" step="0.01" inputmode="decimal" value="${priceVal}"></label>
+        ${showWeight || isPackaging ? '<div class="form-group"><span>מחושב</span><strong id="skp-per">—</strong></div>' : ''}
+      </div>
+      ${isPrimary ? '<p class="form-hint">שינוי מחיר של המק״ט הראשי נשמר בהיסטוריית המחירים ומעדכן את המתכונים.</p>' : ''}
+      ${!isNew && !isPrimary ? `
+      <div class="sku-profile-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="skp-promote">⬆ הפוך לראשי (למתכונים)</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="skp-delete">🗑 מחק מק״ט</button>
+      </div>` : ''}`,
+    footerHTML: `
+      <button type="button" class="btn btn-secondary" id="skp-back">← חזרה</button>
+      <button type="button" class="btn btn-primary" id="skp-save">שמור</button>`,
+  });
+  const num = (id) => {
+    const v = document.getElementById(id)?.value;
+    return v === '' || v == null ? null : Number(String(v).replace(',', '.'));
+  };
+  const refresh = () => {
+    const el = document.getElementById('skp-per');
+    if (!el) return;
+    const price = num('skp-price');
+    if (isPackaging) {
+      const u = num('skp-units');
+      el.textContent = price > 0 && u > 1 ? `${formatMoney(Math.round((price / u) * 10000) / 10000)} ליחידה` : '—';
+    } else {
+      const kg = num('skp-kg');
+      el.textContent = price > 0 && kg > 0 ? `${formatMoney(Math.round((price / kg) * 100) / 100)} ל${unitWord}` : '—';
+    }
+  };
+  ['skp-price', 'skp-kg', 'skp-units'].forEach((id) => document.getElementById(id)?.addEventListener('input', refresh));
+  refresh();
+  document.getElementById('skp-back')?.addEventListener('click', back);
+  document.getElementById('skp-save')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      const data = {
+        sku: document.getElementById('skp-sku')?.value,
+        invoiceName: document.getElementById('skp-name')?.value,
+        unitPrice: num('skp-price') || 0,
+      };
+      if (showWeight) data.packageWeightGrams = num('skp-kg') > 0 ? Math.round(num('skp-kg') * 1000) : null;
+      if (isPackaging) data.packUnitsCount = num('skp-units');
+      await saveMaterialSkuLine(offer.id, index, data);
+      showToast(isNew ? 'המק״ט נוסף ✓' : 'נשמר ✓');
+      requestAutoBackupNow().catch(() => {});
+      await back();
+    } catch (err) {
+      btn.disabled = false;
+      showToast(err.message || 'שגיאה');
+    }
+  });
+  document.getElementById('skp-promote')?.addEventListener('click', async () => {
+    if (!confirm('להפוך את המק״ט הזה לראשי? המחיר שלו ייכנס למתכונים (נרשם בהיסטוריית המחירים).')) return;
+    try {
+      await promoteSkuVariantToPrimary(offer.id, index);
+      showToast('המק״ט הפך לראשי ✓');
+      requestAutoBackupNow().catch(() => {});
+      await back();
+    } catch (err) { showToast(err.message || 'שגיאה'); }
+  });
+  document.getElementById('skp-delete')?.addEventListener('click', async () => {
+    if (!confirm(`למחוק את המק״ט ${line.sku || ''}? (המק״ט הראשי והמתכונים לא משתנים)`)) return;
+    try {
+      await removeMaterialSkuVariant(offer.id, index);
+      showToast('המק״ט נמחק');
+      requestAutoBackupNow().catch(() => {});
+      await back();
+    } catch (err) { showToast(err.message || 'שגיאה'); }
+  });
 }
 
 function usedSupplierIdsFromOffers(offers) {
@@ -3392,12 +3459,8 @@ async function openMaterialDetailModal(container, materialId) {
       <div class="form-group" style="margin-top:8px">
         <p class="form-hint" style="margin:0">מסומן כמנה — ערוך שיוך למוצר ומשקל בטופס העריכה</p>
       </div>` : ''}
-      ${renderMaterialSkuTablesHTML(offers, supMap, { simplePrice })}
+      ${renderMaterialSkuTablesHTML(offers, supMap, { simplePrice, isPackaging: isPackagingMat, showDefault: !isCleaningMat })}
       <div class="catalog-offers-section material-detail-offers">
-        <h4 class="material-detail-subtitle">ספקים ומחירים</h4>
-        ${renderMaterialSupplierOffersTableHTML(offers, supMap, {
-    currentId: mat.id, simplePrice, showDefault: !isCleaningMat,
-  })}
         ${renderAddSupplierOfferHTML(suppliers, supplierCategories, {
     preferredCategoryId: mat.supplierCategoryId,
     offers,
@@ -3437,7 +3500,7 @@ async function openMaterialDetailModal(container, materialId) {
     }
   });
   bindMaterialSupplierOffersTable(container, offers, { currentId: mat.id, simplePrice });
-  bindMaterialSkuTables(container, mat.id);
+  bindMaterialSkuTables(container, mat.id, { simplePrice, isPackaging: isPackagingMat });
   bindAddSupplierOfferForm(container, mat, { simplePrice, currentId: mat.id });
   document.getElementById('mat-detail-edit')?.addEventListener('click', () => {
     closeModal();
@@ -3501,7 +3564,7 @@ async function renderEditTab(body, container, categories, selectedMatCat, select
 
   document.getElementById('material-allergens-btn')?.addEventListener('click', async () => {
     try {
-      (await import('./material-allergens-ui.js?v=676')).openMaterialAllergenReview();
+      (await import('./material-allergens-ui.js?v=677')).openMaterialAllergenReview();
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
@@ -5303,7 +5366,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=676');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=677');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -5325,7 +5388,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=676');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=677');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -5343,7 +5406,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=676');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=677');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -5594,7 +5657,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=676');
+    const inv = await import('../inventory-db.js?v=677');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];
