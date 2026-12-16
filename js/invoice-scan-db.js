@@ -1,17 +1,17 @@
-import { db } from './db.js?v=677';
+import { db } from './db.js?v=678';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
   findMaterialSkuLineForInvoice, sanitizeSkuVariants, setSkuVariantPrice, recordInvoicePurchaseOnMaterial,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
   getMaterialCluster, sameNumericId, addRawMaterialPriceEntry,
-} from './kitchen-db.js?v=677';
+} from './kitchen-db.js?v=678';
 import {
   planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, planInvoicePackUpdate, planInvoiceUnitsUpdate, isNewSkuForMaterial,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
   compareInvoicePrice, defaultInvoicePriceUpdate, sanitizeInvoiceUnitsPerPackage,
-} from './invoice-match.js?v=677';
-import { todayISO } from './utils.js?v=677';
+} from './invoice-match.js?v=678';
+import { todayISO } from './utils.js?v=678';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -267,7 +267,8 @@ export async function applyInvoiceLine(line, {
   } else if (isPackaging && !addingSku && skuHit.primary && action !== 'create') {
     // אריזות, מק״ט זהה → כמה יחידות בקרטון + מחיר לקרטון לפי החשבונית (המחיר ליחידה נשאר נכון)
     const usePrice = updatePrice || line.price?.status !== 'mismatch';
-    const fresh = (await db.rawMaterials.get(materialId)) || material;
+    const fresh0 = (await db.rawMaterials.get(materialId)) || material;
+    const fresh = { ...fresh0, packagingKind: fresh0.packagingKind || 'carton' };
     const units = planInvoiceUnitsUpdate(line, fresh, { usePrice });
     if (units) {
       await updateRawMaterial(materialId, { packUnitsCount: units.packUnitsCount });
@@ -311,7 +312,7 @@ export async function applyInvoiceLine(line, {
     const fresh = (await db.rawMaterials.get(materialId)) || material;
     const stored = Number(fresh.unitPrice) || 0;
     if (simplePrice) {
-      const priced = invoiceComparablePrices(line, fresh);
+      const priced = invoiceComparablePrices(line, isPackaging ? { ...fresh, packagingKind: fresh.packagingKind || 'carton' } : fresh);
       const next = Number(priced.invoicePackage) || Number(line.unitPrice) || 0;
       if (next > 0 && Math.abs(next - stored) > 0.05) await setRawMaterialPrice(materialId, next, todayISO());
     } else {

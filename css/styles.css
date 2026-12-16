@@ -16353,3 +16353,18 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .tb-edit select { display: block; width: 100%; max-width: 150px; margin-top: 3px; padding: 3px 2px; font-size: .8rem; }
 .tb-edit tr.tb-new th, .tb-edit tr.tb-new td { background: #eff6ff; }
 .tb-edit tfoot th, .tb-edit tfoot td { font-weight: 700; border-top: 2px solid #cbd5e1; }
+
+/* v678 — בדיקה מול החשבוניות */
+.invoice-history-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.invoice-history-head .card-title { margin: 0; }
+.invoice-history-head .btn { width: auto !important; margin: 0; white-space: nowrap; }
+.scan-audit-list { display: flex; flex-direction: column; gap: 4px; }
+.scan-audit-row { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--border, #dbe3ea); border-radius: 8px; font-size: 0.84rem; }
+.scan-audit-row.needs-decision { background: #fffbeb; border-color: #fde68a; }
+.scan-audit-main { flex: 1 1 auto; min-width: 0; }
+.scan-audit-title, .scan-audit-diff { line-height: 1.35; }
+.scan-audit-now { color: #64748b; text-decoration: line-through; }
+.scan-audit-kind { font-size: 0.72rem; background: #fef3c7; color: #92400e; border-radius: 6px; padding: 0 5px; white-space: nowrap; }
+.scan-audit-src { margin: 1px 0 0; font-size: 0.72rem; }
+.scan-audit-row .btn { width: auto !important; flex: 0 0 auto; margin: 0; white-space: nowrap; }
+
