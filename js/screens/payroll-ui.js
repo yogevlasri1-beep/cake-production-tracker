@@ -2,8 +2,8 @@
 import {
   parsePayrollFile, validatePayroll, savePayrollImport, loadPayrollByMonth, computePayrollSummary,
   employeeDisplayName,
-} from '../payroll-import.js?v=676';
-import { escapeHtml, showToast } from '../utils.js?v=676';
+} from '../payroll-import.js?v=677';
+import { escapeHtml, showToast } from '../utils.js?v=677';
 
 const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 const monthLabel = (m) => {

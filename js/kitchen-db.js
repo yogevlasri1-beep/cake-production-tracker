@@ -1,17 +1,17 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=676';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=676';
+import { resolvePortionRefs } from './portion-resolve.js?v=677';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=677';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=676';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=676';
-import { logAuditEvent } from './audit.js?v=676';
-import { markMetaDeleted } from './sync/id-map.js?v=676';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=676';
+} from './validators.js?v=677';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=677';
+import { logAuditEvent } from './audit.js?v=677';
+import { markMetaDeleted } from './sync/id-map.js?v=677';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=677';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=676';
+} from './sync/recipe-catalog-repair.js?v=677';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -5372,6 +5372,12 @@ export function sanitizeSkuPurchaseInfo(item = {}) {
   return { invoiceName, lastPurchaseAt, lastInvoiceNumber };
 }
 
+/** יחידות בקרטון של מק״ט (אריזות) — מספר שלם 2..100000, אחרת null */
+export function sanitizeSkuPackUnits(value) {
+  const n = Math.floor(Number(value));
+  return Number.isFinite(n) && n > 1 ? Math.min(n, 100000) : null;
+}
+
 export function sanitizeSkuVariants(raw) {
   const list = Array.isArray(raw) ? raw : [];
   const seen = new Set();
@@ -5385,11 +5391,13 @@ export function sanitizeSkuVariants(raw) {
     const unitPrice = sanitizeMoney(item.unitPrice || 0);
     const processedPricePerKg = sanitizeProcessedPricePerKg(item.processedPricePerKg);
     const barcode = sanitizeBarcode(item.barcode) || null;
+    // אריזות: כמה יחידות בקרטון של המק״ט הזה (400 יח׳). אין = null
+    const packUnitsCount = sanitizeSkuPackUnits(item.packUnitsCount);
     if (!sku && !packageWeightGrams && !(unitPrice > 0)) continue;
-    const key = `${materialSkuKey(sku)}|${packageWeightGrams || ''}|${barcode || ''}`;
+    const key = `${materialSkuKey(sku)}|${packageWeightGrams || ''}|${barcode || ''}|${packUnitsCount || ''}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ sku, packageWeightGrams, unitPrice, processedPricePerKg, barcode, ...sanitizeSkuPurchaseInfo(item) });
+    out.push({ sku, packageWeightGrams, packUnitsCount, unitPrice, processedPricePerKg, barcode, ...sanitizeSkuPurchaseInfo(item) });
     if (out.length >= 12) break;
   }
   return out;
@@ -5400,6 +5408,7 @@ export function getMaterialSkuLines(material) {
   const primary = {
     sku: sanitizeSku(material?.sku),
     packageWeightGrams: material?.packageWeightGrams ?? null,
+    packUnitsCount: material?.packagingKind ? sanitizeSkuPackUnits(material?.packUnitsCount) : null,
     unitPrice: Number(material?.unitPrice) || 0,
     processedPricePerKg: sanitizeProcessedPricePerKg(material?.processedPricePerKg),
     barcode: sanitizeBarcode(material?.barcode) || null,
@@ -7105,7 +7114,7 @@ export async function recordInvoicePurchaseOnMaterial(materialId, { sku, invoice
 }
 
 /** עדכון מחיר של מק״ט נוסף (לא הראשי) — בלי לגעת במחיר שבמתכונים. */
-export async function setSkuVariantPrice(materialId, index, unitPrice, { packageWeightGrams = null, replaceWeight = false } = {}) {
+export async function setSkuVariantPrice(materialId, index, unitPrice, { packageWeightGrams = null, replaceWeight = false, packUnitsCount = null } = {}) {
   const mid = sanitizeProductId(materialId);
   const mat = mid ? await db.rawMaterials.get(mid) : null;
   if (!mat) return false;
@@ -7116,6 +7125,7 @@ export async function setSkuVariantPrice(materialId, index, unitPrice, { package
   if ((replaceWeight || !(Number(next.packageWeightGrams) > 0)) && Number(packageWeightGrams) > 0) {
     next.packageWeightGrams = Math.round(Number(packageWeightGrams));
   }
+  if (sanitizeSkuPackUnits(packUnitsCount)) next.packUnitsCount = sanitizeSkuPackUnits(packUnitsCount);
   variants[index] = next;
   await db.rawMaterials.update(mid, { skuVariants: sanitizeSkuVariants(variants), updatedAt: localDateTimeISO() });
   return true;
@@ -7138,6 +7148,7 @@ export async function promoteSkuVariantToPrimary(materialId, index) {
   await updateRawMaterial(mid, {
     sku: chosen.sku || '',
     packageWeightGrams: chosen.packageWeightGrams,
+    ...(mat.packagingKind ? { packUnitsCount: chosen.packUnitsCount || 1 } : {}),
     processedPricePerKg: chosen.processedPricePerKg,
     invoiceName: chosen.invoiceName,
     lastPurchaseAt: chosen.lastPurchaseAt,
@@ -7145,6 +7156,65 @@ export async function promoteSkuVariantToPrimary(materialId, index) {
     skuVariants: [...rest, prevLine],
     unitPrice: chosen.unitPrice,
   });
+  return true;
+}
+
+/**
+ * פרופיל מק״ט: שמירת שורת מק״ט של ספק — הראשית (index -1), מק״ט נוסף (index ≥ 0) או חדש (index null).
+ * מחיר של השורה הראשית נרשם בהיסטוריית המחירים (ומשם למתכונים); מחיר של מק״ט נוסף — רק עליו.
+ * @param {{ sku?: string, invoiceName?: string, packageWeightGrams?: number|null, packUnitsCount?: number|null, unitPrice?: number }} data
+ * @returns {Promise<{ index: number }>}
+ */
+export async function saveMaterialSkuLine(materialId, index, data = {}) {
+  const mid = sanitizeProductId(materialId);
+  const mat = mid ? await db.rawMaterials.get(mid) : null;
+  if (!mat) throw new ValidationError('חומר לא נמצא');
+  const sku = sanitizeSku(data.sku);
+  const invoiceName = String(data.invoiceName ?? '').trim().slice(0, 120) || null;
+  const grams = data.packageWeightGrams != null && data.packageWeightGrams !== ''
+    ? sanitizePackageWeightGrams(data.packageWeightGrams) : null;
+  const units = sanitizeSkuPackUnits(data.packUnitsCount);
+  const price = sanitizeMoney(data.unitPrice || 0);
+  const variants = sanitizeSkuVariants(mat.skuVariants);
+  const isPrimary = index === -1;
+  if (sku) {
+    const key = materialSkuKey(sku);
+    const clash = (!isPrimary && materialSkuKey(mat.sku) === key)
+      || variants.some((v, i) => i !== index && materialSkuKey(v.sku) === key);
+    if (clash) throw new ValidationError('המק״ט הזה כבר קיים בחומר');
+  }
+  if (isPrimary) {
+    const patch = { sku, invoiceName };
+    if ('packageWeightGrams' in data) patch.packageWeightGrams = grams;
+    if (mat.packagingKind && 'packUnitsCount' in data) patch.packUnitsCount = units || 1;
+    await updateRawMaterial(mid, patch);
+    if (price > 0 && Math.abs(price - (Number(mat.unitPrice) || 0)) > 0.0049) {
+      await setRawMaterialPrice(mid, price, todayISO());
+    }
+    return { index: -1 };
+  }
+  if (!sku && !grams && !(price > 0)) throw new ValidationError('צריך מק״ט, משקל או מחיר');
+  const line = { sku, packageWeightGrams: grams, packUnitsCount: units, unitPrice: price, invoiceName };
+  if (index == null) {
+    variants.push(line);
+    await updateRawMaterial(mid, { skuVariants: variants });
+    return { index: variants.length - 1 };
+  }
+  if (!variants[index]) throw new ValidationError('מק״ט לא נמצא');
+  variants[index] = { ...variants[index], ...line };
+  await updateRawMaterial(mid, { skuVariants: variants });
+  return { index };
+}
+
+/** מחיקת מק״ט נוסף (לא הראשי) מהחומר */
+export async function removeMaterialSkuVariant(materialId, index) {
+  const mid = sanitizeProductId(materialId);
+  const mat = mid ? await db.rawMaterials.get(mid) : null;
+  if (!mat) throw new ValidationError('חומר לא נמצא');
+  const variants = sanitizeSkuVariants(mat.skuVariants);
+  if (!variants[index]) throw new ValidationError('מק״ט לא נמצא');
+  variants.splice(index, 1);
+  await updateRawMaterial(mid, { skuVariants: variants });
   return true;
 }
 

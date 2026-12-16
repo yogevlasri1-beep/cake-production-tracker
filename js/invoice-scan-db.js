@@ -1,17 +1,17 @@
-import { db } from './db.js?v=676';
+import { db } from './db.js?v=677';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
   findMaterialSkuLineForInvoice, sanitizeSkuVariants, setSkuVariantPrice, recordInvoicePurchaseOnMaterial,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
   getMaterialCluster, sameNumericId, addRawMaterialPriceEntry,
-} from './kitchen-db.js?v=676';
+} from './kitchen-db.js?v=677';
 import {
   planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, planInvoicePackUpdate, planInvoiceUnitsUpdate, isNewSkuForMaterial,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
   compareInvoicePrice, defaultInvoicePriceUpdate, sanitizeInvoiceUnitsPerPackage,
-} from './invoice-match.js?v=676';
-import { todayISO } from './utils.js?v=676';
+} from './invoice-match.js?v=677';
+import { todayISO } from './utils.js?v=677';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -252,6 +252,18 @@ export async function applyInvoiceLine(line, {
         packUpdated = { primary: false, index: skuHit.index, sku: variant.sku, ...pack };
       }
     }
+  } else if (isPackaging && !addingSku && !skuHit.primary) {
+    // אריזות, מק״ט נוסף זהה → יח׳ בקרטון + מחיר של המק״ט הזה בלבד
+    const usePrice = updatePrice || line.price?.status !== 'mismatch';
+    const fresh = (await db.rawMaterials.get(materialId)) || material;
+    const variant = sanitizeSkuVariants(fresh.skuVariants)[skuHit.index];
+    const units = variant
+      ? planInvoiceUnitsUpdate(line, { ...variant, packagingKind: fresh.packagingKind || 'carton', packUnitsCount: variant.packUnitsCount || 1 }, { usePrice })
+      : null;
+    if (units) {
+      await setSkuVariantPrice(materialId, skuHit.index, units.unitPrice ?? variant.unitPrice, { packUnitsCount: units.packUnitsCount });
+      packUpdated = { primary: false, index: skuHit.index, sku: variant.sku, ...units };
+    }
   } else if (isPackaging && !addingSku && skuHit.primary && action !== 'create') {
     // אריזות, מק״ט זהה → כמה יחידות בקרטון + מחיר לקרטון לפי החשבונית (המחיר ליחידה נשאר נכון)
     const usePrice = updatePrice || line.price?.status !== 'mismatch';
@@ -276,8 +288,10 @@ export async function applyInvoiceLine(line, {
     const variants = sanitizeSkuVariants(fresh.skuVariants);
     variants.push({
       sku: String(line.sku || '').trim(),
+      packUnitsCount: lineUnits,
       packageWeightGrams: plan.packageWeightGrams || (packKg ? Math.round(packKg * 1000) : null),
-      unitPrice: Number(plan.unitPrice) || Number(line.unitPrice) || 0,
+      unitPrice: (isPackaging ? Number(invoiceComparablePrices(line, { packagingKind: 'carton' }).invoicePackage) : 0)
+        || Number(plan.unitPrice) || Number(line.unitPrice) || 0,
       invoiceName: line.name,
     });
     await updateRawMaterial(materialId, { skuVariants: variants });
