@@ -12,3 +12,6 @@ backups/
 
 # Claude Code personal settings
 .claude/settings.local.json
+
+# Supabase CLI (קישור מקומי לפרויקט)
+supabase/.temp/
