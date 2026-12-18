@@ -1,10 +1,10 @@
-import { escapeHtml, showToast, formatDateTime } from '../utils.js?v=685';
+import { escapeHtml, showToast, formatDateTime } from '../utils.js?v=686';
 import {
   getCurrentUserEmail,
   getStoredSession,
   userRoleLabel,
   userStatusLabel,
-} from '../auth.js?v=685';
+} from '../auth.js?v=686';
 import {
   listAccountProfiles,
   updateAccountProfile,
@@ -13,28 +13,28 @@ import {
   confirmAccountEmail,
   roleOptionsHtml,
   effectiveWorkspaceAccess,
-} from '../accounts-api.js?v=685';
+} from '../accounts-api.js?v=686';
 import {
   MANAGEABLE_WORKSPACES,
   workspaceLabel,
   defaultWorkspacesForRole,
   sanitizeWorkspaceAccess,
-} from '../permissions.js?v=685';
+} from '../permissions.js?v=686';
 import {
   fetchAuditEvents,
   auditActionLabel,
   auditEntityLabel,
   formatAuditSnapshotSummary,
   auditKnownEntityTables,
-} from '../audit.js?v=685';
-import { openModal, closeModal } from '../modal.js?v=685';
+} from '../audit.js?v=686';
+import { openModal, closeModal } from '../modal.js?v=686';
 import {
   getAppShareUrl,
   createAppQrDataUrl,
   downloadAppQrImage,
   copyTextToClipboard,
-} from '../app-qr.js?v=685';
-import { describeDownloadMethod } from '../download.js?v=685';
+} from '../app-qr.js?v=686';
+import { describeDownloadMethod } from '../download.js?v=686';
 
 const TAB_KEY = 'yitzurAccountsTab';
 const TAB_SUBTITLES = {
@@ -110,6 +110,10 @@ function profileCard(p, selfId) {
         </div>
         ${statusBadge(p.status || 'pending')}
       </div>
+      ${!isSelf ? `<label class="accounts-readonly">
+        <input type="checkbox" class="accounts-readonly-check" ${p.read_only === true ? 'checked' : ''}>
+        <span><strong>👁 צפייה בלבד</strong> — רואה את העמדות שסומנו, לא יכול לשנות או למחוק כלום (למשל מנכ״ל)</span>
+      </label>` : ''}
       <div class="form-group" style="margin-top:12px">
         <label>תפקיד (תבנית הרשאות)</label>
         <select class="accounts-role" ${isSelf ? 'disabled title="לא ניתן לשנות את התפקיד של עצמך מכאן"' : ''}>
@@ -210,7 +214,7 @@ async function renderUsersTab(container) {
   const pending = profiles.filter((p) => p.status === 'pending');
   const active = profiles.filter((p) => p.status === 'active');
   const rejected = profiles.filter((p) => p.status === 'rejected');
-  import('../pending-accounts.js?v=685')
+  import('../pending-accounts.js?v=686')
     .then((mod) => mod.applyPendingAccountsBadge(pending.length))
     .catch(() => {});
 
@@ -424,11 +428,14 @@ function wireUsersHandlers(container) {
       try {
         const workspace_access = readWorkspaceChecks(card, '.accounts-ws');
         if (!workspace_access.length) return showToast('יש לבחור לפחות עמדה אחת');
+        const readOnly = !!card.querySelector('.accounts-readonly-check')?.checked;
+        // קודם «צפייה בלבד», ורק אז אישור — שלא יהיה רגע שבו הוא פעיל ויכול לכתוב
+        if (readOnly) await updateAccountProfile(userId, { read_only: true });
         await approveAccountUser(userId, {
           role: roleSelect.value,
           workspace_access,
         });
-        showToast('החשבון אושר — אפשר להתחבר');
+        showToast(readOnly ? 'החשבון אושר — צפייה בלבד' : 'החשבון אושר — אפשר להתחבר');
         await renderAccounts(container);
       } catch (err) {
         showToast(err.message || 'שגיאה באישור');
@@ -459,11 +466,13 @@ function wireUsersHandlers(container) {
       try {
         const workspace_access = readWorkspaceChecks(card, '.accounts-ws');
         if (!workspace_access.length) return showToast('יש לבחור לפחות עמדה אחת');
+        const readOnly = !!card.querySelector('.accounts-readonly-check')?.checked;
         await updateAccountProfile(userId, {
           role: roleSelect.value,
           workspace_access,
+          read_only: readOnly,
         });
-        showToast(`הרשאות עודכנו · ${userRoleLabel(roleSelect.value)}`);
+        showToast(`הרשאות עודכנו · ${userRoleLabel(roleSelect.value)}${readOnly ? ' · צפייה בלבד' : ''}`);
         await renderAccounts(container);
       } catch (err) {
         showToast(err.message || 'שגיאה בעדכון');

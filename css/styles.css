@@ -16435,3 +16435,8 @@ html.ss-open, html.ss-open body{overflow:hidden}
 /* כרטיס «אצוות שנשארו פתוחות» — «✓ סיים» ליד «פתח» */
 .home-stale-actions { display: flex; gap: 6px; flex: 0 0 auto; }
 .home-stale-days { white-space: nowrap; }
+
+/* «צפייה בלבד» — סימון בכרטיס משתמש ופס עליון במכשיר של צופה */
+.accounts-readonly{display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--surface-2,#f1f5f9);cursor:pointer;font-size:.9rem}
+.accounts-readonly input{margin-top:3px;flex:0 0 auto}
+.viewer-banner{position:sticky;top:0;z-index:50;text-align:center;padding:4px 8px;font-size:.85rem;background:#e0f2fe;color:#075985;border-bottom:1px solid #bae6fd}

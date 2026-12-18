@@ -1,6 +1,6 @@
-import { getSupabaseBackupConfig, normalizeSupabaseUrl, buildSupabaseRestUrl } from './supabase-backup.js?v=685';
-import { ValidationError } from './validators.js?v=685';
-import { fetchWithTimeout, AUTH_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=685';
+import { getSupabaseBackupConfig, normalizeSupabaseUrl, buildSupabaseRestUrl } from './supabase-backup.js?v=686';
+import { ValidationError } from './validators.js?v=686';
+import { fetchWithTimeout, AUTH_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=686';
 
 const SESSION_KEY = 'authSession';
 const REFRESH_SKEW_MS = 60_000;
@@ -60,14 +60,17 @@ function toSession(tokenResponse) {
 
 async function fetchProfile(cfg, session) {
   if (!cfg.supabaseUrl || !cfg.anonKey || !session?.access_token || !session?.user?.id) return null;
-  const url = `${buildSupabaseRestUrl(cfg.supabaseUrl, '/profiles')}?id=eq.${session.user.id}&select=role,display_name,status,email,workspace_access`;
+  const base = `${buildSupabaseRestUrl(cfg.supabaseUrl, '/profiles')}?id=eq.${session.user.id}&select=role,display_name,status,email,workspace_access`;
+  const get = (url) => fetchWithTimeout(url, {
+    headers: {
+      apikey: cfg.anonKey,
+      Authorization: `Bearer ${session.access_token}`,
+    },
+  }, AUTH_FETCH_TIMEOUT_MS);
   try {
-    const res = await fetchWithTimeout(url, {
-      headers: {
-        apikey: cfg.anonKey,
-        Authorization: `Bearer ${session.access_token}`,
-      },
-    }, AUTH_FETCH_TIMEOUT_MS);
+    let res = await get(`${base},read_only`);
+    // לפני מיגרציית read_only — העמודה עוד לא קיימת
+    if (res.status === 400) res = await get(base);
     if (!res.ok) return null;
     const rows = await res.json().catch(() => null);
     return Array.isArray(rows) && rows[0] ? rows[0] : null;
@@ -98,6 +101,8 @@ async function attachProfile(cfg, session, { requireActive = false } = {}) {
     status,
     display_name: profile?.display_name || null,
     workspace_access: Array.isArray(profile?.workspace_access) ? profile.workspace_access : null,
+    // בלי תשובה מהשרת — שומרים את הערך הקודם (לא הופכים צופה לכותב בגלל רשת)
+    read_only: profile ? profile.read_only === true : session.read_only === true,
   });
   if (requireActive && status !== 'active') {
     clearSession();
@@ -552,6 +557,11 @@ export function getCurrentUserStatus() {
 
 export function getCurrentUserDisplayName() {
   return getStoredSession()?.display_name || null;
+}
+
+/** «צפייה בלבד» — רואה הכל לפי העמדות שלו, לא שומר ולא שולח לענן */
+export function isCurrentUserReadOnly() {
+  return getStoredSession()?.read_only === true;
 }
 
 /** הרשאות עמדות מותאמות מהפרופיל (null = לפי תפקיד) */
