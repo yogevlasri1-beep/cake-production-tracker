@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=688';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=689';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=688';
+} from './supabase-backup.js?v=689';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -32,8 +32,8 @@ import {
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
   FINANCE_COLLECTIONS,
-} from './sync/collections.js?v=688';
-import { canAccessWorkspace } from './permissions.js?v=688';
+} from './sync/collections.js?v=689';
+import { canAccessWorkspace } from './permissions.js?v=689';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -90,19 +90,19 @@ import {
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
   APPEND_ONLY_COLLECTIONS,
-} from './sync/cloud-first.js?v=688';
+} from './sync/cloud-first.js?v=689';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=688';
+} from './sync/catalog-identity.js?v=689';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=688';
+} from './sync/category-groups-repair.js?v=689';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -113,7 +113,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=688';
+} from './sync/recipe-catalog-repair.js?v=689';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -125,7 +125,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=688';
+} from './sync/restore-lock.js?v=689';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -135,12 +135,12 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=688';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=688';
-import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=688';
-import { reportClientError } from './error-reporter.js?v=688';
-import { createRealtimeDoorbell } from './sync/realtime.js?v=688';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=688';
+} from './sync/id-map.js?v=689';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=689';
+import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=689';
+import { reportClientError } from './error-reporter.js?v=689';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=689';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=689';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
@@ -149,9 +149,10 @@ import {
   getCurrentUserRole,
   getCurrentWorkspaceAccess,
   isCurrentUserReadOnly,
-} from './auth.js?v=688';
-import { shouldBlockViewerWrite, VIEWER_WRITE_MESSAGE } from './sync/viewer-mode.js?v=688';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=688';
+} from './auth.js?v=689';
+import { shouldBlockViewerWrite, VIEWER_WRITE_MESSAGE } from './sync/viewer-mode.js?v=689';
+import { diffLocalToCloud, classifyLeftover, leftoverRowLabel, leftoverCollectionLabel, LEFTOVER_KIND_TEXT } from './sync/leftovers.js?v=689';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=689';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -536,6 +537,95 @@ export async function sendMissingEntriesToCloud({ sinceDate = null, ids = null }
   return { queued: toSend.length, runsQueued: runsQueued.size, problems: diag.problems.length };
 }
 
+async function fetchAllCloudRows(cfg, collection) {
+  const byId = new Map();
+  let after = null;
+  for (let page = 0; page < 200; page++) {
+    let path = `/${tableOf(collection)}?kitchen_id=eq.${encodeURIComponent(KITCHEN_ID)}&select=id,payload,updated_at,deleted_at&order=id.asc&limit=1000`;
+    if (after) path += `&id=gt.${after}`;
+    const rows = await supabaseFetch(cfg, path);
+    if (!Array.isArray(rows) || !rows.length) break;
+    for (const row of rows) byId.set(row.id, row);
+    after = rows[rows.length - 1].id;
+    if (rows.length < 1000) break;
+  }
+  return byId;
+}
+
+/**
+ * «שינויים שנשארו רק במכשיר» — משווה כל שורה מקומית מול הענן. קריאה בלבד: לא כותב כלום.
+ * @returns {{ items: Array<{collection,label,localKey,kind,kindText,name,fields}>, byCollection, checked, cloudNewer, skipped }}
+ */
+export async function diagnoseLocalLeftovers({ onProgress = null } = {}) {
+  const cfg = await getSupabaseBackupConfig();
+  if (!cfg.supabaseUrl || !cfg.anonKey) throw new Error('Supabase לא מוגדר');
+  const items = [];
+  const skipped = [];
+  let checked = 0;
+  let cloudNewer = 0;
+  for (const collection of orderedCollections()) {
+    if (collection === 'settings' || !db[collection]) continue;
+    if (FINANCE_COLLECTIONS.has(collection) && !canPushFinance()) continue;
+    const rows = await db[collection].toArray();
+    if (!rows.length) continue;
+    onProgress?.(leftoverCollectionLabel(collection));
+    let cloud;
+    try {
+      cloud = await fetchAllCloudRows(cfg, collection);
+    } catch (err) {
+      skipped.push({ collection, error: err?.message || String(err) });
+      continue;
+    }
+    for (const row of rows) {
+      const localKey = String(localKeyOf(collection, row));
+      if (!localKey) continue;
+      checked++;
+      const meta = await getMetaByLocal(collection, localKey);
+      const cloudRow = meta?.syncId ? cloud.get(meta.syncId) || null : null;
+      let fields = [];
+      if (cloudRow && !cloudRow.deleted_at) {
+        const { payload: remoteLocal, unresolved } = await remapFksToLocalIds(collection, cloudRow.payload || {});
+        fields = diffLocalToCloud(row, remoteLocal, unresolved);
+      }
+      const kind = classifyLeftover({ meta, cloud: cloudRow, diffFields: fields });
+      if (kind === 'cloud-newer') { cloudNewer++; continue; }
+      if (!kind) continue;
+      items.push({
+        collection,
+        label: leftoverCollectionLabel(collection),
+        localKey,
+        kind,
+        kindText: LEFTOVER_KIND_TEXT[kind] || kind,
+        name: leftoverRowLabel(row),
+        fields,
+      });
+    }
+  }
+  const byCollection = new Map();
+  for (const it of items) {
+    const g = byCollection.get(it.collection) || { collection: it.collection, label: it.label, count: 0 };
+    g.count++;
+    byCollection.set(it.collection, g);
+  }
+  return { items, byCollection: [...byCollection.values()], checked, cloudNewer, skipped };
+}
+
+/** שולח לענן את מה שנמצא ב-diagnoseLocalLeftovers (רק השורות שנבחרו). */
+export async function pushLocalLeftovers(items = []) {
+  if (isCurrentUserReadOnly()) throw new Error(VIEWER_WRITE_MESSAGE);
+  if (authHalted) throw new Error(AUTH_RECONNECT_MESSAGE);
+  if (await restoreFrozenForThisDevice()) throw new Error('יש שחזור פעיל — אי אפשר לשלוח עכשיו');
+  let queued = 0;
+  for (const it of items) {
+    if (!it?.collection || it.localKey == null) continue;
+    forceFreshPush.add(`${it.collection}\u0000${it.localKey}`);
+    await enqueueOp('upsert', it.collection, String(it.localKey));
+    queued++;
+  }
+  const res = queued ? await flushSyncQueue() : { flushed: 0 };
+  return { queued, flushed: res?.flushed || 0 };
+}
+
 /** אוספים שנוספו לסנכרון אחרי שהמכשיר כבר עשה seed — שורות ישנות שמעולם לא עלו נשלחות פעם אחת. */
 const LATE_SYNC_COLLECTIONS = ['invoiceScans', 'invoiceScanLines'];
 
@@ -807,7 +897,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=688');
+    const { showToast } = await import('./utils.js?v=689');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -1085,6 +1175,9 @@ async function mergeWithCloudIfChanged(collection, localKey, row) {
 }
 
 /** Cloud row for the current local state, or null when the local row is gone. */
+/** מפתחות שנשלחים עם זמן «עכשיו» (ראו pushLocalLeftovers). */
+const forceFreshPush = new Set();
+
 async function buildUpsertCloudRow(collection, localKey, deviceId) {
   let row = await readLocalRecord(collection, localKey);
   if (!row) return null;
@@ -1096,6 +1189,13 @@ async function buildUpsertCloudRow(collection, localKey, deviceId) {
   }
   const source = await labelSyncRow(collection, row);
   let updatedAt = toCloudUpdatedAt(source.updatedAt || source.updated_at, syncNowISO());
+  // «שינויים שנשארו רק במכשיר»: זמן השינוי המקומי ישן מהענן — בלי זה הענן דוחה (כתיבה ישנה)
+  const freshKey = `${collection}\u0000${localKey}`;
+  if (forceFreshPush.has(freshKey)) {
+    forceFreshPush.delete(freshKey);
+    const now = syncNowISO();
+    if (!(Date.parse(updatedAt) > Date.parse(now))) updatedAt = now;
+  }
   // חייב להיות חדש מהענן — אחרת ההגנה בענן (כתיבה ישנה) דוחה את השליחה הממוזגת
   if (remoteUpdatedAt && !(Date.parse(updatedAt) > Date.parse(remoteUpdatedAt))) {
     updatedAt = new Date(Date.parse(remoteUpdatedAt) + 1).toISOString();
