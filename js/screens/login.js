@@ -1,5 +1,5 @@
-import { signIn, signUp } from '../auth.js?v=680';
-import { escapeHtml } from '../utils.js?v=680';
+import { signIn, signUp, startGoogleSignIn } from '../auth.js?v=681';
+import { escapeHtml } from '../utils.js?v=681';
 
 export function renderLoginGate(onSuccess, options = {}) {
   const overlay = document.createElement('div');
@@ -34,6 +34,11 @@ export function renderLoginGate(onSuccess, options = {}) {
           ${initialMode === 'register' ? 'הרשמה' : 'כניסה'}
         </button>
       </form>
+      <div class="login-gate-or"><span>או</span></div>
+      <button type="button" class="btn btn-secondary login-gate-google" id="login-gate-google">
+        <span class="login-gate-google-g" aria-hidden="true">G</span> המשך עם Google
+      </button>
+      <p class="form-hint login-gate-google-hint">חשבון חדש ממתין לאישור מנהל בעמדת «חשבונות».</p>
     </div>`;
   document.body.appendChild(overlay);
 
@@ -59,6 +64,23 @@ export function renderLoginGate(onSuccess, options = {}) {
 
   overlay.querySelectorAll('.login-gate-tab').forEach((tab) => {
     tab.addEventListener('click', () => setMode(tab.dataset.mode));
+  });
+
+  const googleBtn = overlay.querySelector('#login-gate-google');
+  googleBtn.addEventListener('click', async () => {
+    if (googleBtn.disabled) return;
+    errorEl.style.display = 'none';
+    successEl.style.display = 'none';
+    googleBtn.disabled = true;
+    googleBtn.textContent = 'עובר ל-Google...';
+    try {
+      await startGoogleSignIn();
+    } catch (err) {
+      errorEl.textContent = err.message || 'הכניסה עם Google נכשלה';
+      errorEl.style.display = 'block';
+      googleBtn.disabled = false;
+      googleBtn.innerHTML = '<span class="login-gate-google-g" aria-hidden="true">G</span> המשך עם Google';
+    }
   });
 
   form.addEventListener('submit', async (e) => {

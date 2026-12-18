@@ -1,6 +1,6 @@
-import { getSupabaseBackupConfig, normalizeSupabaseUrl, buildSupabaseRestUrl } from './supabase-backup.js?v=680';
-import { ValidationError } from './validators.js?v=680';
-import { fetchWithTimeout, AUTH_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=680';
+import { getSupabaseBackupConfig, normalizeSupabaseUrl, buildSupabaseRestUrl } from './supabase-backup.js?v=681';
+import { ValidationError } from './validators.js?v=681';
+import { fetchWithTimeout, AUTH_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=681';
 
 const SESSION_KEY = 'authSession';
 const REFRESH_SKEW_MS = 60_000;
@@ -150,6 +150,134 @@ export async function signIn(email, password) {
   });
   const session = saveSession(toSession(json));
   return attachProfile(cfg, session, { requireActive: true });
+}
+
+// ── התחברות עם Google (OAuth + PKCE) ─────────────────────────
+// משתמש חדש נרשם כ«ממתין לאישור» (טריגר במסד) ולא רואה דאטה עד אישור בעמדת «חשבונות».
+
+const PKCE_KEY = 'authPkceVerifier';
+const PKCE_MAX_AGE_MS = 15 * 60_000;
+
+function base64UrlEncode(bytes) {
+  let bin = '';
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function randomVerifier() {
+  const bytes = new Uint8Array(48);
+  crypto.getRandomValues(bytes);
+  return base64UrlEncode(bytes);
+}
+
+async function pkceChallenge(verifier) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return base64UrlEncode(new Uint8Array(digest));
+}
+
+/** כתובת החזרה: אותו דף בלי פרמטרים (למשל https://yogevcakee.vercel.app/) */
+export function oauthRedirectUrl(loc = location) {
+  return `${loc.origin}${loc.pathname}`;
+}
+
+export function buildGoogleAuthorizeUrl(supabaseUrl, redirectTo, challenge) {
+  const base = buildAuthUrl(supabaseUrl, '/authorize');
+  if (!base) return '';
+  const params = new URLSearchParams({
+    provider: 'google',
+    redirect_to: redirectTo,
+    code_challenge: challenge,
+    code_challenge_method: 's256',
+  });
+  return `${base}?${params.toString()}`;
+}
+
+/**
+ * קורא תשובת OAuth מהכתובת. מחזיר null אם אין כאן חזרה מגוגל.
+ * { code } או { error } — ו-cleanSearch: הפרמטרים שנשארים אחרי ניקוי.
+ */
+export function parseOAuthRedirect(search, hash, { hasVerifier = false } = {}) {
+  const query = new URLSearchParams(String(search || '').replace(/^\?/, ''));
+  const frag = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  const errorRaw = query.get('error_description') || query.get('error')
+    || frag.get('error_description') || frag.get('error');
+  const code = query.get('code');
+  if (!errorRaw && !(code && hasVerifier)) return null;
+  ['code', 'error', 'error_code', 'error_description', 'state'].forEach((k) => query.delete(k));
+  const cleanSearch = query.toString();
+  const hashHadError = !!(frag.get('error') || frag.get('error_description'));
+  if (errorRaw) {
+    return { error: oauthErrorMessage(errorRaw), cleanSearch, clearHash: hashHadError };
+  }
+  return { code, cleanSearch, clearHash: false };
+}
+
+function oauthErrorMessage(raw) {
+  const text = String(raw || '').replace(/\+/g, ' ');
+  if (/signups? not allowed|signup.*disabled/i.test(text)) {
+    return 'הרשמה חדשה סגורה כרגע. פנה למנהל.';
+  }
+  if (/access_denied|denied/i.test(text)) {
+    return 'הכניסה עם Google בוטלה.';
+  }
+  return `הכניסה עם Google נכשלה: ${text}`;
+}
+
+/** מעביר את הדפדפן לגוגל. לא חוזר (הדף עוזב). */
+export async function startGoogleSignIn() {
+  const cfg = await getSupabaseBackupConfig();
+  if (!cfg.supabaseUrl || !cfg.anonKey) {
+    throw new ValidationError('Supabase לא מוגדר');
+  }
+  if (!globalThis.crypto?.subtle) {
+    throw new ValidationError('הדפדפן לא תומך בכניסה עם Google — היכנס עם אימייל וסיסמה');
+  }
+  const verifier = randomVerifier();
+  const challenge = await pkceChallenge(verifier);
+  localStorage.setItem(PKCE_KEY, JSON.stringify({ verifier, at: Date.now() }));
+  location.assign(buildGoogleAuthorizeUrl(cfg.supabaseUrl, oauthRedirectUrl(), challenge));
+}
+
+function takeStoredVerifier() {
+  let stored = null;
+  try {
+    stored = JSON.parse(localStorage.getItem(PKCE_KEY) || 'null');
+  } catch {
+    stored = null;
+  }
+  return stored;
+}
+
+/**
+ * בחזרה מגוגל: מחליף את הקוד ל-session ובודק שהחשבון פעיל.
+ * מחזיר null (אין חזרה), { session } או { error }.
+ */
+export async function completeOAuthRedirect() {
+  const stored = takeStoredVerifier();
+  const fresh = stored?.verifier && Date.now() - Number(stored.at || 0) < PKCE_MAX_AGE_MS;
+  const parsed = parseOAuthRedirect(location.search, location.hash, { hasVerifier: !!fresh });
+  if (!parsed) return null;
+
+  localStorage.removeItem(PKCE_KEY);
+  history.replaceState(
+    null,
+    '',
+    `${location.pathname}${parsed.cleanSearch ? `?${parsed.cleanSearch}` : ''}${parsed.clearHash ? '' : location.hash}`,
+  );
+  if (parsed.error) return { error: parsed.error };
+
+  const cfg = await getSupabaseBackupConfig();
+  if (!cfg.supabaseUrl || !cfg.anonKey) return { error: 'Supabase לא מוגדר' };
+  try {
+    const json = await authFetch(cfg, '/token?grant_type=pkce', {
+      auth_code: parsed.code,
+      code_verifier: stored.verifier,
+    });
+    const session = saveSession(toSession(json));
+    return { session: await attachProfile(cfg, session, { requireActive: true }) };
+  } catch (err) {
+    return { error: err?.message || 'הכניסה עם Google נכשלה' };
+  }
 }
 
 export async function signUp(email, password) {
