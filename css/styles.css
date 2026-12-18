@@ -16403,3 +16403,31 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .scan-audit-src { margin: 1px 0 0; font-size: 0.72rem; }
 .scan-audit-row .btn { width: auto !important; flex: 0 0 auto; margin: 0; white-space: nowrap; }
 
+
+/* מספר אדום על ☰ — חשבונות שממתינים לאישור (רק למנהל) */
+.header-menu-btn {
+  position: relative;
+}
+
+.menu-pending-badge {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: 0 0 0 2px #fff;
+  pointer-events: none;
+}
+
+.workspace-menu-hint--alert {
+  color: #dc2626;
+  font-weight: 700;
+}
