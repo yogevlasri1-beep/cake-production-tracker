@@ -16431,3 +16431,7 @@ html.ss-open, html.ss-open body{overflow:hidden}
   color: #dc2626;
   font-weight: 700;
 }
+
+/* כרטיס «אצוות שנשארו פתוחות» — «✓ סיים» ליד «פתח» */
+.home-stale-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+.home-stale-days { white-space: nowrap; }

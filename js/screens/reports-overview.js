@@ -2,19 +2,19 @@
  * עמדת דוחות — שלב א׳ (מגרסה 652): 📊 תמונת מצב · 🏆 רווחיות מוצרים · 📈 מגמה של 12 חודשים.
  * קריאה בלבד: לא כותב שום דבר לדאטה.
  */
-import { db, getCategories, getProducts, getEntriesInRange } from '../db.js?v=683';
-import { computeHomeMaterialUsage } from '../kitchen-db.js?v=683';
-import { findStaleOpenRuns } from '../calc.js?v=683';
-import { listExpiryNotices } from '../process-materials.js?v=683';
-import { buildProductMap } from '../calc.js?v=683';
-import { escapeHtml, formatMoney, formatDecimal, todayISO, runDurationMs, formatDuration, weekStartISO } from '../utils.js?v=683';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=683';
-import { printReportElement } from '../report-page-export.js?v=683';
+import { db, getCategories, getProducts, getEntriesInRange } from '../db.js?v=684';
+import { computeHomeMaterialUsage } from '../kitchen-db.js?v=684';
+import { findStaleOpenRuns } from '../calc.js?v=684';
+import { listExpiryNotices } from '../process-materials.js?v=684';
+import { buildProductMap } from '../calc.js?v=684';
+import { escapeHtml, formatMoney, formatDecimal, todayISO, runDurationMs, formatDuration, weekStartISO } from '../utils.js?v=684';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=684';
+import { printReportElement } from '../report-page-export.js?v=684';
 import {
   OVERVIEW_PERIODS, overviewPeriodRange, entriesInRange, summarizePeriod, changePct,
   lastMonths, monthlyTrend, sortProfitRows, shortMonth, monthLabel,
   addDays, priceChangesInRange, monthlyPriceImpact, flowDurations, weekVsUsual,
-} from '../report-overview.js?v=683';
+} from '../report-overview.js?v=684';
 
 const STATUS_LABELS = {
   low: 'רווח נמוך',
@@ -512,7 +512,7 @@ export function bindReportsOverview(container, rerender) {
     printReportElement(root.querySelector('#rov-print-area'));
   });
   root.querySelector('#rov-open-products')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=683');
+    const { navigate } = await import('../app.js?v=684');
     navigate('products');
   });
 }
