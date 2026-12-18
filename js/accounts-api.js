@@ -1,20 +1,20 @@
 import {
   getSupabaseBackupConfig,
   buildSupabaseRestUrl,
-} from './supabase-backup.js?v=685';
+} from './supabase-backup.js?v=686';
 import {
   getValidSession,
   registerAuthUser,
   userRoleLabel,
   USER_ROLES,
-} from './auth.js?v=685';
-import { ValidationError } from './validators.js?v=685';
-import { logAuditEvent } from './audit.js?v=685';
+} from './auth.js?v=686';
+import { ValidationError } from './validators.js?v=686';
+import { logAuditEvent } from './audit.js?v=686';
 import {
   canManageAccounts,
   sanitizeWorkspaceAccess,
   defaultWorkspacesForRole,
-} from './permissions.js?v=685';
+} from './permissions.js?v=686';
 
 function profileHeaders(cfg, accessToken, extra = {}) {
   return {
@@ -25,7 +25,7 @@ function profileHeaders(cfg, accessToken, extra = {}) {
   };
 }
 
-const PROFILE_SELECT = 'id,email,role,status,display_name,workspace_access,updated_at';
+const PROFILE_SELECT = 'id,email,role,status,display_name,workspace_access,read_only,updated_at';
 
 export async function listAccountProfiles() {
   const cfg = await getSupabaseBackupConfig();
@@ -43,7 +43,10 @@ export async function listAccountProfiles() {
   let res = await fetchProfiles(PROFILE_SELECT);
   if (!res.ok) {
     const raw = await res.text().catch(() => '');
-    if (/workspace_access/i.test(raw)) {
+    if (/read_only/i.test(raw)) {
+      // לפני מיגרציית «צפייה בלבד»
+      res = await fetchProfiles('id,email,role,status,display_name,workspace_access,updated_at');
+    } else if (/workspace_access/i.test(raw)) {
       res = await fetchProfiles('id,email,role,status,display_name,updated_at');
     } else {
       let detail = raw;
@@ -220,6 +223,9 @@ export async function updateAccountProfile(userId, patch) {
     // null = חזרה לברירת מחדל לפי תפקיד; מערך = הרשאות מותאמות
     body.workspace_access = sanitizeWorkspaceAccess(patch.workspace_access);
   }
+  if (patch.read_only !== undefined) {
+    body.read_only = patch.read_only === true;
+  }
 
   const url = `${buildSupabaseRestUrl(cfg.supabaseUrl, '/profiles')}?id=eq.${encodeURIComponent(userId)}`;
   const res = await fetch(url, {
@@ -250,6 +256,7 @@ export async function updateAccountProfile(userId, patch) {
       status: updated?.status ?? body.status ?? null,
       display_name: updated?.display_name ?? body.display_name ?? null,
       workspace_access: updated?.workspace_access ?? body.workspace_access ?? null,
+      read_only: updated?.read_only ?? body.read_only ?? null,
     },
   });
   return updated;

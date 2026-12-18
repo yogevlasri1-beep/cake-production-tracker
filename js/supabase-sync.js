@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=685';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=686';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=685';
+} from './supabase-backup.js?v=686';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -32,8 +32,8 @@ import {
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
   FINANCE_COLLECTIONS,
-} from './sync/collections.js?v=685';
-import { canAccessWorkspace } from './permissions.js?v=685';
+} from './sync/collections.js?v=686';
+import { canAccessWorkspace } from './permissions.js?v=686';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -90,19 +90,19 @@ import {
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
   APPEND_ONLY_COLLECTIONS,
-} from './sync/cloud-first.js?v=685';
+} from './sync/cloud-first.js?v=686';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=685';
+} from './sync/catalog-identity.js?v=686';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=685';
+} from './sync/category-groups-repair.js?v=686';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -113,7 +113,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=685';
+} from './sync/recipe-catalog-repair.js?v=686';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -125,7 +125,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=685';
+} from './sync/restore-lock.js?v=686';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -135,12 +135,12 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=685';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=685';
-import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=685';
-import { reportClientError } from './error-reporter.js?v=685';
-import { createRealtimeDoorbell } from './sync/realtime.js?v=685';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=685';
+} from './sync/id-map.js?v=686';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=686';
+import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=686';
+import { reportClientError } from './error-reporter.js?v=686';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=686';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=686';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
@@ -148,8 +148,10 @@ import {
   forceRefreshSession,
   getCurrentUserRole,
   getCurrentWorkspaceAccess,
-} from './auth.js?v=685';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=685';
+  isCurrentUserReadOnly,
+} from './auth.js?v=686';
+import { shouldBlockViewerWrite, VIEWER_WRITE_MESSAGE } from './sync/viewer-mode.js?v=686';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=686';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -798,7 +800,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=685');
+    const { showToast } = await import('./utils.js?v=686');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -995,6 +997,7 @@ function isSyncableOp(collection, localKey) {
 }
 
 async function enqueueOp(type, collection, localKey) {
+  if (isCurrentUserReadOnly()) return;
   if (!isSyncableOp(collection, localKey)) return;
   const live = await getLiveSyncSettings();
   if (!live.enabled) return;
@@ -1312,6 +1315,8 @@ export function flushSyncQueue() {
 
 async function runFlush() {
   if (authHalted) return { flushed: 0 };
+  // «צפייה בלבד»: המכשיר לא שולח כלום לענן (הענן גם מסרב)
+  if (isCurrentUserReadOnly()) return { flushed: 0, readOnly: true };
   if (readerGuard.active && !readerGuard.pullOk) return { flushed: 0, held: true };
   if (await restoreFrozenForThisDevice()) return { flushed: 0, frozen: true };
   const live = await getLiveSyncSettings();
@@ -4264,6 +4269,7 @@ function flushPendingOpsSoon() {
 }
 
 function queueSyncOp(op) {
+  if (isCurrentUserReadOnly()) return;
   const tx = (typeof Dexie !== 'undefined' && Dexie.currentTransaction) || null;
   if (!tx || typeof tx.on !== 'function') {
     pendingOps.push(op);
@@ -4358,10 +4364,21 @@ async function rescueDeferredOps() {
   }
 }
 
+/** זמן הלחיצה / ההקלדה האחרונה — לחסימת שמירות של «צפייה בלבד» (ראו sync/viewer-mode.js). */
+let lastViewerUserInputAt = 0;
+function trackViewerUserInput() {
+  if (typeof window === 'undefined' || !window.addEventListener) return;
+  const mark = () => { lastViewerUserInputAt = Date.now(); };
+  for (const type of ['pointerdown', 'keydown', 'submit', 'change']) {
+    window.addEventListener(type, mark, { capture: true, passive: true });
+  }
+}
+
 /** Install Dexie middleware to enqueue local mutations. */
 export function installLiveSyncMiddleware() {
   if (db._liveSyncInstalled) return;
   db._liveSyncInstalled = true;
+  trackViewerUserInput();
 
   db.use({
     stack: 'dbcore',
@@ -4375,6 +4392,14 @@ export function installLiveSyncMiddleware() {
           return {
             ...table,
             mutate(req) {
+              if (shouldBlockViewerWrite({
+                readOnly: isCurrentUserReadOnly(),
+                applyingRemote,
+                collection: tableName,
+                lastUserInputAt: lastViewerUserInputAt,
+              })) {
+                return Promise.reject(new Error(VIEWER_WRITE_MESSAGE));
+              }
               return table.mutate(req).then((res) => {
                 if (applyingRemote) {
                   try { deferWhileApplyingRemote(tableName, req, res); } catch (err) { reportSyncError('sync race defer', err); }
