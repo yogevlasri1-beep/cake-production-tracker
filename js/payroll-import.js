@@ -6,8 +6,8 @@
  * שורה לכל עובד, קטגוריה «שכר», הסכום = עלות מעסיק, וכל העמודות ב-rawRow.
  * ייבוא חוזר לאותו חודש מחליף את הקודם (replaceFinanceImportBatch).
  */
-import { db } from './db.js?v=682';
-import { replaceFinanceImportBatch, FINANCE_CATEGORIES } from './finance-db.js?v=682';
+import { db } from './db.js?v=683';
+import { replaceFinanceImportBatch, FINANCE_CATEGORIES } from './finance-db.js?v=683';
 
 export const PARSE_PAYROLL_PATH = '/api/parse-invoice';
 
@@ -202,7 +202,7 @@ export async function loadPayrollByMonth() {
 }
 
 async function parseViaServer(part) {
-  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=682');
+  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=683');
   const accessToken = await resolveSupabaseUserAccessToken();
   const res = await fetch(PARSE_PAYROLL_PATH, {
     method: 'POST',
@@ -229,7 +229,7 @@ async function parseViaServer(part) {
 /** צילום / PDF → דוח מנוקה. שרת, ואם אין — מפתח Gemini מקומי (כמו בסריקת חשבונית). */
 export async function parsePayrollFile(file, { onStatus } = {}) {
   if (!file) throw new Error('לא נבחר קובץ');
-  const ai = await import('./invoice-ai.js?v=682');
+  const ai = await import('./invoice-ai.js?v=683');
   // טבלה צפופה — רזולוציה גבוהה יותר מחשבונית
   const part = await ai.compressInvoiceFile(file, { maxEdge: 2400, quality: 0.85 });
   try {
