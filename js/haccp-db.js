@@ -1,6 +1,6 @@
-import { db, ValidationError, uniqueFlowsByName } from './db.js?v=681';
-import { sanitizeName, sanitizeProductId } from './validators.js?v=681';
-import { logAuditEvent } from './audit.js?v=681';
+import { db, ValidationError, uniqueFlowsByName } from './db.js?v=682';
+import { sanitizeName, sanitizeProductId } from './validators.js?v=682';
+import { logAuditEvent } from './audit.js?v=682';
 
 /** שלבי מפת הדרכים לפי מדריך משרד הבריאות */
 export const HACCP_STEPS = [

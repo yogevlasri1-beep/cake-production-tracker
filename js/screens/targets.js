@@ -1,12 +1,12 @@
 import {
   getCategories, getProducts, upsertTarget, getTarget,
   getEntriesForDate, getEntriesForMonth, getProductionTotals,
-} from '../db.js?v=681';
+} from '../db.js?v=682';
 import {
   todayISO, progressBar, moneyProgressBar, moneyProgressBadge,
   formatMoney, currentMonth, monthLabel,
-} from '../utils.js?v=681';
-import { showToast } from '../utils.js?v=681';
+} from '../utils.js?v=682';
+import { showToast } from '../utils.js?v=682';
 
 export async function renderTargets(container) {
   const period = container.dataset.period || 'daily';

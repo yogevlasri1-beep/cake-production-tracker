@@ -6,12 +6,12 @@
  * אם יש תכנית HACCP — עובדים על הרשומות שלה (הראשונה); אם אין — על רשומות כלליות בלי תכנית.
  * כל עוד נוהל לא נשמר — מוצג טקסט מוצע בלבד (לא נכתב כלום למסד).
  */
-import { db } from './db.js?v=681';
+import { db } from './db.js?v=682';
 import {
   HACCP_PRP_TOPICS, HACCP_PRP_STATUSES, haccpPrpStatusLabel, haccpRoleLabel, updateHaccpPrpControl,
-} from './haccp-db.js?v=681';
-import { escapeHtml, todayISO, formatDateHebrew } from './utils.js?v=681';
-import { APP_VERSION } from './version.js?v=681';
+} from './haccp-db.js?v=682';
+import { escapeHtml, todayISO, formatDateHebrew } from './utils.js?v=682';
+import { APP_VERSION } from './version.js?v=682';
 
 export const WORK_PROCEDURES = [
   {
