@@ -10,7 +10,7 @@
 --   לא משנה אף שורת דאטה. client_errors / audit_log לא נוגעים (צופה עדיין יכול לדווח תקלה).
 --
 -- בדיקה אחרי:
---   select count(*) from pg_policies where policyname like '%\_writers\_only\_%';   -- 258 (86 טבלאות × 3)
+--   select count(*) from pg_policies where policyname like '%\_writers\_only\_%';   -- 255 (85 טבלאות × 3)
 --   select id, role, read_only from profiles;
 
 begin;
