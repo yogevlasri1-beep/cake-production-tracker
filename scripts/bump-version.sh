@@ -22,7 +22,18 @@ done < <(find js tests -type f \( -name '*.js' -o -name '*.html' \) -print0; pri
 # הוספת ?v= לייבואים בלי cache-bust
 while IFS= read -r -d '' f; do
   perl -pi -e "s/(from\s+(['\"]))(\.\.?\/(?:(?!\2).)+?\.js)(?!\?v=\d+)\2/\$1\$3?v=$NEXT\$2/g" "$f"
-done < <(find js tests -type f -name '*.js' -print0)
+  # גם ייבוא דינמי: import('./x.js') — בלי גרסה נטען עותק שני של המודול שיכול להישאר ישן אחרי עדכון
+  perl -pi -e "s/(import\(\s*(['\"]))(\.\.?\/(?:(?!\2).)+?\.js)(?!\?v=\d+)\2/\$1\$3?v=$NEXT\$2/g" "$f"
+done < <(find js tests -type f -name '*.js' -not -path 'js/vendor/*' -print0)
+
+# וידוא שאין ייבוא יחסי בלי ?v= (סטטי או דינמי)
+UNVERSIONED=$(grep -R -n -E "(from[[:space:]]+|import\([[:space:]]*)['\"]\.\.?/[^'\"?]+\.js['\"]" js tests --include='*.js' 2>/dev/null \
+  | grep -v '^js/vendor/' || true)
+if [[ -n "${UNVERSIONED}" ]]; then
+  echo "❌ נשארו ייבואים בלי ?v= (יטענו עותק שני של המודול):"
+  echo "$UNVERSIONED" | head -40
+  exit 1
+fi
 
 SW_VER=$(grep "const VERSION = '" sw.js | sed "s/.*'\([^']*\)'.*/\1/")
 APP_VER=$(grep "APP_VERSION = '" js/version.js | sed "s/.*'\([^']*\)'.*/\1/")
