@@ -9,7 +9,7 @@
  * כל אחת: אם זו שורה חדשה שאין לה עדיין עותק בענן, או שורה שהשתנתה מאז הסנכרון
  * האחרון שלה — מכניסים אותה לתור. שורה שהגיעה מהענן עצמו לא נשלחת בחזרה.
  */
-import { sameValue } from './merge-concurrent.js?v=684';
+import { sameValue } from './merge-concurrent.js?v=685';
 
 function snapshot(row) {
   if (!row) return row;
@@ -73,3 +73,17 @@ export function shouldRepushUnsyncedLogRow({ row, meta } = {}) {
   return !(meta && meta.syncId);
 }
 
+
+/** כל כמה זמן לכל היותר הבדיקה העצמית (רישומים / אצוות שלא הגיעו לענן) רצה שוב. */
+export const PRODUCTION_SELF_CHECK_INTERVAL_MS = 10 * 60 * 1000;
+
+/**
+ * הבדיקה העצמית רצה בפתיחה, ואחר כך שוב בכל חזרה לאפליקציה — לא יותר מפעם ב-10 דקות.
+ * באייפון שמירה שקרתה בזמן משיכה נשמרת רק בזיכרון; אם האפליקציה הוקפאה היא לא נשלחה
+ * עד הפתיחה הבאה (18.12: איחורים של 2–22 שעות). ריצה בכל חזרה מקצרת את זה לדקות.
+ */
+export function shouldRunProductionSelfCheck({ running = false, lastAt = 0, now = Date.now(), interval = PRODUCTION_SELF_CHECK_INTERVAL_MS } = {}) {
+  if (running) return false;
+  if (!lastAt) return true;
+  return now - lastAt >= interval;
+}

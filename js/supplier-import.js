@@ -1,5 +1,5 @@
-import { loadXLSX } from './xlsx-loader.js?v=684';
-import { todayISO } from './utils.js?v=684';
+import { loadXLSX } from './xlsx-loader.js?v=685';
+import { todayISO } from './utils.js?v=685';
 
 const MATERIAL_ALIASES = ['חומר גלם', 'חומר', 'מוצר', 'material', 'שם', 'פריט', 'תיאור'];
 const SUPPLIER_ALIASES = ['ספק', 'supplier', 'שם ספק'];
