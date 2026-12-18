@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=686';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=687';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=686';
+} from './supabase-backup.js?v=687';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -32,8 +32,8 @@ import {
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
   FINANCE_COLLECTIONS,
-} from './sync/collections.js?v=686';
-import { canAccessWorkspace } from './permissions.js?v=686';
+} from './sync/collections.js?v=687';
+import { canAccessWorkspace } from './permissions.js?v=687';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -90,19 +90,19 @@ import {
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
   APPEND_ONLY_COLLECTIONS,
-} from './sync/cloud-first.js?v=686';
+} from './sync/cloud-first.js?v=687';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=686';
+} from './sync/catalog-identity.js?v=687';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=686';
+} from './sync/category-groups-repair.js?v=687';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -113,7 +113,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=686';
+} from './sync/recipe-catalog-repair.js?v=687';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -125,7 +125,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=686';
+} from './sync/restore-lock.js?v=687';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -135,12 +135,12 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=686';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=686';
-import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=686';
-import { reportClientError } from './error-reporter.js?v=686';
-import { createRealtimeDoorbell } from './sync/realtime.js?v=686';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=686';
+} from './sync/id-map.js?v=687';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=687';
+import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=687';
+import { reportClientError } from './error-reporter.js?v=687';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=687';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=687';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
@@ -149,9 +149,9 @@ import {
   getCurrentUserRole,
   getCurrentWorkspaceAccess,
   isCurrentUserReadOnly,
-} from './auth.js?v=686';
-import { shouldBlockViewerWrite, VIEWER_WRITE_MESSAGE } from './sync/viewer-mode.js?v=686';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=686';
+} from './auth.js?v=687';
+import { shouldBlockViewerWrite, VIEWER_WRITE_MESSAGE } from './sync/viewer-mode.js?v=687';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=687';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -274,7 +274,14 @@ const DEDUPE_VERSION = 24;
  */
 const REPAIR_VERSION = 16;
 
-let applyingRemote = false;
+/**
+ * כמה פעולות «כתיבה מהענן» רצות עכשיו. מונה ולא true/false: קודם היה דגל אחד, ו-cacheLocalRestoreLock
+ * שמר «מה היה» והחזיר אותו בסוף. כשמשיכה רצה במקביל: היא כיבתה, והוא החזיר «דלוק» — והדגל
+ * נתקע דלוק עד הפעלה מחדש / משיכה ידנית. כל שמירה של המשתמש נחשבה «מהענן» ולא נשלחה (18.12).
+ */
+let applyingRemoteDepth = 0;
+function beginRemoteApply() { applyingRemoteDepth += 1; }
+function endRemoteApply() { applyingRemoteDepth = Math.max(0, applyingRemoteDepth - 1); }
 /** תקלת סנכרון — נרשמת גם במסך המנהל («תקלות אחרונות»), לא רק בקונסול. */
 function reportSyncError(context, err) {
   console.warn(context, err);
@@ -800,7 +807,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=686');
+    const { showToast } = await import('./utils.js?v=687');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -824,28 +831,27 @@ export async function saveLiveSyncSettings(patch) {
 }
 
 export function isApplyingRemoteSync() {
-  return applyingRemote;
+  return (applyingRemoteDepth > 0);
 }
 
 /** לבדיקות בלבד: מדמה משיכה מהענן שרצה (applyingRemote דלוק), לא שחזור. */
 export async function withRemoteApplyForTest(fn) {
-  const prev = applyingRemote;
-  applyingRemote = true;
+  beginRemoteApply();
   try {
     return await fn();
   } finally {
-    applyingRemote = prev;
+    endRemoteApply();
   }
 }
 
 /** Skip live-sync enqueue (same as applying a remote pull) while restoring a backup. */
 export async function withSyncEnqueuePaused(fn) {
-  applyingRemote = true;
+  beginRemoteApply();
   pausedForRestore = true;
   try {
     return await fn();
   } finally {
-    applyingRemote = false;
+    endRemoteApply();
     pausedForRestore = false;
   }
 }
@@ -1005,12 +1011,12 @@ async function enqueueOp(type, collection, localKey) {
 }
 
 export async function enqueueUpsert(collection, localKey) {
-  if (applyingRemote) return;
+  if ((applyingRemoteDepth > 0)) return;
   await enqueueOp('upsert', collection, localKey);
 }
 
 export async function enqueueDelete(collection, localKey) {
-  if (applyingRemote) return;
+  if ((applyingRemoteDepth > 0)) return;
   await enqueueOp('delete', collection, localKey);
 }
 
@@ -1068,11 +1074,11 @@ async function mergeWithCloudIfChanged(collection, localKey, row) {
   const merged = mergeConcurrentRow(local, baseSnapshot(remoteLocal), meta.base);
   if (sameValue(merged, local)) return { row, remoteUpdatedAt: remote.updated_at };
   const next = { ...merged, id: row.id };
-  applyingRemote = true;
+  beginRemoteApply();
   try {
     await db[collection].put(next);
   } finally {
-    applyingRemote = false;
+    endRemoteApply();
   }
   emitStatus({ applied: 1 });
   return { row: next, remoteUpdatedAt: remote.updated_at };
@@ -2275,11 +2281,11 @@ async function deleteLocalDuplicateRow(collection, row, { localOnly = false } = 
   const dropKey = localKeyOf(collection, row);
   const dropMeta = await getMetaByLocal(collection, dropKey);
   invalidateFingerprintCache(collection);
-  applyingRemote = true;
+  beginRemoteApply();
   try {
     await db[collection].delete(row.id);
   } finally {
-    applyingRemote = false;
+    endRemoteApply();
   }
   if (localOnly || !dropMeta?.syncId) {
     await db.syncMeta.where('[collection+localKey]').equals([collection, dropKey]).delete();
@@ -2378,12 +2384,12 @@ async function applyRemoteRow(collection, cloudRow, deviceId, {
           }
         }
         invalidateFingerprintCache(collection);
-        applyingRemote = true;
+        beginRemoteApply();
         try {
           if (collection === 'settings') await db.settings.delete(existingMeta.localKey);
           else await db[collection].delete(Number(existingMeta.localKey));
         } finally {
-          applyingRemote = false;
+          endRemoteApply();
         }
       }
       await upsertMeta({
@@ -2468,12 +2474,12 @@ async function applyRemoteRow(collection, cloudRow, deviceId, {
   if (collection === 'settings') {
     const key = payload.key || existingMeta?.localKey;
     if (!key) return false;
-    applyingRemote = true;
+    beginRemoteApply();
     try {
       await db.settings.put({ key, value: payload.value });
       await upsertMeta({ collection, localKey: key, syncId, updatedAt: remoteUpdated });
     } finally {
-      applyingRemote = false;
+      endRemoteApply();
     }
     return true;
   }
@@ -2513,7 +2519,7 @@ async function applyRemoteRow(collection, cloudRow, deviceId, {
   }
 
   if (existingMeta) invalidateFingerprintCache(collection);
-  applyingRemote = true;
+  beginRemoteApply();
   try {
     if (existingMeta) {
       const localId = Number(existingMeta.localKey);
@@ -2559,7 +2565,7 @@ async function applyRemoteRow(collection, cloudRow, deviceId, {
       });
     }
   } finally {
-    applyingRemote = false;
+    endRemoteApply();
   }
   return true;
 }
@@ -3019,7 +3025,7 @@ async function runRepairMissingCategoryGroups() {
   const touchedGroupIds = new Set();
   let restored = 0;
   let renamed = 0;
-  applyingRemote = true;
+  beginRemoteApply();
   try {
     for (const item of plan) {
       const name = String(item.inferredName || '').trim() || 'קטגוריה כללית';
@@ -3077,7 +3083,7 @@ async function runRepairMissingCategoryGroups() {
       renamed += 1;
     }
   } finally {
-    applyingRemote = false;
+    endRemoteApply();
   }
   for (const groupId of touchedGroupIds) {
     const meta = await getMetaBySyncId(groupId);
@@ -3217,7 +3223,7 @@ async function runRepairMissingRecipeCatalog() {
     return { restored: 0, reason: 'none' };
   }
 
-  applyingRemote = true;
+  beginRemoteApply();
   let restored = 0;
   const twinLocalIds = [];
   try {
@@ -3302,7 +3308,7 @@ async function runRepairMissingRecipeCatalog() {
       restored += 1;
     }
   } finally {
-    applyingRemote = false;
+    endRemoteApply();
   }
   for (const item of groups) {
     const meta = await getMetaBySyncId(item.groupId);
@@ -3670,14 +3676,13 @@ async function readCloudRestoreMarker() {
 }
 
 async function cacheLocalRestoreLock(value) {
-  const prev = applyingRemote;
-  applyingRemote = true;
+  beginRemoteApply();
   try {
     await setSetting(RESTORE_LOCK_KEY, value);
   } catch (err) {
     console.warn('cache restore lock', err);
   } finally {
-    applyingRemote = prev;
+    endRemoteApply();
   }
 }
 
@@ -3998,11 +4003,11 @@ async function readProductionHistoryMarker() {
   if (!Array.isArray(rows)) return null;
   const hit = rows.find((row) => !row.deleted_at && productionHistoryMarkerAt(row?.payload?.value));
   if (!hit) return null;
-  applyingRemote = true;
+  beginRemoteApply();
   try {
     await setSetting(PRODUCTION_HISTORY_REV_KEY, hit.payload.value);
   } finally {
-    applyingRemote = false;
+    endRemoteApply();
   }
   return hit.payload.value;
 }
@@ -4033,7 +4038,7 @@ async function relinkStoredProductionEntries() {
   const entries = await db.productionEntries.toArray();
   const linked = entriesWithLocalProducts(entries, products);
   let changed = 0;
-  applyingRemote = true;
+  beginRemoteApply();
   try {
     for (let i = 0; i < entries.length; i++) {
       const before = entries[i];
@@ -4043,7 +4048,7 @@ async function relinkStoredProductionEntries() {
       changed++;
     }
   } finally {
-    applyingRemote = false;
+    endRemoteApply();
     clearProductionProductCache();
   }
   return changed;
@@ -4160,14 +4165,14 @@ async function purgeProductionEntriesNotInCloud(seen) {
     drop.push(entry);
   }
   if (!drop.length) return 0;
-  applyingRemote = true;
+  beginRemoteApply();
   try {
     for (const entry of drop) {
       await db.productionEntries.delete(entry.id);
       await db.syncMeta.where('[collection+localKey]').equals(['productionEntries', String(entry.id)]).delete();
     }
   } finally {
-    applyingRemote = false;
+    endRemoteApply();
   }
   return drop.length;
 }
@@ -4199,7 +4204,7 @@ async function purgeLocalRowsNotInCloud(seenByCollection, { skipCollections = []
       drop.push({ row, localKey });
     }
     if (!drop.length) continue;
-    applyingRemote = true;
+    beginRemoteApply();
     try {
       for (const { row, localKey } of drop) {
         await db[collection].delete(row.id);
@@ -4207,7 +4212,7 @@ async function purgeLocalRowsNotInCloud(seenByCollection, { skipCollections = []
         removed++;
       }
     } finally {
-      applyingRemote = false;
+      endRemoteApply();
     }
   }
   return removed;
@@ -4322,7 +4327,7 @@ function deferWhileApplyingRemote(tableName, req, res) {
 
 /** יציאה מהאפליקציה: קודם מכניסים לתור שמירות שנדחו בזמן משיכה, ואז שולחים. */
 async function flushOnHide() {
-  if (deferredDuringRemote.length && !applyingRemote) {
+  if (deferredDuringRemote.length && !(applyingRemoteDepth > 0)) {
     try { await rescueDeferredOps(); } catch (err) { reportSyncError('sync race rescue', err); }
   }
   await flushIfNotRestoreFrozen();
@@ -4338,13 +4343,13 @@ function scheduleDeferredRescue(delay = 250) {
 
 async function rescueDeferredOps() {
   if (deferredRescueRunning) return;
-  if (applyingRemote) { scheduleDeferredRescue(500); return; }
+  if ((applyingRemoteDepth > 0)) { scheduleDeferredRescue(500); return; }
   deferredRescueRunning = true;
   try {
     const ops = uniqueDeferredOps(deferredDuringRemote.splice(0, deferredDuringRemote.length));
     let rescued = 0;
     for (const op of ops) {
-      if (applyingRemote) { deferredDuringRemote.push(op); continue; }
+      if ((applyingRemoteDepth > 0)) { deferredDuringRemote.push(op); continue; }
       const [row, meta] = await Promise.all([
         readLocalRecord(op.collection, op.localKey),
         getMetaByLocal(op.collection, op.localKey),
@@ -4394,14 +4399,14 @@ export function installLiveSyncMiddleware() {
             mutate(req) {
               if (shouldBlockViewerWrite({
                 readOnly: isCurrentUserReadOnly(),
-                applyingRemote,
+                applyingRemote: applyingRemoteDepth > 0,
                 collection: tableName,
                 lastUserInputAt: lastViewerUserInputAt,
               })) {
                 return Promise.reject(new Error(VIEWER_WRITE_MESSAGE));
               }
               return table.mutate(req).then((res) => {
-                if (applyingRemote) {
+                if ((applyingRemoteDepth > 0)) {
                   try { deferWhileApplyingRemote(tableName, req, res); } catch (err) { reportSyncError('sync race defer', err); }
                   return res;
                 }
