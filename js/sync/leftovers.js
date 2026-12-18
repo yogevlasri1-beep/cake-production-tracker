@@ -8,12 +8,29 @@
  *   'changed'     — שונה במכשיר, והענן לא השתנה מאז הסנכרון האחרון → המכשיר צודק
  *   'cloud-newer' — שונה, אבל הענן עודכן אחרי הסנכרון האחרון → לא נוגעים (המשיכה תטפל)
  */
-import { sameValue } from './merge-concurrent.js?v=689';
+import { sameValue } from './merge-concurrent.js?v=690';
 
 const IGNORED_FIELDS = new Set(['id', 'updatedAt', 'updated_at']);
 
 function blank(v) {
   return v === undefined || v === null || v === '';
+}
+
+/**
+ * צורה אחידה להשוואה: בלי ערכים ריקים, ובלי שדות עזר שהסנכרון מוסיף בתוך רשימות
+ * (למשל rawMaterialIdSid ב-materials של תזרים) — אחרת שורה זהה נראית «שונה».
+ */
+function normalizeForCompare(v) {
+  if (Array.isArray(v)) return v.map(normalizeForCompare);
+  if (v && typeof v === 'object') {
+    const out = {};
+    for (const [k, val] of Object.entries(v)) {
+      if (blank(val) || /Sid$/.test(k)) continue;
+      out[k] = normalizeForCompare(val);
+    }
+    return out;
+  }
+  return v;
 }
 
 /** שדות ששונים בין השורה המקומית לבין שורת הענן (אחרי תרגום מזהים למקומיים). */
@@ -28,7 +45,7 @@ export function diffLocalToCloud(local = {}, remoteLocal = {}, unresolved = []) 
     // שדה שקיים רק בענן (תוויות שהסנכרון מוסיף, כמו productName) — לא סטייה
     if (a === undefined) continue;
     if (blank(a) && blank(b)) continue;
-    if (!sameValue(a, b)) out.push(key);
+    if (!sameValue(normalizeForCompare(a), normalizeForCompare(b))) out.push(key);
   }
   return out;
 }
@@ -76,6 +93,10 @@ const COLLECTION_LABELS = {
   inventoryBalances: 'יתרות מלאי',
   activeLots: 'אצוות חומר פעילות',
   haccpMonitoringLogs: 'יומן ניטור HACCP',
+  portionPresetIngredientSettings: 'הגדרות מנות',
+  recipeProductLinks: 'קישור מתכון ← מוצר',
+  recipeProductCategoryLinks: 'קישור מתכון ← קטגוריה',
+  recipeProductGroupLinks: 'קישור מתכון ← קבוצה',
 };
 
 export function leftoverCollectionLabel(collection) {
