@@ -1,9 +1,9 @@
-import { getCategoryGroups } from '../db.js?v=680';
-import { escapeHtml, showToast, todayISO, formatDateHebrew } from '../utils.js?v=680';
-import { openModal, closeModal } from '../modal.js?v=680';
-import { printHaccpPlan } from '../haccp-print.js?v=680';
-import { getCurrentUserRole } from '../auth.js?v=680';
-import { canAccessHaccpStep, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=680';
+import { getCategoryGroups } from '../db.js?v=681';
+import { escapeHtml, showToast, todayISO, formatDateHebrew } from '../utils.js?v=681';
+import { openModal, closeModal } from '../modal.js?v=681';
+import { printHaccpPlan } from '../haccp-print.js?v=681';
+import { getCurrentUserRole } from '../auth.js?v=681';
+import { canAccessHaccpStep, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=681';
 import {
   HACCP_STEPS,
   HACCP_PRP_TOPICS,
@@ -133,7 +133,7 @@ import {
   createHaccpPlanFromBakeryTemplate,
   getHaccpDeviationDashboard,
   HACCP_BAKERY_TEMPLATES,
-} from '../haccp-db.js?v=680';
+} from '../haccp-db.js?v=681';
 
 const STEP_STORAGE_KEY = 'yitzurHaccpStep';
 const WIZARD_MODE_KEY = 'yitzurHaccpWizardMode';

@@ -13767,6 +13767,40 @@ html[lang="he"] .mat-active-toggle.is-on .mat-active-switch::after {
   margin: 0 0 12px;
 }
 
+.login-gate-or {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 10px;
+  color: var(--text-muted, #64748b);
+  font-size: 0.85rem;
+}
+
+.login-gate-or::before,
+.login-gate-or::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--border, #cbd5e1);
+}
+
+.login-gate-google {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.login-gate-google-g {
+  font-weight: 800;
+  color: #4285f4;
+}
+
+.login-gate-google-hint {
+  margin: 6px 0 0;
+  text-align: center;
+}
+
 .accounts-section-title {
   margin: 18px 4px 8px;
   font-size: 0.95rem;
