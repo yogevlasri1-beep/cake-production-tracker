@@ -1,7 +1,7 @@
-import { db, ValidationError, uniqueFlowsByName } from './db.js?v=711';
-import { isRecordOnlyStep } from './calc.js?v=711';
-import { sanitizeName, sanitizeProductId } from './validators.js?v=711';
-import { logAuditEvent } from './audit.js?v=711';
+import { db, ValidationError, uniqueFlowsByName } from './db.js?v=712';
+import { isRecordOnlyStep } from './calc.js?v=712';
+import { sanitizeName, sanitizeProductId } from './validators.js?v=712';
+import { logAuditEvent } from './audit.js?v=712';
 
 /** שלבי מפת הדרכים לפי מדריך משרד הבריאות */
 export const HACCP_STEPS = [
@@ -1833,6 +1833,27 @@ function sanitizeLimitParameter(raw) {
 function sanitizeLimitOperator(raw) {
   const id = String(raw || '').trim();
   return HACCP_LIMIT_OPERATORS.some((o) => o.id === id) ? id : 'gte';
+}
+
+/** מדידה מול הגבול: 'ok' / 'deviation', או null כשאי אפשר להשוות (גבול במילים, או לא מספר) */
+export function evaluateCriticalLimit(limit, raw) {
+  const num = (v) => {
+    const text = String(v ?? '').trim().replace(',', '.').replace(/[−–]/g, '-');
+    return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : null;
+  };
+  const value = num(raw);
+  const min = num(limit?.value);
+  if (value == null || min == null) return null;
+  let ok;
+  if (limit.operator === 'gte') ok = value >= min;
+  else if (limit.operator === 'lte') ok = value <= min;
+  else if (limit.operator === 'eq') ok = value === min;
+  else if (limit.operator === 'between') {
+    const max = num(limit.valueMax);
+    if (max == null) return null;
+    ok = value >= min && value <= max;
+  } else return null;
+  return ok ? 'ok' : 'deviation';
 }
 
 export function formatCriticalLimit(limit) {

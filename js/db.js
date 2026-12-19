@@ -1,4 +1,4 @@
-import { compareProductsByCatalog, compareFlowsByCatalog, flowCatalogRank } from './catalog-order.js?v=711';
+import { compareProductsByCatalog, compareFlowsByCatalog, flowCatalogRank } from './catalog-order.js?v=712';
 import {
   ValidationError,
   isValidISODate,
@@ -11,14 +11,14 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=711';
+} from './validators.js?v=712';
 import {
   computeProductionTotals, sumEntriesForProducts, PRODUCTION_STEP_NAME, isRecordOnlyStep, settleRecordOnlyStep,
-} from './calc.js?v=711';
-import { defaultColorForIndex } from './chart.js?v=711';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=711';
-import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=711';
-import { logAuditEvent } from './audit.js?v=711';
+} from './calc.js?v=712';
+import { defaultColorForIndex } from './chart.js?v=712';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=712';
+import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=712';
+import { logAuditEvent } from './audit.js?v=712';
 
 export { ValidationError };
 
@@ -841,7 +841,7 @@ db.version(28).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=711');
+  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=712');
   await repairRecipeCategoryPlacement();
 });
 
@@ -883,7 +883,7 @@ db.version(29).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { migrateToRecipeTypeCatalog } = await import('./kitchen-db.js?v=711');
+  const { migrateToRecipeTypeCatalog } = await import('./kitchen-db.js?v=712');
   await migrateToRecipeTypeCatalog();
 });
 
@@ -926,7 +926,7 @@ db.version(30).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { backfillRawMaterialPriceHistory } = await import('./kitchen-db.js?v=711');
+  const { backfillRawMaterialPriceHistory } = await import('./kitchen-db.js?v=712');
   await backfillRawMaterialPriceHistory();
 });
 
@@ -1674,7 +1674,7 @@ db.version(44).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=711');
+  const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=712');
   await syncAllRecipePortionPresets();
 });
 
@@ -3588,13 +3588,13 @@ export async function initDB() {
 /** תיקונים חד-פעמיים — אחרי שהמסך הראשון כבר מוצג */
 export async function runDeferredDbMaintenance() {
   try {
-    const { ensurePurchaseCategories } = await import('./purchasing-db.js?v=711');
+    const { ensurePurchaseCategories } = await import('./purchasing-db.js?v=712');
     await ensurePurchaseCategories();
   } catch (err) {
     console.warn('purchase categories', err);
   }
   try {
-    const { repairSplitDoubledRecipeVersionIngredients } = await import('./kitchen-db.js?v=711');
+    const { repairSplitDoubledRecipeVersionIngredients } = await import('./kitchen-db.js?v=712');
     const split = await repairSplitDoubledRecipeVersionIngredients();
     if (split?.recipes) {
       console.info('recipe version ingredient repair', split);
@@ -3607,7 +3607,7 @@ export async function runDeferredDbMaintenance() {
     // (fixes stale weights e.g. עוגת דבש 4542→46.67 after quantity corrections)
     const synced = await getSetting('recipePortionPresetsSyncedV2');
     if (!synced) {
-      const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=711');
+      const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=712');
       await syncAllRecipePortionPresets();
       await setSetting('recipePortionPresetsSyncedV2', true);
       await setSetting('recipePortionPresetsSynced', true);
@@ -3618,7 +3618,7 @@ export async function runDeferredDbMaintenance() {
   try {
     const costSynced = await getSetting('productRecipesCostDefaultSynced');
     if (!costSynced) {
-      const { syncAllProductsCostFromRecipes } = await import('./kitchen-db.js?v=711');
+      const { syncAllProductsCostFromRecipes } = await import('./kitchen-db.js?v=712');
       await syncAllProductsCostFromRecipes();
       await setSetting('productRecipesCostDefaultSynced', true);
     }
@@ -3626,7 +3626,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=711');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=712');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3990,7 +3990,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=711');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=712');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -4998,7 +4998,7 @@ export async function importAllData(payload, options = {}) {
       }
     }
   );
-  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=711');
+  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=712');
   await repairRecipeCategoryPlacement();
 }
 
@@ -7018,7 +7018,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«הגדרת תזרימים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=711');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=712');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
@@ -7561,7 +7561,7 @@ async function portionPresetAppliesToProduct(preset, productId, prod, cat, gid, 
     if (gid && !idsEqual(preset.categoryGroupId, gid) && Number(preset.categoryGroupId) !== 0) {
       return false;
     }
-    const { getRecipe, getProductRecipeComponents } = await import('./kitchen-db.js?v=711');
+    const { getRecipe, getProductRecipeComponents } = await import('./kitchen-db.js?v=712');
     const componentRecipeIds = (await getProductRecipeComponents(productId)).map((c) => c.recipeId);
     if (componentRecipeIds.some((id) => idsEqual(id, preset.sourceRecipeId))) return true;
 
@@ -7759,7 +7759,7 @@ export async function getPortionPresetsForProduct(productId) {
  * לתזרים: שיוך לקבוצה נחשב כהתאמה למוצרים בקבוצה (לא נחסם).
  */
 async function resolveRecipeFlowLinkScope(recipeId) {
-  const { getRecipe } = await import('./kitchen-db.js?v=711');
+  const { getRecipe } = await import('./kitchen-db.js?v=712');
   const recipe = await getRecipe(recipeId);
   if (!recipe) return { productIds: [], categoryIds: [], groupIds: [] };
 
@@ -7816,7 +7816,7 @@ async function portionPresetAppliesToFlowProducts(preset, flowProducts, links = 
   }
 
   if (preset.sourceRecipeId) {
-    const { getProductRecipeComponents } = await import('./kitchen-db.js?v=711');
+    const { getProductRecipeComponents } = await import('./kitchen-db.js?v=712');
     for (const product of flowProducts) {
       const componentRecipeIds = new Set(
         (await getProductRecipeComponents(product.id)).map((c) => c.recipeId),
@@ -9918,7 +9918,7 @@ export async function deleteProductionRun(runId) {
   const run = await db.productionRuns.get(rid);
   // חומרי הגלם שירדו מהמלאי חוזרים לפני המחיקה. אם ההחזרה נכשלת — האצווה לא נמחקת
   if (run?.stockIssue?.lines?.length) {
-    await (await import('./process-stock.js?v=711')).reverseProcessStock(rid, { reason: 'אצווה נמחקה' });
+    await (await import('./process-stock.js?v=712')).reverseProcessStock(rid, { reason: 'אצווה נמחקה' });
   }
 
   await db.transaction('rw', db.productionRuns, db.runStepStates, db.productionEntries, db.runPreparationChecks, db.runCleaningChecks, async () => {
@@ -9990,7 +9990,9 @@ export async function getManagerDepartments() {
   const rows = await db.managerDepartments.toArray();
   rows.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
   await refreshManagerDeptKeysCache();
-  return rows.filter((d) => d.active !== false);
+  // כל מכשיר יצר בעבר את מחלקות ברירת המחדל — מציגים כל מחלקה פעם אחת, בלי למחוק
+  const seen = new Set();
+  return rows.filter((d) => d.active !== false && !seen.has(d.deptKey) && seen.add(d.deptKey));
 }
 
 export async function addManagerDepartment({ label, icon } = {}) {
@@ -11511,37 +11513,6 @@ export async function addManagerShiftNote({ date, department, kind = 'shift', co
 
 export async function deleteManagerShiftNote(id) {
   await db.managerShiftNotes.delete(Number(id));
-}
-
-export async function getManagerDashboardStats(today) {
-  const [
-    tasks, incidents, planItems, activeRuns, entries, products,
-  ] = await Promise.all([
-    db.managerTasks.toArray(),
-    db.managerIncidents.toArray(),
-    getManagerPlanItems('daily', today),
-    db.productionRuns.where('status').equals('active').count(),
-    getEntriesForDate(today),
-    getProducts(true),
-  ]);
-  const productMap = new Map(products.map((p) => [p.id, p]));
-  const totals = await getProductionTotals(entries, productMap);
-  const totalTarget = await getTarget('total', 0, 'daily');
-  const openTasks = tasks.filter((t) => t.status !== 'done');
-  const openIncidents = incidents.filter((i) => i.status !== 'resolved');
-  const planDone = planItems.filter((i) => i.done).length;
-  return {
-    openTasks: openTasks.length,
-    highPriorityTasks: openTasks.filter((t) => t.priority === 'high').length,
-    openIncidents: openIncidents.length,
-    criticalIncidents: openIncidents.filter((i) => i.severity === 'critical').length,
-    planTotal: planItems.length,
-    planDone,
-    planPct: planItems.length ? Math.round((planDone / planItems.length) * 100) : 0,
-    activeRuns,
-    productionToday: totals.total,
-    dailyTarget: totalTarget,
-  };
 }
 
 // ── צוות ותחומי אחריות ──

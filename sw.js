@@ -1,5 +1,5 @@
 /* Service Worker — offline: מטמון קודם ל-shell, רשת ברקע לעדכונים */
-const VERSION = '711';
+const VERSION = '712';
 const CACHE = `yitzur-v${VERSION}`;
 
 function v(path) {
@@ -21,6 +21,7 @@ const PRECACHE = [
   v('./js/calc.js'),
   v('./js/catalog-order.js'),
   v('./js/validators.js'),
+  v('./js/manager-attention.js'),
   v('./js/network.js'),
   v('./js/backup-service.js'),
   v('./js/backup-guard.js'),
@@ -126,6 +127,7 @@ const SCREENS = [
   v('./js/screens/finance.js'),
   v('./js/screens/flow-checklists.js'),
   v('./js/screens/flow-setup.js'),
+  v('./js/screens/haccp-measure.js'),
   v('./js/screens/haccp.js'),
   v('./js/screens/inventory.js'),
   v('./js/screens/invoice-scan.js'),
