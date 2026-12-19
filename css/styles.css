@@ -14967,6 +14967,7 @@ details.card > summary.card-title {
 .pm-lots-tr .pm-lot-row .lot-picker-field { min-width: 0; }
 .pm-lots-tr .lot-picker-input-row { gap: 2px; }
 .pm-lots-tr input.pm-lot-code, .pm-lots-tr input.pm-lot-kg { min-height: 34px; padding: 4px 5px; font-size: 0.9rem; width: 100%; }
+.pm-lots-tr input.pm-lot-code { font-size: 0.84rem; }
 .pm-lots-tr input.pm-lot-kg { text-align: center; padding: 4px 2px; }
 .pm-lots-tr .lot-picker-scan-btn { min-width: 26px; width: 26px; min-height: 34px; padding: 0; flex: 0 0 26px; font-size: 0.85rem; }
 .pm-lots-tr .lot-picker-active-select-slot select { margin-top: 2px; min-height: 30px; padding: 2px 4px; font-size: 0.78rem; }
@@ -16585,3 +16586,26 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .trolley-log td { border-top: 1px solid #e2e8f0; padding: 4px 2px; white-space: nowrap; }
 .trolley-fix > summary { cursor: pointer; padding: 6px 0; font-weight: 600; font-size: 0.9rem; }
 .trolley-menu-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ── מדבקת חומר גלם ── */
+.material-label-overlay { z-index: 400; }
+.material-label-overlay .modal-body { display: grid; gap: 10px; }
+.material-label-overlay .modal-footer .btn { white-space: nowrap; min-width: 0; }
+.ml-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; align-items: end; }
+.ml-field { display: grid; gap: 4px; min-width: 0; font-size: .88rem; white-space: nowrap; }
+.ml-field input { width: 100%; min-width: 0; min-height: 44px; text-align: center; font-size: 1.05rem; border: 1px solid var(--border, #d1d5db); border-radius: 10px; background: var(--surface, #fff); color: inherit; }
+.ml-stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 4px; }
+.ml-stepper .btn { padding: 0; min-width: 0; font-size: 1.2rem; }
+.ml-opened { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; min-height: 36px; }
+.ml-opened input { width: 20px; height: 20px; flex: none; }
+.lot-picker-label-btn[hidden] { display: none; }
+.pm-lots-cells .lot-picker-input-row { flex-wrap: wrap; }
+.pm-lots-cells .lot-picker-input-row input { flex: 1 1 60px; }
+.pm-lots-tr .lot-picker-label-btn { min-width: 34px; width: 34px; min-height: 28px; padding: 0; margin: 2px 0 0; font-size: .85rem; flex: 0 0 34px; align-self: flex-start; }
+.pm-lots-cells .lot-picker-label-btn { flex: 1 1 100%; width: 100%; }
+.stock-lots { list-style: none; margin: 6px 0 0; padding: 0; font-size: .85rem; }
+.stock-lots li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 4px 0; border-top: 1px solid var(--border, #eee); }
+.stock-lot-text { min-width: 0; display: flex; flex-wrap: wrap; gap: 0 10px; }
+.stock-lot-part { white-space: nowrap; }
+bdi.stock-lot-part { font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
+.material-label-btn { flex: none; white-space: nowrap; }

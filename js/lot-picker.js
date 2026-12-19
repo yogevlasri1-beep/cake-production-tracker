@@ -1,5 +1,5 @@
-import { escapeHtml, escapeAttr, formatDecimal } from './utils.js?v=699';
-import { openBarcodeScanner } from './barcode-scan.js?v=699';
+import { escapeHtml, escapeAttr, formatDecimal, showToast } from './utils.js?v=700';
+import { openBarcodeScanner } from './barcode-scan.js?v=700';
 
 let uid = 0;
 
@@ -14,6 +14,7 @@ export function renderLotPickerFieldHTML({ inputHtml, rawMaterialId = null, mate
       <div class="lot-picker-input-row">
         ${inputHtml}
         <button type="button" class="btn btn-secondary btn-sm btn-icon lot-picker-scan-btn" title="סרוק מספר מנה">📷</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-icon lot-picker-label-btn" title="הדפס מדבקה לכלי" aria-label="הדפס מדבקה" hidden>🏷</button>
       </div>
       <div class="lot-picker-active-select-slot"></div>
       <div class="lot-picker-recent-slot"></div>
@@ -36,16 +37,16 @@ export async function bindLotPickerFields(root) {
     .map((w) => (w.dataset.rawMaterialId ? Number(w.dataset.rawMaterialId) : null))
     .filter(Boolean);
   if (materialIds.length) {
-    ({ listActiveLots } = await import('./inventory-db.js?v=699'));
+    ({ listActiveLots } = await import('./inventory-db.js?v=700'));
   }
 
   let recentIndex = null;
   try {
-    const { loadRecentLots } = await import('./recent-lots.js?v=699');
+    const { loadRecentLots } = await import('./recent-lots.js?v=700');
     recentIndex = await loadRecentLots();
   } catch { recentIndex = null; }
   let recentLotsFor = null;
-  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=699'));
+  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=700'));
 
   for (const wrap of wrappers) {
     const input = wrap.querySelector('input');
@@ -72,6 +73,30 @@ export async function bindLotPickerFields(root) {
       }
     }
 
+    // 🏷 מופיע רק כשיש מספר מנה וחומר ידוע — ומדפיס בלי לשנות את הרישום
+    const labelBtn = wrap.querySelector('.lot-picker-label-btn');
+    // בטבלת התזרים הצפופה הכפתור יושב ליד הכמות, כדי לא לקצר את שדה המנה
+    const lotCells = wrap.closest('.pm-lots-cells');
+    const nameCell = lotCells?.parentElement?.querySelector('.pm-lots-name');
+    if (labelBtn && nameCell && lotCells.querySelector('.lot-picker-field') === wrap) {
+      nameCell.querySelector('.lot-picker-label-btn')?.remove();
+      nameCell.appendChild(labelBtn);
+    }
+    const labelName = wrap.dataset.materialName || input.getAttribute('aria-label')?.split(' — ')[1] || '';
+    const showLabelBtn = () => {
+      if (labelBtn) labelBtn.hidden = !input.value.trim() || !(wrap.dataset.rawMaterialId || labelName);
+    };
+    input.addEventListener('input', showLabelBtn);
+    showLabelBtn();
+    labelBtn?.addEventListener('click', async () => {
+      try {
+        const { openMaterialLabel } = await import('./material-label.js?v=700');
+        await openMaterialLabel({
+          rawMaterialId: wrap.dataset.rawMaterialId || null, name: labelName, code: input.value.trim(),
+        });
+      } catch (err) { showToast(err.message || 'פתיחת המדבקה נכשלה'); }
+    });
+
     wrap.querySelector('.lot-picker-scan-btn')?.addEventListener('click', () => {
       openBarcodeScanner({ onDecode: (text) => setInputValue(input, text) });
     });
@@ -97,6 +122,7 @@ export async function bindLotPickerFields(root) {
         // ברירת מחדל בלי לשמור מיד: נשמר רק כששומרים את השלב
         input.value = suggest.packagingBatchNumber;
         input.classList.add('lot-suggested');
+        showLabelBtn();
       }
       slot.querySelector('.lot-picker-active-select')?.addEventListener('change', (e) => {
         slot.querySelector('.lot-picker-suggest-hint')?.remove();
