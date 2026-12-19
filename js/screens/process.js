@@ -242,7 +242,11 @@ function setRunSectionOpen(runId, key, open) {
 
 /** יש עגלות באצווה, או שהוגדרה עגלה לאחד המוצרים — העגלות גלויות בראש המסך */
 function runUsesTrolleys(run, products) {
-  return !isProcessRun(run) && (liveTrolleys(run).length > 0 || (products || []).some((p) => productTrolleyKinds(p).length));
+  if (isProcessRun(run)) return false;
+  if (liveTrolleys(run).length) return true;
+  // אצווה ישנה שנרשמה לפי כמות — נשארת בדיוק כמו שהייתה
+  if (run.status !== 'active' && run.date !== todayISO()) return false;
+  return (products || []).some((p) => productTrolleyKinds(p).length);
 }
 
 function renderCollapsibleRunCard(runId, key, titleHtml, bodyHtml, {
@@ -1729,13 +1733,13 @@ function stepProductionPanelHTML({
       return `<div class="list-item flow-production-entry${waste ? ' flow-production-entry--waste' : ''}" data-entry-id="${e.id}">
         <div class="list-item-info">
           <div class="list-item-name">${waste ? '<span class="flow-waste-badge">פחת</span> ' : ''}${escapeHtml(p?.name || '—')}</div>
-          <div class="list-item-meta">${formatDate(e.date)} · ${escapeHtml(catMap.get(p?.categoryId) || '')}${Number(e.trolleyUnits) > 0 ? ` · 🛒 מעגלות ${formatProductQuantity(p, e.trolleyUnits)}` : ''}</div>
+          <div class="list-item-meta">${formatDate(e.date)} · ${escapeHtml(catMap.get(p?.categoryId) || '')}${e.trolleyIds?.length ? ' · 🛒 סכום העגלות' : ''}</div>
         </div>
         <div class="list-item-actions">
           <strong class="${waste ? 'flow-waste-qty' : ''}">${waste ? '−' : ''}${formatProductQuantity(p, e.quantity)}</strong>
-          ${canManageEntries ? `
+          ${canManageEntries && !e.trolleyIds?.length ? `
             <button type="button" class="btn btn-secondary btn-sm btn-icon flow-prod-edit" data-step="${stepIndex}" data-id="${e.id}" title="ערוך">✏️</button>
-            ${Number(e.trolleyUnits) > 0 ? '' : `<button type="button" class="btn btn-danger btn-sm btn-icon flow-prod-del" data-step="${stepIndex}" data-id="${e.id}" title="מחק">🗑</button>`}` : ''}
+            <button type="button" class="btn btn-danger btn-sm btn-icon flow-prod-del" data-step="${stepIndex}" data-id="${e.id}" title="מחק">🗑</button>` : ''}
         </div>
       </div>`;
     }).join('')}
@@ -4708,8 +4712,8 @@ function bindRunProductionPanels(container, run, productionCtx) {
       const isWaste = !!panel.querySelector('.flow-prod-waste')?.checked;
       if (!productId) return showToast('בחר קטגוריה ומוצר');
       const fromTrolleys = isWaste ? null : productionCtx.runEntries
-        .find((entry) => entry.date === date && String(entry.productId) === String(productId) && Number(entry.trolleyUnits) > 0);
-      if (fromTrolleys && !confirm(`ביום הזה כבר נרשמו ${Number(fromTrolleys.trolleyUnits).toLocaleString('he-IL')} יח׳ בעגלות. להוסיף עליהן עוד ${quantity}?`)) return;
+        .find((entry) => entry.date === date && String(entry.productId) === String(productId) && entry.trolleyIds?.length);
+      if (fromTrolleys && !confirm(`ביום הזה כבר נרשמו ${Number(fromTrolleys.quantity).toLocaleString('he-IL')} יח׳ בעגלות. להוסיף עליהן עוד ${quantity}?`)) return;
       try {
         await addRunStepProductionEntry(run.id, stepIndex, { date, productId, quantity, isWaste });
         requestAutoBackupNow().catch(() => {});

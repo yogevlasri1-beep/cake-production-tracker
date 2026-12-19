@@ -5290,7 +5290,7 @@ export async function ensureProductWasteCategory() {
   return addCategory(PRODUCT_WASTE_CATEGORY_NAME, '#ef4444', null, { isProductWaste: true });
 }
 
-export async function addProductionEntry({ date, productId, quantity, runId, stepIndex, isWaste }, { merge = false } = {}) {
+export async function addProductionEntry({ date, productId, quantity, runId, stepIndex, isWaste, trolleyIds }, { merge = false } = {}) {
   if (!isValidISODate(date)) throw new ValidationError('תאריך לא תקין');
   const pid = sanitizeProductId(productId);
   if (!pid) throw new ValidationError('מוצר לא תקין');
@@ -5311,6 +5311,7 @@ export async function addProductionEntry({ date, productId, quantity, runId, ste
     const existing = await db.productionEntries
       .where('[date+productId]')
       .equals([date, pid])
+      .filter((e) => !e.trolleyIds?.length)
       .first();
     if (existing && !!existing.isWaste === waste) {
       const patch = { quantity: (existing.quantity || 0) + qty, updatedAt: new Date().toISOString() };
@@ -5333,23 +5334,21 @@ export async function addProductionEntry({ date, productId, quantity, runId, ste
   };
   const rid = sanitizeProductId(runId);
   if (rid) record.runId = rid;
+  if (trolleyIds?.length) record.trolleyIds = trolleyIds;
   if (stepIndex != null && !Number.isNaN(Number(stepIndex))) record.stepIndex = Number(stepIndex);
   return db.productionEntries.add(record);
 }
 
-/** רישום שהכמות שלו מגיעה מעגלות — מחיקה או שינוי יום רק דרך העגלות, אחרת הוא יחזור */
+/** רישום שמחושב מהעגלות — משנים אותו רק דרך העגלות, אחרת הוא יחזור לסכום שלהן */
 function assertNotFromTrolleys(entry) {
-  if (Number(entry?.trolleyUnits) > 0) {
-    throw new ValidationError('הכמות הזו נרשמה בעגלות — מבטלים את העגלות באצווה');
+  if (entry?.trolleyIds?.length) {
+    throw new ValidationError('הכמות הזו מגיעה מעגלות — משנים או מבטלים את העגלה באצווה');
   }
 }
 
 export async function updateProductionEntry(id, data) {
   const patch = { ...data };
-  if (patch.isWaste || 'date' in patch) {
-    const current = await db.productionEntries.get(id);
-    if (patch.isWaste || patch.date !== current?.date) assertNotFromTrolleys(current);
-  }
+  assertNotFromTrolleys(await db.productionEntries.get(id));
   if ('quantity' in patch) {
     const entry = await db.productionEntries.get(id);
     const product = entry ? await db.products.get(entry.productId) : null;
@@ -5435,7 +5434,7 @@ async function collectProductionEntryIdsForRun(runId) {
   return entryIds;
 }
 
-export async function addRunStepProductionEntry(runId, stepIndex, { date, productId, quantity, isWaste }) {
+export async function addRunStepProductionEntry(runId, stepIndex, { date, productId, quantity, isWaste, trolleyIds }) {
   const run = await getProductionRun(runId);
   if (!run) throw new ValidationError('תהליך לא נמצא');
   if (run.status !== 'active' && run.status !== 'completed') {
@@ -5453,20 +5452,7 @@ export async function addRunStepProductionEntry(runId, stepIndex, { date, produc
   }
 
   const entryDate = date && isValidISODate(date) ? date : (run.date || todayISOFromDate());
-  // כבר יש רישום מעגלות לאותו יום ומוצר — מוסיפים עליו, שורה אחת ליום
-  if (!isWaste) {
-    const pid = sanitizeProductId(productId);
-    const same = await db.productionEntries
-      .filter((e) => e.trolleyIds?.length && !e.isWaste && e.date === entryDate && idsEqual(e.productId, pid) && idsEqual(e.runId, run.id))
-      .first();
-    if (same) {
-      const qty = sanitizeProductQuantity(quantity, await db.products.get(pid));
-      if (qty === null) throw new ValidationError('כמות לא תקינה');
-      await updateProductionEntry(same.id, { quantity: (Number(same.quantity) || 0) + qty });
-      return same.id;
-    }
-  }
-  const entryId = await addProductionEntry({ date: entryDate, productId, quantity, runId, stepIndex, isWaste });
+  const entryId = await addProductionEntry({ date: entryDate, productId, quantity, runId, stepIndex, isWaste, trolleyIds });
   const ids = [...(step.productionEntryIds || []), entryId];
   await db.runStepStates.update(step.id, { productionEntryIds: ids });
   return entryId;
@@ -5511,7 +5497,7 @@ export async function getRunProductionEntries(runId) {
     const name = productNameKey(entry.productName) || String(entry.productId ?? '');
     const qtyNum = Number(entry.quantity);
     const qty = Number.isFinite(qtyNum) ? String(qtyNum) : String(entry.quantity ?? '');
-    const fp = `${entry.date || ''}|${name}|${qty}|${entry.isWaste ? '1' : '0'}`;
+    const fp = `${entry.date || ''}|${name}|${qty}|${entry.isWaste ? '1' : '0'}|${entry.trolleyIds?.length ? 't' : ''}`;
     if (seenFp.has(fp)) continue;
     seenFp.add(fp);
     unique.push(entry);
@@ -5668,8 +5654,9 @@ export async function mergeProducts(keepProductId, mergeProductIds, options = {}
         const sameDay = await db.productionEntries
           .where('[date+productId]')
           .equals([e.date, keepId])
+          .filter((row) => !row.trolleyIds?.length)
           .first();
-        if (sameDay) {
+        if (sameDay && !e.trolleyIds?.length) {
           await db.productionEntries.update(sameDay.id, {
             quantity: (sameDay.quantity || 0) + (e.quantity || 0),
           });
@@ -5817,6 +5804,7 @@ export async function importProductionRows(rows) {
     const existing = await db.productionEntries
       .where('[date+productId]')
       .equals([date, productId])
+      .filter((e) => !e.trolleyIds?.length)
       .first();
     if (existing) {
       await db.productionEntries.update(existing.id, {

@@ -2,15 +2,18 @@
  * עגלות בתזרים מוצר.
  *
  * העגלות נשמרות ברשימה `trolleys` בתוך האצווה (productionRuns) — רשימה כזו מתמזגת פריט-פריט
- * כששני מכשירים רושמים יחד. הכמות נרשמת ברישום הייצור הרגיל: רישום אחד ליום לכל מוצר באצווה,
- * עם `trolleyUnits` (כמה מהכמות הגיע מעגלות) ו-`trolleyIds`. לא רושמים שורת ייצור לכל עגלה —
- * הסנכרון מזהה שתי שורות עם אותו יום, מוצר וכמות ככפולות.
+ * כששני מכשירים רושמים יחד. הכמות נכנסת לייצור ברישום אחד ליום לכל מוצר באצווה, שמחושב תמיד
+ * מסכום העגלות (`trolleyIds`). רישום ידני נפרד ממנו לגמרי ולא משתנה.
+ * לא רושמים שורת ייצור לכל עגלה — הסנכרון מזהה שתי שורות עם אותו יום, מוצר וכמות ככפולות.
+ *
+ * `fromManual` — עגלה שמסמנת כמות שכבר נרשמה ביד: עוקבים אחריה, אבל היא לא מוסיפה לייצור.
  *
  * עגלה שבוטלה נשארת ברשימה עם deleted — כדי שמכשיר שעוד לא עודכן לא יחזיר אותה.
  */
 import { db, getProductionRun, addRunStepProductionEntry, updateProduct } from './db.js?v=696';
 import { ValidationError, sanitizeProductId, isValidISODate, productNameKey } from './validators.js?v=696';
 import { todayISO, localDateTimeISO, productRecordUsesKg } from './utils.js?v=696';
+import { isCurrentUserReadOnly } from './auth.js?v=696';
 import { ensureSyncId, getMetaBySyncId } from './sync/id-map.js?v=696';
 
 export const TROLLEY_KINDS = [
@@ -118,7 +121,24 @@ function changeOne(runId, trolleyId, change) {
   });
 }
 
-export function addTrolley(runId, { productId, kind, units, date = todayISO(), remember = false }) {
+/** כמה כבר נרשם ביד ליום ולמוצר ועוד לא שויך לעגלה */
+export function manualUnitsFree(run, entries, product, date, { exceptId = null } = {}) {
+  const manual = (entries || []).filter((e) => e.date === date && !e.isWaste && !e.trolleyIds?.length
+    && String(e.productId) === String(product?.id));
+  const total = manual.reduce((sum, e) => sum + (Number(e.quantity) || 0), 0);
+  const linked = liveTrolleys(run).filter((t) => t.fromManual && t.id !== exceptId && t.date === date
+    && productNameKey(t.productName) === productNameKey(product?.name));
+  return Math.max(0, total - unitsOf(linked));
+}
+
+async function assertManualCovers(runId, product, date, units, exceptId) {
+  const run = await db.productionRuns.get(sanitizeProductId(runId));
+  const entries = await db.productionEntries.filter((e) => Number(e.runId) === Number(run?.id)).toArray();
+  const free = manualUnitsFree(run, entries, product, date, { exceptId });
+  if (units > free) throw new ValidationError(`בתיעוד הייצור רשומות רק ${free} יח׳ שלא שויכו לעגלה`);
+}
+
+export function addTrolley(runId, { productId, kind, units, date = todayISO(), remember = false, fromManual = false }) {
   return inOrder(async () => {
     const product = await db.products.get(sanitizeProductId(productId));
     if (!product) throw new ValidationError('בחר מוצר');
@@ -129,6 +149,7 @@ export function addTrolley(runId, { productId, kind, units, date = todayISO(), r
     const amount = cleanUnits(units);
     const run = await getProductionRun(runId);
     if (!run?.steps.some((s) => s.tracksProduction)) throw new ValidationError('אין בתזרים שלב תיעוד ייצור');
+    if (fromManual) await assertManualCovers(run.id, product, date, amount);
     const now = localDateTimeISO();
     const trolley = {
       id: `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
@@ -140,6 +161,7 @@ export function addTrolley(runId, { productId, kind, units, date = todayISO(), r
       at: now,
       stage: 'made',
       log: [{ stage: 'made', at: now }],
+      ...(fromManual ? { fromManual: true } : {}),
     };
     await changeTrolleys(run.id, (list) => [...list, trolley]);
     await reconcile(run.id);
@@ -176,6 +198,12 @@ export function undoTrolleyStage(runId, trolleyId) {
 export function setTrolleyUnits(runId, trolleyId, units) {
   return inOrder(async () => {
     const amount = cleanUnits(units);
+    const run = await db.productionRuns.get(sanitizeProductId(runId));
+    const trolley = liveTrolleys(run).find((t) => t.id === trolleyId);
+    if (trolley?.fromManual) {
+      const product = await db.products.get(await resolveProductId(trolley));
+      await assertManualCovers(runId, product, trolley.date, amount, trolley.id);
+    }
     await changeOne(runId, trolleyId, (t) => { t.units = amount; return true; });
     await reconcile(runId);
   });
@@ -200,7 +228,7 @@ async function resolveProductId(trolley) {
 }
 
 /**
- * רישום הייצור של היום = מה שנרשם ביד + סכום העגלות. כותב רק כשיש הבדל.
+ * רישום העגלות של היום = סכום העגלות. כותב רק כשיש הבדל, ולא נוגע ברישומים ידניים.
  * אם ברישום יש עגלה שעוד לא הגיעה למכשיר הזה — לא נוגעים (המכשיר לא מעודכן).
  */
 async function reconcile(runId) {
@@ -209,6 +237,7 @@ async function reconcile(runId) {
   const known = new Set(run.trolleys.map((t) => t.id));
   const groups = new Map();
   for (const t of run.trolleys) {
+    if (t.fromManual) continue;
     const productId = await resolveProductId(t);
     if (!productId) continue;
     const key = `${t.date}|${productId}`;
@@ -218,41 +247,46 @@ async function reconcile(runId) {
     if (!t.deleted) group.units += Number(t.units) || 0;
   }
   const stepIndex = run.steps.findIndex((s) => s.tracksProduction);
-  const entries = (await db.productionEntries.filter((e) => Number(e.runId) === Number(run.id) && !e.isWaste).toArray());
+  const entries = await db.productionEntries
+    .filter((e) => Number(e.runId) === Number(run.id) && !e.isWaste && e.trolleyIds?.length > 0).toArray();
   let writes = 0;
   for (const { date, productId, units, ids } of groups.values()) {
     ids.sort();
-    const rows = entries.filter((e) => e.date === date && Number(e.productId) === Number(productId));
-    const fromTrolleys = rows.filter((e) => e.trolleyIds?.length)
-      .sort((a, b) => String(a.trolleyIds[0]).localeCompare(String(b.trolleyIds[0])) || a.id - b.id);
-    if (fromTrolleys.some((e) => e.trolleyIds.some((id) => !known.has(id)))) continue;
-    const now = new Date().toISOString();
-    // שני מכשירים פתחו רישום לאותו יום — נשאר אחד, ומה שנרשם ביד לא נמחק
-    for (const extra of fromTrolleys.slice(1)) {
-      const manual = (Number(extra.quantity) || 0) - (Number(extra.trolleyUnits) || 0);
-      if (manual > 0) await db.productionEntries.update(extra.id, { quantity: manual, trolleyUnits: 0, trolleyIds: [], updatedAt: now });
-      else await removeEntry(run, extra.id);
-      writes += 1;
+    let rows = entries.filter((e) => e.date === date && Number(e.productId) === Number(productId));
+    if (rows.some((e) => e.trolleyIds.some((id) => !known.has(id)))) continue;
+    if (rows.length > 1) {
+      // שני מכשירים פתחו רישום לאותו יום — שניהם בוחרים להשאיר את אותו אחד (לפי מזהה הענן)
+      const keyed = [];
+      for (const row of rows) keyed.push({ row, sid: await ensureSyncId('productionEntries', row.id) });
+      keyed.sort((a, b) => String(a.sid).localeCompare(String(b.sid)));
+      rows = keyed.map((k) => k.row);
+      for (const extra of rows.slice(1)) {
+        await removeEntry(run, extra.id);
+        writes += 1;
+      }
     }
-    let target = fromTrolleys[0] || rows[0];
-    if (!target) {
-      if (!units || stepIndex < 0) continue;
-      const id = await addRunStepProductionEntry(run.id, stepIndex, { date, productId, quantity: units, isWaste: false });
-      await db.productionEntries.update(id, { trolleyUnits: units, trolleyIds: ids, updatedAt: now });
-      writes += 1;
-      continue;
-    }
-    const before = Number(target.trolleyUnits) || 0;
-    const quantity = Math.max(0, (Number(target.quantity) || 0) - before + units);
-    if (!quantity && !units) {
-      await removeEntry(run, target.id);
-      writes += 1;
-    } else if (before !== units || (target.trolleyIds || []).join() !== ids.join()) {
-      await db.productionEntries.update(target.id, { quantity, trolleyUnits: units, trolleyIds: ids, updatedAt: now });
+    const target = rows[0];
+    if (!units) {
+      if (target) {
+        await removeEntry(run, target.id);
+        writes += 1;
+      }
+    } else if (!target) {
+      if (stepIndex < 0) continue;
+      const id = await addRunStepProductionEntry(run.id, stepIndex, { date, productId, quantity: units, isWaste: false, trolleyIds: ids });
+      if (id) writes += 1;
+    } else if (Number(target.quantity) !== units || target.trolleyIds.join() !== ids.join()) {
+      await db.productionEntries.update(target.id, { quantity: units, trolleyIds: ids, updatedAt: laterThan(target.updatedAt) });
       writes += 1;
     }
   }
   return writes;
+}
+
+/** תמיד אחרי הגרסה שראינו — שעון של מכשיר שמפגר לא יגרום לענן לדחות את הסכום המעודכן */
+function laterThan(previous) {
+  const before = Date.parse(previous || '') || 0;
+  return new Date(Math.max(Date.now(), before + 1)).toISOString();
 }
 
 async function removeEntry(run, entryId) {
@@ -266,11 +300,13 @@ async function removeEntry(run, entryId) {
 
 /** אחרי סנכרון: מיישר את הרישום היומי לעגלות שהגיעו ממכשיר אחר */
 export function reconcileTrolleyEntries(runId) {
+  if (isCurrentUserReadOnly()) return Promise.resolve(0); // צופה לא כותב כלום
   return inOrder(() => reconcile(runId));
 }
 
 /** לפני הצגת סכומים — אצוות עם עגלות מהימים האחרונים */
 export function reconcileRecentTrolleys(days = 3) {
+  if (isCurrentUserReadOnly()) return Promise.resolve(0);
   return inOrder(async () => {
     const from = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
     const runs = await db.productionRuns.filter((r) => (r.trolleys || []).some((t) => t.date >= from)).toArray();

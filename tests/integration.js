@@ -2859,40 +2859,122 @@ await testAsync('עגלות — שתי עגלות זהות, מעבר שלבים,
     assertEqual((await run()).trolleys.find((t) => t.id === a.id).log.map((l) => l.stage).join(), 'made,freezer');
     assertEqual(JSON.stringify(T.trolleysForStepName(await run(), 'הקפאה')), '{"count":1,"units":250,"packed":false}');
 
-    // רישום ידני נוסף נשמר; תיקון וביטול עגלה משנים רק את חלק העגלות
+    // רישום ידני נפרד לגמרי; תיקון וביטול עגלה לא נוגעים בו
     const step = (await D.getProductionRun(runId)).steps.findIndex((s) => s.tracksProduction);
-    await D.addRunStepProductionEntry(runId, step, { date, productId: pid, quantity: 30 });
-    assertEqual(await total(), '630', 'שורה אחת ליום');
+    const manualId = await D.addRunStepProductionEntry(runId, step, { date, productId: pid, quantity: 30 });
     await T.setTrolleyUnits(runId, b.id, 200);
-    assertEqual(await total(), '580');
-    const entry = (await db.productionEntries.toArray())[0];
-    let blocked = '';
-    await D.deleteProductionEntryFully(entry.id).catch((e) => { blocked = e.message; });
-    assertOk(blocked.includes('עגלות'), 'רישום מעגלות לא נמחק ביד');
+    assertEqual(await total(), '550,30');
+    const entry = (await db.productionEntries.toArray()).find((e) => e.trolleyIds);
+    for (const work of [() => D.deleteProductionEntryFully(entry.id), () => D.deleteProductionEntry(entry.id), () => D.updateProductionEntry(entry.id, { quantity: 5 })]) {
+      let blocked = '';
+      await work().catch((e) => { blocked = e.message; });
+      assertOk(blocked.includes('מעגלות'), 'רישום מעגלות משתנה רק דרך העגלות');
+    }
+    // ייבוא / צירוף כמות — נכנס לרישום הידני ולא לרישום העגלות
+    await D.addProductionEntry({ date, productId: pid, quantity: 10 }, { merge: true });
+    assertEqual(await total(), '550,40');
+    await D.updateProductionEntry(manualId, { quantity: 550 });
+    assertEqual((await getRunProductionEntriesForTest(runId)).length, 2, 'ידני ועגלות באותה כמות — שניהם מוצגים');
+
+    // הכל תחת עגלה אחת: הכמות כבר רשומה ביד — לא נספרת פעמיים
+    const all = await T.addTrolley(runId, { productId: pid, kind: 'frozen', units: 540, fromManual: true });
+    assertEqual(await total(), '550,550');
+    let over = '';
+    await T.addTrolley(runId, { productId: pid, kind: 'frozen', units: 11, fromManual: true }).catch((e) => { over = e.message; });
+    assertOk(over.includes('10'), 'אי אפשר לשייך יותר ממה שרשום');
+    await T.cancelTrolley(runId, all.id);
+    assertEqual(await total(), '550,550', 'ביטול השיוך לא מוריד ייצור');
+    await D.updateProductionEntry(manualId, { quantity: 30 });
 
     // מכשיר אחר רשם עגלה ופתח רישום משלו לאותו יום
     const other = { ...a, id: 'tother', at: `${date}T23:00:00`, units: 70 };
     await db.productionRuns.update(runId, { trolleys: [...(await run()).trolleys, other] });
-    await db.productionEntries.add({ ...entry, id: undefined, quantity: 70, trolleyUnits: 70, trolleyIds: ['tother'] });
+    const { id: _entryId, ...copy } = entry;
+    await db.productionEntries.add({ ...copy, quantity: 70, trolleyIds: ['tother'] });
     await T.reconcileTrolleyEntries(runId);
-    assertEqual(await total(), '650');
+    const sum = async () => (await db.productionEntries.toArray()).map((e) => e.quantity).sort((x, y) => x - y).join();
+    assertEqual(await sum(), '30,620');
     assertEqual(await T.reconcileTrolleyEntries(runId), 0, 'בלי שינוי — לא כותבים שוב');
 
     // רישום עם עגלה שעוד לא הגיעה — לא נוגעים
-    const now = (await db.productionEntries.toArray())[0];
-    await db.productionEntries.update(now.id, { trolleyIds: [...now.trolleyIds, 'zz-missing'], quantity: 900, trolleyUnits: 870 });
+    const now = (await db.productionEntries.toArray()).find((e) => e.trolleyIds);
+    await db.productionEntries.update(now.id, { trolleyIds: [...now.trolleyIds, 'zz-missing'], quantity: 900 });
     await T.reconcileTrolleyEntries(runId);
-    assertEqual(await total(), '900');
-    await db.productionEntries.update(now.id, { trolleyIds: now.trolleyIds, quantity: 650, trolleyUnits: now.trolleyUnits });
+    assertEqual(await sum(), '30,900');
+    await db.productionEntries.update(now.id, { trolleyIds: now.trolleyIds });
 
     const numberBefore = T.trolleyNumbers(await run()).get('tother');
     for (const id of [a.id, b.id, c.id]) await T.cancelTrolley(runId, id);
+    assertEqual(await sum(), '30,70');
     assertEqual(T.trolleyNumbers(await run()).get('tother'), numberBefore, 'ביטול לא משנה מספר של עגלה אחרת');
     await T.cancelTrolley(runId, 'tother');
-    assertEqual(await total(), '30', 'אחרי ביטול הכל נשאר רק מה שנרשם ביד');
+    assertEqual(await sum(), '30', 'אחרי ביטול הכל נשאר רק מה שנרשם ביד');
+
+    // אצווה ישנה לפי כמות — היישור לא נוגע בה
+    const oldRun = await db.productionRuns.add({ date: '2026-11-02', status: 'completed', batchNumber: 'OLD', startedAt: '2026-11-02T06:00:00' });
+    await db.productionEntries.add({ date: '2026-11-02', productId: pid, productName: 'שטרודל 30', quantity: 900, isWaste: false, runId: oldRun, updatedAt: '2026-11-02T10:00:00Z' });
+    const snapshot = JSON.stringify(await db.productionEntries.where('runId').equals(oldRun).toArray());
+    await T.reconcileTrolleyEntries(oldRun);
+    await T.reconcileRecentTrolleys(400);
+    assertEqual(JSON.stringify(await db.productionEntries.where('runId').equals(oldRun).toArray()), snapshot, 'אצווה ישנה לא השתנתה');
     let kgError = '';
     await T.addTrolley(runId, { productId: kg, kind: 'bake', units: 5 }).catch((e) => { kgError = e.message; });
     assertOk(kgError, 'מוצר בק״ג — בלי עגלה');
+  });
+
+await testAsync('עגלות — שני מכשירים רושמים ומעבירים עגלות באותו זמן', async () => {
+    await wait(500);
+    const cloud = installMockCloud();
+    try {
+      await flushSyncQueue();
+      await db.syncQueue.clear();
+      await saveLiveSyncSettings({ enabled: true, lastPullAt: null, lastError: null });
+      const T = await import('../js/trolleys.js?v=696');
+      const cat = await addCategory('עגלות משותפות');
+      const pid = await addProduct({ name: 'שטרודל משותף', categoryId: cat, unitPrice: 1, trolleyFrozenUnits: 250 });
+      const date = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      const runId = await db.productionRuns.add({ date, status: 'active', currentStepIndex: 0, batchNumber: 'SH1', startedAt: `${date}T06:00:00` });
+      await db.runStepStates.add({ runId, stepIndex: 0, stepName: 'תיעוד ייצור', tracksProduction: true, status: 'active', productionEntryIds: [] });
+      const t1 = await T.addTrolley(runId, { productId: pid, kind: 'frozen', units: 250 });
+      await wait(60);
+      await flushSyncQueue();
+      const meta = await getMetaByLocal('productionRuns', String(runId));
+      const row = cloud.tableOf('sync_production_runs').get(meta.syncId);
+      assertEqual(row.payload.trolleys.length, 1, 'העגלה עלתה לענן');
+      const entryRow = [...cloud.tableOf('sync_production_entries').values()].find((r) => r.payload.trolleyIds?.includes(t1.id));
+      assertEqual(entryRow.payload.quantity, 250, 'הכמות עלתה לענן');
+      // הטלפון: הוסיף עגלה של 100 והעביר את הראשונה להקפאה; הרישום שלו לא מכיר את העגלה של הטאבלט
+      const later = new Date(Date.now() + 1000).toISOString();
+      const moved = { ...t1, stage: 'freezer', log: [...t1.log, { stage: 'freezer', at: `${date}T09:00:00` }] };
+      const t2 = { ...t1, id: 'phone-t2', units: 100, at: `${date}T09:01:00` };
+      cloud.tableOf('sync_production_runs').set(row.id, { ...row, payload: { ...row.payload, trolleys: [moved, t2] }, updated_at: later, device_id: 'phone' });
+      cloud.tableOf('sync_production_entries').set(entryRow.id, {
+        ...entryRow, payload: { ...entryRow.payload, quantity: 350, trolleyIds: [t1.id, t2.id].sort(), updatedAt: later }, updated_at: later, device_id: 'phone',
+      });
+      // הטאבלט, לפני שראה: מוסיף עגלה משלו ורישום ידני
+      const t3 = await T.addTrolley(runId, { productId: pid, kind: 'frozen', units: 250 });
+      const { addRunStepProductionEntry } = await import('../js/db.js?v=696');
+      await addRunStepProductionEntry(runId, 0, { date, productId: pid, quantity: 40 });
+      await wait(60);
+      for (let i = 0; i < 3; i++) {
+        await flushSyncQueue();
+        await pullAllCollections({ force: true });
+        await T.reconcileTrolleyEntries(runId);
+        await wait(60);
+      }
+      await flushSyncQueue();
+      const run = await db.productionRuns.get(runId);
+      assertEqual(run.trolleys.map((t) => t.id).sort().join(), [t1.id, t2.id, t3.id].sort().join(), 'כל העגלות משני המכשירים');
+      assertEqual(run.trolleys.find((t) => t.id === t1.id).stage, 'freezer', 'המעבר מהטלפון נשמר');
+      const local = (await db.productionEntries.where('runId').equals(runId).toArray()).map((e) => e.quantity).sort((x, y) => x - y).join();
+      assertEqual(local, '40,600', 'סכום העגלות נכון והרישום הידני נשמר');
+      const alive = [...cloud.tableOf('sync_production_entries').values()].filter((r) => !r.deleted_at && r.payload.date === date && r.payload.productName === 'שטרודל משותף');
+      assertEqual(alive.map((r) => r.payload.quantity).sort((x, y) => x - y).join(), '40,600', 'גם בענן');
+    } finally {
+      cloud.restore();
+      noteServerClock(new Date().toUTCString());
+      await saveLiveSyncSettings({ lastPullAt: null });
+    }
   });
 
 await flushTests();
