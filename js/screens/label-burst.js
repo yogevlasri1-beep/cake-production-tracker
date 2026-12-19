@@ -1,12 +1,13 @@
 /**
  * סריקת מדבקות ברצף: מצלמים כמה חומרי גלם, ובסוף מאשרים כל אחד בנפרד → קליטה למחסן עם lot ותוקף.
  */
-import { openModal, closeModal } from '../modal.js?v=699';
-import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=699';
-import { getRawMaterials, updateRawMaterial, findRawMaterialsByBarcode, sanitizeBarcode } from '../kitchen-db.js?v=699';
-import { readLabel, defaultLabelReceiveQty } from '../label-scan.js?v=699';
-import { receiveInventoryLot } from '../inventory-db.js?v=699';
-import { requestAutoBackupNow } from '../backup-service.js?v=699';
+import { openModal, closeModal } from '../modal.js?v=700';
+import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=700';
+import { getRawMaterials, updateRawMaterial, findRawMaterialsByBarcode, sanitizeBarcode } from '../kitchen-db.js?v=700';
+import { readLabel, defaultLabelReceiveQty } from '../label-scan.js?v=700';
+import { receiveInventoryLot } from '../inventory-db.js?v=700';
+import { materialLabelButtonHTML, openMaterialLabel } from '../material-label.js?v=700';
+import { requestAutoBackupNow } from '../backup-service.js?v=700';
 
 const MAX_PHOTOS = 20;
 
@@ -93,7 +94,7 @@ export async function openLabelBurstScanner({ onDone } = {}) {
       <div class="label-burst-card ${state}" data-i="${i}">
         <img class="label-burst-card-img" src="${r.photo.url}" alt="">
         <div class="label-burst-card-body">
-          ${r.done ? '<div class="label-burst-status">✓ נקלט למחסן</div>' : ''}
+          ${r.done ? `<div class="label-burst-status">✓ נקלט למחסן ${r.lotId ? materialLabelButtonHTML(r.lotId, 'מדבקה לכלים') : ''}</div>` : ''}
           ${r.skipped ? '<div class="label-burst-status">דולג</div>' : ''}
           ${r.error ? `<p class="form-hint">ה-AI לא קרא: ${escapeHtml(r.error)}</p>` : ''}
           ${r.label.productName ? `<p class="form-hint">על המדבקה: ${escapeHtml(r.label.productName)}</p>` : ''}
@@ -142,6 +143,9 @@ export async function openLabelBurstScanner({ onDone } = {}) {
     body.querySelectorAll('.lb-qty').forEach((el) => el.addEventListener('input', () => {
       results[Number(el.dataset.i)].qtyOverride = el.value;
     }));
+    body.querySelectorAll('.material-label-btn').forEach((b) => b.addEventListener('click', () => {
+      openMaterialLabel({ lotId: b.dataset.lotId }).catch((err) => showToast(err.message || 'פתיחת המדבקה נכשלה'));
+    }));
     body.querySelectorAll('.lb-skip').forEach((b) => b.addEventListener('click', () => {
       results[Number(b.dataset.i)].skipped = true;
       paintReview();
@@ -158,7 +162,7 @@ export async function openLabelBurstScanner({ onDone } = {}) {
       if (!(qty > 0)) { showToast('הזן כמות'); return; }
       b.disabled = true;
       try {
-        await receiveInventoryLot({
+        const received = await receiveInventoryLot({
           rawMaterialId: mat.id,
           qty,
           unit: qtyEl.dataset.unit || '',
@@ -168,6 +172,7 @@ export async function openLabelBurstScanner({ onDone } = {}) {
           reason: 'קליטה מסריקת מדבקה',
         });
         r.done = true;
+        r.lotId = received?.lotId || null;
         if (card.querySelector('.lb-save-barcode')?.checked && r.label.barcode) {
           try {
             const taken = await findRawMaterialsByBarcode(r.label.barcode, { excludeId: mat.id });

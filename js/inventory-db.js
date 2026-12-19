@@ -1,4 +1,4 @@
-import { db, ValidationError } from './db.js?v=699';
+import { db, ValidationError } from './db.js?v=700';
 import {
   getRawMaterials,
   getSupplierCategories,
@@ -11,9 +11,9 @@ import {
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=699';
-import { localDateTimeISO, roundDecimal } from './utils.js?v=699';
-import { logAuditEvent } from './audit.js?v=699';
+} from './kitchen-db.js?v=700';
+import { localDateTimeISO, roundDecimal } from './utils.js?v=700';
+import { logAuditEvent } from './audit.js?v=700';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -25,7 +25,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=699');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=700');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
@@ -337,9 +337,10 @@ export async function receiveInventoryLot({
     reason: reason || (pkg ? `קליטה · מנה ${pkg}` : 'קליטה'),
     lotMeta: pkg ? { packagingBatchNumber: pkg } : null,
   });
+  let lotId = null;
   if (pkg || expiry) {
     const qtyNum = sanitizeStockQty(qty, { allowNegative: false }) ?? 0;
-    await db.activeLots.add({
+    lotId = await db.activeLots.add({
       rawMaterialId: Number(rawMaterialId),
       packagingBatchNumber: pkg,
       qtyReceived: qtyNum,
@@ -356,7 +357,7 @@ export async function receiveInventoryLot({
       closedAt: null,
     });
   }
-  return balance;
+  return { ...(balance || {}), lotId };
 }
 
 /** מנות פעילות (ברירת מחדל: פתוחות בלבד) — לבחירה בתזרים/תצוגה */

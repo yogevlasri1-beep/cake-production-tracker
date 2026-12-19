@@ -1,4 +1,4 @@
-import { escapeHtml, showToast, todayISO } from '../utils.js?v=699';
+import { escapeHtml, showToast, todayISO } from '../utils.js?v=700';
 import {
   FINANCE_CATEGORIES,
   FINANCE_CATEGORY_LABELS,
@@ -7,7 +7,7 @@ import {
   FINANCE_SOURCES,
   listFinanceAccountMap,
   requireManualPeriod,
-} from '../finance-db.js?v=699';
+} from '../finance-db.js?v=700';
 import {
   FINANCE_COLUMN_ROLES,
   FINANCE_COLUMN_ROLE_LABELS,
@@ -21,10 +21,10 @@ import {
   uniqueAccountsFromLines,
   mappingHasRequiredRoles,
   commitFinanceImport,
-} from '../finance-import.js?v=699';
+} from '../finance-import.js?v=700';
 import {
   loadMonthlyProfitability, PROFIT_EXPENSE_ORDER, expenseCategoryLabel, MATERIALS_GAP_ALERT_PCT,
-} from '../finance-profit.js?v=699';
+} from '../finance-profit.js?v=700';
 
 export function financeMeta() {
   return { title: 'כספים', subtitle: 'רווחיות חודשית · דוחות חשבשבת' };
@@ -517,13 +517,13 @@ export async function renderFinance(container, opts = {}) {
   };
   const payrollHost = document.getElementById('finance-payroll');
   if (payrollHost) {
-    import('./payroll-ui.js?v=699')
+    import('./payroll-ui.js?v=700')
       .then(({ renderPayrollCard }) => renderPayrollCard(payrollHost, { onSaved: refreshDashboard }))
       .catch((err) => { payrollHost.innerHTML = `<div class="card"><p class="form-hint">שגיאה בטעינת השכר: ${escapeHtml(err.message || String(err))}</p></div>`; });
   }
   const tbHost = document.getElementById('finance-trial-balance');
   if (tbHost) {
-    import('./trial-balance-ui.js?v=699')
+    import('./trial-balance-ui.js?v=700')
       .then(({ renderTrialBalanceCard }) => renderTrialBalanceCard(tbHost, { onSaved: refreshDashboard }))
       .catch((err) => { tbHost.innerHTML = `<div class="card"><p class="form-hint">שגיאה בטעינת מאזן בוחן: ${escapeHtml(err.message || String(err))}</p></div>`; });
   }

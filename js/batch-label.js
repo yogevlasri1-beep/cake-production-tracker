@@ -295,6 +295,7 @@ function fitText(text, width, maxHeight, sizes) {
  *   frames: Array<{x:number,y:number,width:number,height:number}>, qr: null|{x:number,y:number,size:number,data:string} }}
  */
 export function labelLayout(label) {
+  if (label.kind === 'material') return materialLabelLayout(label);
   const W = LABEL_WIDTH_MM * DOTS_PER_MM;
   const H = LABEL_HEIGHT_MM * DOTS_PER_MM;
   const left = 24;
@@ -358,6 +359,44 @@ export function labelLayout(label) {
   }
   if (label.mayContain) {
     add('may-contain', colX, y, colWidth, fitText(label.mayContain, colWidth, columnBottom - y, sizes.slice(1)), false, label.mayContain);
+  }
+  return { texts, frames, qr };
+}
+
+/** מדבקת חומר גלם: שם, תוקף גדול, פרטי קליטה, ומספר מנה במסגרת. ה-QR הוא מספר המנה עצמו. */
+function materialLabelLayout(label) {
+  const W = LABEL_WIDTH_MM * DOTS_PER_MM;
+  const H = LABEL_HEIGHT_MM * DOTS_PER_MM;
+  const left = 24;
+  const right = W - 24;
+  const full = right - left;
+  const texts = [];
+  const add = (key, x, y, width, fit, bold, text, align) => {
+    const height = lineHeightDots(fit.pt) * fit.lines + 4;
+    texts.push({ key, x, y, width, height, pt: fit.pt, lines: fit.lines, bold, text, align });
+    return y + height;
+  };
+  let y = add('title', left, 16, full, fitText(label.title, full, 72, [24, 20, 17, 15, 13, 11]), true, label.title);
+  if (label.subtitle) y = add('subtitle', left, y, full, fitText(label.subtitle, full, 40, [12, 11, 10, 9, 8]), false, label.subtitle);
+
+  const lotTop = H - 130;
+  const frames = [{ x: left, y: lotTop, width: full, height: 74 }];
+  add('batch', left + 8, lotTop + 4, full - 16, fitText(label.batch, full - 16, 68, [22, 18, 15, 12, 10, 8]), true, label.batch, 'center');
+  const foot = { pt: 10, lines: 1 };
+  if (label.footer) add('footer', left + 230, H - 50, full - 230, fitText(label.footer, full - 230, 36, [10, 9, 8, 7]), false, label.footer);
+  if (label.counter) add('counter', left, H - 50, 220, foot, true, label.counter, 'left');
+
+  const top = y + 8;
+  const url = String(label.url || '').trim();
+  const qr = url ? { x: left + 4, y: top + 8, size: QR_SIZE, data: url } : null;
+  const colX = qr ? qr.x + QR_SIZE + 16 : left;
+  const colWidth = right - colX;
+  const bottom = lotTop - 6;
+  y = top;
+  if (label.expiry) y = add('expiry', colX, y, colWidth, { pt: 20, lines: 1 }, true, `תוקף: ${label.expiry}`) + 2;
+  for (const [key, text] of label.lines || []) y = add(key, colX, y, colWidth, { pt: 12, lines: 1 }, key === 'qty', text) + 2;
+  if (label.allergens) {
+    add('allergens', colX, y, colWidth, fitText(label.allergens, colWidth, bottom - y, [13, 12, 11, 10, 9, 8, 7, 6]), true, label.allergens);
   }
   return { texts, frames, qr };
 }
