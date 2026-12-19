@@ -14153,108 +14153,6 @@ html[lang="he"] .mat-active-toggle.is-on .mat-active-switch::after {
   }
 }
 
-/* ——— מלאי לפי ספקים ——— */
-.inventory-supplier-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.inventory-supplier-group {
-  background: var(--surface, #fff);
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: 14px;
-  overflow: hidden;
-}
-
-.inventory-supplier-toggle {
-  display: flex;
-  width: 100%;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 0;
-  background: #f8fafc;
-  text-align: right;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-}
-
-.inventory-supplier-toggle:hover {
-  background: #f1f5f9;
-}
-
-.inventory-supplier-chevron::before {
-  content: '▾';
-  display: inline-block;
-  font-size: 0.85rem;
-  color: var(--text-muted, #64748b);
-  transition: transform 0.15s ease;
-}
-
-.inventory-supplier-group.is-collapsed .inventory-supplier-chevron::before {
-  transform: rotate(-90deg);
-}
-
-.inventory-supplier-heading {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.inventory-supplier-name {
-  font-weight: 700;
-  font-size: 1rem;
-}
-
-.inventory-supplier-meta {
-  font-size: 0.82rem;
-  color: var(--text-muted, #64748b);
-}
-
-.inventory-supplier-body {
-  padding: 0 12px 12px;
-}
-
-.inventory-supplier-group.is-collapsed .inventory-supplier-body {
-  display: none;
-}
-
-.inventory-kind-section {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--border, #e2e8f0);
-}
-
-.inventory-kind-section:first-child {
-  border-top: 0;
-  padding-top: 4px;
-}
-
-.inventory-kind-title {
-  margin: 0 4px 8px;
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: #1e3a8a;
-}
-
-.inventory-kind-count {
-  font-weight: 600;
-  color: var(--text-muted, #64748b);
-}
-
-.inventory-kind-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.inventory-kind-list .inventory-card {
-  margin: 0;
-}
-
 .finance-wizard .finance-steps {
   display: flex;
   align-items: center;
@@ -15578,25 +15476,6 @@ details[open] > summary > .pm-chevron { transform: rotate(180deg); }
 #modal-overlay .modal-product-detail .product-profile-completeness-list li { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; padding: 1px 0; }
 #modal-overlay .modal-product-detail .product-profile-completeness-list li > .form-hint { margin: 0; text-align: end; }
 
-/* ═════ מלאי — תצוגה צפופה (גרסה 628). להחזרה: למחוק את הבלוק הזה ═════
-   כרטיס חומר: שם + מצב, כמות, ושלושת הכפתורים בשורה אחת קטנה. מילים לא נשברות. */
-#main-content .inventory-card { word-break: normal; overflow-wrap: normal; hyphens: none; padding: 8px 10px; margin-bottom: 0; }
-#main-content .inventory-card .accounts-card-head { gap: 8px; align-items: center; }
-#main-content .inventory-card .card-title { margin-bottom: 1px !important; font-size: 1rem; line-height: 1.25; }
-#main-content .inventory-card .form-hint { line-height: 1.3; }
-#main-content .inventory-card .accounts-card-head p.form-hint + p.form-hint { margin-top: 1px !important; }
-/* בתוך רשימה לפי סוג — שם הסוג כבר בכותרת («חומרי גלם (3)») */
-#main-content .inventory-kind-list .inventory-card .accounts-card-head > div > p.form-hint:first-of-type { display: none; }
-#main-content .inventory-card .accounts-status { padding: 2px 8px; flex-shrink: 0; }
-#main-content .inventory-card .accounts-actions { flex-wrap: nowrap; gap: 6px; margin-top: 6px; }
-#main-content .inventory-card .accounts-actions .btn { flex: 1 1 auto; width: auto; min-height: 32px; padding: 5px 8px; font-size: 0.85rem; white-space: nowrap; }
-#main-content .inventory-card .accounts-actions .inventory-show-moves { flex: 0 0 auto; }
-#main-content .inventory-kind-list { gap: 6px; }
-#main-content .inventory-kind-section { margin-top: 6px; padding-top: 6px; }
-#main-content .inventory-kind-title { margin: 0 4px 5px; }
-#main-content .inventory-supplier-groups { gap: 8px; }
-#main-content .inventory-supplier-toggle { padding: 8px 12px; }
-#main-content .inventory-supplier-body { padding: 0 8px 8px; }
 
 /* ═════ קטלוג מוצרים — תצוגה צפופה (גרסה 629). להחזרה: למחוק את הבלוק הזה ═════
    כרטיס: תמונה קטנה + פרטים ברצף; «הצג בקטלוג» ו«תמונה» בצד הכרטיס. מילים לא נשברות. */
@@ -16603,13 +16482,62 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .pm-lots-cells .lot-picker-input-row input { flex: 1 1 60px; }
 .pm-lots-tr .lot-picker-label-btn { min-width: 34px; width: 34px; min-height: 28px; padding: 0; margin: 2px 0 0; font-size: .85rem; flex: 0 0 34px; align-self: flex-start; }
 .pm-lots-cells .lot-picker-label-btn { flex: 1 1 100%; width: 100%; }
-.stock-lots { list-style: none; margin: 6px 0 0; padding: 0; font-size: .85rem; }
-.stock-lots li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 4px 0; border-top: 1px solid var(--border, #eee); }
-.stock-lot-text { min-width: 0; display: flex; flex-wrap: wrap; gap: 0 10px; }
-.stock-lot-part { white-space: nowrap; }
-bdi.stock-lot-part { font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
 .material-label-btn { flex: none; white-space: nowrap; }
 
 .import-move-card, .pm-missing-recipe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .pm-missing-recipe { padding: 8px 10px; margin-bottom: 8px; border-radius: 8px; background: #fff1e0; color: #6b3a00; font-size: .88rem; }
 .import-move-card .btn, .pm-missing-recipe .btn { flex: none; width: auto; white-space: nowrap; }
+
+/* ═════ מחסן — טבלה צפופה (גרסה 702) ═════ */
+.stock-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.stock-tab, .stock-chip { border: 1px solid var(--border, #cbd5e1); background: #fff; color: inherit; font: inherit; border-radius: 10px; white-space: nowrap; cursor: pointer; }
+.stock-tab { min-height: 42px; padding: 6px 2px; font-size: .95rem; }
+.stock-tab.active, .stock-chip.active { background: #e1f0fa; border-color: #3781c2; font-weight: 700; }
+#main-content .stock-card { padding: 10px; }
+.stock-bar { display: flex; gap: 8px; align-items: center; }
+#main-content .stock-bar input[type=search], #main-content .stock-bar input[type=date] { flex: 1 1 0; min-width: 0; width: auto; margin: 0; min-height: 42px; padding: 6px 10px; }
+.stock-bar .btn { flex: none; width: auto; min-height: 42px; white-space: nowrap; }
+.stock-bar-label, .stock-check { flex: none; display: flex; align-items: center; gap: 5px; font-size: .85rem; white-space: nowrap; }
+.stock-menu { margin-top: 6px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; overflow: hidden; }
+.stock-menu[hidden] { display: none; }
+.stock-menu button, .stock-pick button { display: block; width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-top: 1px solid var(--border, #e2e8f0); background: #fff; color: inherit; font: inherit; text-align: right; cursor: pointer; }
+.stock-menu button:first-child { border-top: 0; }
+.stock-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.stock-chip { min-height: 34px; padding: 4px 9px; font-size: .84rem; }
+.stock-table { width: 100%; border-collapse: collapse; table-layout: fixed; word-break: normal; overflow-wrap: normal; hyphens: none; }
+.stock-table th { padding: 4px; font-size: .78rem; font-weight: 500; text-align: right; color: var(--text-muted, #64748b); }
+.stock-table th:nth-child(2) { width: 24%; }
+.stock-table th:nth-child(3) { width: 24%; }
+.stock-table--gap th:nth-child(n+2) { width: 18%; }
+.stock-table--gap th:last-child { width: 22%; }
+.stock-table td { padding: 6px 4px; border-top: 1px solid var(--border, #e2e8f0); vertical-align: middle; line-height: 1.3; }
+.stock-row { cursor: pointer; }
+.stock-row.is-open { background: #e1f0fa; }
+.stock-detail > td { border-top: 0; padding: 4px 6px 10px; background: #f5fafd; }
+.stock-name { display: block; font-weight: 600; }
+.stock-sub { display: block; margin: 0; font-size: .78rem; color: var(--text-muted, #64748b); }
+.stock-sub bdi { display: inline-block; max-width: 100%; }
+.stock-num { font-size: .9rem; }
+.stock-muted { color: #94a3b8; }
+.stock-in { color: #15803d; }
+.stock-out, .stock-lowtag { color: #b91c1c; }
+.stock-lowtag { display: block; font-size: .75rem; font-weight: 700; }
+.stock-exp { white-space: nowrap; }
+.stock-exp.is-soon { padding: 2px 4px; border-radius: 6px; background: #fde7bd; color: #6b3a00; }
+.stock-exp.is-expired { padding: 2px 4px; border-radius: 6px; background: #fee2e2; color: #991b1b; }
+.stock-lot-list { list-style: none; margin: 4px 0; padding: 0; }
+.stock-lot-list li { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-top: 1px solid var(--border, #e2e8f0); }
+.stock-lot-info { flex: 1; min-width: 0; }
+.stock-lot-code { font-weight: 600; overflow-wrap: anywhere; }
+.stock-lot-list .btn, .stock-actions .btn { width: auto; min-height: 38px; padding: 5px 10px; font-size: .85rem; white-space: nowrap; }
+.stock-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.stock-actions .btn { flex: 1 1 auto; }
+.stock-detail .stock-actions { gap: 4px; }
+.stock-detail .stock-actions .btn { padding: 5px 4px; font-size: .8rem; }
+.stock-table--gap .btn { width: auto; min-height: 34px; padding: 2px 9px; margin-inline-start: 4px; }
+.stock-empty { padding: 14px 4px; }
+.stock-modal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.stock-modal-grid input { min-width: 0; width: 100%; }
+.count-input-wrap input { min-height: 40px; padding: 4px 8px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; font: inherit; }
+.count-lot > span { min-width: 0; }
+.count-lot bdi { overflow-wrap: anywhere; font-weight: 600; }

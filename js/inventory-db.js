@@ -1,4 +1,4 @@
-import { db, ValidationError } from './db.js?v=701';
+import { db, ValidationError } from './db.js?v=702';
 import {
   getRawMaterials,
   getSupplierCategories,
@@ -11,9 +11,9 @@ import {
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=701';
-import { localDateTimeISO, roundDecimal } from './utils.js?v=701';
-import { logAuditEvent } from './audit.js?v=701';
+} from './kitchen-db.js?v=702';
+import { localDateTimeISO, roundDecimal } from './utils.js?v=702';
+import { logAuditEvent } from './audit.js?v=702';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -25,7 +25,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=701');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=702');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
@@ -854,7 +854,7 @@ export { sanitizeStockQty };
  * ירידה מורידה מה-lots לפי התוקף הקרוב (כמו ניפוק); lots שסומנו «נגמר» נסגרים.
  * @returns {{ delta: number, qtyOnHand: number }}
  */
-export async function applyStockCount({ rawMaterialId, countedQty, unit = '', closeLotIds = [] }) {
+export async function applyStockCount({ rawMaterialId, countedQty, unit = '', closeLotIds = [], reason = 'ספירת מלאי' }) {
   const mid = Number(rawMaterialId);
   if (!mid) throw new ValidationError('חומר גלם לא תקין');
   const counted = sanitizeStockQty(countedQty, { allowNegative: false });
@@ -862,7 +862,6 @@ export async function applyStockCount({ rawMaterialId, countedQty, unit = '', cl
   const bal = await getInventoryBalanceForMaterial(mid);
   const current = bal ? Number(bal.qtyOnHand) || 0 : 0;
   const delta = Math.round((counted - current) * 1000) / 1000;
-  const reason = 'ספירת מלאי';
   if (delta !== 0) {
     await adjustInventoryStock({ rawMaterialId: mid, delta, unit, reason });
   }
