@@ -1,17 +1,17 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=712';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=712';
+import { resolvePortionRefs } from './portion-resolve.js?v=713';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=713';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=712';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=712';
-import { logAuditEvent } from './audit.js?v=712';
-import { markMetaDeleted } from './sync/id-map.js?v=712';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=712';
+} from './validators.js?v=713';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=713';
+import { logAuditEvent } from './audit.js?v=713';
+import { markMetaDeleted } from './sync/id-map.js?v=713';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=713';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=712';
+} from './sync/recipe-catalog-repair.js?v=713';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -7758,7 +7758,7 @@ export async function computeWeeklyMaterialNeeds(weekStart) {
     // (old code) overstated every ingredient by a factor of "units per batch"
     // (e.g. a batch yielding 20 cakes made the order text ask for 20× too much flour).
     // recipeScaleRatioForProductCount converts unit-count → batch ratio, same as the
-    // production-record inventory deduction (js/screens/record.js) already does.
+    // production-record inventory deduction (the portion flow) already does.
     const ratio = recipeScaleRatioForProductCount(recipe, recipe.ingredients, item.plannedPortions);
     if (ratio == null) continue; // אין משקל יחידת חלוקה במתכון — לא ניתן לחשב יחס הקפצה
 

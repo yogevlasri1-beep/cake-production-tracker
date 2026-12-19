@@ -8,13 +8,13 @@ import {
   getAllFlowsOverview, getCandidateProductsForFlow, getFlowCleaningTasks, getFlowPreparations, getFlowStepsForFlow,
   getGroupPortionPresets, getLinkedProductsForFlow, idsEqual, moveFlowOrder, repairLocalChecklistDuplicates,
   setFlowProductLinks, setFlowStepOrderForFlow, updateFlow, updateFlowStep, updateGroupPortionPreset,
-} from '../db.js?v=712';
-import { requestAutoBackupNow } from '../backup-service.js?v=712';
-import { closeModal, openActionsMenu, openModal } from '../modal.js?v=712';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=712';
-import { getCurrentUserRole } from '../auth.js?v=712';
-import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=712';
-import { bindFlowChecklistsManage, flowChecklistsManageHTML } from './flow-checklists.js?v=712';
+} from '../db.js?v=713';
+import { requestAutoBackupNow } from '../backup-service.js?v=713';
+import { closeModal, openActionsMenu, openModal } from '../modal.js?v=713';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=713';
+import { getCurrentUserRole } from '../auth.js?v=713';
+import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=713';
+import { bindFlowChecklistsManage, flowChecklistsManageHTML } from './flow-checklists.js?v=713';
 
 /* ───────── מסגרת משותפת ───────── */
 

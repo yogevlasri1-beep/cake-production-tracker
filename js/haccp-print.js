@@ -1,4 +1,4 @@
-import { escapeHtml, formatDateHebrew, localDateTimeISO } from './utils.js?v=712';
+import { escapeHtml, formatDateHebrew, localDateTimeISO } from './utils.js?v=713';
 import {
   HACCP_PLAN_STATUSES,
   haccpRoleLabel,
@@ -33,9 +33,9 @@ import {
   getHaccpVerificationProcs,
   getHaccpDocuments,
   getHaccpPrpControls,
-} from './haccp-db.js?v=712';
-import { getCategoryGroups } from './db.js?v=712';
-import { APP_VERSION } from './version.js?v=712';
+} from './haccp-db.js?v=713';
+import { getCategoryGroups } from './db.js?v=713';
+import { APP_VERSION } from './version.js?v=713';
 
 const HACCP_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
