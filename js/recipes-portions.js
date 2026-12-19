@@ -1,63 +1,24 @@
-import { compareProductsByCatalog } from './catalog-order.js?v=704';
+import { compareProductsByCatalog } from './catalog-order.js?v=705';
 import {
   getPortionPresetsCatalog, updatePortionPresetLink, setPortionPresetCatalogOrder,
   PORTION_LINK_PRODUCT, PORTION_LINK_CATEGORY, PORTION_LINK_GROUP,
-} from './db.js?v=704';
+} from './db.js?v=705';
 import {
   formatRecipeQuantity, syncAllRecipePortionPresets, getRecipesCatalogLayout,
-} from './kitchen-db.js?v=704';
-import { defaultColorForIndex } from './chart.js?v=704';
-import { escapeHtml, showToast } from './utils.js?v=704';
-import { openModal, closeModal } from './modal.js?v=704';
+} from './kitchen-db.js?v=705';
+import { escapeHtml, showToast } from './utils.js?v=705';
+import { openModal, closeModal } from './modal.js?v=705';
 
 function wirePortionIngredientsButtons(root, { onSaved } = {}) {
-  import('../portion-ingredients.js?v=704').then(({ bindPortionIngredientsButtons }) => {
+  import('./portion-ingredients.js?v=705').then(({ bindPortionIngredientsButtons }) => {
     bindPortionIngredientsButtons(root, { onSaved });
   }).catch((err) => {
     console.warn('portion-ingredients load failed', err);
   });
 }
 
-const PORTION_SECTIONS_KEY = 'yitzurPortionSectionsOpen';
-const PORTION_RECIPE_GROUPS_KEY = 'yitzurPortionRecipeGroupsOpen';
-
-function getPortionSectionsOpen() {
-  try {
-    const raw = JSON.parse(sessionStorage.getItem(PORTION_SECTIONS_KEY) || '{}');
-    return {
-      recipe: raw.recipe !== false,
-      flow: raw.flow !== false,
-    };
-  } catch {
-    return { recipe: true, flow: true };
-  }
-}
-
-function setPortionSectionOpen(id, open) {
-  const state = getPortionSectionsOpen();
-  state[id] = open;
-  sessionStorage.setItem(PORTION_SECTIONS_KEY, JSON.stringify(state));
-}
-
-function getPortionRecipeGroupsOpen(defaultIds = []) {
-  const raw = sessionStorage.getItem(PORTION_RECIPE_GROUPS_KEY);
-  if (raw == null) return new Set(defaultIds.map(Number).filter(Boolean));
-  try {
-    const parsed = JSON.parse(raw);
-    return new Set((Array.isArray(parsed) ? parsed : []).map(Number).filter(Boolean));
-  } catch {
-    return new Set(defaultIds.map(Number).filter(Boolean));
-  }
-}
-
-function setPortionRecipeGroupsOpen(ids) {
-  sessionStorage.setItem(PORTION_RECIPE_GROUPS_KEY, JSON.stringify([...ids]));
-}
-
-function categoryChipStyle(color) {
-  const c = color || '#2563eb';
-  return `background:${c}22;border-color:${c};color:${c}`;
-}
+const PORTION_SOURCE_KEY = 'yitzurPortionSource';
+const PORTION_SEARCH_KEY = 'yitzurPortionSearch';
 
 function portionPresetLabel(p) {
   const extra = p.extra ? ` · ${p.extra}` : '';
@@ -323,325 +284,160 @@ function indexPortionsByRecipeId(portions) {
   return map;
 }
 
-function renderPortionRow(portion, { showOrder = false, index = 0, total = 1, additionCount = 0 } = {}) {
-  const scopeBadge = portion.hasCustomLinks
-    ? '<span class="machine-assignment-scope">שיוך מותאם</span>'
-    : '<span class="machine-assignment-scope portion-scope-default">ברירת מחדל</span>';
-  const metaLine = portion.sourceKind === 'recipe'
-    ? escapeHtml(portion.recipeName || portion.sourceLabel)
-    : portion.sourceKind === 'material'
-      ? escapeHtml(portion.materialName || portion.sourceLabel)
-      : escapeHtml(portion.homeGroupName || portion.sourceLabel);
-  const additionBadge = additionCount > 0
-    ? `<span class="recipe-sub-badge">${additionCount === 1 ? 'כולל תוספת' : `כולל ${additionCount} תוספות`}</span> `
-    : '';
-  const orderHtml = showOrder
-    ? `<div class="portion-order-actions">
-        <button type="button" class="btn btn-secondary btn-sm portion-move-up" data-id="${portion.id}" title="העלה"${index === 0 ? ' disabled' : ''}>↑</button>
-        <button type="button" class="btn btn-secondary btn-sm portion-move-down" data-id="${portion.id}" title="הורד"${index >= total - 1 ? ' disabled' : ''}>↓</button>
-      </div>`
-    : '';
-  return `
-    <div class="portion-catalog-row list-item" data-portion-id="${portion.id}">
-      ${orderHtml}
-      <div class="list-item-info">
-        <div class="list-item-name">${additionBadge}🍽 ${escapeHtml(portionPresetLabel(portion))}</div>
-        <div class="list-item-meta">${metaLine}${portion.weight != null ? ` · ${portion.weight} ק"ג` : ''}${portion.extra ? ` · ${escapeHtml(portion.extra)}` : ''}</div>
-        <div class="list-item-meta portion-link-line">
-          ${scopeBadge}
-          <strong>${escapeHtml(portion.linkLabel)}</strong>
-          ${portion.linkPath ? `<span class="form-hint"> · ${escapeHtml(portion.linkPath)}</span>` : ''}
-        </div>
-      </div>
-      <div class="list-item-actions">
-        ${portion.sourceKind === 'recipe' ? `
-        <button type="button" class="btn btn-secondary btn-sm portion-ingredients-btn" data-id="${portion.id}"
-          title="רכיבי מתכון">📋</button>` : ''}
-        <button type="button" class="btn btn-secondary btn-sm portion-edit-link" data-id="${portion.id}" title="שיוך">🔗</button>
-      </div>
-    </div>`;
+/**
+ * שארית של מתכון שנמחק: מנה בלי מתכון ובלי משקל אמיתי.
+ * רק לא מציגים אותה — הרשומה עצמה לא נמחקת.
+ */
+export function isLeftoverPortion(p) {
+  if (p.sourceRecipeId) return !p.recipeName;
+  return p.sourceKind === 'manual' && Number(p.weight) <= 0.001 && /ללא משקל/.test(p.extra || '');
 }
 
-function renderSubRecipeIngredientsTable(ingredients) {
-  if (!ingredients?.length) {
-    return '<p class="form-hint portion-empty">אין חומרי גלם — ערוך את התוספת לאחר ההכנה במסך מתכונים</p>';
-  }
-  return `
-    <div class="recipe-sheet-table-wrap portion-sub-recipe-table-wrap">
-      <table class="recipe-sheet-table">
-        <thead>
-          <tr>
-            <th scope="col" class="col-num">#</th>
-            <th scope="col" class="col-name">חומר גלם</th>
-            <th scope="col" class="col-qty">כמות</th>
-            <th scope="col" class="col-unit">יחידה</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${ingredients.map((ing, i) => `
-          <tr>
-            <td class="col-num">${i + 1}</td>
-            <td class="col-name">${escapeHtml(ing.name)}</td>
-            <td class="col-qty"><span class="recipe-qty-value">${formatRecipeQuantity(ing.quantity)}</span></td>
-            <td class="col-unit">${escapeHtml(ing.unit)}</td>
-          </tr>`).join('')}
-        </tbody>
-      </table>
-    </div>`;
+function portionWeightText(p) {
+  const kg = Number(p.weight);
+  return kg > 0.001 ? `${formatRecipeQuantity(Math.round(kg * 10) / 10 || kg)} ק״ג` : '—';
 }
 
-function renderSubRecipePortionCard(portion, recipe) {
-  const scopeBadge = portion.hasCustomLinks
-    ? '<span class="machine-assignment-scope">שיוך מותאם</span>'
-    : '<span class="machine-assignment-scope portion-scope-default">ברירת מחדל</span>';
-  const parentLine = portion.parentRecipeName
-    ? `מתכון ראשי: ${portion.parentRecipeName}`
-    : (portion.recipeName || portion.sourceLabel);
-  const ingredients = recipe?.ingredients || [];
+function portionSubText(p, additionCount) {
+  if (p.sourceKind === 'recipe') return additionCount ? (additionCount === 1 ? 'כולל תוספת' : `כולל ${additionCount} תוספות`) : '';
+  return [p.sourceKind === 'material' ? 'חומר גלם' : p.homeGroupName, p.extra].filter(Boolean).join(' · ');
+}
+
+/** סדר המנות ממתכונים — כמו בעמדת המתכונים. מתכון בלי קטגוריה פעילה בסוף */
+function recipePortionGroups(layout, portionByRecipeId) {
+  const used = new Set();
+  const groups = (layout.groups || []).flatMap((g) => g.categories || []).map((cat) => ({
+    name: cat.name,
+    rows: (cat.recipes || []).filter((r) => portionByRecipeId.has(Number(r.id))).map((r) => {
+      used.add(Number(r.id));
+      return { p: portionByRecipeId.get(Number(r.id)), additions: (r.subRecipes || []).length };
+    }),
+  }));
+  const rest = [...portionByRecipeId].filter(([id]) => !used.has(id)).map(([, p]) => ({ p, additions: 0 }));
+  return [...groups, { name: 'ללא קטגוריה', rows: rest }].filter((g) => g.rows.length);
+}
+
+export function portionTableHTML(groups, { openId = null, canOrder = false } = {}) {
+  const total = groups.reduce((n, g) => n + g.rows.length, 0);
+  let i = -1;
   return `
-    <article class="portion-sub-recipe-card" data-portion-id="${portion.id}">
-      <div class="portion-sub-recipe-card-header">
-        <div class="portion-sub-recipe-card-title-block">
-          <h3 class="portion-sub-recipe-card-title">
-            <span class="recipe-sub-badge">תוספת לאחר הכנה</span>
-            ${escapeHtml(portionPresetLabel(portion))}
-          </h3>
-          <p class="list-item-meta">${escapeHtml(parentLine)}</p>
-          <div class="list-item-meta portion-link-line">
-            ${scopeBadge}
-            <strong>${escapeHtml(portion.linkLabel)}</strong>
-            ${portion.linkPath ? `<span class="form-hint"> · ${escapeHtml(portion.linkPath)}</span>` : ''}
+    <table class="stock-table edit-table portion-table">
+      <thead><tr><th>מנה</th><th class="portion-col-kg">משקל</th><th class="portion-col-open"></th></tr></thead>
+      <tbody>${groups.map((g) => `
+        ${groups.length > 1 ? `<tr class="recipe-cat-row"><td colspan="3">${escapeHtml(g.name)}</td></tr>` : ''}
+        ${g.rows.map(({ p, additions }) => {
+    i += 1;
+    const open = p.id === openId;
+    const sub = portionSubText(p, additions);
+    return `
+        <tr class="stock-row${open ? ' is-open' : ''}" data-portion-id="${p.id}">
+          <td><button type="button" class="edit-open" aria-expanded="${open}"><span class="stock-name">${escapeHtml(p.name || portionPresetLabel(p))}</span>${sub ? `<span class="stock-sub">${escapeHtml(sub)}</span>` : ''}</button></td>
+          <td class="stock-num">${portionWeightText(p)}</td>
+          <td class="portion-col-open" aria-hidden="true">${open ? '▾' : '◂'}</td>
+        </tr>
+        ${open ? `
+        <tr class="stock-detail"><td colspan="3">
+          <span class="stock-sub">${p.hasCustomLinks ? 'שיוך מותאם' : 'שיוך רגיל'}</span>
+          <strong>${escapeHtml(p.linkLabel)}</strong>
+          <div class="stock-actions">
+            <button type="button" class="btn btn-secondary portion-edit-link" data-id="${p.id}">🔗 שינוי שיוך</button>
+            ${p.sourceKind === 'recipe' ? `<button type="button" class="btn btn-secondary portion-ingredients-btn" data-id="${p.id}">📋 רכיבים</button>` : ''}
+            ${canOrder ? `
+            <button type="button" class="btn btn-secondary portion-move" data-dir="-1" aria-label="העלאה ברשימה"${i === 0 ? ' disabled' : ''}>↑</button>
+            <button type="button" class="btn btn-secondary portion-move" data-dir="1" aria-label="הורדה ברשימה"${i === total - 1 ? ' disabled' : ''}>↓</button>` : ''}
           </div>
-        </div>
-        <div class="list-item-actions portion-sub-recipe-card-actions">
-          <button type="button" class="btn btn-secondary btn-sm portion-ingredients-btn" data-id="${portion.id}"
-            title="רכיבי מתכון">📋</button>
-          <button type="button" class="btn btn-secondary btn-sm portion-edit-link" data-id="${portion.id}" title="שיוך">🔗</button>
-        </div>
-      </div>
-      ${renderSubRecipeIngredientsTable(ingredients)}
-    </article>`;
+        </td></tr>` : ''}`;
+  }).join('')}`).join('')}</tbody>
+    </table>`;
 }
 
-function renderRecipeBlock(recipe, portionByRecipeId, usedIds) {
-  const parts = [];
-  const mainPortion = portionByRecipeId.get(Number(recipe.id));
-  if (mainPortion) {
-    usedIds.add(Number(mainPortion.sourceRecipeId));
-    const additionCount = (recipe.subRecipes || []).length;
-    parts.push(`
-      <div class="portion-recipe-block">
-        ${renderPortionRow(mainPortion, { additionCount })}
-      </div>`);
-  }
-  // תוספות לאחר הכנה נכללות במנת המתכון הראשי — לא מוצגות כמנות נפרדות
-  return parts.join('');
-}
-
-function countPortionsInCategory(cat, portionByRecipeId) {
-  let n = 0;
-  for (const recipe of cat.recipes || []) {
-    if (portionByRecipeId.has(Number(recipe.id))) n += 1;
-  }
-  return n;
-}
-
-function renderPortionCategoryCard(cat, catIndex, portionByRecipeId, usedIds) {
-  const count = countPortionsInCategory(cat, portionByRecipeId);
-  if (!count) return '';
-  const color = defaultColorForIndex(cat.id);
-  const body = (cat.recipes || []).map((recipe) =>
-    renderRecipeBlock(recipe, portionByRecipeId, usedIds)).join('');
-  return `
-    <div class="card portion-recipe-category-card" data-portion-recipe-cat="${cat.id}">
-      <div class="portion-recipe-category-header">
-        <span class="category-chip cat-chip" style="${categoryChipStyle(color)}">${escapeHtml(cat.name)}</span>
-        <span class="category-summary">${count} מנות</span>
-        <span class="portion-recipe-category-order" aria-hidden="true">${catIndex + 1}</span>
-      </div>
-      <div class="portion-recipe-category-body">
-        ${body}
-      </div>
-    </div>`;
-}
-
-function renderPortionRecipeGroupCard(group, groupIndex, portionByRecipeId, usedIds, openGroups) {
-  const catsHtml = (group.categories || []).map((cat, i) =>
-    renderPortionCategoryCard(cat, i, portionByRecipeId, usedIds)).join('');
-  if (!catsHtml.trim()) return '';
-  const total = (group.categories || []).reduce(
-    (s, c) => s + countPortionsInCategory(c, portionByRecipeId),
-    0,
-  );
-  const isExpanded = openGroups.has(group.id);
-  const color = defaultColorForIndex(group.id);
-  return `
-    <div class="card category-group-card portion-recipe-group-card${isExpanded ? ' is-expanded' : ''}" data-portion-recipe-group="${group.id}">
-      <div class="section-header category-group-header">
-        <button type="button" class="category-toggle category-group-toggle portion-recipe-group-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}">
-          <span class="category-chevron" aria-hidden="true"></span>
-          <span class="category-group-chip" style="${categoryChipStyle(color)}">📂 ${escapeHtml(group.name)}</span>
-          <span class="category-summary">${group.categories.length} קטגוריות · ${total} מנות</span>
-        </button>
-        <span class="portion-recipe-category-order" aria-hidden="true">${groupIndex + 1}</span>
-      </div>
-      <div class="category-group-body">
-        <div class="portion-recipe-category-list">
-          ${catsHtml}
-        </div>
-      </div>
-    </div>`;
-}
-
-function renderOrphanRecipePortions(orphanPortions) {
-  // תוספות לאחר הכנה אינן מנות נפרדות — מתעלמים אם נשארו רשומות ישנות
-  const main = orphanPortions.filter((p) => !p.isSubRecipe);
-  if (!main.length) return '';
-  return `
-    <div class="card portion-recipe-category-card portion-recipe-orphans">
-      <div class="portion-recipe-category-header">
-        <span class="category-chip cat-chip" style="${categoryChipStyle('#94a3b8')}">אחר</span>
-        <span class="category-summary">${main.length} מנות ללא קטגוריה פעילה</span>
-      </div>
-      <div class="portion-recipe-category-body">
-        ${main.map((p) => renderPortionRow(p)).join('')}
-      </div>
-    </div>`;
-}
-
-function renderRecipePortionSection(layout, portionByRecipeId, open, openGroups) {
-  const usedIds = new Set();
-  const groupsHtml = (layout.groups || []).map((g, i) =>
-    renderPortionRecipeGroupCard(g, i, portionByRecipeId, usedIds, openGroups)).join('');
-  const orphans = [...portionByRecipeId.entries()]
-    .filter(([rid]) => !usedIds.has(rid))
-    .map(([, p]) => p);
-  const totalCount = [...portionByRecipeId.values()].filter((p) => !p.isSubRecipe).length;
-  const body = `
-    <div class="portion-recipe-catalog">
-      <p class="form-hint portion-recipe-order-hint">הסדר והקטגוריות זהים למסך המתכונים — לשינוי סדר ערוך במתכונים. מתכון עם תוספת לאחר הכנה נספר כמנה אחת.</p>
-      <div class="category-group-list portion-recipe-group-list">
-        ${groupsHtml || '<p class="form-hint portion-empty">אין מנות ממתכונים</p>'}
-        ${renderOrphanRecipePortions(orphans)}
-      </div>
-    </div>`;
-  return `
-    <section class="card backup-section portion-source-section portion-source-section--recipe${open ? '' : ' is-collapsed'}" data-portion-section="recipe">
-      <button type="button" class="backup-section-header" aria-expanded="${open}">
-        <span class="backup-section-title">📖 מנות ממתכונים <span class="portion-section-count">(${totalCount})</span></span>
-      </button>
-      <div class="backup-section-body">
-        ${body}
-      </div>
-    </section>`;
-}
-
-function renderPortionSection(id, title, sectionPortions, open) {
-  const body = sectionPortions.length
-    ? `<div class="portion-catalog-list" data-portion-list="flow">${sectionPortions.map((p, i) =>
-      renderPortionRow(p, { showOrder: true, index: i, total: sectionPortions.length })).join('')}</div>`
-    : '<p class="form-hint portion-empty">אין מנות בקטגוריה זו</p>';
-  return `
-    <section class="card backup-section portion-source-section portion-source-section--flow${open ? '' : ' is-collapsed'}" data-portion-section="${id}">
-      <button type="button" class="backup-section-header" aria-expanded="${open}">
-        <span class="backup-section-title">${title} <span class="portion-section-count">(${sectionPortions.length})</span></span>
-      </button>
-      <div class="backup-section-body">
-        ${body}
-      </div>
-    </section>`;
-}
-
-function bindPortionSectionToggles(container) {
-  container.querySelectorAll('[data-portion-section] .backup-section-header').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const section = btn.closest('[data-portion-section]');
-      const id = section?.dataset.portionSection;
-      if (!id) return;
-      const opening = section.classList.contains('is-collapsed');
-      section.classList.toggle('is-collapsed', !opening);
-      btn.setAttribute('aria-expanded', String(opening));
-      setPortionSectionOpen(id, opening);
-    });
-  });
-}
-
-function bindPortionRecipeGroupToggles(container) {
-  const openGroups = getPortionRecipeGroupsOpen();
-  container.querySelectorAll('.portion-recipe-group-toggle').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const card = btn.closest('[data-portion-recipe-group]');
-      const id = Number(card?.dataset.portionRecipeGroup);
-      if (!id) return;
-      const opening = !card.classList.contains('is-expanded');
-      card.classList.toggle('is-expanded', opening);
-      btn.setAttribute('aria-expanded', String(opening));
-      if (opening) openGroups.add(id);
-      else openGroups.delete(id);
-      setPortionRecipeGroupsOpen(openGroups);
-    });
-  });
-}
-
-export async function renderRecipesPortions(container, { productCatalog }) {
-  const rerender = () => renderRecipesPortions(container, { productCatalog });
+export async function renderRecipesPortions(container, { productCatalog, openId = null, keepScroll = false }) {
   try {
     await syncAllRecipePortionPresets();
   } catch (err) {
     console.warn('syncAllRecipePortionPresets failed', err);
   }
 
-  const [portions, layout] = await Promise.all([
-    getPortionPresetsCatalog(),
-    getRecipesCatalogLayout(),
-  ]);
-
-  const recipePortions = portions.filter((p) => p.sourceKind === 'recipe');
+  const [catalog, layout] = await Promise.all([getPortionPresetsCatalog(), getRecipesCatalogLayout()]);
+  const portions = catalog.filter((p) => !isLeftoverPortion(p) && !p.isSubRecipe);
+  const portionByRecipeId = indexPortionsByRecipeId(portions.filter((p) => p.sourceKind === 'recipe'));
   const flowPortions = portions.filter((p) => p.sourceKind !== 'recipe');
-  const portionByRecipeId = indexPortionsByRecipeId(recipePortions.filter((p) => !p.isSubRecipe));
-  const sectionsOpen = getPortionSectionsOpen();
-  const openGroups = getPortionRecipeGroupsOpen((layout.groups || []).map((g) => g.id));
+  const recipeGroups = recipePortionGroups(layout, portionByRecipeId);
+  let source = sessionStorage.getItem(PORTION_SOURCE_KEY) === 'flow' ? 'flow' : 'recipe';
+  let open = openId;
+  const top = keepScroll ? container.scrollTop : 0;
 
   container.innerHTML = `
-    <div class="card portion-station-intro">
-      <div class="card-title">מנות לייצור</div>
-      <p class="form-hint" style="margin:0">מנות ממתכונים מסודרות כמו בקטלוג המתכונים (קבוצה → קטגוריה → מתכון). מתכון עם תוספת לאחר הכנה = מנה אחת (משקל משולב). מנות מתזרים נשארות נפרדות.</p>
-    </div>
-    ${renderRecipePortionSection(layout, portionByRecipeId, sectionsOpen.recipe, openGroups)}
-    ${renderPortionSection('flow', '🔄 מנות מתזרים', flowPortions, sectionsOpen.flow)}`;
+    <div class="card stock-card">
+      <div class="stock-bar"><input type="search" id="portion-search" placeholder="חיפוש מנה" value="${escapeHtml(sessionStorage.getItem(PORTION_SEARCH_KEY) || '')}" autocomplete="off"></div>
+      <div class="stock-chips" id="portion-sources"></div>
+      <div id="portion-table-host"></div>
+    </div>`;
+  const host = container.querySelector('#portion-table-host');
+  const chips = container.querySelector('#portion-sources');
+  const search = container.querySelector('#portion-search');
+  const rerender = () => renderRecipesPortions(container, { productCatalog, openId: open, keepScroll: true });
 
-  const movePortion = async (id, direction) => {
-    const ids = flowPortions.map((p) => p.id);
-    const idx = ids.indexOf(Number(id));
-    if (idx < 0) return;
-    const swap = idx + direction;
-    if (swap < 0 || swap >= ids.length) return;
-    [ids[idx], ids[swap]] = [ids[swap], ids[idx]];
-    const recipeIds = [...portionByRecipeId.values()].map((p) => p.id);
-    try {
-      await setPortionPresetCatalogOrder([...recipeIds, ...ids]);
-      showToast('סדר עודכן ✓');
-      rerender();
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
+  const draw = () => {
+    const q = search.value.trim().toLowerCase();
+    const all = { recipe: recipeGroups, flow: flowPortions.length ? [{ name: '', rows: flowPortions.map((p) => ({ p, additions: 0 })) }] : [] };
+    // חיפוש עובר גם על המנות ממתכונים וגם על המנות מתזרים
+    const groups = q
+      ? [...all.recipe, ...all.flow.map((g) => ({ ...g, name: 'מתזרים' }))]
+        .map((g) => ({ ...g, rows: g.rows.filter(({ p }) => portionPresetLabel(p).toLowerCase().includes(q)) })).filter((g) => g.rows.length)
+      : all[source];
+    chips.innerHTML = [['recipe', 'ממתכונים', portionByRecipeId.size], ['flow', 'מתזרים', flowPortions.length]]
+      .map(([id, label, n]) => `<button type="button" class="stock-chip${!q && id === source ? ' active' : ''}" data-source="${id}">${label} ${n}</button>`).join('');
+    host.innerHTML = groups.length
+      ? portionTableHTML(groups, { openId: open, canOrder: !q && source === 'flow' })
+      : `<p class="stock-empty">${q ? 'לא נמצאו מנות לחיפוש הזה' : 'אין מנות'}</p>`;
+    wirePortionIngredientsButtons(host, { onSaved: rerender });
   };
 
-  bindPortionSectionToggles(container);
-  bindPortionRecipeGroupToggles(container);
-
-  container.querySelectorAll('.portion-move-up').forEach((btn) => {
-    btn.addEventListener('click', () => movePortion(Number(btn.dataset.id), -1));
+  search.addEventListener('input', () => {
+    sessionStorage.setItem(PORTION_SEARCH_KEY, search.value);
+    draw();
   });
-  container.querySelectorAll('.portion-move-down').forEach((btn) => {
-    btn.addEventListener('click', () => movePortion(Number(btn.dataset.id), 1));
+  chips.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-source]');
+    if (!btn) return;
+    source = btn.dataset.source;
+    sessionStorage.setItem(PORTION_SOURCE_KEY, source);
+    search.value = '';
+    sessionStorage.removeItem(PORTION_SEARCH_KEY);
+    open = null;
+    draw();
   });
-  container.querySelectorAll('.portion-edit-link').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const portion = portions.find((p) => p.id === Number(btn.dataset.id));
+  host.addEventListener('click', async (e) => {
+    const link = e.target.closest('.portion-edit-link');
+    if (link) {
+      const portion = portions.find((p) => p.id === Number(link.dataset.id));
       if (portion) openPortionLinkForm({ portion, productCatalog, onSaved: rerender });
-    });
+      return;
+    }
+    const move = e.target.closest('.portion-move');
+    if (move) {
+      const ids = flowPortions.map((p) => p.id);
+      const from = ids.indexOf(open);
+      const to = from + Number(move.dataset.dir);
+      if (from < 0 || to < 0 || to >= ids.length) return;
+      [ids[from], ids[to]] = [ids[to], ids[from]];
+      host.querySelectorAll('.portion-move').forEach((b) => { b.disabled = true; });
+      try {
+        await setPortionPresetCatalogOrder([...[...portionByRecipeId.values()].map((p) => p.id), ...ids]);
+        showToast('סדר עודכן ✓');
+        rerender();
+      } catch (err) {
+        showToast(err.message || 'שגיאה');
+      }
+      return;
+    }
+    const row = e.target.closest('.stock-row');
+    if (!row) return;
+    const id = Number(row.dataset.portionId);
+    open = open === id ? null : id;
+    draw();
   });
-
-  wirePortionIngredientsButtons(container, { onSaved: rerender });
+  draw();
+  container.scrollTop = top;
 }

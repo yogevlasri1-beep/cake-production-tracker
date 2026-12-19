@@ -1,4 +1,4 @@
-import { compareRecipesByCatalog } from '../catalog-order.js?v=704';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=705';
 import {
   getRecipeGroups, getRecipeSubCategories, getRecipes, getRecipe, getRecipesCatalogLayout,
   addRecipeGroup, addRecipeSubCategory, updateRecipeGroup, updateRecipeSubCategory,
@@ -39,21 +39,21 @@ import {
   getMaterialProcessedPricePerKg,
   getMachineSettingsForRecipe,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=704';
-import { getProducts, getProductsCatalogLayout } from '../db.js?v=704';
-import { parseRecipesFromDocxFile } from '../recipe-import.js?v=704';
-import { renderRecipesMachines } from '../recipes-machines.js?v=704';
-import { renderRecipesPortions } from '../recipes-portions.js?v=704';
-import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=704';
-import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=704';
-import { escapeHtml, showToast, formatMoney } from '../utils.js?v=704';
-import { openModal, closeModal } from '../modal.js?v=704';
-import { getCurrentUserRole } from '../auth.js?v=704';
-import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=704';
+} from '../kitchen-db.js?v=705';
+import { getProducts, getProductsCatalogLayout } from '../db.js?v=705';
+import { parseRecipesFromDocxFile } from '../recipe-import.js?v=705';
+import { renderRecipesMachines } from '../recipes-machines.js?v=705';
+import { renderRecipesPortions } from '../recipes-portions.js?v=705';
+import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=705';
+import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=705';
+import { escapeHtml, showToast, formatMoney } from '../utils.js?v=705';
+import { openModal, closeModal } from '../modal.js?v=705';
+import { getCurrentUserRole } from '../auth.js?v=705';
+import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=705';
 import {
   bindRecipeDragLists, bindCategoryDragList, bindCategoryGroupDragList,
-} from '../product-drag.js?v=704';
-import { defaultColorForIndex } from '../chart.js?v=704';
+} from '../product-drag.js?v=705';
+import { defaultColorForIndex } from '../chart.js?v=705';
 
 const EXPANDED_RECIPE_GROUPS_KEY = 'yitzurExpandedRecipeGroups';
 const EXPANDED_RECIPE_CATS_KEY = 'yitzurExpandedRecipeCategories';
@@ -124,7 +124,8 @@ function filterRecipeLayout(layout, query) {
     categories: g.categories
       .map((cat) => ({
         ...cat,
-        recipes: cat.recipes.filter((r) => r.name.toLowerCase().includes(q)),
+        recipes: cat.recipes.filter((r) => r.name.toLowerCase().includes(q)
+          || (layout.stats?.get(Number(r.id))?.names || []).some((n) => n.includes(q))),
       }))
       .filter((cat) => cat.recipes.length > 0),
   })).filter((g) => g.categories.length > 0);
@@ -159,9 +160,9 @@ function updateRecipeSelectionBar(container) {
   const bar = container.querySelector('#recipe-selection-bar');
   if (!bar) return;
   const count = selectedRecipeIds.size;
-  bar.hidden = count === 0;
+  bar.hidden = recipeListMode !== 'select' || count === 0;
   const label = bar.querySelector('.recipe-selection-count');
-  if (label) label.textContent = `${count} נבחרו`;
+  if (label) label.textContent = count === 1 ? 'מתכון אחד' : `${count} מתכונים`;
 }
 
 /** מתכונים שדרך ההכנה שלהם מגיעה מתזרים חומר — לסימון «📝 הכנה» ברשימה */
@@ -170,26 +171,11 @@ let flowPrepRecipeIds = new Set();
 /** דרך ההכנה העדכנית: מהתזרים כשהוא המקור. אם הקריאה נכשלת — מה ששמור במתכון */
 async function withFlowPrep(recipes) {
   try {
-    return await (await import('../process-materials.js?v=704')).withFlowPrep(recipes);
+    return await (await import('../process-materials.js?v=705')).withFlowPrep(recipes);
   } catch (err) {
     console.warn('קריאת דרך ההכנה מהתזרים נכשלה', err);
     return recipes;
   }
-}
-
-function recipeListMetaText(r) {
-  const additionCount = Array.isArray(r.subRecipes) ? r.subRecipes.length : 0;
-  let meta = r.parentRecipeId ? 'תוספת לאחר הכנה' : 'מנה אחת';
-  if (!r.parentRecipeId && additionCount > 0) {
-    meta += additionCount === 1 ? ' · יש תוספת' : ` · יש ${additionCount} תוספות`;
-  }
-  if (r.portionWeightGrams) {
-    meta += ` · חלוקה: ${formatSubdivisionWeight(r.portionWeightGrams)}`;
-  }
-  if (String(r.notes || '').trim() || r.prepSteps?.length || flowPrepRecipeIds.has(Number(r.id))) {
-    meta += ' · 📝 הכנה';
-  }
-  return meta;
 }
 
 function recipeNotesFieldHTML(notes = '') {
@@ -201,38 +187,16 @@ function recipeNotesFieldHTML(notes = '') {
       </div>`;
 }
 
-function renderRecipeItem(r, index, mode = 'edit') {
-  if (mode === 'browse') {
-    return `
-    <div class="recipe-parent-block">
-    <div class="list-item recipe-list-item recipe-row-open recipe-row-browse" data-recipe-id="${r.id}" role="button" tabindex="0">
-      <div class="list-item-info">
-        <div class="list-item-name">${escapeHtml(r.name)}</div>
-        <div class="list-item-meta">${recipeListMetaText(r)}</div>
-      </div>
-      <span class="recipe-browse-chevron" aria-hidden="true">‹</span>
-    </div>
-    </div>`;
-  }
-  const checked = selectedRecipeIds.has(r.id) ? 'checked' : '';
+/** שורה במצב «סדר» — רק גרירה. שאר הפעולות בטבלה */
+function renderRecipeItem(r, index) {
   return `
     <div class="recipe-parent-block">
-    <div class="list-item recipe-list-item recipe-row-open" data-recipe-id="${r.id}" role="button" tabindex="0">
-      <label class="recipe-select-wrap" title="בחר">
-        <input type="checkbox" class="recipe-select-cb" data-id="${r.id}" ${checked}>
-      </label>
+    <div class="list-item recipe-list-item" data-recipe-id="${r.id}">
       <div class="product-order-col">
         <span class="recipe-order-num product-order-num" aria-label="מיקום ${index + 1}">${index + 1}</span>
         <span class="recipe-drag-handle product-drag-handle" role="button" tabindex="0" aria-label="גרור לשינוי סדר">⠿</span>
       </div>
-      <div class="list-item-info">
-        <div class="list-item-name">${escapeHtml(r.name)}</div>
-        <div class="list-item-meta">${recipeListMetaText(r)}</div>
-      </div>
-      <div class="list-item-actions">
-        <button type="button" class="btn btn-secondary btn-sm add-sub-recipe" data-id="${r.id}" title="הוסף תוספת לאחר הכנה">+ תוספת</button>
-        <button type="button" class="btn btn-danger btn-sm delete-recipe" data-id="${r.id}">🗑</button>
-      </div>
+      <div class="list-item-info"><div class="list-item-name">${escapeHtml(r.name)}</div></div>
     </div>
     </div>`;
 }
@@ -287,15 +251,11 @@ function ensureRecipeCatalogExpanded(layout) {
   if (expandedRecipeCategories.size) saveExpandedRecipeCategories();
 }
 
-function renderRecipeSubCategoryCard(cat, catIndex, mode = 'edit') {
+function renderRecipeSubCategoryCard(cat, catIndex) {
   const isExpanded = expandedRecipeCategories.has(recipeExpandKey(cat.id));
   const color = defaultColorForIndex(cat.id);
-  const browseClass = mode === 'browse' ? ' category-card--browse' : '';
-  const hint = mode === 'browse'
-    ? 'לחץ על מתכון לצפייה מלאה'
-    : 'לחץ על מתכון לצפייה · סמן ☑ להעברה · גרור ⠿ לשינוי סדר';
   return `
-    <div class="card category-card${browseClass}${isExpanded ? ' is-expanded' : ''}" data-category-id="${cat.id}">
+    <div class="card category-card${isExpanded ? ' is-expanded' : ''}" data-category-id="${cat.id}">
       <div class="section-header category-card-header">
         <div class="category-header-start">
           <div class="category-order-col">
@@ -314,32 +274,22 @@ function renderRecipeSubCategoryCard(cat, catIndex, mode = 'edit') {
         </div>
       </div>
       <div class="category-products-area">
-        <div class="category-products-toolbar">
-          <span class="category-products-label">מתכונים (${cat.recipes.length})</span>
-          ${mode === 'edit' ? `<button type="button" class="btn btn-primary btn-sm add-recipe" data-cat="${cat.id}">+ מתכון</button>` : ''}
-        </div>
         ${cat.recipes.length === 0
-    ? (mode === 'browse'
-      ? '<p class="category-products-empty">אין מתכונים בקטגוריה זו</p>'
-      : '<p class="category-products-empty">אין מתכונים — הוסף או ייבא מ-Word</p>')
-    : `<p class="product-drag-hint">${hint}</p>
-           <div class="recipe-list" data-sub-id="${cat.id}">
-             ${cat.recipes.map((r, i) => renderRecipeItem(r, i, mode)).join('')}
+    ? '<p class="category-products-empty">אין מתכונים בקטגוריה זו</p>'
+    : `<div class="recipe-list" data-sub-id="${cat.id}">
+             ${cat.recipes.map((r, i) => renderRecipeItem(r, i)).join('')}
            </div>`}
       </div>
     </div>`;
 }
 
-function renderRecipeGroupCard(group, groupIndex, mode = 'edit') {
+function renderRecipeGroupCard(group, groupIndex) {
   const totalRecipes = group.categories.reduce((s, c) => s + c.recipes.length, 0);
   const isExpanded = expandedRecipeGroups.has(recipeExpandKey(group.id));
   const color = defaultColorForIndex(group.id);
-  const browseClass = mode === 'browse' ? ' category-group-card--browse' : '';
-  const summary = mode === 'browse'
-    ? `${group.categories.length} קטגוריות · ${totalRecipes} מתכונים`
-    : `${group.categories.length} קטגוריות · ${totalRecipes} מתכונים · גרור לסידור`;
+  const summary = `${group.categories.length} קטגוריות · ${totalRecipes} מתכונים`;
   return `
-    <div class="card category-group-card${browseClass}${isExpanded ? ' is-expanded' : ''}" data-group-id="${group.id}">
+    <div class="card category-group-card${isExpanded ? ' is-expanded' : ''}" data-group-id="${group.id}">
       <div class="section-header category-group-header">
         <div class="category-header-start">
           <div class="category-order-col">
@@ -361,28 +311,212 @@ function renderRecipeGroupCard(group, groupIndex, mode = 'edit') {
         ${group.categories.length === 0
     ? '<p class="category-products-empty">אין קטגוריות — הוסף מילית, בצק וכו׳</p>'
     : `<div class="category-list" data-group-id="${group.id}">
-            ${group.categories.map((cat, i) => renderRecipeSubCategoryCard(cat, i, mode)).join('')}
+            ${group.categories.map((cat, i) => renderRecipeSubCategoryCard(cat, i)).join('')}
           </div>`}
       </div>
     </div>`;
 }
 
-function renderRecipeCatalogHTML(layout, mode = 'edit') {
-  if (!layout.allSubCategories.length && !layout.groups.some((g) => g.categories.length)) {
-    return `<div class="empty-state">
-      <div class="empty-state-icon">📒</div>
-      <p>${mode === 'browse' ? 'אין מתכונים עדיין' : 'הוסף קטגוריה (מילית, בצק...) או ייבא מ-Word'}</p>
-      ${mode === 'browse' ? '<button type="button" class="btn btn-primary btn-sm" id="empty-go-edit">עבור לעריכה ובנייה</button>' : ''}
-    </div>`;
-  }
-  const hint = mode === 'browse'
-    ? 'לחץ על קטגוריה לפתיחה · לחץ על מתכון לצפייה'
-    : 'קבוצות סידור — לחץ לפתיחה · גרור ⠿ · קטגוריות: מילית, בצק...';
+function renderRecipeCatalogHTML(layout) {
   return `
-    <p class="product-drag-hint">${hint}</p>
+    <p class="product-drag-hint">גוררים ⠿ לשינוי סדר. לחיצה על קבוצה או קטגוריה פותחת אותה.</p>
     <div class="category-group-list">
-      ${layout.groups.map((g, i) => renderRecipeGroupCard(g, i, mode)).join('')}
+      ${layout.groups.map((g, i) => renderRecipeGroupCard(g, i)).join('')}
     </div>`;
+}
+
+/* ═════ רשימת המתכונים: טבלה צפופה (גרסה 705) ═════ */
+const RECIPE_LIST_CAT_KEY = 'yitzurRecipeListCat';
+let recipeListMode = ''; // '' | 'select' | 'order'
+
+/** מים וקרח מהברז לא צריכים מחיר ספק */
+const isTapWater = (name) => /^(מים|קרח)(\s|$)/.test(String(name || '').trim());
+
+/** משקל, עלות וחומרים לכל מתכון — כולל התוספות, לפי גרסת ברירת המחדל */
+export async function loadRecipeListStats(layout) {
+  const [mats, suppliers] = await Promise.all([getRawMaterials(), getSuppliers()]);
+  const ctx = buildRecipeMaterialContext(mats, suppliers);
+  const rows = layout.allSubCategories.flatMap((c) => c.recipes);
+  const stats = new Map();
+  await Promise.all(rows.map(async (r) => {
+    const all = await Promise.all([r, ...(r.subRecipes || [])].map((x) => getRecipe(x.id)));
+    const ingredients = all.flatMap((x) => x?.ingredients || []);
+    let cost = 0;
+    let missing = 0;
+    for (const ing of ingredients) {
+      const { lineCost, status } = resolveIngredientDisplay(ing, ctx);
+      cost += lineCost;
+      if (status !== 'linked' && !isTapWater(ing.name)) missing += 1;
+    }
+    const kg = getRecipeWeightSummary(ingredients).totalRecipeKg;
+    stats.set(Number(r.id), { kg, perKg: recipeCostPerKg(cost, kg), missing, names: ingredients.map((i) => String(i.name || '').toLowerCase()) });
+  }));
+  return stats;
+}
+
+export function recipeListTableHTML(layout, { selecting = false, canEdit = false } = {}) {
+  const cats = layout.groups.flatMap((g) => g.categories).filter((c) => c.recipes.length);
+  if (!cats.length) return '';
+  const cols = selecting ? 5 : 4;
+  let partial = false;
+  const body = cats.map((cat) => `
+      ${cats.length > 1 ? `<tr class="recipe-cat-row"><td colspan="${cols}">${escapeHtml(cat.name)}</td></tr>` : ''}
+      ${cat.recipes.map((r) => {
+    const st = layout.stats?.get(Number(r.id)) || {};
+    if (st.perKg != null && st.missing) partial = true;
+    const subs = (r.subRecipes || []).length;
+    const prep = String(r.notes || '').trim() || r.prepSteps?.length || flowPrepRecipeIds.has(Number(r.id));
+    return `
+      <tr class="edit-row${selectedRecipeIds.has(r.id) && selecting ? ' is-open' : ''}" data-recipe-id="${r.id}">
+        ${selecting ? `<td><input type="checkbox" class="edit-check" tabindex="-1"${selectedRecipeIds.has(r.id) ? ' checked' : ''}></td>` : ''}
+        <td><button type="button" class="edit-open"><span class="stock-name">${escapeHtml(r.name)}${prep ? ' <span title="יש דרך הכנה">📝</span>' : ''}</span>${subs ? `<span class="stock-sub">${subs === 1 ? 'כולל תוספת' : `כולל ${subs} תוספות`}</span>` : ''}</button></td>
+        <td class="stock-num">${st.kg > 0 ? `${Math.round(st.kg * 10) / 10 || st.kg} ק״ג` : '—'}</td>
+        <td class="stock-num${st.missing ? ' stock-muted' : ''}">${st.perKg != null ? st.perKg.toFixed(2) : '—'}</td>
+        <td class="edit-col-more">${selecting || !canEdit ? '' : `<button type="button" class="edit-more" aria-label="פעולות ל${escapeHtml(r.name)}">⋯</button>`}</td>
+      </tr>`;
+  }).join('')}`).join('');
+  return `
+    <table class="stock-table edit-table recipe-table">
+      <thead><tr>${selecting ? '<th class="edit-col-check"></th>' : ''}<th>מתכון</th><th class="recipe-col-kg">משקל</th><th class="recipe-col-cost">₪ לק״ג</th><th class="edit-col-more"></th></tr></thead>
+      <tbody>${body}</tbody>
+    </table>
+    ${partial ? '<p class="stock-sub recipe-partial-note">מחיר באפור: לחלק מהחומרים עוד אין מחיר, ולכן הוא חלקי.</p>' : ''}`;
+}
+
+function recipeMenuHTML(actions) {
+  return actions.map(([id, label, danger]) => `<button type="button" data-do="${id}"${danger ? ' class="stock-out"' : ''}>${label}</button>`).join('');
+}
+
+/** התוספת נערכת באותו עמוד עם המתכון. תוספת ריקה שכבר קיימת — לא יוצרים עוד אחת */
+async function openRecipeWithAddition(container, recipeId, { productCatalog, layout, versionId = null, returnToView = false, draft = null }) {
+  try {
+    const recipe = await getRecipe(recipeId, { versionId });
+    if (!recipe) return;
+    const subs = await Promise.all((await getRecipeSubRecipes(recipeId)).map((x) => getRecipe(x.id)));
+    if (!subs.some((x) => !x?.ingredients?.length)) {
+      await addSubRecipe(recipeId, { name: `${recipe.name} — תוספת${subs.length ? ` ${subs.length + 1}` : ''}` });
+      showToast('נוספה תוספת למתכון ✓');
+    }
+    closeModal();
+    openRecipeForm(container, { recipe, productCatalog, layout, returnToView, draft: { ...(draft || {}), focusAddition: true } });
+  } catch (err) {
+    showToast(err.message || 'שגיאה');
+  }
+}
+
+function openRecipeActionsModal(container, r, { layout, productCatalog }) {
+  openModal({
+    title: r.name,
+    bodyHTML: `<div class="stock-menu edit-actions">${recipeMenuHTML([
+      ['view', '👁 צפייה'],
+      ['edit', '✏️ עריכה'],
+      ['kitchen', '👨‍🍳 מצב מטבח'],
+      ['addition', (r.subRecipes || []).length ? '🥣 התוספת למתכון' : '🥣 הוספת תוספת למתכון'],
+      ['move', '⇄ העבר לקטגוריה'],
+      ['delete', '🗑 מחיקה', true],
+    ])}</div>`,
+    footerHTML: '<button type="button" class="btn btn-secondary modal-cancel">סגור</button>',
+  });
+  document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  document.querySelector('.edit-actions')?.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-do]')?.dataset.do;
+    if (!act) return;
+    if (act === 'move') { openMoveRecipesModal(container, layout.groups, [r.id]); return; }
+    if (act === 'addition' && !(r.subRecipes || []).length) { openRecipeWithAddition(container, r.id, { productCatalog, layout }); return; }
+    closeModal();
+    if (act === 'delete') {
+      if (!confirm(`למחוק את המתכון «${r.name}»?`)) return;
+      try {
+        await deleteRecipe(r.id);
+        selectedRecipeIds.delete(r.id);
+        showToast('נמחק');
+        renderRecipes(container);
+      } catch (err) {
+        showToast(err.message || 'שגיאה');
+      }
+      return;
+    }
+    const recipe = await getRecipe(r.id);
+    if (!recipe) return;
+    if (act === 'view') openRecipeView(container, recipe, { productCatalog, layout });
+    if (act === 'edit' || act === 'addition') openRecipeForm(container, { recipe, productCatalog, layout });
+    if (act === 'kitchen') (await import('./recipe-kitchen.js?v=705')).openRecipeKitchenMode(recipe);
+  });
+}
+
+/** הטבלה המשותפת לצפייה ולעריכה. החיפוש והקטגוריה מרעננים רק את הטבלה, בלי לאבד את המקלדת */
+function bindRecipeTable(container, { layout, productCatalog, mode }) {
+  container._recipeLayout = layout;
+  const host = container.querySelector('#recipe-table-host');
+  const chips = container.querySelector('#recipe-cat-chips');
+  const search = container.querySelector('#recipe-search');
+  const searchKey = mode === 'edit' ? RECIPE_EDIT_SEARCH_KEY : RECIPE_SEARCH_KEY;
+  const canEdit = canEditRecipes(getCurrentUserRole());
+  const selecting = mode === 'edit' && recipeListMode === 'select';
+  const all = layout.allSubCategories.flatMap((c) => c.recipes);
+  const cats = layout.groups.flatMap((g) => g.categories).filter((c) => c.recipes.length);
+  let cat = sessionStorage.getItem(RECIPE_LIST_CAT_KEY) || '';
+  if (!cats.some((c) => String(c.id) === cat)) cat = '';
+
+  const draw = () => {
+    const q = search.value;
+    // חיפוש עובר על כל הקטגוריות
+    const shown = q.trim() ? filterRecipeLayout(layout, q) : {
+      ...layout,
+      groups: layout.groups.map((g) => ({ ...g, categories: g.categories.filter((c) => !cat || String(c.id) === cat) })),
+    };
+    chips.innerHTML = cats.length < 2 ? '' : [['', 'הכול', all.length], ...cats.map((c) => [String(c.id), c.name, c.recipes.length])]
+      .map(([id, name, n]) => `<button type="button" class="stock-chip${!q.trim() && id === cat ? ' active' : ''}" data-cat="${id}">${escapeHtml(name)} ${n}</button>`).join('');
+    host.innerHTML = recipeListTableHTML(shown, { selecting, canEdit })
+      || `<p class="stock-empty">${q.trim() ? 'לא נמצאו מתכונים לחיפוש הזה' : 'אין מתכונים עדיין'}</p>`;
+  };
+  search.addEventListener('input', () => {
+    sessionStorage.setItem(searchKey, search.value);
+    draw();
+  });
+  chips.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cat]');
+    if (!btn) return;
+    cat = btn.dataset.cat;
+    sessionStorage.setItem(RECIPE_LIST_CAT_KEY, cat);
+    search.value = '';
+    sessionStorage.removeItem(searchKey);
+    draw();
+  });
+  host.addEventListener('click', async (e) => {
+    const row = e.target.closest('.edit-row');
+    const r = row && all.find((x) => String(x.id) === row.dataset.recipeId);
+    if (!r) return;
+    if (selecting) {
+      if (selectedRecipeIds.has(r.id)) selectedRecipeIds.delete(r.id);
+      else selectedRecipeIds.add(r.id);
+      row.classList.toggle('is-open', selectedRecipeIds.has(r.id));
+      row.querySelector('.edit-check').checked = selectedRecipeIds.has(r.id);
+      updateRecipeSelectionBar(container);
+      return;
+    }
+    if (e.target.closest('.edit-more')) { openRecipeActionsModal(container, r, { layout, productCatalog }); return; }
+    const recipe = await getRecipe(r.id);
+    if (!recipe) return;
+    if (mode === 'edit' && canEdit) openRecipeForm(container, { recipe, productCatalog, layout });
+    else openRecipeView(container, recipe, { productCatalog, layout });
+  });
+  draw();
+}
+
+function bindRecipeToolsMenu(container, onAction) {
+  const btn = container.querySelector('#recipe-tools-btn');
+  const menu = container.querySelector('#recipe-tools-menu');
+  btn?.addEventListener('click', () => {
+    menu.hidden = !menu.hidden;
+    btn.setAttribute('aria-expanded', String(!menu.hidden));
+  });
+  menu?.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-do]')?.dataset.do;
+    if (!act) return;
+    menu.hidden = true;
+    onAction(act);
+  });
 }
 
 function bindCatalogToggles(container) {
@@ -396,26 +530,6 @@ function bindCatalogToggles(container) {
     btn.addEventListener('click', () => {
       const card = btn.closest('.category-card');
       if (card) toggleRecipeCategoryCard(card);
-    });
-  });
-}
-
-function bindRecipeRowOpen(container, layout, productCatalog) {
-  container._recipeLayout = layout;
-  const openRecipeById = async (id) => {
-    const recipe = await getRecipe(Number(id));
-    if (recipe) openRecipeView(container, recipe, { productCatalog, layout });
-  };
-  container.querySelectorAll('.recipe-row-open').forEach((row) => {
-    row.addEventListener('click', (e) => {
-      if (e.target.closest('.recipe-drag-handle, .delete-recipe, .recipe-select-wrap, .add-sub-recipe')) return;
-      openRecipeById(row.dataset.recipeId);
-    });
-    row.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      if (e.target.closest('.recipe-drag-handle, .recipe-select-wrap')) return;
-      e.preventDefault();
-      openRecipeById(row.dataset.recipeId);
     });
   });
 }
@@ -486,8 +600,10 @@ export async function renderRecipes(container) {
   }
 
   if (tab === 'browse' || tab === 'edit') {
-    flowPrepRecipeIds = await import('../process-materials.js?v=704').then((m) => m.recipeIdsWithFlowPrep()).catch(() => new Set());
+    flowPrepRecipeIds = await import('../process-materials.js?v=705').then((m) => m.recipeIdsWithFlowPrep()).catch(() => new Set());
   }
+
+  if (tab === 'browse' || tab === 'edit') layout.stats = await loadRecipeListStats(layout);
 
   if (container.dataset.recipeBook === '1' && tab === 'browse') {
     const products = await getProducts(true);
@@ -497,8 +613,16 @@ export async function renderRecipes(container) {
 
   ensureRecipeCatalogExpanded(layout);
 
-  if (tab === 'browse') return renderRecipesBrowse(container, { layout, productCatalog });
-  if (tab === 'edit') return renderRecipesEdit(container, { layout, productCatalog });
+  if (tab === 'browse' || tab === 'edit') {
+    // אחרי שמירה חוזרים לאותו מקום ברשימה
+    const top = container._recipeListTab === tab ? container.scrollTop : 0;
+    if (tab === 'browse') await renderRecipesBrowse(container, { layout, productCatalog });
+    else await renderRecipesEdit(container, { layout, productCatalog });
+    container._recipeListTab = tab;
+    container.scrollTop = top;
+    return undefined;
+  }
+  container._recipeListTab = '';
   if (tab === 'baking') return renderRecipesBaking(container, { layout, productCatalog });
   if (tab === 'machines') return renderRecipesMachines(container, { productCatalog });
   if (tab === 'portions') return renderRecipesPortions(container, { productCatalog });
@@ -506,53 +630,39 @@ export async function renderRecipes(container) {
 }
 
 async function renderRecipesBrowse(container, { layout, productCatalog }) {
-  const savedSearch = sessionStorage.getItem(RECIPE_SEARCH_KEY) || '';
-  const filtered = filterRecipeLayout(layout, savedSearch);
-  const hasResults = filtered.groups.some((g) => g.categories.length > 0);
-
+  const canEdit = canEditRecipes(getCurrentUserRole());
   container.innerHTML = `
-    <div class="recipe-browse-toolbar">
-      <input type="search" class="recipe-browse-search" id="recipe-search" placeholder="חיפוש מתכון..." value="${escapeHtml(savedSearch)}" autocomplete="off">
-      <button type="button" class="btn btn-secondary btn-sm" id="recipe-book-btn">📖 ספר</button>
-      <button type="button" class="btn btn-secondary btn-sm" id="recipe-print-book">🖨️</button>
-      <button type="button" class="btn btn-secondary btn-sm" id="recipe-health-btn" title="בדיקת תקינות מתכונים">🩺 בדיקה</button>
-      <button type="button" class="btn btn-secondary btn-sm" id="recipe-pick-btn" title="דף ליקוט חומרי גלם להיום">🧺 ליקוט</button>
-    </div>
-    ${hasResults
-    ? renderRecipeCatalogHTML(filtered, 'browse')
-    : `<div class="empty-state">
-        <div class="empty-state-icon">${savedSearch ? '🔍' : '📒'}</div>
-        <p>${savedSearch ? 'לא נמצאו מתכונים לחיפוש זה' : 'אין מתכונים עדיין'}</p>
-        ${savedSearch ? '' : '<button type="button" class="btn btn-primary btn-sm" id="empty-go-edit">עבור לעריכה ובנייה</button>'}
-      </div>`}`;
+    <div class="card stock-card">
+      <div class="stock-bar">
+        <input type="search" id="recipe-search" placeholder="מתכון או חומר גלם" value="${escapeHtml(sessionStorage.getItem(RECIPE_SEARCH_KEY) || '')}" autocomplete="off">
+        ${canEdit ? '<button type="button" class="btn btn-primary" id="new-recipe-btn">+ מתכון</button>' : ''}
+        <button type="button" class="edit-more" id="recipe-tools-btn" aria-label="ספר, הדפסה, בדיקה וליקוט" aria-expanded="false">⋯</button>
+      </div>
+      <div class="stock-menu" id="recipe-tools-menu" hidden>${recipeMenuHTML([
+    ['pick', '🧺 דף ליקוט חומרים להיום'],
+    ['book', '📖 ספר המתכונים'],
+    ['print', '🖨 הדפסת הספר'],
+    ['health', '🩺 בדיקת תקינות'],
+  ])}</div>
+      <div class="stock-chips" id="recipe-cat-chips"></div>
+      <div id="recipe-table-host"></div>
+    </div>`;
 
-  document.getElementById('recipe-search')?.addEventListener('input', (e) => {
-    sessionStorage.setItem(RECIPE_SEARCH_KEY, e.target.value);
-    renderRecipesBrowse(container, { layout, productCatalog });
+  bindRecipeToolsMenu(container, async (act) => {
+    try {
+      if (act === 'pick') await (await import('./recipe-kitchen.js?v=705')).openRecipePickList();
+      if (act === 'health') await openRecipeHealthCheck(container, { layout, productCatalog });
+      if (act === 'book' || act === 'print') {
+        container.dataset.recipeBook = '1';
+        await renderRecipes(container);
+        if (act === 'print') document.getElementById('print-recipe-book')?.click();
+      }
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
   });
-
-  document.getElementById('empty-go-edit')?.addEventListener('click', () => switchRecipeTab('edit'));
-
-  document.getElementById('recipe-book-btn')?.addEventListener('click', () => {
-    container.dataset.recipeBook = '1';
-    renderRecipes(container);
-  });
-
-  document.getElementById('recipe-pick-btn')?.addEventListener('click', async () => {
-    const { openRecipePickList } = await import('./recipe-kitchen.js?v=704');
-    openRecipePickList().catch((err) => showToast(err.message || 'שגיאה'));
-  });
-  document.getElementById('recipe-health-btn')?.addEventListener('click', () => {
-    openRecipeHealthCheck(container, { layout, productCatalog }).catch((err) => showToast(err.message || 'שגיאה'));
-  });
-  document.getElementById('recipe-print-book')?.addEventListener('click', async () => {
-    container.dataset.recipeBook = '1';
-    await renderRecipes(container);
-    document.getElementById('print-recipe-book')?.click();
-  });
-
-  bindCatalogToggles(container);
-  bindRecipeRowOpen(container, layout, productCatalog);
+  container.querySelector('#new-recipe-btn')?.addEventListener('click', () => openNewRecipeBuilder(container, { layout, productCatalog }));
+  bindRecipeTable(container, { layout, productCatalog, mode: 'browse' });
 
   const pendingRecipeId = consumePendingRecipe();
   if (pendingRecipeId) {
@@ -569,177 +679,105 @@ async function renderRecipesBrowse(container, { layout, productCatalog }) {
 }
 
 async function renderRecipesEdit(container, { layout, productCatalog }) {
-  const savedSearch = sessionStorage.getItem(RECIPE_EDIT_SEARCH_KEY) || '';
-  const filtered = filterRecipeLayout(layout, savedSearch);
-  const hasResults = filtered.groups.some((g) => g.categories.length > 0);
-
+  if (recipeListMode === 'order') return renderRecipesOrder(container, { layout });
+  const selecting = recipeListMode === 'select';
   container.innerHTML = `
-    <div class="card">
-      <div class="filter-row" style="margin-bottom:8px">
-        <div class="card-title" style="margin:0;flex:1">עריכה ובניית מתכונים</div>
-        <button type="button" class="btn-new-recipe" id="new-recipe-btn" title="מתכון חדש" aria-label="מתכון חדש">
-          <span class="btn-new-recipe-icon" aria-hidden="true">📒</span>
-          <span class="btn-new-recipe-plus" aria-hidden="true">+</span>
-        </button>
-        <label class="btn btn-secondary btn-sm backup-file-label" for="recipe-word-file">📄 Word
-          <input type="file" id="recipe-word-file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-        </label>
-        <button type="button" class="btn btn-secondary btn-sm" id="manage-recipe-cats">⚙️</button>
+    <div class="card stock-card">
+      <div class="stock-bar">
+        <input type="search" id="recipe-search" placeholder="מתכון או חומר גלם" value="${escapeHtml(sessionStorage.getItem(RECIPE_EDIT_SEARCH_KEY) || '')}" autocomplete="off">
+        <button type="button" class="btn btn-primary" id="new-recipe-btn">+ מתכון</button>
+        <button type="button" class="edit-more" id="recipe-tools-btn" aria-label="ייבוא וקטגוריות" aria-expanded="false">⋯</button>
       </div>
-      <p class="form-hint" style="margin:0">לחץ על כפתור המתכון ליצירת מתכון חדש — עם שיוך לקטגוריה ולמוצר.</p>
-    </div>
-    <div class="recipe-browse-toolbar">
-      <input type="search" class="recipe-browse-search" id="recipe-edit-search" placeholder="חיפוש מתכון..." value="${escapeHtml(savedSearch)}" autocomplete="off">
-    </div>
-    <div class="section-header products-toolbar">
-      <h2>קטגוריות ומתכונים</h2>
-      <div class="products-toolbar-actions">
-        <button type="button" class="btn btn-secondary btn-sm" id="add-recipe-group-btn">+ קבוצת סידור</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="add-recipe-sub-btn">+ קטגוריה</button>
+      <input type="file" id="recipe-word-file" hidden accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+      <div class="stock-menu" id="recipe-tools-menu" hidden>${recipeMenuHTML([
+    ['word', '📄 ייבוא מתכונים מ-Word'],
+    ['cats', '⚙️ ניהול קטגוריות'],
+    ['add-cat', '+ קטגוריה'],
+    ['add-group', '+ קבוצת סידור'],
+    ['delete-all', '🗑 מחיקת כל המתכונים', true],
+  ])}</div>
+      <div class="stock-chips">
+        <button type="button" class="stock-chip${selecting ? ' active' : ''}" id="recipe-select-btn" aria-pressed="${selecting}">☑ בחירה</button>
+        <button type="button" class="stock-chip" id="recipe-order-btn">↕ סדר</button>
       </div>
-    </div>
-    ${hasResults
-    ? renderRecipeCatalogHTML(filtered, 'edit')
-    : `<div class="empty-state">
-        <div class="empty-state-icon">${savedSearch ? '🔍' : '📒'}</div>
-        <p>${savedSearch ? 'לא נמצאו מתכונים לחיפוש זה' : 'הוסף קטגוריה (מילית, בצק...) או ייבא מ-Word'}</p>
-      </div>`}
-    <div id="recipe-selection-bar" class="recipe-selection-bar" hidden>
-      <span class="recipe-selection-count">0 נבחרו</span>
-      <button type="button" class="btn btn-secondary btn-sm" id="recipe-clear-selection">נקה</button>
-      <button type="button" class="btn btn-primary btn-sm" id="recipe-move-selected">העבר לקטגוריה</button>
-    </div>
-    <div class="recipe-delete-all-section">
-      <button type="button" class="btn btn-danger" id="delete-all-recipes-btn">🗑️ מחק את כל המתכונים</button>
-      <p class="form-hint">מוחק רק מתכונים — קטגוריות נשארות. מתאים לפני ייבוא מחדש מ-Word.</p>
+      <div class="stock-chips" id="recipe-cat-chips"></div>
+      <div id="recipe-table-host"></div>
+      <div class="edit-move-bar" id="recipe-selection-bar" hidden>
+        <button type="button" class="btn btn-secondary" id="recipe-clear-selection">ביטול</button>
+        <button type="button" class="btn btn-primary" id="recipe-move-selected">⇄ העבר <span class="recipe-selection-count"></span></button>
+      </div>
     </div>`;
 
-  document.getElementById('recipe-edit-search')?.addEventListener('input', (e) => {
-    sessionStorage.setItem(RECIPE_EDIT_SEARCH_KEY, e.target.value);
-    renderRecipesEdit(container, { layout, productCatalog });
+  const setMode = (mode) => {
+    recipeListMode = mode;
+    selectedRecipeIds.clear();
+    renderRecipes(container);
+  };
+  container.querySelector('#recipe-select-btn').addEventListener('click', () => setMode(selecting ? '' : 'select'));
+  container.querySelector('#recipe-order-btn').addEventListener('click', () => setMode('order'));
+  container.querySelector('#recipe-clear-selection').addEventListener('click', () => setMode(''));
+  container.querySelector('#recipe-move-selected').addEventListener('click', () => {
+    if (selectedRecipeIds.size) openMoveRecipesModal(container, layout.groups, [...selectedRecipeIds]);
   });
+  container.querySelector('#new-recipe-btn').addEventListener('click', () => openNewRecipeBuilder(container, { layout, productCatalog }));
 
-  document.getElementById('delete-all-recipes-btn')?.addEventListener('click', async () => {
-    const count = layout.groups.reduce(
-      (n, g) => n + g.categories.reduce((m, c) => m + c.recipes.length, 0),
-      0,
-    );
-    if (!count) return showToast('אין מתכונים למחיקה');
-    if (!confirm(`למחוק את כל ${count} המתכונים?\n\nהפעולה בלתי הפיכה. הקטגוריות יישארו — תוכל לייבא מחדש מ-Word.`)) return;
-    try {
-      await deleteAllRecipes();
-      selectedRecipeIds.clear();
-      showToast(`נמחקו ${count} מתכונים ✓`);
-      renderRecipes(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  document.getElementById('recipe-word-file')?.addEventListener('change', async (e) => {
+  container.querySelector('#recipe-word-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     try {
       const parsed = await parseRecipesFromDocxFile(file);
       if (parsed._parseWarning) showToast(parsed._parseWarning);
-      const groups = await getRecipeGroups();
-      openImportPreview(container, parsed, { groups, subs: [] });
+      openImportPreview(container, parsed, { groups: await getRecipeGroups(), subs: [] });
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
   });
 
-  document.getElementById('manage-recipe-cats')?.addEventListener('click', () => {
-    openCategoryManager(container, { groups: layout.groups });
-  });
-
-  const openNewRecipe = () => openNewRecipeBuilder(container, { layout, productCatalog });
-  document.getElementById('new-recipe-btn')?.addEventListener('click', openNewRecipe);
-
-  document.getElementById('add-recipe-group-btn')?.addEventListener('click', () => {
-    const name = prompt('שם קבוצת סידור:', RECIPE_SORT_GROUP_DEFAULT);
-    if (!name?.trim()) return;
-    addRecipeGroup({ name: name.trim(), linkedCategoryGroupId: null })
-      .then(() => { showToast('נוסף ✓'); renderRecipes(container); })
-      .catch((e) => showToast(e.message || 'שגיאה'));
-  });
-
-  document.getElementById('add-recipe-sub-btn')?.addEventListener('click', () => {
-    openSubCategoryForm(container, layout.groups);
-  });
-
-  bindCatalogToggles(container);
-
-  container.querySelectorAll('.add-recipe').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      expandRecipeCategory(btn.dataset.cat);
-      openNewRecipeBuilder(container, {
-        layout,
-        productCatalog,
-        categoryId: Number(btn.dataset.cat),
-      });
-    });
-  });
-
-  container.querySelectorAll('.add-sub-recipe').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const parentId = Number(btn.dataset.id);
-      const parent = await getRecipe(parentId);
-      if (!parent) return;
-      const name = prompt('שם התוספת לאחר ההכנה:', `${parent.name} — תוספת`);
-      if (name === null) return;
-      try {
-        const subId = await addSubRecipe(parentId, { name: name.trim() });
-        const sub = await getRecipe(subId);
-        showToast('תוספת לאחר הכנה נוצרה ✓');
-        openRecipeForm(container, { recipe: sub, productCatalog, layout, returnToView: true });
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
-
-  bindRecipeRowOpen(container, layout, productCatalog);
-
-  container.querySelectorAll('.recipe-select-cb').forEach((cb) => {
-    cb.addEventListener('click', (e) => e.stopPropagation());
-    cb.addEventListener('change', () => {
-      const id = Number(cb.dataset.id);
-      if (cb.checked) selectedRecipeIds.add(id);
-      else selectedRecipeIds.delete(id);
-      updateRecipeSelectionBar(container);
-    });
-  });
-
-  document.getElementById('recipe-clear-selection')?.addEventListener('click', () => {
-    selectedRecipeIds.clear();
-    container.querySelectorAll('.recipe-select-cb').forEach((cb) => { cb.checked = false; });
-    updateRecipeSelectionBar(container);
-  });
-
-  document.getElementById('recipe-move-selected')?.addEventListener('click', () => {
-    if (!selectedRecipeIds.size) return showToast('לא נבחרו מתכונים');
-    openMoveRecipesModal(container, layout.groups, [...selectedRecipeIds]);
-  });
-
-  updateRecipeSelectionBar(container);
-
-  container.querySelectorAll('.delete-recipe').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      if (!confirm('למחוק מתכון?')) return;
-      try {
-        await deleteRecipe(Number(btn.dataset.id));
-        selectedRecipeIds.delete(Number(btn.dataset.id));
-        showToast('נמחק');
+  bindRecipeToolsMenu(container, async (act) => {
+    try {
+      if (act === 'word') container.querySelector('#recipe-word-file').click();
+      if (act === 'cats') openCategoryManager(container, { groups: layout.groups });
+      if (act === 'add-cat') openSubCategoryForm(container, layout.groups);
+      if (act === 'add-group') {
+        const name = prompt('שם קבוצת סידור:', RECIPE_SORT_GROUP_DEFAULT);
+        if (!name?.trim()) return;
+        await addRecipeGroup({ name: name.trim(), linkedCategoryGroupId: null });
+        showToast('נוסף ✓');
         renderRecipes(container);
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
       }
-    });
+      if (act === 'delete-all') {
+        const count = layout.allSubCategories.reduce((n, c) => n + c.recipes.length, 0);
+        if (!count) { showToast('אין מתכונים למחיקה'); return; }
+        if (!confirm(`למחוק את כל ${count} המתכונים?\n\nהפעולה בלתי הפיכה. הקטגוריות יישארו — תוכל לייבא מחדש מ-Word.`)) return;
+        await deleteAllRecipes();
+        selectedRecipeIds.clear();
+        showToast(`נמחקו ${count} מתכונים ✓`);
+        renderRecipes(container);
+      }
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
   });
+
+  bindRecipeTable(container, { layout, productCatalog, mode: 'edit' });
+  updateRecipeSelectionBar(container);
+  return undefined;
+}
+
+/** מצב «סדר»: גרירת מתכונים, קטגוריות וקבוצות */
+function renderRecipesOrder(container, { layout }) {
+  container.innerHTML = `
+    <div class="stock-bar edit-order-bar">
+      <strong>סידור המתכונים</strong>
+      <button type="button" class="btn btn-primary" id="recipe-order-done">✓ סיום</button>
+    </div>
+    ${renderRecipeCatalogHTML(layout)}`;
+  container.querySelector('#recipe-order-done').addEventListener('click', () => {
+    recipeListMode = '';
+    renderRecipes(container);
+  });
+  bindCatalogToggles(container);
 
   container.querySelectorAll('.edit-recipe-group').forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -1012,7 +1050,7 @@ export async function buildBakingA4Html(productCatalog, viewMode = 'category') {
     : collectBakingProductItems(productCatalog, bakingIndex);
   const byOven = splitBakingItemsByOven(items);
   if (!byOven.large.length && !byOven.small.length) return null;
-  const { buildBakingA4Document } = await import('../baking-a4.js?v=704');
+  const { buildBakingA4Document } = await import('../baking-a4.js?v=705');
   return buildBakingA4Document({
     viewMode,
     largeItems: byOven.large,
@@ -1030,7 +1068,7 @@ export async function buildBakingProfilesA4Html(profiles) {
   })));
   if (!items.length) return null;
   const byOven = splitBakingItemsByOven(items);
-  const { buildBakingA4Document } = await import('../baking-a4.js?v=704');
+  const { buildBakingA4Document } = await import('../baking-a4.js?v=705');
   return buildBakingA4Document({
     viewMode: 'profiles',
     largeItems: byOven.large,
@@ -1344,7 +1382,7 @@ async function renderRecipesBaking(container, { layout, productCatalog }) {
         showToast(emptyText);
         return;
       }
-      const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=704');
+      const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=705');
       printRecipeBookDocument(html);
     } catch (err) {
       showToast(err.message || 'שגיאה בהדפסה');
@@ -2034,7 +2072,7 @@ function formatRecipeProductLinkLabel(recipe, productCatalog) {
 
 /** בדיקת תקינות לכל המתכונים — מה מונע עלות נכונה */
 async function openRecipeHealthCheck(container, { layout, productCatalog }) {
-  const kd = await import('../kitchen-db.js?v=704');
+  const kd = await import('../kitchen-db.js?v=705');
   const [list, mats] = await Promise.all([getRecipes(null), getRawMaterials()]);
   const full = [];
   for (const r of list) {
@@ -2084,12 +2122,12 @@ async function openRecipeHealthCheck(container, { layout, productCatalog }) {
 async function buildRecipeBookPages(recipesList, { groups, allSubs, productMap, productCatalog }) {
   const [bakingProfiles, book, { formatRecipeBookProductLinks }, kd, mats, { getMetaByLocal }, qrLib] = await Promise.all([
     getBakingProfiles(),
-    import('../recipe-book-a4.js?v=704'),
-    import('../recipe-import.js?v=704'),
-    import('../kitchen-db.js?v=704'),
+    import('../recipe-book-a4.js?v=705'),
+    import('../recipe-import.js?v=705'),
+    import('../kitchen-db.js?v=705'),
     getRawMaterials(),
-    import('../sync/id-map.js?v=704'),
-    import('../app-qr.js?v=704'),
+    import('../sync/id-map.js?v=705'),
+    import('../app-qr.js?v=705'),
   ]);
   const profileMap = new Map(bakingProfiles.map((p) => [p.id, p]));
   const now = new Date();
@@ -2652,7 +2690,7 @@ function renderRecipeTotalHTML(ingredients, recipe, options) {
 
 function readIngredientsFromForm(baseIngredients) {
   return (baseIngredients || []).map((ing) => {
-    const row = document.querySelector(`.recipe-ing-row[data-ing-id="${ing.id}"]`);
+    const row = document.querySelector(`.ing-row[data-ing-id="${ing.id}"]`);
     return {
       ...ing,
       quantity: row?.querySelector('.ing-qty')?.value ?? ing.quantity,
@@ -2671,6 +2709,7 @@ function getRecipeFormContext(baseRecipe) {
   };
 }
 
+/** מה שעוד לא נשמר בטופס + איפה היינו — כדי לחזור לאותו מקום אחרי בחירת חומר או הוספה */
 function readRecipeFormDraft() {
   if (!document.getElementById('recipe-name')) return null;
   return {
@@ -2678,6 +2717,8 @@ function readRecipeFormDraft() {
     categoryId: document.getElementById('recipe-category')?.value,
     subdivisionKg: document.getElementById('recipe-subdivision-kg')?.value,
     notes: document.getElementById('recipe-notes')?.value,
+    scroll: document.getElementById('modal-body')?.scrollTop || 0,
+    section: document.querySelector('.recipe-form-sections .stock-chip.active')?.dataset.sec || '',
   };
 }
 
@@ -2775,73 +2816,70 @@ function costPerKgHTML(cost, totalKg) {
   return perKg != null ? `<span class="recipe-cost-per-kg">${formatMoney(perKg)} לק״ג</span>` : '';
 }
 
-function renderRecipeCostSummaryHTML(ingredients, ctx) {
-  let total = 0;
-  let linked = 0;
-  let noPrice = 0;
-  let unlinked = 0;
-  for (const ing of ingredients || []) {
-    const { lineCost, status } = resolveIngredientDisplay(ing, ctx);
-    total += lineCost;
-    if (status === 'linked') linked += 1;
-    else if (status === 'no-price') noPrice += 1;
-    else unlinked += 1;
-  }
-  if (!ingredients?.length) return '';
-  return `
-    <div class="recipe-cost-summary">
-      <span class="recipe-cost-label">סה״כ עלות למנה</span>
-      <strong class="recipe-cost-value">${formatMoney(total)}</strong>
-      ${costPerKgHTML(total, getRecipeWeightSummary(ingredients).totalRecipeKg)}
-      <span class="form-hint">המתכון = מנה אחת · מחירים מספקים · נקודה = פתיחה בספקים · שם = בחירת חומר וספק</span>
-      <div class="recipe-ing-status-legend" aria-hidden="true">
-        <span><span class="recipe-ing-status recipe-ing-status--linked"></span> משויך (${linked})</span>
-        <span><span class="recipe-ing-status recipe-ing-status--no-price"></span> בלי מחיר (${noPrice})</span>
-        <span><span class="recipe-ing-status recipe-ing-status--unlinked"></span> לא משויך (${unlinked})</span>
-      </div>
-    </div>`;
+/** מה כתוב מתחת לשם כשמשהו חסר. חומר תקין — בלי שורה נוספת */
+function ingredientProblemText(status, name) {
+  if (status === 'linked' || isTapWater(name)) return '';
+  return status === 'no-price' ? 'אין מחיר' : 'לא משויך לספק';
 }
 
-function renderRecipeCostAndWeightHTML(ingredients, recipe, ctx, options, { showCosts = true } = {}) {
-  const costHtml = showCosts ? renderRecipeCostSummaryHTML(ingredients, ctx) : '';
-  return costHtml + renderRecipeWeightSummaryHTML(ingredients, recipe, options);
-}
-
-function renderRecipeIngredientsHeaderHTML() {
-  return `
-    <div class="recipe-ingredients-header" aria-hidden="true">
-      <span class="recipe-ing-col-name">חומר גלם</span>
-      <span class="recipe-ing-col-qty">כמות</span>
-      <span class="recipe-ing-col-unit">יחידה</span>
-      <span class="recipe-ing-col-cost">מחיר חומר גלם</span>
-      <span class="recipe-ing-col-actions"></span>
-    </div>`;
+function ingredientCostText(lineCost, mat, status) {
+  return mat && status !== 'no-price' ? formatMoney(lineCost) : '—';
 }
 
 function renderRecipeIngredientRowHTML(ing, ctx) {
   const kind = ing.unitKind || normalizeRecipeUnitKind(ing.unit);
-  const { lineCost, badge, mat, status } = resolveIngredientDisplay(ing, ctx);
+  const { lineCost, mat, status } = resolveIngredientDisplay(ing, ctx);
   return `
-    <div class="recipe-ing-row" data-ing-id="${ing.id}" data-ing-status="${status}">
-      <div class="recipe-ing-identity">
-        ${ingredientStatusDotHTML(status, {
-    asButton: true,
-    materialId: mat?.id || null,
-    ingredientId: ing.id,
-  })}
-        <button type="button" class="recipe-ing-name pick-ing-supplier" data-ing-id="${ing.id}" title="לחץ לבחירת חומר גלם וספק">
-          <span class="recipe-ing-name-text">✏️ ${escapeHtml(ing.name)}</span>
-          <span class="recipe-ing-price-meta">${escapeHtml(badge)} · בחירת חומר וספק</span>
-        </button>
+      <tr class="ing-row" data-ing-id="${ing.id}">
+        <td><button type="button" class="edit-open pick-ing-supplier" title="בחירת חומר וספק"><span class="stock-name">${escapeHtml(ing.name)}</span><span class="stock-lowtag">${ingredientProblemText(status, ing.name)}</span></button></td>
+        <td><input type="number" inputmode="decimal" class="ing-qty" min="0.001" step="0.001" value="${formatRecipeQuantity(ing.quantity)}" aria-label="כמות ${escapeHtml(ing.name)}"></td>
+        <td><select class="ing-unit" aria-label="יחידה">
+          ${RECIPE_WEIGHT_UNITS.map((u) => `<option value="${u.id}" ${kind === u.id ? 'selected' : ''}>${u.label}</option>`).join('')}
+        </select></td>
+        <td class="stock-num ing-cost">${ingredientCostText(lineCost, mat, status)}</td>
+        <td class="edit-col-more"><button type="button" class="edit-more ing-more" aria-label="פעולות ל${escapeHtml(ing.name)}">⋯</button></td>
+      </tr>`;
+}
+
+/** טבלת חומרים אחת — של המתכון או של תוספת. ההוספה בשורה האחרונה של אותה טבלה */
+function renderRecipeIngredientsTableHTML(owner, ctx) {
+  return `
+    <table class="stock-table edit-table recipe-ing-table" data-owner="${owner.id}">
+      <thead><tr><th>חומר גלם</th><th class="ing-col-qty">כמות</th><th class="ing-col-unit">יחידה</th><th class="ing-col-cost">מחיר</th><th class="edit-col-more"></th></tr></thead>
+      <tbody>${(owner.ingredients || []).map((ing) => renderRecipeIngredientRowHTML(ing, ctx)).join('')}</tbody>
+    </table>
+    <button type="button" class="recipe-add-ing-open" data-owner="${owner.id}">+ חומר גלם</button>
+    <div class="recipe-add-ing" data-owner="${owner.id}" hidden>
+      <div class="mat-search-wrap">
+        <input type="text" class="add-ing-search" placeholder="שם החומר" autocomplete="off">
+        <input type="hidden" class="add-ing-mat" value="">
+        <ul class="mat-search-list hidden add-ing-list"></ul>
       </div>
-      <input type="number" class="ing-qty" min="0.001" step="0.001" value="${formatRecipeQuantity(ing.quantity)}">
-      <select class="ing-unit">
-        ${RECIPE_WEIGHT_UNITS.map((u) => `
-          <option value="${u.id}" ${kind === u.id ? 'selected' : ''}>${u.label}</option>`).join('')}
-      </select>
-      <span class="recipe-ing-line-cost" title="מחיר לפי הכמות במתכון">${mat && status !== 'no-price' ? formatMoney(lineCost) : '—'}</span>
-      <button type="button" class="btn btn-danger btn-sm del-ing" data-id="${ing.id}">🗑</button>
+      <div class="recipe-add-ing-line">
+        <input type="number" inputmode="decimal" class="add-ing-qty" min="0.001" step="0.001" placeholder="כמות">
+        <select class="add-ing-unit" aria-label="יחידה">${RECIPE_WEIGHT_UNITS.map((u) => `<option value="${u.id}">${u.label}</option>`).join('')}</select>
+        <button type="button" class="btn btn-primary add-ing-save">הוסף</button>
+      </div>
     </div>`;
+}
+
+export function recipeFormTotalHTML(ingredients, ctx, { withAddition = false } = {}) {
+  if (!ingredients?.length) return '';
+  let cost = 0;
+  let missing = 0;
+  for (const ing of ingredients) {
+    const { lineCost, status } = resolveIngredientDisplay(ing, ctx);
+    cost += lineCost;
+    if (ingredientProblemText(status, ing.name)) missing += 1;
+  }
+  const kg = getRecipeWeightSummary(ingredients).totalRecipeKg;
+  const perKg = recipeCostPerKg(cost, kg);
+  return `
+    <span>סה״כ${withAddition ? ' כולל תוספת' : ''}</span>
+    <strong>${kg > 0 ? escapeHtml(formatKgWeight(kg)) : '—'}</strong>
+    ${cost > 0 ? `<strong>${formatMoney(cost)}</strong>` : ''}
+    ${perKg != null ? `<span>${formatMoney(perKg)} לק״ג</span>` : ''}
+    ${missing ? `<span class="stock-lowtag">${missing === 1 ? 'לחומר אחד' : `ל-${missing} חומרים`} אין מחיר</span>` : ''}`;
 }
 
 async function openIngredientMaterialInSuppliers(mat) {
@@ -2850,9 +2888,9 @@ async function openIngredientMaterialInSuppliers(mat) {
     return;
   }
   try {
-    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=704');
+    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=705');
     requestOpenSupplierMaterial(mat.id);
-    const { navigateToWorkspace } = await import('../app.js?v=704');
+    const { navigateToWorkspace } = await import('../app.js?v=705');
     await navigateToWorkspace('suppliers', 'suppliers');
   } catch (err) {
     showToast(err.message || 'לא ניתן לפתוח בספקים');
@@ -2926,10 +2964,10 @@ async function openIngredientSupplierPicker(container, recipe, ing, ctx, mats, s
       </div>`,
     footerHTML: '<button class="btn btn-secondary modal-cancel">חזרה למתכון</button>',
   });
-  document.querySelector('.modal-cancel')?.addEventListener('click', () => {
+  document.querySelector('.modal-cancel')?.addEventListener('click', async () => {
     closeModal();
     openRecipeForm(container, {
-      recipe,
+      recipe: await getRecipe(recipe.id, { versionId: recipe.activeVersionId || null }),
       productCatalog,
       layout: catalogLayout,
       returnToView,
@@ -3087,36 +3125,11 @@ function bindIngredientMaterialBrowser({ mats, supMap, currentMatId, ingredientN
 
 function refreshRecipeIngredientCosts(baseIngredients, ctx) {
   const current = readIngredientsFromForm(baseIngredients);
-  document.querySelectorAll('.recipe-ing-row').forEach((row) => {
+  document.querySelectorAll('.ing-row').forEach((row) => {
     const ing = current.find((i) => i.id === Number(row.dataset.ingId));
     if (!ing) return;
-    const { lineCost, mat, status, badge } = resolveIngredientDisplay(ing, ctx);
-    row.dataset.ingStatus = status;
-    const costEl = row.querySelector('.recipe-ing-line-cost');
-    if (costEl) costEl.textContent = mat && status !== 'no-price' ? formatMoney(lineCost) : '—';
-    const statusBtn = row.querySelector('.open-ing-in-suppliers');
-    if (statusBtn) {
-      if (mat?.id) statusBtn.dataset.matId = String(mat.id);
-      else delete statusBtn.dataset.matId;
-      const map = {
-        linked: { cls: 'recipe-ing-status--linked', title: 'משויך לספקים · יש מחיר — לחץ לפתיחה בספקים' },
-        'no-price': { cls: 'recipe-ing-status--no-price', title: 'משויך לספקים · אין מחיר — לחץ לפתיחה בספקים' },
-        unlinked: { cls: 'recipe-ing-status--unlinked', title: 'לא משויך לספקים — לחץ על שם החומר לבחירה' },
-      };
-      const info = map[status] || map.unlinked;
-      statusBtn.title = info.title;
-      statusBtn.setAttribute('aria-label', info.title);
-      const dot = statusBtn.querySelector('.recipe-ing-status');
-      if (dot) {
-        dot.className = `recipe-ing-status ${info.cls}`;
-      }
-    }
-    const nameText = row.querySelector('.recipe-ing-name-text');
-    if (nameText) {
-      nameText.innerHTML = `✏️ ${escapeHtml(ing.name)}`;
-    }
-    const meta = row.querySelector('.recipe-ing-price-meta');
-    if (meta) meta.textContent = `${badge} · בחירת חומר וספק`;
+    const { lineCost, mat, status } = resolveIngredientDisplay(ing, ctx);
+    row.querySelector('.ing-cost').textContent = ingredientCostText(lineCost, mat, status);
   });
 }
 
@@ -3132,11 +3145,7 @@ function refreshRecipeTotalDisplay(baseIngredients, baseRecipe, ctx) {
   refreshRecipeIngredientCosts(baseIngredients, ctx);
   const el = document.getElementById('recipe-ing-total');
   if (!el) return;
-  el.innerHTML = renderRecipeCostAndWeightHTML(
-    readIngredientsFromForm(baseIngredients),
-    getRecipeFormContext(baseRecipe),
-    ctx,
-  );
+  el.innerHTML = recipeFormTotalHTML(readIngredientsFromForm(baseIngredients), ctx, { withAddition: el.dataset.addition === '1' });
   refreshRecipeYieldPreview(baseIngredients, baseRecipe);
 }
 
@@ -3520,7 +3529,7 @@ export function bindRatioCalculator(recipe, hostEl, { onVersionSaved } = {}) {
       showToast(`נשמר כמתכון חדש «${name}» ✓`);
       closeModal();
       requestOpenRecipe(newId);
-      const { navigateToWorkspace } = await import('../app.js?v=704');
+      const { navigateToWorkspace } = await import('../app.js?v=705');
       await navigateToWorkspace('recipes', 'recipes');
     } catch (err) {
       btn.disabled = false;
@@ -4610,7 +4619,7 @@ async function openRecipeView(container, recipe, { productCatalog, layout }) {
       ${!recipe.parentRecipeId && recipe.processParams?.doughTempC ? '<button type="button" class="btn btn-secondary" id="recipe-view-water">🌡️ מים</button>' : ''}
       <button type="button" class="btn btn-secondary" id="recipe-view-ratio">⚖️ יחס</button>
       ${!recipe.parentRecipeId ? '<button type="button" class="btn btn-secondary" id="recipe-view-print-a4">🖨 A4</button>' : ''}
-      ${!recipe.parentRecipeId ? '<button type="button" class="btn btn-secondary" id="recipe-add-sub">+ תוספת לאחר הכנה</button>' : ''}
+      ${!recipe.parentRecipeId ? '<button type="button" class="btn btn-secondary" id="recipe-add-sub">+ תוספת</button>' : ''}
       <button type="button" class="btn btn-primary" id="recipe-view-edit">✏️ עריכה</button>`,
   });
 
@@ -4623,21 +4632,11 @@ async function openRecipeView(container, recipe, { productCatalog, layout }) {
     closeModal();
     openRecipeForm(container, { recipe, productCatalog, layout, returnToView: true });
   });
-  document.getElementById('recipe-add-sub')?.addEventListener('click', async () => {
-    const name = prompt('שם התוספת לאחר ההכנה:', `${recipe.name} — תוספת`);
-    if (name === null) return;
-    try {
-      const subId = await addSubRecipe(recipe.id, { name: name.trim() });
-      closeModal();
-      const sub = await getRecipe(subId);
-      showToast('תוספת לאחר הכנה נוצרה ✓');
-      openRecipeForm(container, { recipe: sub, productCatalog, layout, returnToView: true });
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
+  document.getElementById('recipe-add-sub')?.addEventListener('click', () => {
+    openRecipeWithAddition(container, recipe.id, { productCatalog, layout, versionId: recipe.activeVersionId || null, returnToView: true });
   });
   document.getElementById('recipe-view-kitchen')?.addEventListener('click', async () => {
-    const { openRecipeKitchenMode } = await import('./recipe-kitchen.js?v=704');
+    const { openRecipeKitchenMode } = await import('./recipe-kitchen.js?v=705');
     closeModal();
     openRecipeKitchenMode(recipe);
   });
@@ -4771,7 +4770,7 @@ function openRecipeNotesEditor(container, recipe, { productCatalog, layout }) {
       const updated = await getRecipe(recipe.id, { versionId: recipe.activeVersionId || null });
       let flowsUpdated = 0;
       try {
-        const { syncProcessFlowsForRecipe } = await import('../process-materials.js?v=704');
+        const { syncProcessFlowsForRecipe } = await import('../process-materials.js?v=705');
         flowsUpdated = await syncProcessFlowsForRecipe(recipe.id);
       } catch (err) {
         console.warn('עדכון תזרימי חומר מדרך ההכנה נכשל', err);
@@ -4926,223 +4925,315 @@ function bindMaterialSearchRich(mats, suppliers, input, hidden, list, { onPick }
   });
 }
 
-function bindMaterialSearchPicker(mats, suppliers) {
-  bindMaterialSearchRich(
-    mats,
-    suppliers || [],
-    document.getElementById('new-ing-mat-search'),
-    document.getElementById('new-ing-mat'),
-    document.getElementById('new-ing-mat-list'),
-  );
+/** שם והערות של תוספת. החומרים שלה נערכים בעמוד המתכון */
+function openAdditionDetailsForm(sub, { onBack }) {
+  openModal({
+    title: 'תוספת למתכון',
+    modalClass: 'modal-recipe-edit',
+    bodyHTML: `
+      <div class="form-group">
+        <label for="addition-name">שם התוספת</label>
+        <input type="text" id="addition-name" value="${escapeHtml(sub.name)}" maxlength="80">
+      </div>
+      ${recipeNotesFieldHTML(sub.notes)}`,
+    footerHTML: `
+      <button type="button" class="btn btn-secondary modal-cancel">חזרה למתכון</button>
+      <button type="button" class="btn btn-primary" id="addition-save">שמור</button>`,
+  });
+  document.querySelector('.modal-cancel')?.addEventListener('click', onBack);
+  document.getElementById('addition-save')?.addEventListener('click', async () => {
+    try {
+      await updateRecipe(sub.id, {
+        name: document.getElementById('addition-name').value.trim(),
+        notes: document.getElementById('recipe-notes').value,
+      });
+      showToast('נשמר ✓');
+      onBack();
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
+  });
 }
 
 async function openRecipeForm(container, { recipe, categoryId, productCatalog, layout, returnToView, draft }) {
-  if (recipe?.id && !recipe.parentRecipeId && (!recipe.versions || recipe.activeVersionId == null)) {
+  // תוספת נערכת תמיד בתוך עמוד המתכון שלה
+  if (recipe?.parentRecipeId) recipe = await getRecipe(recipe.parentRecipeId);
+  if (recipe?.id && (!recipe.versions || recipe.activeVersionId == null)) {
     recipe = await getRecipe(recipe.id, { versionId: recipe.activeVersionId || null }) || recipe;
   }
   const isEdit = !!recipe;
-  const ingredients = recipe?.ingredients || [];
-  const [mats, bakingProfiles, suppliers] = await Promise.all([
-    getRawMaterials(), getBakingProfiles(), getSuppliers(),
+  const [mats, bakingProfiles, suppliers, subRows] = await Promise.all([
+    getRawMaterials(), getBakingProfiles(), getSuppliers(), isEdit ? getRecipeSubRecipes(recipe.id) : [],
   ]);
+  const additions = (await Promise.all(subRows.map((row) => getRecipe(row.id)))).filter(Boolean);
+  const owners = isEdit ? [recipe, ...additions] : [];
+  const ingredients = owners.flatMap((o) => o.ingredients || []);
   const matCtx = buildRecipeMaterialContext(mats, suppliers);
   const catalog = productCatalog || await getProductsCatalogLayout();
   const catalogLayout = layout || container._recipeLayout;
-  const selectedCategoryId = recipe?.categoryId || categoryId || '';
-  const placementHTML = !recipe?.parentRecipeId && catalogLayout
-    ? buildRecipePlacementFieldsHTML(catalogLayout.groups, selectedCategoryId)
+  const placementHTML = catalogLayout
+    ? buildRecipePlacementFieldsHTML(catalogLayout.groups, recipe?.categoryId || categoryId || '')
     : '';
+  const versionsHTML = isEdit ? recipeVersionsTabsHTML(recipe, { editable: canEditRecipes(getCurrentUserRole()) }) : '';
+  const manyVersions = (recipe?.versions || []).length > 1;
 
-  openModal({
-    title: isEdit ? (recipe?.parentRecipeId ? 'עריכת תוספת לאחר הכנה' : 'עריכת מתכון') : 'מתכון חדש',
-    modalClass: isEdit ? 'modal-recipe-edit' : 'modal-recipe-new',
-    bodyHTML: `
-      ${isEdit && !recipe?.parentRecipeId ? recipeVersionsTabsHTML(recipe, { editable: canEditRecipes(getCurrentUserRole()) }) : ''}
-      <div class="form-group">
-        <label>שם מתכון</label>
-        <input type="text" id="recipe-name" value="${recipe ? escapeHtml(recipe.name) : ''}" placeholder="לדוגמה: בצק שמרים" autofocus>
-      </div>
-      ${placementHTML}
+  const linkHTML = `${placementHTML}
+      <div class="form-group recipe-product-link-block">${buildOptionalProductLinkerHTML(catalog, recipe)}</div>`;
+  const subdivisionHTML = `
       <div class="form-group">
         <label for="recipe-subdivision-kg">משקל יחידת חלוקה (ק"ג)</label>
-        <input type="number" id="recipe-subdivision-kg" min="0.001" step="0.001" placeholder="למשל: 3 — משקל כל כדור/יחידה" value="${recipe?.portionWeightGrams ? formatRecipeQuantity(recipe.portionWeightGrams / 1000) : ''}">
-        <p class="form-hint">המתכון כולו = מנה אחת. הזן איך מחלקים אותה — למשל כדורי 3 ק"ג מתוך 70 ק"ג בצק</p>
-      </div>
-      ${isEdit ? `
-      <section class="recipe-sheet-section recipe-product-yield-section recipe-yield-preview" aria-label="תשואת מוצרים">
-        <h2 class="recipe-sheet-section-title">תשואת מוצרים</h2>
+        <input type="number" id="recipe-subdivision-kg" min="0.001" step="0.001" placeholder="למשל: 3" value="${recipe?.portionWeightGrams ? formatRecipeQuantity(recipe.portionWeightGrams / 1000) : ''}">
+        <p class="form-hint">המתכון כולו הוא מנה אחת. כאן רושמים איך מחלקים אותה, למשל כדורים של 3 ק"ג.</p>
+      </div>`;
+  const sections = isEdit ? [
+    ['link', 'קטגוריה ומוצרים', linkHTML],
+    ['baking', 'אפייה', buildRecipeBakingFormHTML(recipe, bakingProfiles)],
+    ['notes', 'הערות', recipeNotesFieldHTML(recipe.notes)],
+    ['split', 'חלוקה', `${subdivisionHTML}
+      <div class="recipe-yield-preview">
         <div id="recipe-yield-stats" class="recipe-yield-stats"></div>
         <div class="recipe-production-calc">
           <label class="recipe-production-calc-label" for="recipe-target-products">כמה יחידות לייצר?</label>
           <input type="number" id="recipe-target-products" class="recipe-target-products-input" min="0.1" step="0.1" placeholder="למשל: 24">
           <div id="recipe-scaled-ingredients-host" class="recipe-scaled-ingredients-host" hidden></div>
         </div>
-      </section>` : ''}
-      <div class="form-group recipe-product-link-block">
-        ${recipe?.parentRecipeId
-    ? '<p class="form-hint recipe-sub-link-hint">שיוך מוצר יורש מהמתכון הראשי — יופיע באותן מנות</p>'
-    : buildOptionalProductLinkerHTML(catalog, recipe)}
-      </div>
-      ${buildRecipeBakingFormHTML(recipe, bakingProfiles)}
-      ${isEdit ? `
-      <div class="form-group">
-        <label>חומרי גלם</label>
-        ${ingredients.length ? `${renderRecipeIngredientsHeaderHTML()}${ingredients.map((ing) => renderRecipeIngredientRowHTML(ing, matCtx)).join('')}` : '<p class="form-hint">אין חומרים</p>'}
-        ${ingredients.length ? `<div id="recipe-ing-total" class="recipe-ingredients-total">${renderRecipeCostAndWeightHTML(ingredients, recipe, matCtx)}</div>` : ''}
-        <div class="filter-row recipe-add-ing-row" style="margin-top:8px">
-          <div class="mat-search-wrap" style="position:relative">
-            <input type="text" id="new-ing-mat-search" placeholder="חפש חומר גלם..." autocomplete="off">
-            <input type="hidden" id="new-ing-mat" value="">
-            <ul class="mat-search-list hidden" id="new-ing-mat-list"></ul>
-          </div>
-          <input type="text" id="new-ing-name" placeholder="שם ידני">
-          <input type="number" id="new-ing-qty" min="0.001" step="0.001" placeholder="כמות">
-          <select id="new-ing-unit">
-            ${RECIPE_WEIGHT_UNITS.map((u) => `<option value="${u.id}">${u.label}</option>`).join('')}
-          </select>
-          <button type="button" class="btn btn-secondary btn-sm" id="add-ing-btn">+</button>
+      </div>`],
+    ...(versionsHTML && !manyVersions ? [['versions', 'גרסאות', versionsHTML]] : []),
+  ] : [];
+
+  // סגירה ב-✕ או ב«ביטול» אחרי שכמות כבר נשמרה — הרשימה מאחור מתעדכנת
+  let changed = !!draft?.changed;
+  let leaving = false;
+  openModal({
+    title: isEdit ? 'עריכת מתכון' : 'מתכון חדש',
+    modalClass: isEdit ? 'modal-recipe-edit' : 'modal-recipe-new',
+    onCloseCallback: () => { if (changed && !leaving) renderRecipes(container); },
+    bodyHTML: isEdit ? `
+      <input type="text" id="recipe-name" class="recipe-form-name" value="${escapeHtml(recipe.name)}" aria-label="שם המתכון">
+      ${manyVersions ? versionsHTML : ''}
+      ${renderRecipeIngredientsTableHTML(recipe, matCtx)}
+      ${additions.map((add) => `
+      <section class="recipe-addition" data-addition="${add.id}">
+        <div class="recipe-addition-head">
+          <h3>תוספת למתכון <span class="stock-sub">${escapeHtml(add.name)}</span></h3>
+          <button type="button" class="edit-more addition-more" aria-label="פעולות לתוספת" aria-expanded="false">⋯</button>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" id="sync-product-cost" style="width:100%;margin-top:8px">
-          🔄 עדכן מחיר חומרי גלם במוצרים המקושרים (אוטומטי בשמירה)
-        </button>
+        <div class="stock-menu addition-menu" hidden>${recipeMenuHTML([['details', '✏️ שם והערות'], ['delete', '🗑 מחיקת התוספת', true]])}</div>
+        ${renderRecipeIngredientsTableHTML(add, matCtx)}
+      </section>`).join('')}
+      <div id="recipe-ing-total" class="recipe-form-total" data-addition="${additions.length ? 1 : 0}">${recipeFormTotalHTML(ingredients, matCtx, { withAddition: !!additions.length })}</div>
+      <div class="stock-chips recipe-form-sections">
+        ${additions.length ? '' : '<button type="button" class="stock-chip" id="recipe-form-add-sub">+ תוספת למתכון</button>'}
+        ${sections.map(([id, label]) => `<button type="button" class="stock-chip" data-sec="${id}" aria-expanded="false">${label}</button>`).join('')}
+        ${additions.length ? '<button type="button" class="stock-chip" id="recipe-form-add-sub">+ עוד תוספת</button>' : ''}
       </div>
-      ${recipeNotesFieldHTML(recipe?.notes)}` : `
+      ${sections.map(([id, , html]) => `<div class="recipe-form-panel" data-panel="${id}" hidden>${html}</div>`).join('')}` : `
+      <div class="form-group">
+        <label>שם מתכון</label>
+        <input type="text" id="recipe-name" value="" placeholder="לדוגמה: בצק שמרים" autofocus>
+      </div>
+      ${linkHTML}
+      ${subdivisionHTML}
+      ${buildRecipeBakingFormHTML(recipe, bakingProfiles)}
       ${recipeNotesFieldHTML()}
-      <p class="form-hint recipe-new-next-hint">אחרי שמירה ייפתח עורך המתכון — שם תוכל להוסיף חומרי גלם ולבנות את המנה.</p>`}`,
+      <p class="form-hint recipe-new-next-hint">אחרי השמירה ייפתח עמוד העריכה, ושם מוסיפים חומרי גלם.</p>`,
     footerHTML: `
-      <button class="btn btn-secondary modal-cancel">ביטול</button>
+      <button class="btn btn-secondary modal-cancel">${isEdit ? 'סגור' : 'ביטול'}</button>
       <button class="btn btn-primary" id="save-recipe">${isEdit ? 'שמור' : 'צור מתכון והמשך'}</button>`,
   });
 
+  const body = document.getElementById('modal-body');
   document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
 
-  if (isEdit && !recipe?.parentRecipeId) {
+  if (isEdit) {
     await wireRecipeVersionControls(container, recipe, {
       productCatalog: catalog, layout: catalogLayout, returnToView, mode: 'form',
     });
   }
-
-  if (catalogLayout && !recipe?.parentRecipeId) {
-    bindRecipePlacementFields(catalogLayout.groups);
-  }
-
-  if (!recipe?.parentRecipeId) bindOptionalProductLinker(catalog, recipe);
-
+  if (catalogLayout) bindRecipePlacementFields(catalogLayout.groups);
+  bindOptionalProductLinker(catalog, recipe);
   bindRecipeBakingFormToggle(bakingProfiles);
-
   if (draft) applyRecipeFormDraft(draft);
 
-  if (isEdit) bindMaterialSearchPicker(mats, suppliers);
-
   if (isEdit) {
+    const formDraft = (extra = {}) => ({ ...readRecipeFormDraft(), changed, ...extra });
+    const reopen = async (extra) => {
+      const next = formDraft(extra);
+      leaving = true;
+      closeModal();
+      await openRecipeForm(container, {
+        recipe: await getRecipe(recipe.id, { versionId: recipe.activeVersionId || null }),
+        productCatalog: catalog, layout: catalogLayout, returnToView, draft: next,
+      });
+    };
+
+    const showSection = (id) => {
+      body.querySelectorAll('.recipe-form-sections [data-sec]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.sec === id);
+        b.setAttribute('aria-expanded', String(b.dataset.sec === id));
+      });
+      body.querySelectorAll('.recipe-form-panel').forEach((el) => { el.hidden = el.dataset.panel !== id; });
+    };
+    body.querySelectorAll('.recipe-form-sections [data-sec]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const open = !btn.classList.contains('active');
+        showSection(open ? btn.dataset.sec : '');
+        if (open) body.querySelector(`[data-panel="${btn.dataset.sec}"]`).scrollIntoView({ block: 'nearest' });
+      });
+    });
+    if (draft?.section) showSection(draft.section);
+
     refreshRecipeYieldPreview(ingredients, recipe);
     bindRecipeProductionCalculator(recipe, ingredients, matCtx, {
       getRecipe: () => getRecipeFormContext(recipe),
       getIngredients: () => readIngredientsFromForm(ingredients),
     });
+    document.getElementById('recipe-subdivision-kg')?.addEventListener('input', () => refreshRecipeTotalDisplay(ingredients, recipe, matCtx));
+
+    // כמות ויחידה נשמרות מיד, אחת אחרי השנייה. «שמור» מחכה להן
+    const saveIngredient = (ingId, patch) => {
+      changed = true;
+      container._recipeIngSave = (container._recipeIngSave || Promise.resolve())
+        .then(() => updateRecipeIngredient(ingId, patch))
+        .catch((err) => showToast(err.message || 'שגיאה'));
+    };
+    body.querySelectorAll('.ing-row').forEach((row) => {
+      const ingId = Number(row.dataset.ingId);
+      const ing = ingredients.find((i) => i.id === ingId);
+      const refresh = () => refreshRecipeTotalDisplay(ingredients, recipe, matCtx);
+      row.querySelector('.ing-qty').addEventListener('input', refresh);
+      row.querySelector('.ing-qty').addEventListener('change', (e) => {
+        // שדה ריק או אפס — חוזרים לכמות הקודמת ולא שומרים
+        if (!(Number(e.target.value) > 0)) e.target.value = formatRecipeQuantity(ing.quantity);
+        else { ing.quantity = Number(e.target.value); saveIngredient(ingId, { quantity: e.target.value }); }
+        refresh();
+      });
+      row.querySelector('.ing-unit').addEventListener('change', (e) => {
+        saveIngredient(ingId, { unitKind: e.target.value });
+        refresh();
+      });
+      const pick = async () => {
+        await container._recipeIngSave;
+        const next = formDraft({ changed: true });
+        leaving = true;
+        openIngredientSupplierPicker(container, recipe, ing, matCtx, mats, suppliers, catalog, catalogLayout, returnToView, next);
+      };
+      row.querySelector('.pick-ing-supplier').addEventListener('click', pick);
+      row.querySelector('.ing-more').addEventListener('click', () => {
+        const open = row.nextElementSibling?.classList.contains('ing-menu-row');
+        body.querySelectorAll('.ing-menu-row').forEach((el) => el.remove());
+        if (open) return;
+        const { mat } = resolveIngredientDisplay(ing, matCtx);
+        row.insertAdjacentHTML('afterend', `<tr class="ing-menu-row"><td colspan="5"><div class="stock-menu">${recipeMenuHTML([
+          ['pick', '🔄 החלפת חומר או ספק'],
+          ...(mat ? [['suppliers', '🚚 פתיחה בספקים']] : []),
+          ['delete', '🗑 הסרה מהמתכון', true],
+        ])}</div></td></tr>`);
+        row.nextElementSibling.addEventListener('click', async (e) => {
+          const act = e.target.closest('[data-do]')?.dataset.do;
+          if (act === 'pick') pick();
+          if (act === 'suppliers') openIngredientMaterialInSuppliers(mat);
+          if (act === 'delete') {
+            e.target.disabled = true;
+            await container._recipeIngSave;
+            await deleteRecipeIngredient(ingId);
+            changed = true;
+            await reopen();
+            showToast(`«${ing.name}» הוסר`);
+          }
+        });
+      });
+    });
+
+    body.querySelectorAll('.recipe-add-ing').forEach((box) => {
+      const owner = owners.find((o) => String(o.id) === box.dataset.owner);
+      const opener = body.querySelector(`.recipe-add-ing-open[data-owner="${owner.id}"]`);
+      const search = box.querySelector('.add-ing-search');
+      const qty = box.querySelector('.add-ing-qty');
+      bindMaterialSearchRich(mats, suppliers, search, box.querySelector('.add-ing-mat'), box.querySelector('.add-ing-list'), { onPick: () => qty.focus() });
+      const openBox = () => {
+        box.hidden = false;
+        opener.hidden = true;
+        search.focus();
+      };
+      opener.addEventListener('click', openBox);
+      const save = box.querySelector('.add-ing-save');
+      save.addEventListener('click', async () => {
+        if (save.disabled) return;
+        const typed = search.value.trim();
+        const mat = mats.find((m) => m.id === Number(box.querySelector('.add-ing-mat').value))
+          || mats.find((m) => m.name.trim().toLowerCase() === typed.toLowerCase());
+        if (!typed || !(Number(qty.value) > 0)) { showToast('צריך שם וכמות'); return; }
+        save.disabled = true;
+        try {
+          await container._recipeIngSave;
+          await addRecipeIngredient(owner.id, {
+            rawMaterialId: null,
+            name: mat?.name || typed,
+            quantity: qty.value,
+            unitKind: box.querySelector('.add-ing-unit').value || 'kg',
+            priceSource: 'max',
+            recipeVersionId: owner.activeVersionId || null,
+          });
+          changed = true;
+          await reopen({ addTo: owner.id });
+          showToast('נוסף ✓');
+        } catch (err) {
+          save.disabled = false;
+          showToast(err.message || 'שגיאה');
+        }
+      });
+      qty.addEventListener('keydown', (e) => { if (e.key === 'Enter') save.click(); });
+      const lastAddition = additions[additions.length - 1];
+      if (draft?.addTo === owner.id || (draft?.focusAddition && owner === lastAddition)) openBox();
+    });
+
+    body.querySelectorAll('.recipe-addition').forEach((section) => {
+      const add = additions.find((x) => String(x.id) === section.dataset.addition);
+      const menu = section.querySelector('.addition-menu');
+      section.querySelector('.addition-more').addEventListener('click', () => { menu.hidden = !menu.hidden; });
+      menu.addEventListener('click', async (e) => {
+        const act = e.target.closest('[data-do]')?.dataset.do;
+        if (act === 'details') {
+          await container._recipeIngSave;
+          const next = formDraft({ changed: true });
+          leaving = true;
+          openAdditionDetailsForm(add, {
+            onBack: async () => {
+              closeModal();
+              openRecipeForm(container, {
+                recipe: await getRecipe(recipe.id, { versionId: recipe.activeVersionId || null }),
+                productCatalog: catalog, layout: catalogLayout, returnToView, draft: next,
+              });
+            },
+          });
+        }
+        if (act === 'delete') {
+          if (!confirm(`למחוק את התוספת «${add.name}» עם החומרים שלה?`)) return;
+          await container._recipeIngSave;
+          await deleteRecipe(add.id);
+          changed = true;
+          await reopen();
+          showToast('התוספת נמחקה');
+        }
+      });
+    });
+
+    const addSub = document.getElementById('recipe-form-add-sub');
+    addSub?.addEventListener('click', async () => {
+      if (addSub.disabled) return;
+      addSub.disabled = true;
+      await container._recipeIngSave;
+      const next = formDraft({ changed: true });
+      leaving = true;
+      openRecipeWithAddition(container, recipe.id, {
+        productCatalog: catalog, layout: catalogLayout, versionId: recipe.activeVersionId || null, returnToView, draft: next,
+      });
+    });
+
+    body.scrollTop = draft?.scroll || 0;
+    body.querySelector('.recipe-add-ing:not([hidden])')?.scrollIntoView({ block: 'nearest' });
   }
-
-  document.querySelectorAll('.recipe-ing-row').forEach((row) => {
-    const ingId = Number(row.dataset.ingId);
-    row.querySelector('.ing-qty')?.addEventListener('change', async (e) => {
-      try { await updateRecipeIngredient(ingId, { quantity: e.target.value }); }
-      catch (err) { showToast(err.message || 'שגיאה'); }
-      refreshRecipeTotalDisplay(ingredients, recipe, matCtx);
-    });
-    row.querySelector('.ing-qty')?.addEventListener('input', () => refreshRecipeTotalDisplay(ingredients, recipe, matCtx));
-    row.querySelector('.ing-unit')?.addEventListener('change', async (e) => {
-      try { await updateRecipeIngredient(ingId, { unitKind: e.target.value }); }
-      catch (err) { showToast(err.message || 'שגיאה'); }
-      refreshRecipeTotalDisplay(ingredients, recipe, matCtx);
-    });
-  });
-
-  document.querySelectorAll('.open-ing-in-suppliers').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const matId = Number(btn.dataset.matId);
-      const mat = matId ? mats.find((m) => m.id === matId) : null;
-      if (mat) {
-        openIngredientMaterialInSuppliers(mat);
-        return;
-      }
-      const ing = ingredients.find((i) => i.id === Number(btn.dataset.ingId));
-      if (ing) {
-        const { mat: resolved } = resolveIngredientDisplay(ing, matCtx);
-        openIngredientMaterialInSuppliers(resolved);
-      } else {
-        openIngredientMaterialInSuppliers(null);
-      }
-    });
-  });
-
-  document.querySelectorAll('.pick-ing-supplier').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const ing = ingredients.find((i) => i.id === Number(btn.dataset.ingId));
-      if (ing) {
-        openIngredientSupplierPicker(
-          container, recipe, ing, matCtx, mats, suppliers, catalog, catalogLayout, returnToView, readRecipeFormDraft(),
-        );
-      }
-    });
-  });
-
-  document.getElementById('recipe-subdivision-kg')?.addEventListener('input', () => {
-    if (isEdit) refreshRecipeTotalDisplay(ingredients, recipe, matCtx);
-  });
-
-  document.getElementById('add-ing-btn')?.addEventListener('click', async () => {
-    const matId = Number(document.getElementById('new-ing-mat')?.value);
-    const searchName = document.getElementById('new-ing-mat-search')?.value.trim();
-    const manualName = document.getElementById('new-ing-name')?.value.trim();
-    const qty = document.getElementById('new-ing-qty')?.value;
-    const unitKind = document.getElementById('new-ing-unit')?.value || 'kg';
-    let mat = mats.find((m) => m.id === matId);
-    if (!mat && searchName) {
-      mat = mats.find((m) => m.name === searchName)
-        || mats.find((m) => m.name.toLowerCase() === searchName.toLowerCase());
-    }
-    const name = mat?.name || manualName;
-    if (!name || !qty) return showToast('הזן שם וכמות');
-    try {
-      await addRecipeIngredient(recipe.id, {
-        rawMaterialId: null,
-        name,
-        quantity: qty,
-        unitKind,
-        priceSource: 'max',
-        recipeVersionId: recipe.activeVersionId || null,
-      });
-      closeModal();
-      openRecipeForm(container, {
-        recipe: await getRecipe(recipe.id, { versionId: recipe.activeVersionId || null }),
-        productCatalog: catalog, layout: catalogLayout, returnToView,
-      });
-      showToast('נוסף ✓');
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  document.querySelectorAll('.del-ing').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      await deleteRecipeIngredient(Number(btn.dataset.id));
-      closeModal();
-      openRecipeForm(container, {
-        recipe: await getRecipe(recipe.id, { versionId: recipe.activeVersionId || null }),
-        productCatalog: catalog, layout: catalogLayout, returnToView,
-      });
-    });
-  });
-
-  document.getElementById('sync-product-cost')?.addEventListener('click', async () => {
-    try {
-      const total = await syncProductCostFromRecipe(recipe.id);
-      showToast(`עודכן: ${formatMoney(total)} ✓`);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
 
   document.getElementById('save-recipe')?.addEventListener('click', async () => {
     const recipeCategoryId = Number(document.getElementById('recipe-category')?.value) || categoryId;
@@ -5153,11 +5244,12 @@ async function openRecipeForm(container, { recipe, categoryId, productCatalog, l
       showTotalAsPortions: false,
       portionWeightGrams: subdivisionKg ? gramsFromSubdivisionKg(subdivisionKg) : null,
       notes: document.getElementById('recipe-notes').value,
-      ...(recipe?.parentRecipeId ? {} : readRecipeProductLinkFromForm()),
+      ...readRecipeProductLinkFromForm(),
       ...readBakingFromForm(),
     };
     try {
       if (isEdit) {
+        await container._recipeIngSave;
         if (recipeCategoryId) data.categoryId = recipeCategoryId;
         await updateRecipe(recipe.id, data);
         try {
@@ -5165,13 +5257,13 @@ async function openRecipeForm(container, { recipe, categoryId, productCatalog, l
         } catch {
           /* no linked products */
         }
+        leaving = true;
         closeModal();
         showToast('נשמר ✓');
+        await renderRecipes(container);
         if (returnToView) {
           const updated = await getRecipe(recipe.id, { versionId: recipe.activeVersionId || null });
           openRecipeView(container, updated, { productCatalog: catalog, layout: catalogLayout });
-        } else {
-          renderRecipes(container);
         }
       } else {
         if (!recipeCategoryId) {
@@ -5180,13 +5272,14 @@ async function openRecipeForm(container, { recipe, categoryId, productCatalog, l
         }
         const newId = await addRecipe({ ...data, categoryId: recipeCategoryId });
         expandRecipeCategory(recipeCategoryId);
+        leaving = true;
         closeModal();
         showToast('מתכון נוצר ✓ — אפשר להוסיף חומרי גלם');
-        const created = await getRecipe(newId);
         openRecipeForm(container, {
-          recipe: created,
+          recipe: await getRecipe(newId),
           productCatalog: catalog,
           layout: catalogLayout,
+          draft: { changed: true, addTo: newId },
         });
       }
     } catch (err) {
