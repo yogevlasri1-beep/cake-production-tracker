@@ -4531,24 +4531,6 @@ textarea {
   color: var(--text-muted, #64748b);
 }
 
-.product-weight-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.product-weight-chip {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 110px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: var(--bg, #fff);
-  border: 1px solid var(--border, #e2e8f0);
-}
-
 .product-portion-presets-list {
   list-style: none;
   margin: 0;
@@ -8272,51 +8254,6 @@ table.report-cat-summary-table td:not(:first-child) {
   gap: 12px;
 }
 
-.products-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.products-mode-tabs {
-  margin-bottom: 12px;
-}
-
-.products-mode-hint {
-  margin: -4px 0 12px;
-}
-
-.product-list-item--browse {
-  cursor: pointer;
-}
-
-.product-browse-chevron {
-  color: var(--text-muted);
-  font-size: 1.25rem;
-  transform: rotate(180deg);
-  flex-shrink: 0;
-  opacity: 0.45;
-  margin-inline-start: auto;
-}
-
-.product-list--browse .list-item {
-  padding-inline-end: 8px;
-}
-
-.category-card--browse .category-actions,
-.category-group-card--browse .category-actions,
-.category-card--browse .category-order-col,
-.category-group-card--browse .category-order-col {
-  display: none;
-}
-
-.product-detail-collapse-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-}
-
 .product-detail-collapse > .product-detail-collapse-summary {
   cursor: pointer;
   list-style: none;
@@ -8343,54 +8280,6 @@ table.report-cat-summary-table td:not(:first-child) {
 
 .product-detail-collapse[open] > .product-detail-collapse-summary::before {
   transform: rotate(-135deg);
-}
-
-.products-toolbar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.products-options-wrap {
-  position: relative;
-}
-
-.products-options-menu {
-  position: absolute;
-  inset-inline-end: 0;
-  top: calc(100% + 4px);
-  z-index: 40;
-  min-width: 220px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.products-options-menu.hidden {
-  display: none;
-}
-
-.products-options-item {
-  width: 100%;
-  text-align: start;
-  border: none;
-  background: transparent;
-  padding: 10px 12px;
-  border-radius: 8px;
-  font: inherit;
-  font-size: 0.88rem;
-  cursor: pointer;
-  color: var(--text);
-}
-
-.products-options-item:hover {
-  background: var(--bg);
 }
 
 .sheets-footer-card {
@@ -15234,12 +15123,7 @@ details[open] > summary > .pm-chevron { transform: rotate(180deg); }
 /* ═════ מוצרים — תצוגה צפופה (גרסה 626). להחזרה: למחוק את הבלוק הזה ═════
    רק במסך המוצרים (#main-content[data-screen="products"]). מילים לא נשברות — שבירה רק בין מילים. */
 #main-content[data-screen="products"] { word-break: normal; overflow-wrap: normal; hyphens: none; }
-#main-content[data-screen="products"] .products-mode-tabs { gap: 6px; margin-bottom: 8px; }
-#main-content[data-screen="products"] .products-mode-tab { padding: 8px 10px; min-height: 40px; }
-#main-content[data-screen="products"] .products-toolbar { margin-bottom: 4px; gap: 6px; }
 #main-content[data-screen="products"] .btn-sm { padding: 6px 10px; white-space: nowrap; }
-#main-content[data-screen="products"] .products-mode-hint { margin: 0 0 4px; line-height: 1.35; }
-#main-content[data-screen="products"] .products-mode-hint + .product-drag-hint { display: none; }
 #main-content[data-screen="products"] .product-drag-hint { margin-bottom: 6px; }
 #main-content[data-screen="products"] .category-group-list { gap: 8px; }
 #main-content[data-screen="products"] .card { padding: 10px 12px; margin-bottom: 8px; }
@@ -15254,10 +15138,8 @@ details[open] > summary > .pm-chevron { transform: rotate(180deg); }
 #main-content[data-screen="products"] .product-list .list-item { padding: 7px 2px; gap: 6px; min-height: 0; }
 #main-content[data-screen="products"] .product-list .list-item-name { line-height: 1.25; }
 #main-content[data-screen="products"] .product-list .list-item-meta { margin-top: 1px; line-height: 1.3; }
-#main-content[data-screen="products"] .product-browse-chevron { font-size: 16px; }
 #main-content[data-screen="products"] .category-group-chip,
 #main-content[data-screen="products"] .category-chip { padding: 3px 9px; }
-#main-content[data-screen="products"] .category-price-badge { padding: 2px 7px; }
 #main-content[data-screen="products"] .catalog-section-title { margin: 8px 0 4px; }
 /* עריכה ובנייה: בקבוצות ובקטגוריות — מספר הסדר וידית הגרירה זה ליד זה; במוצרים — זה מעל זה אבל צפוף */
 #main-content[data-screen="products"] .category-order-col { flex-direction: row; align-items: center; gap: 3px; width: auto; flex-shrink: 0; }
@@ -15298,11 +15180,6 @@ details[open] > summary > .pm-chevron { transform: rotate(180deg); }
 #modal-overlay .modal-product-detail .product-flow-link-item { padding: 7px 10px; gap: 8px; }
 #modal-overlay .modal-product-detail .product-flow-links-list { gap: 6px; }
 /* «פרופיל מוצר · %» — כל סעיף בשורה אחת: שם מימין, מצב משמאל */
-#modal-overlay .modal-product-detail .product-profile-completeness { padding: 8px 10px; }
-#modal-overlay .modal-product-detail .product-profile-completeness-head { margin-bottom: 4px; }
-#modal-overlay .modal-product-detail .product-profile-completeness-list { gap: 2px; margin-top: 6px; }
-#modal-overlay .modal-product-detail .product-profile-completeness-list li { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; padding: 1px 0; }
-#modal-overlay .modal-product-detail .product-profile-completeness-list li > .form-hint { margin: 0; text-align: end; }
 
 
 /* ═════ קטלוג מוצרים — תצוגה צפופה (גרסה 629). להחזרה: למחוק את הבלוק הזה ═════
@@ -16467,3 +16344,30 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .machine-field-line { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
 .machine-field-line > span { flex: 1; min-width: 0; }
 .machine-section .recipe-add-ing-open { margin-top: 4px; }
+
+/* ═════ מוצרים: רשימה צפופה ופרופיל מקוצר (גרסה 707) ═════ */
+#products-search { border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font: inherit; }
+.edit-table th.product-col-num.product-col-num { width: 44px; }
+.product-table th.edit-col-more.edit-col-more, .product-table td.edit-col-more { width: 38px; }
+.product-table .edit-more { width: 34px; height: 38px; }
+#products-chips { gap: 5px; }
+#products-chips .stock-chip { padding: 4px 7px; font-size: .8rem; }
+.product-table .stock-num { font-size: .86rem; white-space: nowrap; }
+.product-table .is-off .stock-name { color: #64748b; font-weight: 400; }
+.product-table .recipe-cat-row .edit-more { height: 30px; background: none; }
+.product-cat-group { font-weight: 400; color: #64748b; }
+.product-missing { color: #8a4b00; font-size: .8rem; }
+.product-chip-missing { background: #fff4de; border-color: #e0b15c; color: #6b3a00; }
+.product-import-box { margin: 8px 0; padding: 8px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; background: #f5fafd; }
+.product-import-box #sheets-status { margin-top: 10px; }
+.modal-product-detail .profile-head { padding: 4px 0 8px; }
+.modal-product-detail .profile-head h1 { margin: 0; font-size: 1.2rem; }
+.profile-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #e1f0fa; }
+#modal-body .profile-missing .stock-chip { padding: 4px 8px; font-size: .8rem; }
+.profile-missing { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 8px; }
+#modal-overlay .modal-product-detail .product-detail-section { margin: 0; padding: 0; border: 0; border-top: 1px solid var(--border, #e2e8f0); border-radius: 0; background: none; box-shadow: none; }
+#modal-overlay .modal-product-detail .product-detail-section[open] { padding-bottom: 12px; }
+#modal-overlay .modal-product-detail .product-detail-collapse-summary { min-height: 44px; margin: 0; font-weight: 600; }
+.product-detail-collapse-summary .profile-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: .86rem; font-weight: 400; color: #64748b; }
+#main-content .products-station .product-order-col { flex-direction: row; align-items: center; width: auto; gap: 4px; }
+#main-content .products-station .product-list-item { align-items: center; padding-block: 5px; }
