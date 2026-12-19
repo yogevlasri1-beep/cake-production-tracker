@@ -16486,3 +16486,11 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .edit-order-bar { justify-content: space-between; margin: 6px 0; }
 #edit-view > .stock-chips { gap: 5px; }
 #edit-view > .stock-chips .stock-chip { padding: 4px 6px; font-size: .8rem; }
+
+/* ═════ תזרים חומרים: הורדה מהמלאי (גרסה 704) ═════ */
+.pm-stock-table th:nth-child(2) { width: 26%; }
+.pm-stock-table th:nth-child(3) { width: 18%; }
+.pm-stock-done, .pm-stock-skipped { margin: 8px 0; }
+.pm-stock-done > summary, .pm-stock-skipped > summary { min-height: 36px; padding: 6px 0; font-weight: 600; cursor: pointer; }
+.pm-stock-skipped ul { margin: 0; padding: 0 16px 0 0; }
+#pm-stock-issue { width: 100%; margin: 8px 0; }

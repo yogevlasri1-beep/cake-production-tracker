@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=703';
-import { getRecipes } from '../kitchen-db.js?v=703';
-import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=703';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=704';
+import { getRecipes } from '../kitchen-db.js?v=704';
+import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=704';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -34,10 +34,12 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=703';
-import { addDaysToISO, expiryStatus, frozenExpiry, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=703';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=703';
-import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=703';
+} from '../process-materials.js?v=704';
+import { addDaysToISO, expiryStatus, frozenExpiry, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=704';
+import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=704';
+import { openModal, closeModal } from '../modal.js?v=704';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=704';
+import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=704';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -640,6 +642,84 @@ export function materialLotsTableHTML(run, materials, mult = 1) {
       ${missing ? '<p class="form-hint pm-lots-hint">בלי מספרי מנה אין עקיבות בביקורת. 📷 לסריקה, או «אחרונים» למילוי מהיר.</p>' : ''}`;
 }
 
+function stockRowsTableHTML(rows, { showLeft = true } = {}) {
+  return `
+    <table class="stock-table pm-stock-table">
+      <thead><tr><th>חומר</th><th>יורד</th>${showLeft ? '<th>נשאר</th>' : ''}</tr></thead>
+      <tbody>${rows.map((r) => `
+        <tr>
+          <td><span class="stock-name">${escapeHtml(r.name)}</span>${r.codes?.length ? `<span class="stock-sub">מנה ${r.codes.map((c) => `<bdi>${escapeHtml(c)}</bdi>`).join(', ')}</span>` : ''}${r.missing ? `<span class="stock-lowtag">חסר במלאי ${formatDecimal(r.missing)} ${escapeHtml(r.missingUnit)}</span>` : ''}</td>
+          <td class="stock-num">${formatDecimal(r.qty)} ${escapeHtml(r.unit)}</td>
+          ${showLeft ? `<td class="stock-num">${formatDecimal(r.left)}</td>` : ''}
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+/** בכרטיס האצווה: מה ירד מהמלאי, או כפתור להורדה אם עוד לא ירד. */
+export function processStockSectionHTML(run) {
+  const issue = run?.stockIssue;
+  if (!issue?.lines?.length) {
+    return runCanIssueStock(run)
+      ? '<button type="button" class="btn btn-primary btn-sm" id="pm-stock-issue">📦 הורד חומרים מהמלאי</button>'
+      : '';
+  }
+  const changed = issue.basis && issue.basis !== stockIssueBasis(run);
+  const rows = issue.lines.map((l) => ({ ...l, codes: (l.lots || []).map((x) => x.code).filter(Boolean) }));
+  return `
+      ${changed ? '<div class="pm-missing-recipe"><span>הכמות או מספרי המנה השתנו אחרי ההורדה מהמלאי</span><button type="button" class="btn btn-primary btn-sm" id="pm-stock-update">עדכן מלאי</button></div>' : ''}
+      <details class="pm-stock-done">
+        <summary>📦 ירד מהמלאי: ${rows.length === 1 ? 'חומר אחד' : `${rows.length} חומרים`}${issue.short?.length ? ` · <span class="stock-out">חסרו ${issue.short.length}</span>` : ''}</summary>
+        ${stockRowsTableHTML(rows, { showLeft: false })}
+        ${issue.short?.length ? `<p class="stock-sub">לא היה מספיק: ${issue.short.map((s) => `${escapeHtml(s.name)} ${formatDecimal(s.qty)} ${escapeHtml(s.unit)}`).join(' · ')}</p>` : ''}
+        <button type="button" class="btn btn-secondary btn-sm" id="pm-stock-undo">↩ החזר למלאי</button>
+      </details>`;
+}
+
+/** חלון «מה יורד מהמלאי» — אישור בלחיצה אחת. auto: נפתח לבד בסוף התהליך, ורק אם יש מה להוריד. */
+export async function offerProcessStockIssue(runId, { auto = false, onDone = null } = {}) {
+  try {
+    const run = await getProductionRun(runId, { normalize: false });
+    if (!runCanIssueStock(run) || run.stockIssue?.lines?.length) return false;
+    const plan = await previewProcessStock(runId);
+    if (!plan.lines.length) {
+      if (!auto) showToast('אף חומר של האצווה לא נמצא במלאי');
+      return false;
+    }
+    openModal({
+      title: `📦 הורדה מהמלאי · ${run.processBatchCode || run.batchNumber || ''}`,
+      bodyHTML: `
+        ${stockRowsTableHTML(plan.rows)}
+        ${plan.skipped.length ? `
+        <details class="pm-stock-skipped"><summary>לא יורדים: ${plan.skipped.length}</summary>
+          <ul>${plan.skipped.map((s) => `<li>${escapeHtml(s.name)} <span class="stock-sub">${escapeHtml(s.why)}</span></li>`).join('')}</ul>
+        </details>` : ''}`,
+      footerHTML: `
+        <button type="button" class="btn btn-secondary modal-cancel">לא עכשיו</button>
+        <button type="button" class="btn btn-primary" id="pm-stock-confirm">הורד מהמלאי</button>`,
+    });
+    document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+    const btn = document.getElementById('pm-stock-confirm');
+    btn.addEventListener('click', async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const { rows } = await issueProcessStock(runId);
+        closeModal();
+        showToast(`ירדו מהמלאי ${rows.length === 1 ? 'חומר אחד' : `${rows.length} חומרים`} ✓`);
+        onDone?.();
+      } catch (err) {
+        closeModal();
+        showToast(err.message || 'ההורדה מהמלאי נכשלה');
+      }
+    });
+    return true;
+  } catch (err) {
+    console.warn('process stock', err);
+    if (!auto) showToast(err.message || 'שגיאה');
+    return false;
+  }
+}
+
 async function renderProcessRunCardHTML(run) {
   const detail = await getProcessRunDetail(run.id);
   const fresh = detail?.run || await getProductionRun(run.id, { normalize: false }) || run;
@@ -672,6 +752,7 @@ async function renderProcessRunCardHTML(run) {
       ${fresh.mixedFrom?.length ? `<p class="form-hint">עורבב מ־${fresh.mixedFrom.map((code) => escapeHtml(code)).join(' + ')}</p>` : ''}
       ${processScaleCardHTML(scale, recipePulls)}
       ${materials.length ? materialLotsTableHTML(fresh, materials, mult) : ''}
+      ${processStockSectionHTML(fresh)}
       ${pullBlocks.map(({ material, open }) => `
           <div class="pm-pull" data-material-id="${escapeHtml(material.id)}" style="margin-top:8px">
             <strong>${escapeHtml(material.name)}</strong>
@@ -847,7 +928,7 @@ export function bindProcessSlot(container, run, rerender) {
   });
 
   root.querySelector('.pm-fill-last')?.addEventListener('click', async () => {
-    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=703');
+    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=704');
     const index = await loadRecentLots({ fresh: true });
     let filled = 0;
     let none = 0;
@@ -865,7 +946,7 @@ export function bindProcessSlot(container, run, rerender) {
         ? `מולאו ${filled} חומרים${none ? ` · ל־${none} אין רישום קודם` : ''}`
         : (none ? 'אין רישום קודם לחומרים החסרים' : 'כל החומרים כבר מולאו'));
       if (filled) {
-        const { clearRecentLotsCache } = await import('../recent-lots.js?v=703');
+        const { clearRecentLotsCache } = await import('../recent-lots.js?v=704');
         clearRecentLotsCache();
         rerender();
       }
@@ -876,7 +957,7 @@ export function bindProcessSlot(container, run, rerender) {
 
   root.querySelectorAll('.pm-batch-report').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openBatchReport } = await import('./trace-report.js?v=703');
+      const { openBatchReport } = await import('./trace-report.js?v=704');
       openBatchReport(btn.dataset.runId);
     });
   });
@@ -895,7 +976,7 @@ export function bindProcessSlot(container, run, rerender) {
     }));
     try {
       await saveAllMaterialLots(run.id, groups);
-      (await import('../recent-lots.js?v=703')).clearRecentLotsCache();
+      (await import('../recent-lots.js?v=704')).clearRecentLotsCache();
       const filled = groups.filter((g) => g.lots.some((l) => String(l.code || '').trim())).length;
       showToast(`מספרי המנה נשמרו · ${filled}/${groups.length} חומרים ✓`);
       rerender();
@@ -904,6 +985,30 @@ export function bindProcessSlot(container, run, rerender) {
       saveAllBtn.disabled = false;
       showToast(err.message || 'שגיאה');
     }
+  });
+
+  root.querySelector('#pm-stock-issue')?.addEventListener('click', () => offerProcessStockIssue(run.id, { onDone: rerender }));
+  const stockBack = async (btn, after) => {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      const { missing } = await reverseProcessStock(run.id);
+      if (missing.length) showToast(`לא הוחזר, כי החומר נמחק מהספקים: ${missing.join(', ')}`);
+      await after();
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
+    rerender();
+  };
+  root.querySelector('#pm-stock-undo')?.addEventListener('click', (event) => {
+    if (!confirm('להחזיר למלאי את החומרים שירדו באצווה הזו?')) return;
+    stockBack(event.currentTarget, () => showToast('החומרים חזרו למלאי ✓'));
+  });
+  root.querySelector('#pm-stock-update')?.addEventListener('click', (event) => {
+    stockBack(event.currentTarget, async () => {
+      await issueProcessStock(run.id);
+      showToast('המלאי עודכן לפי האצווה ✓');
+    });
   });
 
   root.querySelector('#pm-freeze')?.addEventListener('click', async (event) => {
