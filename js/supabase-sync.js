@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=690';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=691';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=690';
+} from './supabase-backup.js?v=691';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -32,8 +32,8 @@ import {
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
   FINANCE_COLLECTIONS,
-} from './sync/collections.js?v=690';
-import { canAccessWorkspace } from './permissions.js?v=690';
+} from './sync/collections.js?v=691';
+import { canAccessWorkspace } from './permissions.js?v=691';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -90,19 +90,19 @@ import {
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
   APPEND_ONLY_COLLECTIONS,
-} from './sync/cloud-first.js?v=690';
+} from './sync/cloud-first.js?v=691';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=690';
+} from './sync/catalog-identity.js?v=691';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=690';
+} from './sync/category-groups-repair.js?v=691';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -113,7 +113,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=690';
+} from './sync/recipe-catalog-repair.js?v=691';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -125,7 +125,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=690';
+} from './sync/restore-lock.js?v=691';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -135,12 +135,12 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=690';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=690';
-import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=690';
-import { reportClientError } from './error-reporter.js?v=690';
-import { createRealtimeDoorbell } from './sync/realtime.js?v=690';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=690';
+} from './sync/id-map.js?v=691';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=691';
+import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=691';
+import { reportClientError } from './error-reporter.js?v=691';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=691';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=691';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
@@ -149,10 +149,10 @@ import {
   getCurrentUserRole,
   getCurrentWorkspaceAccess,
   isCurrentUserReadOnly,
-} from './auth.js?v=690';
-import { shouldBlockViewerWrite, VIEWER_WRITE_MESSAGE } from './sync/viewer-mode.js?v=690';
-import { diffLocalToCloud, classifyLeftover, leftoverRowLabel, leftoverCollectionLabel, LEFTOVER_KIND_TEXT } from './sync/leftovers.js?v=690';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=690';
+} from './auth.js?v=691';
+import { shouldBlockViewerWrite, VIEWER_WRITE_MESSAGE } from './sync/viewer-mode.js?v=691';
+import { diffLocalToCloud, classifyLeftover, leftoverRowLabel, leftoverCollectionLabel, LEFTOVER_KIND_TEXT } from './sync/leftovers.js?v=691';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=691';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -897,7 +897,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=690');
+    const { showToast } = await import('./utils.js?v=691');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -1126,8 +1126,14 @@ async function readLocalRecord(collection, localKey) {
   return table.get(id);
 }
 
-/** אצווה ושלב: שני מכשירים עורכים יחד — ממזגים לפני שליחה (merge-concurrent.js). */
-const CONCURRENT_MERGE_COLLECTIONS = new Set(['productionRuns', 'runStepStates']);
+/**
+ * אצווה ושלב: שני מכשירים עורכים יחד — ממזגים לפני שליחה (merge-concurrent.js).
+ * מוצרים / קטגוריות / תזרימים: אחרי משיכה השורה המקומית נושאת את הזמן הישן של הענן, ועריכה
+ * לא מרעננת אותו — הענן ראה «שורה ישנה» והשאיר את הערך הקודם (מחיר שחוזר אחורה). אותו מיזוג פותר.
+ */
+const CONCURRENT_MERGE_COLLECTIONS = new Set([
+  'productionRuns', 'runStepStates', 'categoryGroups', 'categories', 'products', 'flows',
+]);
 /** השורה (מקומית) שנשלחה — נשמרת כ-base אחרי שהענן אישר. */
 const pushBaseOf = new WeakMap();
 
@@ -1150,13 +1156,16 @@ async function syncBaseFor(collection, localKey) {
  */
 async function mergeWithCloudIfChanged(collection, localKey, row) {
   const meta = await getMetaByLocal(collection, String(localKey));
-  if (!meta?.syncId || !meta.base || meta.deletedAt) return { row };
+  if (!meta?.syncId || meta.deletedAt) return { row };
+  const catalog = CATALOG_MATCH_COLLECTIONS.has(collection);
+  if (!meta.base && !catalog) return { row };
   const cfg = await getSupabaseBackupConfig();
   const remote = await fetchRemoteCloudRow(cfg, collection, meta.syncId);
   if (!remote || remote.deleted_at) return { row };
   if (Date.parse(remote.updated_at) === Date.parse(meta.updatedAt)) {
     return { row, remoteUpdatedAt: remote.updated_at };
   }
+  if (!meta.base) return { row }; // קטלוג בלי base, והענן השתנה — ההגנה הקיימת מחליטה
   const { payload: remoteLocal, unresolved } = await remapFksToLocalIds(collection, remote.payload || {});
   // קישור שלא מתורגם כאן (אצווה שעוד לא הגיעה) — לא ממזגים, כדי לא לכתוב מזהה ענן לשדה מקומי
   if (unresolved.length) return { row, remoteUpdatedAt: remote.updated_at };
@@ -1198,7 +1207,9 @@ async function buildUpsertCloudRow(collection, localKey, deviceId) {
   }
   // חייב להיות חדש מהענן — אחרת ההגנה בענן (כתיבה ישנה) דוחה את השליחה הממוזגת
   if (remoteUpdatedAt && !(Date.parse(updatedAt) > Date.parse(remoteUpdatedAt))) {
-    updatedAt = new Date(Date.parse(remoteUpdatedAt) + 1).toISOString();
+    // בקטלוג — זמן «עכשיו», אחרת מכשירים אחרים (סמן משיכה מתקדם) לא יראו את השינוי
+    const now = CATALOG_MATCH_COLLECTIONS.has(collection) ? Date.parse(syncNowISO()) : 0;
+    updatedAt = new Date(Math.max(now, Date.parse(remoteUpdatedAt) + 1)).toISOString();
   }
   const syncId = await ensureSyncId(collection, localKey, { updatedAt });
   if (!syncId) return null;
@@ -2546,6 +2557,9 @@ async function applyRemoteRow(collection, cloudRow, deviceId, {
     if (pendingLocal) return false;
   }
 
+  /** זמן הסנכרון האחרון של השורה כאן (null = השורה עוד לא קושרה לענן) */
+  const metaUpdatedBefore = existingMeta?.updatedAt || null;
+
   const { payload, unresolved } = await remapFksToLocalIds(collection, cloudRow.payload || {});
 
   if (collection === 'productionEntries') {
@@ -2632,6 +2646,10 @@ async function applyRemoteRow(collection, cloudRow, deviceId, {
           patch = mergeCatalogRecord(localRest, rest, {
             remoteUpdatedAt: local.updatedAt,
             incomingUpdatedAt: payload.updatedAt || remoteUpdated,
+            // הענן השתנה אחרי הסנכרון האחרון שלנו ואין כאן שינוי ממתין — הענן מנצח.
+            // בלי זה שורה מקומית בלי updatedAt התעלמה מהשינוי הראשון שהגיע ממכשיר אחר.
+            incomingWins: !!existingMeta.syncId && metaUpdatedBefore != null
+              && Date.parse(remoteUpdated) > Date.parse(metaUpdatedBefore),
           });
         }
       }

@@ -6,9 +6,9 @@
  * קבוצה שייכת לתפקיד (raw / packaging / cleaning). שיוך לקבוצה של תפקיד אחר
  * מעביר את החומר גם לקטגוריית התפקיד (למשל נייר אפייה → אריזות).
  */
-import { db, getSetting, setSetting, ValidationError } from './db.js?v=690';
-import { clusterMaterialRows, ensureRoleSupplierCategories } from './kitchen-db.js?v=690';
-import { localDateTimeISO } from './utils.js?v=690';
+import { db, getSetting, setSetting, ValidationError } from './db.js?v=691';
+import { clusterMaterialRows, ensureRoleSupplierCategories } from './kitchen-db.js?v=691';
+import { localDateTimeISO } from './utils.js?v=691';
 
 /** חותמת זמן חדשה — בלעדיה הסנכרון שולח לענן את הזמן הישן של השורה, ומכשירים אחרים לא רואים את השינוי. */
 const stamp = () => ({ updatedAt: localDateTimeISO() });

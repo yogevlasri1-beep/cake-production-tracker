@@ -1,4 +1,4 @@
-import { compareRecipesByCatalog } from '../catalog-order.js?v=690';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=691';
 import {
   getProductsCatalogLayout, getCategories, getCategoryGroups, addCategory, updateCategory, deleteCategory,
   addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, setCategoriesInGroup,
@@ -8,7 +8,7 @@ import {
   getProductsWithEntryStats, mergeSelectedProducts,
   getLinkedFlowsForProduct, getCandidateFlowsForProduct, setProductFlowLinks,
   getPortionPresetsForProduct,
-} from '../db.js?v=690';
+} from '../db.js?v=691';
 import {
   getProductDetail,
   buildProductProfileCompleteness,
@@ -34,16 +34,16 @@ import {
   getPackagingMaterials, syncProductPackagingToMaterial, computePackagingCostPerProduct,
   getPackagingKindLabel, getSuppliers,
   portionMaterialDefaultWeightGrams,
-} from '../kitchen-db.js?v=690';
-import { formatMoney, showToast, escapeHtml, productUnitLabel, productPriceUnitLabel, formatDecimal } from '../utils.js?v=690';
-import { openModal, closeModal } from '../modal.js?v=690';
+} from '../kitchen-db.js?v=691';
+import { formatMoney, showToast, escapeHtml, productUnitLabel, productPriceUnitLabel, formatDecimal } from '../utils.js?v=691';
+import { openModal, closeModal } from '../modal.js?v=691';
 import {
   sanitizePackagingItems, computeProductPackaging, packagingUnitCost,
   setProductsPackagingItems, listProductsByCategoryForPackaging,
-} from '../product-packaging.js?v=690';
-import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=690';
-import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=690';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=690';
+} from '../product-packaging.js?v=691';
+import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=691';
+import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=691';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=691';
 
 const EXPANDED_CATS_KEY = 'yitzurExpandedCategories';
 const EXPANDED_GROUPS_KEY = 'yitzurExpandedCategoryGroups';
@@ -148,7 +148,7 @@ function toggleCategoryCard(card) {
 }
 
 async function toastAfterMerge(result) {
-  const { runProductionAudit } = await import('../integrity.js?v=690');
+  const { runProductionAudit } = await import('../integrity.js?v=691');
   const audit = await runProductionAudit();
   const qty = result.qtyBefore ?? audit.totals.total;
   if (audit.ok) {
@@ -625,7 +625,7 @@ export async function renderProducts(container) {
   });
 
   document.getElementById('open-backup-screen')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=690');
+    const { navigate } = await import('../app.js?v=691');
     navigate('backup');
   });
 
@@ -655,7 +655,7 @@ export async function renderProducts(container) {
     if (!file) return;
     e.target.value = '';
     try {
-      const { parseImportFile, importParsedRows, previewText } = await import('../import.js?v=690');
+      const { parseImportFile, importParsedRows, previewText } = await import('../import.js?v=691');
       const parsed = await parseImportFile(file);
       const { sample, total, categories } = previewText(parsed);
       openModal({
@@ -702,7 +702,7 @@ export async function renderProducts(container) {
   });
 
   document.getElementById('template-btn')?.addEventListener('click', async () => {
-    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=690');
+    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=691');
     const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1568,7 +1568,8 @@ function buildProductDetailHTML(detail, {
     </article>`;
 }
 
-async function openProductDetailModal(container, productId) {
+async function openProductDetailModal(container, rawProductId) {
+  const productId = Number(rawProductId) || rawProductId; // מגיע מ-data-* כטקסט
   let detail;
   let allRecipes = [];
   let portionMaterials = [];
@@ -1628,10 +1629,12 @@ async function openProductDetailModal(container, productId) {
     packMats: packagingMats, packSupMap: packagingSupMap, packProductGroups: packagingProductGroups,
   });
 
-  async function refreshModal() {
+  async function refreshModal({ keepTyped = true } = {}) {
     await loadContext();
-    const body = document.querySelector('.modal-body');
+    const body = document.getElementById('modal-body');
+    const typed = keepTyped ? readTypedProfileFields(body) : null;
     if (body) body.innerHTML = buildProductDetailHTML(detail, detailOpts());
+    restoreTypedProfileFields(body, typed);
     bindProductDetailModalEvents(container, productId, refreshModal);
   }
 
@@ -1662,6 +1665,66 @@ async function openProductDetailModal(container, productId) {
   });
 
   bindProductDetailModalEvents(container, productId, refreshModal);
+}
+
+const PROFILE_FIELD_IDS = [
+  'prod-price', 'prod-unit-weight', 'product-detail-units-carton',
+  'product-detail-shelf-value', 'product-detail-shelf-unit', 'product-detail-storage',
+];
+
+/** שדות מחיר / משקל / קרטון / חיי מדף שהוקלדו ועוד לא נשמרו — כדי שרענון החלון לא ימחק אותם. */
+function readTypedProfileFields(body) {
+  if (!body) return null;
+  const values = {};
+  for (const id of PROFILE_FIELD_IDS) {
+    const el = body.querySelector(`#${id}`);
+    if (!el) continue;
+    const initial = el.tagName === 'SELECT'
+      ? ([...el.options].find((o) => o.defaultSelected)?.value || '')
+      : el.defaultValue;
+    if (el.value !== initial) values[id] = el.value;
+  }
+  const unit = body.querySelector('input[name="prod-price-unit"]:checked');
+  return { values, priceUnit: unit && !unit.defaultChecked ? unit.value : null };
+}
+
+function restoreTypedProfileFields(body, typed) {
+  if (!body || !typed) return;
+  for (const [id, value] of Object.entries(typed.values)) {
+    const el = body.querySelector(`#${id}`);
+    if (el) el.value = value;
+  }
+  if (typed.priceUnit) {
+    const radio = body.querySelector(`input[name="prod-price-unit"][value="${typed.priceUnit}"]`);
+    if (radio) radio.checked = true;
+  }
+}
+
+/**
+ * שמירה אחת לשני הסעיפים (מחיר·משקל·קרטון + חיי מדף·אחסון): כל אחד מהכפתורים שומר הכל,
+ * כדי שערך שהוקלד בסעיף השני לא יאבד כשהחלון מתרענן.
+ */
+function readProductProfilePatch(body) {
+  const val = (id) => body.querySelector(`#${id}`)?.value ?? '';
+  const priceUnit = body.querySelector('input[name="prod-price-unit"]:checked')?.value || 'unit';
+  const shelfLifeValue = val('product-detail-shelf-value');
+  const shelfLifeUnit = val('product-detail-shelf-unit');
+  const shelfLife = formatProductShelfLife(shelfLifeValue, shelfLifeUnit);
+  if (shelfLifeValue && !shelfLife) {
+    throw new Error('חיי מדף: יש לבחור מספר וגם יחידה (ימים / חודשים / שנים)');
+  }
+  const storageConditionId = val('product-detail-storage');
+  return {
+    priceUnit,
+    unitPrice: val('prod-price') || 0,
+    unitWeightKg: (priceUnit === 'kg_units' || priceUnit === 'kg_with_units') ? val('prod-unit-weight') : null,
+    unitsPerCarton: val('product-detail-units-carton') || null,
+    shelfLife,
+    shelfLifeValue: shelfLife ? Number(shelfLifeValue) : null,
+    shelfLifeUnit: shelfLife ? shelfLifeUnit : '',
+    storageConditions: productStorageConditionLabel(storageConditionId),
+    storageConditionId,
+  };
 }
 
 function bindProductDetailModalEvents(container, productId, refreshModal) {
@@ -1917,35 +1980,29 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
   bindProductPriceUnitFields();
   bindProductPackagingEditor(container, productId, refreshModal);
 
-  document.getElementById('product-detail-save-sell')?.addEventListener('click', async () => {
-    const root = document.querySelector('.modal-body') || document;
-    const priceUnit = root.querySelector('input[name="prod-price-unit"]:checked')?.value || 'unit';
-    const unitPrice = root.querySelector('#prod-price')?.value;
-    const unitWeightKg = root.querySelector('#prod-unit-weight')?.value;
-    const unitsPerCarton = root.querySelector('#product-detail-units-carton')?.value;
+  const saveProfile = async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
     try {
-      await updateProduct(productId, {
-        priceUnit,
-        unitPrice: unitPrice === '' || unitPrice == null ? 0 : unitPrice,
-        unitWeightKg: (priceUnit === 'kg_units' || priceUnit === 'kg_with_units')
-          ? unitWeightKg
-          : null,
-        unitsPerCarton: unitsPerCarton === '' || unitsPerCarton == null ? null : unitsPerCarton,
-      });
-      showToast('מחיר ומשקל נשמרו ✓');
-      await refreshModal();
+      const patch = readProductProfilePatch(document.getElementById('modal-body'));
+      await updateProduct(productId, patch);
+      showToast('נשמר: מחיר, אריזה, חיי מדף ואחסון ✓');
+      await refreshModal({ keepTyped: false });
       renderProducts(container);
     } catch (err) {
       showToast(err.message || 'שגיאה');
+      btn.disabled = false;
     }
-  });
+  };
+  document.getElementById('product-detail-save-sell')?.addEventListener('click', saveProfile);
+  document.getElementById('product-detail-save-shelf')?.addEventListener('click', saveProfile);
 
   async function openLinkedRecipe(recipeId) {
     const id = Number(recipeId);
     if (!id) return;
     try {
-      const { requestOpenRecipe } = await import('./recipes.js?v=690');
-      const { navigateToWorkspace } = await import('../app.js?v=690');
+      const { requestOpenRecipe } = await import('./recipes.js?v=691');
+      const { navigateToWorkspace } = await import('../app.js?v=691');
       requestOpenRecipe(id);
       closeModal();
       await navigateToWorkspace('recipes', 'recipes');
@@ -1964,7 +2021,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-share-baking')?.addEventListener('click', async () => {
     try {
-      const { shareBakingForProduct } = await import('./recipes.js?v=690');
+      const { shareBakingForProduct } = await import('./recipes.js?v=691');
       const method = await shareBakingForProduct(productId);
       if (method === 'cancelled') return;
       if (method === 'share') showToast('נפתח Share — אפשר לשלוח או להדפיס');
@@ -1986,7 +2043,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-allergens-recompute')?.addEventListener('click', async () => {
     try {
-      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=690');
+      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=691');
       const computed = await computeProductAllergensFromComposition(productId);
       const ids = new Set(sanitizeProductAllergenIds(computed.allergenIds));
       document.querySelectorAll('.product-allergen-cb').forEach((cb) => {
@@ -2006,7 +2063,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     let allergens = [...document.querySelectorAll('.product-allergen-cb:checked')].map((cb) => cb.value);
     try {
       if (mode === 'auto') {
-        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=690');
+        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=691');
         const computed = await computeProductAllergensFromComposition(productId);
         allergens = sanitizeProductAllergenIds(computed.allergenIds);
       } else {
@@ -2017,32 +2074,6 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
         allergensMode: mode === 'manual' ? 'manual' : 'auto',
       });
       showToast('אלרגנים נשמרו ✓');
-      await refreshModal();
-      renderProducts(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  document.getElementById('product-detail-save-shelf')?.addEventListener('click', async () => {
-    const shelfLifeValue = document.getElementById('product-detail-shelf-value')?.value || '';
-    const shelfLifeUnit = document.getElementById('product-detail-shelf-unit')?.value || '';
-    const storageConditionId = document.getElementById('product-detail-storage')?.value || '';
-    const shelfLife = formatProductShelfLife(shelfLifeValue, shelfLifeUnit);
-    const storageConditions = productStorageConditionLabel(storageConditionId);
-    if ((shelfLifeValue || shelfLifeUnit) && !shelfLife) {
-      showToast('יש למלא מספר יחידה לחיי מדף (יום / חודש / שנה)');
-      return;
-    }
-    try {
-      await updateProduct(productId, {
-        shelfLife,
-        shelfLifeValue: shelfLife ? Number(shelfLifeValue) : null,
-        shelfLifeUnit: shelfLife ? shelfLifeUnit : '',
-        storageConditions,
-        storageConditionId: storageConditionId || '',
-      });
-      showToast('חיי מדף ואחסון נשמרו ✓');
       await refreshModal();
       renderProducts(container);
     } catch (err) {

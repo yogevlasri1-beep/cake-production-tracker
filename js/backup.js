@@ -1,13 +1,13 @@
-import { exportAllData, importAllData } from './db.js?v=690';
+import { exportAllData, importAllData } from './db.js?v=691';
 import {
   financeRestoreWouldWipe,
   confirmFinanceRestoreWipe,
-} from './finance-db.js?v=690';
-import { APP_VERSION } from './version.js?v=690';
-import { defaultColorForIndex } from './chart.js?v=690';
-import { sanitizeMoney, sanitizeCategoryColor, roundMoney, sanitizeQuantity } from './validators.js?v=690';
-import { productLineValue, entryQuantityForProduct } from './calc.js?v=690';
-import { ValidationError } from './validators.js?v=690';
+} from './finance-db.js?v=691';
+import { APP_VERSION } from './version.js?v=691';
+import { defaultColorForIndex } from './chart.js?v=691';
+import { sanitizeMoney, sanitizeCategoryColor, roundMoney, sanitizeQuantity } from './validators.js?v=691';
+import { productLineValue, entryQuantityForProduct } from './calc.js?v=691';
+import { ValidationError } from './validators.js?v=691';
 
 export const BACKUP_VERSION = 3;
 
@@ -44,8 +44,10 @@ function buildProductionStatsByProduct(entries, productMap) {
   return stats;
 }
 
+// כל הנרמולים מתחילים מהשורה המלאה (...row): שדה חדש במוצר / תזרים לא ייעלם מהגיבוי.
 export function normalizeBackupCategory(cat, index) {
   return {
+    ...cat,
     id: cat.id,
     name: cat.name,
     sortOrder: cat.sortOrder ?? index + 1,
@@ -56,6 +58,7 @@ export function normalizeBackupCategory(cat, index) {
 
 export function normalizeBackupCategoryGroup(group, index) {
   return {
+    ...group,
     id: group.id,
     name: group.name,
     sortOrder: group.sortOrder ?? index + 1,
@@ -65,6 +68,7 @@ export function normalizeBackupCategoryGroup(group, index) {
 
 export function normalizeBackupFlow(flow, index) {
   return {
+    ...flow,
     id: flow.id,
     categoryId: flow.categoryId ? Number(flow.categoryId) : null,
     categoryGroupId: flow.categoryGroupId ? Number(flow.categoryGroupId) : null,
@@ -76,6 +80,7 @@ export function normalizeBackupFlow(flow, index) {
 
 export function normalizeBackupFlowStep(step, index) {
   return {
+    ...step,
     id: step.id,
     flowId: step.flowId ? Number(step.flowId) : null,
     categoryId: step.categoryId ? Number(step.categoryId) : null,
@@ -97,6 +102,7 @@ export function normalizeBackupProduct(product, category, stats, indexInCategory
   const productionValue = stats?.value || 0;
 
   return {
+    ...product,
     id: product.id,
     categoryId: product.categoryId,
     name: product.name,
@@ -205,6 +211,7 @@ export function enrichBackupData(raw) {
     rawMaterials: raw.rawMaterials || [],
     inventoryBalances: raw.inventoryBalances || [],
     inventoryMovements: raw.inventoryMovements || [],
+    activeLots: raw.activeLots || [],
     supplierShortages: raw.supplierShortages || [],
     rawMaterialPriceHistory: raw.rawMaterialPriceHistory || [],
     weeklyProductionPlans: raw.weeklyProductionPlans || [],
@@ -587,7 +594,7 @@ export async function downloadBackupFile() {
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
   const d = new Date();
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const { downloadBlob } = await import('./download.js?v=690');
+  const { downloadBlob } = await import('./download.js?v=691');
   await downloadBlob(blob, `yitzur-gibuy-${date}.json`);
   return backup;
 }
