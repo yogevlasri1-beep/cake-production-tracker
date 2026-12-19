@@ -16609,3 +16609,7 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .stock-lot-part { white-space: nowrap; }
 bdi.stock-lot-part { font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
 .material-label-btn { flex: none; white-space: nowrap; }
+
+.import-move-card, .pm-missing-recipe { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.pm-missing-recipe { padding: 8px 10px; margin-bottom: 8px; border-radius: 8px; background: #fff1e0; color: #6b3a00; font-size: .88rem; }
+.import-move-card .btn, .pm-missing-recipe .btn { flex: none; width: auto; white-space: nowrap; }

@@ -47,30 +47,30 @@ import {
   findRawMaterialsByAlias,
   normalizeMaterialKey,
   deletePriceHistoryEntry,
-} from '../kitchen-db.js?v=700';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=700';
-import { sanitizeProductId } from '../validators.js?v=700';
+} from '../kitchen-db.js?v=701';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=701';
+import { sanitizeProductId } from '../validators.js?v=701';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=700';
+} from '../supplier-import.js?v=701';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=700';
-import { openModal, closeModal } from '../modal.js?v=700';
-import { findDuplicateSupplierPairs, suggestSupplierMatches } from '../invoice-match.js?v=700';
-import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=700';
-import { requestAutoBackupNow } from '../backup-service.js?v=700';
+} from '../utils.js?v=701';
+import { openModal, closeModal } from '../modal.js?v=701';
+import { findDuplicateSupplierPairs, suggestSupplierMatches } from '../invoice-match.js?v=701';
+import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=701';
+import { requestAutoBackupNow } from '../backup-service.js?v=701';
 import {
-  getMaterialGroups, ensureMaterialGroups, saveMaterialGroups, assignMaterialGroup, autoAssignMaterialGroups,
+  getMaterialGroups, ensureMaterialGroups, saveMaterialGroups, isImportCategory, moveImportedMaterials, assignMaterialGroup, autoAssignMaterialGroups,
   splitByMaterialGroups, materialGroupOf, orderMaterialGroups, GROUP_ROLES, GROUP_ROLE_LABELS,
-} from '../material-groups.js?v=700';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=700';
-import { openBarcodeScanner } from '../barcode-scan.js?v=700';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=700';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=700';
+} from '../material-groups.js?v=701';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=701';
+import { openBarcodeScanner } from '../barcode-scan.js?v=701';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=701';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=701';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -78,7 +78,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=700';
+} from '../order-reminder.js?v=701';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 /** רשימת קבוצות המחסן (נטענת בכל רינדור של המסך). null = עוד לא התחילו לחלק לקבוצות. */
@@ -170,7 +170,7 @@ export function initSuppliersSubNav() {
   });
   document.querySelectorAll('.suppliers-nav-btn[data-supplier-sheet]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openSupplierSheet } = await import('./supplier-sheet.js?v=700');
+      const { openSupplierSheet } = await import('./supplier-sheet.js?v=701');
       openSupplierSheet();
     });
   });
@@ -252,7 +252,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=700');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=701');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -3564,7 +3564,7 @@ async function renderEditTab(body, container, categories, selectedMatCat, select
 
   document.getElementById('material-allergens-btn')?.addEventListener('click', async () => {
     try {
-      (await import('./material-allergens-ui.js?v=700')).openMaterialAllergenReview();
+      (await import('./material-allergens-ui.js?v=701')).openMaterialAllergenReview();
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
@@ -3592,11 +3592,22 @@ async function renderEditTab(body, container, categories, selectedMatCat, select
   await renderEditSections(document.getElementById('supplier-edit-sections'), container, categories, selectedMatCat);
 }
 
-async function renderEditSections(host, container, categories, selectedMatCat) {
-  const [materials, allSuppliers] = await Promise.all([
-    getRawMaterials(selectedMatCat),
-    getSuppliers(),
-  ]);
+async function renderEditSections(host, container, allCategories, selectedMatCat) {
+  const [everyMaterial, allSuppliers] = await Promise.all([getRawMaterials(), getSuppliers()]);
+  const matCount = new Map();
+  for (const m of everyMaterial) {
+    const k = idKey(m.supplierCategoryId);
+    if (k) matCount.set(k, (matCount.get(k) || 0) + 1);
+  }
+  // «ייבוא ממתכונים» הוא מקום זמני: מציגים אותו רק כשיש בו משהו
+  const supplierCats = new Set(allSuppliers.map((s) => idKey(s.categoryId)));
+  const categories = allCategories.filter((c) => !isImportCategory(c) || matCount.get(idKey(c.id)) || supplierCats.has(idKey(c.id)));
+  const importCount = categories.filter(isImportCategory).reduce((n, c) => n + (matCount.get(idKey(c.id)) || 0), 0);
+  if (selectedMatCat && !categories.some((c) => String(c.id) === String(selectedMatCat))) {
+    selectedMatCat = categories[0]?.id;
+    container.dataset.matCat = selectedMatCat ?? '';
+  }
+  const materials = await getRawMaterials(selectedMatCat);
   await stampMaterialsLastUpdated(materials);
   const catMap = indexById(categories);
   const supMap = indexById(allSuppliers);
@@ -3619,6 +3630,11 @@ async function renderEditSections(host, container, categories, selectedMatCat) {
   const filteredMaterials = filterEditMaterials(materials, matSearch, supMap);
 
   host.innerHTML = `
+    ${importCount ? `
+    <div class="card import-move-card">
+      <span>📥 <strong>${importCount}</strong> חומרים מחכים ב«ייבוא ממתכונים»</span>
+      <button type="button" class="btn btn-primary btn-sm" id="move-imported">העבר לחומרי גלם</button>
+    </div>` : ''}
     <div class="card">
       <div class="card-title" style="margin-bottom:10px">ספקים לפי קטגוריה</div>
       <p class="form-hint" style="margin:0 0 12px">לחץ על קטגוריה לפתיחה · שנה קטגוריה מהרשימה · לחץ על שם לעריכה</p>
@@ -3629,6 +3645,7 @@ async function renderEditSections(host, container, categories, selectedMatCat) {
       suppliersByCat.get(idKey(cat.id)) || [],
       isCatExpanded(cat.id),
       categories,
+      { materialCount: matCount.get(idKey(cat.id)) || 0 },
     )).join('')}${uncategorized.length ? renderEditSupplierCategoryBlock(
       { id: 'none', name: 'ללא קטגוריה' },
       uncategorized,
@@ -3662,6 +3679,19 @@ async function renderEditSections(host, container, categories, selectedMatCat) {
         ${renderEditMaterialsListHTML(filteredMaterials, materials, supMap, selectedMatCat)}
       </div>
     </div>`;
+
+  host.querySelector('#move-imported')?.addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      const n = await moveImportedMaterials();
+      requestAutoBackupNow().catch(() => {});
+      showToast(`${n} חומרים עברו ✓`);
+      renderSuppliers(container);
+    } catch (err) {
+      showToast(err.message || 'ההעברה נכשלה');
+      renderSuppliers(container);
+    }
+  });
 
   host._editMatState = { materials, filteredMaterials, selectedMatCat, supMap };
 
@@ -3880,14 +3910,14 @@ function bindEditMaterialListHandlers(host, container, materials, selectedMatCat
   }
 }
 
-function renderEditSupplierCategoryBlock(cat, suppliers, expanded, categories, { uncategorized = false } = {}) {
+function renderEditSupplierCategoryBlock(cat, suppliers, expanded, categories, { uncategorized = false, materialCount = null } = {}) {
   const catKey = uncategorized ? 'none' : cat.id;
   return `
     <details class="supplier-edit-cat" data-cat-id="${catKey}"${expanded ? ' open' : ''}>
       <summary class="supplier-edit-cat-summary">
         <span class="supplier-edit-cat-summary-text">
           <span class="supplier-browse-cat-name">${supplierCategoryIcon(cat)}${escapeHtml(cat.name)}</span>
-          <span class="supplier-browse-cat-meta">${suppliers.length} ספקים</span>
+          <span class="supplier-browse-cat-meta">${suppliers.length} ספקים${materialCount == null ? '' : ` · ${materialCount} חומרים`}</span>
         </span>
         ${uncategorized ? '' : `
         <span class="supplier-edit-cat-actions">
@@ -5366,7 +5396,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=700');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=701');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -5388,7 +5418,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=700');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=701');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -5406,7 +5436,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=700');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=701');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -5657,7 +5687,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=700');
+    const inv = await import('../inventory-db.js?v=701');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];
