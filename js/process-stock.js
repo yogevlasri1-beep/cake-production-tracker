@@ -6,13 +6,13 @@
  * - אין מספיק: יורד מה שיש, והחסר מוצג. הייצור לא נעצר.
  * - הרישום נשמר על האצווה (`stockIssue`) באותה טרנזקציה עם המלאי — לכן לא יורד פעמיים ולא יורד חלקית.
  */
-import { db, ValidationError } from './db.js?v=705';
-import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=705';
-import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=705';
-import { processStockNeeds, listProcessFlows } from './process-materials.js?v=705';
-import { isProcessRun } from './process-materials-math.js?v=705';
-import { localDateTimeISO, todayISO } from './utils.js?v=705';
-import { logAuditEvent } from './audit.js?v=705';
+import { db, ValidationError } from './db.js?v=706';
+import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=706';
+import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=706';
+import { processStockNeeds, listProcessFlows } from './process-materials.js?v=706';
+import { isProcessRun } from './process-materials-math.js?v=706';
+import { localDateTimeISO, todayISO } from './utils.js?v=706';
+import { logAuditEvent } from './audit.js?v=706';
 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 const EPS = 0.0005;

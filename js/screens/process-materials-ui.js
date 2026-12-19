@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=705';
-import { getRecipes } from '../kitchen-db.js?v=705';
-import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=705';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=706';
+import { getRecipes } from '../kitchen-db.js?v=706';
+import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=706';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -34,12 +34,12 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=705';
-import { addDaysToISO, expiryStatus, frozenExpiry, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=705';
-import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=705';
-import { openModal, closeModal } from '../modal.js?v=705';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=705';
-import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=705';
+} from '../process-materials.js?v=706';
+import { addDaysToISO, expiryStatus, frozenExpiry, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=706';
+import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=706';
+import { openModal, closeModal } from '../modal.js?v=706';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=706';
+import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=706';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -928,7 +928,7 @@ export function bindProcessSlot(container, run, rerender) {
   });
 
   root.querySelector('.pm-fill-last')?.addEventListener('click', async () => {
-    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=705');
+    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=706');
     const index = await loadRecentLots({ fresh: true });
     let filled = 0;
     let none = 0;
@@ -946,7 +946,7 @@ export function bindProcessSlot(container, run, rerender) {
         ? `מולאו ${filled} חומרים${none ? ` · ל־${none} אין רישום קודם` : ''}`
         : (none ? 'אין רישום קודם לחומרים החסרים' : 'כל החומרים כבר מולאו'));
       if (filled) {
-        const { clearRecentLotsCache } = await import('../recent-lots.js?v=705');
+        const { clearRecentLotsCache } = await import('../recent-lots.js?v=706');
         clearRecentLotsCache();
         rerender();
       }
@@ -957,7 +957,7 @@ export function bindProcessSlot(container, run, rerender) {
 
   root.querySelectorAll('.pm-batch-report').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openBatchReport } = await import('./trace-report.js?v=705');
+      const { openBatchReport } = await import('./trace-report.js?v=706');
       openBatchReport(btn.dataset.runId);
     });
   });
@@ -976,7 +976,7 @@ export function bindProcessSlot(container, run, rerender) {
     }));
     try {
       await saveAllMaterialLots(run.id, groups);
-      (await import('../recent-lots.js?v=705')).clearRecentLotsCache();
+      (await import('../recent-lots.js?v=706')).clearRecentLotsCache();
       const filled = groups.filter((g) => g.lots.some((l) => String(l.code || '').trim())).length;
       showToast(`מספרי המנה נשמרו · ${filled}/${groups.length} חומרים ✓`);
       rerender();

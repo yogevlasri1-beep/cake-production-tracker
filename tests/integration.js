@@ -5,7 +5,7 @@
  */
 import {
   test, testAsync, assertEqual, assertOk, flushTests,
-} from './runner.js?v=705';
+} from './runner.js?v=706';
 import {
   db, initDB, addCategory, addProduct, addProductionEntry,
   getAllFlowsOverview, getFlowsForCategory, getFlowAliasLookup,
@@ -13,7 +13,7 @@ import {
   completeAllRunSteps as completeAllRunStepsForTest,
   getRunProductionEntries as getRunProductionEntriesForTest,
   deleteProductionRun as deleteProductionRunForTest,
-} from '../js/db.js?v=705';
+} from '../js/db.js?v=706';
 import {
   addSupplierCategory, addSupplier, addRawMaterial, updateRawMaterial, getRawMaterials, getSupplierCategories,
   findRawMaterialsByBarcode, getMaterialBarcodes,
@@ -34,20 +34,20 @@ import {
   getMaterialsWithSameName, deleteRawMaterial, computePricePerKg, packageWeightGramsFromKg,
   assignMaterialToSupplier, findRawMaterialBySupplierAndName,
   syncProductCostFromComposition,
-} from '../js/kitchen-db.js?v=705';
-import { getProductDetail as getProductDetailForTest, resolveBakingProfileForProduct as resolveBakingForTest } from '../js/kitchen-db.js?v=705';
-import { getMetaByLocal, upsertMeta, remapFksToSyncIds, remapFksToLocalIds } from '../js/sync/id-map.js?v=705';
-import { updateProduct as updateProductForTest } from '../js/db.js?v=705';
+} from '../js/kitchen-db.js?v=706';
+import { getProductDetail as getProductDetailForTest, resolveBakingProfileForProduct as resolveBakingForTest } from '../js/kitchen-db.js?v=706';
+import { getMetaByLocal, upsertMeta, remapFksToSyncIds, remapFksToLocalIds } from '../js/sync/id-map.js?v=706';
+import { updateProduct as updateProductForTest } from '../js/db.js?v=706';
 import {
   applyInvoiceLine as applyInvoiceLineForTest, saveInvoiceScan as saveInvoiceScanForTest, getInvoiceScan as getInvoiceScanForTest,
   updateInvoiceScan as updateInvoiceScanForTest, detachInvoiceNameFromMaterial as detachInvoiceNameForTest,
-} from '../js/invoice-scan-db.js?v=705';
-import { shouldApplyRemote } from '../js/sync/collections.js?v=705';
+} from '../js/invoice-scan-db.js?v=706';
+import { shouldApplyRemote } from '../js/sync/collections.js?v=706';
 import {
   installLiveSyncMiddleware, ensureLiveSyncMiddlewareActive, diagnoseLocalLeftovers, pushLocalLeftovers, findLocalByFingerprint, repairOrphanSupplierCategoryLinks,
   flushSyncQueue, pullAllCollections, pullCatchUp, repairMissingCloudRuns, diagnoseCloudRuns, sendRunToCloud, withSyncEnqueuePaused as withSyncEnqueuePausedForTest, withRemoteApplyForTest, isApplyingRemoteSync, getLiveSyncSettings as getLiveSyncSettingsForTest, saveLiveSyncSettings, getServerClockOffsetMs, noteServerClock,
-} from '../js/supabase-sync.js?v=705';
-import { addCategoryGroup } from '../js/db.js?v=705';
+} from '../js/supabase-sync.js?v=706';
+import { addCategoryGroup } from '../js/db.js?v=706';
 
 function wait(ms) {
   return new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -645,7 +645,7 @@ export async function runIntegrationTests() {
     await resetDatabase();
     installLiveSyncMiddleware();
     await initDB();
-    const D = await import('../js/db.js?v=705');
+    const D = await import('../js/db.js?v=706');
     const id = await addProduct({ categoryId: await addCategory('שטרודל'), name: 'שטרודל תפוח 30', priceUnit: 'unit', unitPrice: 25 });
     await D.updateProduct(id, { priceUnit: 'unit', unitWeightKg: '0.9' });
     assertEqual((await D.db.products.get(id)).unitWeightKg, 0.9, 'נשמר');
@@ -1407,7 +1407,7 @@ export async function runIntegrationTests() {
     await wait(100);
     await resetDatabase();
     await initDB();
-    const D = await import('../js/db.js?v=705');
+    const D = await import('../js/db.js?v=706');
     let d = await D.getStaleAlertDays();
     assertEqual(`${d.productDays}/${d.processDays}`, '6/2', 'ברירת מחדל');
     await D.setRunSettings({ staleProductDays: 5, staleProcessDays: 6 });
@@ -1421,7 +1421,7 @@ export async function runIntegrationTests() {
     await resetDatabase();
     installLiveSyncMiddleware();
     await initDB();
-    const K = await import('../js/kitchen-db.js?v=705');
+    const K = await import('../js/kitchen-db.js?v=706');
     const supCat = await addSupplierCategory('אלרגנים');
     const flour = await addRawMaterial({ supplierCategoryId: supCat, name: 'קמח אלרגן', unit: 'ק"ג', unitPrice: 5 });
     const nut = await addRawMaterial({ supplierCategoryId: supCat, name: 'מלית פרלין', unit: 'ק"ג', unitPrice: 30 });
@@ -1527,7 +1527,7 @@ export async function runIntegrationTests() {
       shell.innerHTML = '<div id="modal-overlay" class="hidden" hidden><div class="modal"><h2 id="modal-title"></h2><div id="modal-body"></div><div id="modal-footer"></div></div></div>';
       document.body.appendChild(shell.firstChild);
     }
-    const { openFinishBatchForRun } = await import('../js/screens/process.js?v=705');
+    const { openFinishBatchForRun } = await import('../js/screens/process.js?v=706');
     let done = 0;
     await openFinishBatchForRun(runId, () => { done += 1; });
     assertOk(document.getElementById('run-finish-confirm'), 'נפתח חלון «סיום אצווה»');
@@ -2105,7 +2105,7 @@ export async function runIntegrationTests() {
     const packId = await addSupplierCategory('אריזות', { isPackaging: true });
     await addRawMaterial({ supplierCategoryId: dryId, name: 'קמח לחם', unit: 'ק"ג', unitPrice: 10 });
     await addRawMaterial({ supplierCategoryId: packId, name: 'קרטון עוגה', unit: 'חבילה', unitPrice: 2 });
-    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=705');
+    const { renderSuppliers } = await import('../js/screens/suppliers.js?v=706');
     const subtitle = document.createElement('p');
     subtitle.id = 'page-subtitle';
     document.body.appendChild(subtitle);
@@ -2192,7 +2192,7 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('מק״טים — חשבונית עם מק״ט נוסף מעדכנת רק אותו, ואפשר להפוך לראשי', async () => {
-    const km = await import('../js/kitchen-db.js?v=705');
+    const km = await import('../js/kitchen-db.js?v=706');
     const catId = await addSupplierCategory('מק״טים בדיקה');
     const supId = await addSupplier({ categoryId: catId, name: 'ספק מק״טים' });
     const id = await addRawMaterial({
@@ -2285,7 +2285,7 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('אריזות — יח׳ בקרטון מהחשבונית נשמרות (מק״ט זהה), המחיר ליחידה נשאר נכון; חדש נפתח עם יח׳ בקרטון', async () => {
-    const M = await import('../js/invoice-match.js?v=705');
+    const M = await import('../js/invoice-match.js?v=706');
     const packCat = await addSupplierCategory('אריזות יח׳ בדיקה', { isPackaging: true });
     const supId = await addSupplier({ categoryId: packCat, name: 'ספק קופסאות בדיקה' });
     const cats = await getSupplierCategories();
@@ -2311,7 +2311,7 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('פרופיל מק״ט — עריכת ראשי (מחיר להיסטוריה), נוסף, חדש, כפול נחסם, מחיקה; אריזה עם יח׳ בקרטון לכל מק״ט', async () => {
-    const km = await import('../js/kitchen-db.js?v=705');
+    const km = await import('../js/kitchen-db.js?v=706');
     const catId = await addSupplierCategory('פרופיל מק״ט בדיקה');
     const supId = await addSupplier({ categoryId: catId, name: 'ספק פרופיל מק״ט' });
     const id = await addRawMaterial({ supplierCategoryId: catId, name: 'סולת בדיקה', unit: 'ק"ג', unitPrice: 100, packageWeightGrams: 25000, supplierId: supId, sku: 'SL25' });
@@ -2358,7 +2358,7 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('בדיקה מול החשבוניות — «תקן» מעדכן את המק״ט ומוחק כפול; אריזה ישנה בלי packagingKind מקבלת יח׳ בקרטון', async () => {
-    const A = await import('../js/invoice-scan-audit.js?v=705');
+    const A = await import('../js/invoice-scan-audit.js?v=706');
     const catId = await addSupplierCategory('בדיקה מול חשבוניות');
     const packCat = await addSupplierCategory('אריזות בדיקה מול חשבוניות', { isPackaging: true });
     const supId = await addSupplier({ categoryId: catId, name: 'ספק בדיקה מול חשבוניות' });
@@ -2383,7 +2383,7 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('מתכון — שתי ברירות מחדל שנשארו מהסנכרון: מוצגת אחת, והבחירה מתקנת', async () => {
-    const K = await import('../js/kitchen-db.js?v=705');
+    const K = await import('../js/kitchen-db.js?v=706');
     const rid = await db.recipes.add({ name: 'מי סוכר 701', sortOrder: 1 });
     const v1 = await db.recipeVersions.add({ recipeId: rid, name: 'גרסה 1', sortOrder: 1, isDefault: true, createdAt: '2026-08-06T00:00:00Z' });
     const v2 = await db.recipeVersions.add({ recipeId: rid, name: 'גרסה 2', sortOrder: 2, isDefault: true, createdAt: '2026-12-13T00:00:00Z' });
@@ -2403,8 +2403,8 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('ספקים — «ייבוא ממתכונים»: החומרים עוברים, הפרטים והקישור למתכון נשארים', async () => {
-    const G = await import('../js/material-groups.js?v=705');
-    const K = await import('../js/kitchen-db.js?v=705');
+    const G = await import('../js/material-groups.js?v=706');
+    const K = await import('../js/kitchen-db.js?v=706');
     const imp = await K.findOrCreateImportMaterialsCategory();
     const sup = await db.suppliers.add({ name: 'ספק 701' });
     const a = await db.rawMaterials.add({ name: 'ביצים 701', supplierCategoryId: imp, supplierId: sup, unitPrice: 31, groupId: 'raw-dairy', groupRole: 'raw' });
@@ -2426,7 +2426,7 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('תזרים חומר — תוספת של מתכון (מרגרינה) נכנסת, והקיים לא משתנה', async () => {
-    const PM = await import('../js/process-materials.js?v=705');
+    const PM = await import('../js/process-materials.js?v=706');
     const rid = await db.recipes.add({ name: 'בצק 701', sortOrder: 1 });
     await db.recipeIngredients.add({ recipeId: rid, name: 'קמח 701', quantity: 50, unit: 'ק"ג' });
     const flowId = await PM.createProcessFlow({ name: 'תזרים בצק 701', recipeId: rid });
@@ -2451,8 +2451,8 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('איחוד שני עמילנים עם אותו מק״ט — המלאי, המנות והשם הישן נשמרים', async () => {
-    const K = await import('../js/kitchen-db.js?v=705');
-    const I = await import('../js/inventory-db.js?v=705');
+    const K = await import('../js/kitchen-db.js?v=706');
+    const I = await import('../js/inventory-db.js?v=706');
     const sup = await db.suppliers.add({ name: 'ספק 702' });
     const base = { supplierId: sup, sku: '609702', unit: 'ק"ג', supplierCategoryId: 1 };
     const keep = await db.rawMaterials.add({ ...base, name: 'עמילן 100 702', unitPrice: 300, packageWeightGrams: 20000, isRecipeDefault: true, active: true });
@@ -2469,7 +2469,7 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('מחסן — מינימום לבד נשמר, ותיקון כמות מוריד מהמנה הקרובה', async () => {
-    const I = await import('../js/inventory-db.js?v=705');
+    const I = await import('../js/inventory-db.js?v=706');
     const mid = await db.rawMaterials.add({ name: 'מחמאה 702', unit: 'ק"ג' });
     await I.setInventoryMinQty(mid, '5');
     assertEqual((await I.getInventoryStockRows({ search: 'מחמאה 702' }))[0].isLow, true, 'אין מלאי ויש מינימום — חסר');
@@ -2484,7 +2484,7 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('מחסן — קליטה עם lot ותוקף, ניפוק מהתוקף הקרוב', async () => {
-    const inv = await import('../js/inventory-db.js?v=705');
+    const inv = await import('../js/inventory-db.js?v=706');
     const catId = await addSupplierCategory('מחסן בדיקה');
     const id = await addRawMaterial({ supplierCategoryId: catId, name: 'חמאה בדיקה', unit: 'ק"ג', unitPrice: 30 });
     const got = await inv.receiveInventoryLot({ rawMaterialId: id, qty: 10, unit: 'ק"ג', packagingBatchNumber: 'L-LATE', expiresAt: '2027-02-01', supplierName: 'ספק', invoiceNumber: 'C1' });
@@ -2506,7 +2506,7 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('מחסן — ספירת מלאי מעדכנת כמות וסוגרת lot שנגמר', async () => {
-    const inv = await import('../js/inventory-db.js?v=705');
+    const inv = await import('../js/inventory-db.js?v=706');
     const catId = await addSupplierCategory('ספירה בדיקה');
     const id = await addRawMaterial({ supplierCategoryId: catId, name: 'סוכר ספירה', unit: 'ק"ג', unitPrice: 4 });
     await inv.receiveInventoryLot({ rawMaterialId: id, qty: 25, unit: 'ק"ג', packagingBatchNumber: 'A', expiresAt: '2027-01-01' });
@@ -2533,8 +2533,8 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('מחסן — «סיימתי» סוגר את המנה ומוריד מהמלאי פעם אחת בלבד', async () => {
-    const inv = await import('../js/inventory-db.js?v=705');
-    const dbm = await import('../js/db.js?v=705');
+    const inv = await import('../js/inventory-db.js?v=706');
+    const dbm = await import('../js/db.js?v=706');
     const catId = await addSupplierCategory('סיימתי בדיקה');
     const id = await addRawMaterial({ supplierCategoryId: catId, name: 'ביצים סיימתי', unit: 'ק"ג', unitPrice: 9 });
     await inv.receiveInventoryLot({ rawMaterialId: id, qty: 8, unit: 'ק"ג', expiresAt: '2026-12-18', invoiceNumber: 'C77' });
@@ -2555,7 +2555,7 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('בית — כל אצווה פתוחה מופיעה פעם אחת, ותמיד עם מספר', async () => {
-    const cards = await import('../js/screens/home-cards.js?v=705');
+    const cards = await import('../js/screens/home-cards.js?v=706');
     const now = Date.parse('2026-12-19T12:00:00');
     const steps = [{ stepName: 'לישה', status: 'completed' }, { stepName: 'אפייה', status: 'active' }, { stepName: 'אריזה', status: 'pending' }];
     const runs = [
@@ -2579,8 +2579,8 @@ export async function runIntegrationTests() {
   });
 
   await testAsync('אצווה חדשה — מספר שנה+יום+רץ, ומספר ידני נשמר כמו שהוא', async () => {
-    const dbm = await import('../js/db.js?v=705');
-    const math = await import('../js/process-materials-math.js?v=705');
+    const dbm = await import('../js/db.js?v=706');
+    const math = await import('../js/process-materials-math.js?v=706');
     const gid = await dbm.addCategoryGroup('אצוות יוליאני בדיקה');
     const cid = await dbm.addCategory('שטרודל בדיקה', null, gid);
     const fid = await dbm.createFlow({ categoryId: cid, name: 'תזרים מספור', withDefaults: false });
@@ -2692,8 +2692,8 @@ export async function runIntegrationTests() {
       unitPrice: 80,
       packageWeightGrams: 25000,
     });
-    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=705');
-    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=705');
+    const { setInvoiceAiKey, parseInvoiceFiles } = await import('../js/invoice-ai.js?v=706');
+    const { renderInvoiceScan } = await import('../js/screens/invoice-scan.js?v=706');
     await setInvoiceAiKey('test-key');
     const originalFetch = window.fetch;
     const calls = [];
@@ -2795,7 +2795,7 @@ export async function runIntegrationTests() {
     await initDB();
     const catId = await addSupplierCategory('חומרי גלם סריקה חדשה');
     await addSupplier({ categoryId: catId, name: 'כפר תבור' });
-    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=705');
+    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=706');
     const parsed = {
       supplierName: 'אביב שוקולד בע"מ',
       supplierVatId: '514123456',
@@ -2881,7 +2881,7 @@ export async function runIntegrationTests() {
     await initDB();
     const catId = await addSupplierCategory('חומרי גלם סריקה סירוב');
     await addSupplier({ categoryId: catId, name: 'כפר תבור' });
-    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=705');
+    const { renderInvoiceReview } = await import('../js/screens/invoice-scan.js?v=706');
     const parsed = {
       supplierName: 'אביב שוקולד בע"מ',
       invoiceNumber: '1',
@@ -2930,8 +2930,8 @@ export async function runIntegrationTests() {
 await testAsync('עגלות — שתי עגלות זהות, מעבר שלבים, ביטול, ורישום ממכשיר אחר', async () => {
     await resetDatabase();
     await initDB();
-    const T = await import('../js/trolleys.js?v=705');
-    const D = await import('../js/db.js?v=705');
+    const T = await import('../js/trolleys.js?v=706');
+    const D = await import('../js/db.js?v=706');
     const cat = await addCategory('עגלות');
     const pid = await addProduct({ name: 'שטרודל 30', categoryId: cat, unitPrice: 1, trolleyBakeUnits: 120, trolleyFrozenUnits: '250' });
     const kg = await addProduct({ name: 'קראנץ גדול', categoryId: cat, unitPrice: 1, priceUnit: 'kg' });
@@ -3045,7 +3045,7 @@ await testAsync('עגלות — שני מכשירים רושמים ומעביר�
       await flushSyncQueue();
       await db.syncQueue.clear();
       await saveLiveSyncSettings({ enabled: true, lastPullAt: null, lastError: null });
-      const T = await import('../js/trolleys.js?v=705');
+      const T = await import('../js/trolleys.js?v=706');
       const cat = await addCategory('עגלות משותפות');
       const pid = await addProduct({ name: 'שטרודל משותף', categoryId: cat, unitPrice: 1, trolleyFrozenUnits: 250 });
       const date = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -3069,7 +3069,7 @@ await testAsync('עגלות — שני מכשירים רושמים ומעביר�
       });
       // הטאבלט, לפני שראה: מוסיף עגלה משלו ורישום ידני
       const t3 = await T.addTrolley(runId, { productId: pid, kind: 'frozen', units: 250 });
-      const { addRunStepProductionEntry } = await import('../js/db.js?v=705');
+      const { addRunStepProductionEntry } = await import('../js/db.js?v=706');
       await addRunStepProductionEntry(runId, 0, { date, productId: pid, quantity: 40 });
       await wait(60);
       for (let i = 0; i < 3; i++) {
@@ -3100,7 +3100,7 @@ await testAsync('סנכרון — רישום ייצור ידני שעוד לא �
       await flushSyncQueue();
       await db.syncQueue.clear();
       await saveLiveSyncSettings({ enabled: true, lastPullAt: null, lastError: null });
-      const { addRunStepProductionEntry } = await import('../js/db.js?v=705');
+      const { addRunStepProductionEntry } = await import('../js/db.js?v=706');
       const cat = await addCategory('רישום משותף');
       const pid = await addProduct({ name: 'קראנץ משותף', categoryId: cat, unitPrice: 1 });
       const date = '2026-12-19';
@@ -3165,11 +3165,11 @@ await testAsync('סנכרון — רישום ייצור ידני שעוד לא �
   });
 
   await testAsync('עריכת ספקים — העברת כמה חומרים, וספק שעובר קטגוריה לא קופץ חזרה (מגרסה 703)', async () => {
-    const G = await import('../js/material-groups.js?v=705');
-    const K = await import('../js/kitchen-db.js?v=705');
-    const { repairOrphanSupplierCategoryLinks } = await import('../js/supabase-sync.js?v=705');
-    const { filterEditMaterials, editMaterialPriceLabel } = await import('../js/screens/suppliers.js?v=705');
-    const { db } = await import('../js/db.js?v=705');
+    const G = await import('../js/material-groups.js?v=706');
+    const K = await import('../js/kitchen-db.js?v=706');
+    const { repairOrphanSupplierCategoryLinks } = await import('../js/supabase-sync.js?v=706');
+    const { filterEditMaterials, editMaterialPriceLabel } = await import('../js/screens/suppliers.js?v=706');
+    const { db } = await import('../js/db.js?v=706');
     const tables = ['settings', 'rawMaterials', 'suppliers', 'supplierCategories'];
     const before = {};
     for (const t of tables) before[t] = await db[t].toArray();
@@ -3218,11 +3218,11 @@ await testAsync('סנכרון — רישום ייצור ידני שעוד לא �
   });
 
   await testAsync('תזרים חומרים — הורדה מהמלאי: כמות, מנה, חסר, ביטול, מחיקה ובלי כפילות (מגרסה 704)', async () => {
-    const { db, completeAllRunSteps, deleteProductionRun } = await import('../js/db.js?v=705');
-    const P = await import('../js/process-materials.js?v=705');
-    const PS = await import('../js/process-stock.js?v=705');
-    const I = await import('../js/inventory-db.js?v=705');
-    const UI = await import('../js/screens/process-materials-ui.js?v=705');
+    const { db, completeAllRunSteps, deleteProductionRun } = await import('../js/db.js?v=706');
+    const P = await import('../js/process-materials.js?v=706');
+    const PS = await import('../js/process-stock.js?v=706');
+    const I = await import('../js/inventory-db.js?v=706');
+    const UI = await import('../js/screens/process-materials-ui.js?v=706');
     assertEqual(PS.stockUnitFactor('גרם', 'ק"ג'), 0.001);
     assertEqual(PS.stockUnitFactor('ליטר', 'ק״ג', 0.92), 0.92);
     assertEqual(PS.stockUnitFactor('ליטר', 'ק"ג'), 1);
@@ -3302,10 +3302,10 @@ await testAsync('סנכרון — רישום ייצור ידני שעוד לא �
   });
 
   await testAsync('מתכונים — רשימה צפופה, עריכה עם תוספת באותו עמוד, ומנות (מגרסה 705)', async () => {
-    const { db } = await import('../js/db.js?v=705');
-    const K = await import('../js/kitchen-db.js?v=705');
-    const R = await import('../js/screens/recipes.js?v=705');
-    const RP = await import('../js/recipes-portions.js?v=705');
+    const { db } = await import('../js/db.js?v=706');
+    const K = await import('../js/kitchen-db.js?v=706');
+    const R = await import('../js/screens/recipes.js?v=706');
+    const RP = await import('../js/recipes-portions.js?v=706');
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const until = async (fn, msg) => { for (let i = 0; i < 100; i += 1) { const v = await fn(); if (v) return v; await wait(40); } throw new Error(`לא קרה: ${msg}`); };
     document.getElementById('modal-overlay')?.remove();
@@ -3413,6 +3413,106 @@ await testAsync('סנכרון — רישום ייצור ידני שעוד לא �
       window.confirm = confirmWas;
       if (oldTab == null) sessionStorage.removeItem('yitzurRecipeTab'); else sessionStorage.setItem('yitzurRecipeTab', oldTab);
       shell.remove();
+    }
+  });
+
+  await testAsync('מכונות — רשימה, ערכים ישר בטבלה, וסעיף במתכון ובמוצר על אותו רישום (מגרסה 706)', async () => {
+    const { db } = await import('../js/db.js?v=706');
+    const K = await import('../js/kitchen-db.js?v=706');
+    const M = await import('../js/recipes-machines.js?v=706');
+    const B = await import('../js/recipe-book-a4.js?v=706');
+    const until = async (fn, msg) => { for (let i = 0; i < 100; i += 1) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 40)); } throw new Error(`לא קרה: ${msg}`); };
+    for (const m of await K.getProductionMachines()) await K.deleteProductionMachine(m.id);
+    const main = document.createElement('main');
+    const host = document.createElement('div');
+    document.body.append(main, host);
+    const confirmWas = window.confirm;
+    window.confirm = () => true;
+    let cat; let group; let product; let recipe; let other;
+    try {
+      group = await db.categoryGroups.add({ name: 'קבוצה 706', sortOrder: 1 });
+      cat = await db.categories.add({ name: 'קטגוריה 706', groupId: group, sortOrder: 1 });
+      product = await db.products.add({ name: 'שטרודל 706', categoryId: cat, active: true, sortOrder: 1 });
+      recipe = await K.addRecipe({ name: 'בצק 706', categoryId: 1 });
+      other = await K.addRecipe({ name: 'בצק אחר 706', categoryId: 1 });
+      await db.recipeProductLinks.add({ recipeId: recipe, productId: product });
+      const productCatalog = { groups: [{ id: group, name: 'קבוצה 706', categories: [{ id: cat, name: 'קטגוריה 706', groupId: group, products: [{ id: product, name: 'שטרודל 706', active: true }] }] }], ungrouped: [], allCategories: [{ id: cat, groupId: group }] };
+      const draw = () => M.renderRecipesMachines(main, { productCatalog });
+
+      // מכונה מוכנה בלחיצה אחת, גם כשלוחצים פעמיים
+      await draw();
+      const tpl = main.querySelector('[data-act="template"][data-name="רונדו ליין"]');
+      tpl.click(); tpl.click();
+      await until(() => main.querySelector('.machine-detail .machine-target'), 'מסך המכונה נפתח');
+      const rondo = (await K.getProductionMachines())[0];
+      assertEqual((await K.getProductionMachines()).length, 1);
+      assertEqual((await K.getProductionMachineFields(rondo.id)).map((f) => f.name).join('|'), 'עובי|מהירות');
+
+      // שיוך בבחירה אחת, הקלדה ישר בטבלה
+      const choose = async (value) => {
+        main.querySelector('[data-act="target-open"]').click();
+        const sel = main.querySelector('.machine-target');
+        sel.value = value; sel.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      const type = (input, v) => { input.value = v; input.dispatchEvent(new Event('change', { bubbles: true })); };
+      await choose(`category:${cat}`);
+      await until(() => main.querySelector('.machine-col .machine-val'), 'השורה נוספה');
+      type(main.querySelectorAll('.machine-col .machine-val')[0], '4');
+      type(main.querySelectorAll('.machine-col .machine-val')[1], '5,5');
+      await until(async () => (await K.getMachineSettingsForRecipe(recipe))[0]?.fields.length === 2, 'הערכים נשמרו');
+      assertEqual((await K.getMachineSettingsForRecipe(recipe))[0].fields.map((f) => f.valueText).join('|'), '4 מ"מ|מדרגה 5.5');
+      const bad = main.querySelector('.machine-col .machine-val');
+      type(bad, 'אבג');
+      await until(() => bad.value === '4', 'ערך לא תקין חוזר לקודם');
+      assertOk(!main.querySelector('.machine-target').innerHTML.includes(`category:${cat}"`), 'מה שכבר רשום לא מוצע שוב');
+
+      // במתכון: מגיע מהקטגוריה לקריאה, «ערכים אחרים» יוצר רישום למתכון בלי לשנות את הקטגוריה
+      await M.renderMachineSection(host, { targetType: 'recipe', id: recipe });
+      assertOk(host.textContent.includes('לפי קטגוריה קטגוריה 706') && !host.querySelector('.machine-val'));
+      host.querySelector('[data-act="own"]').click();
+      const thick = await until(() => host.querySelector('.machine-val'), 'ערכים למתכון');
+      assertEqual(thick.value, '4', 'מתחיל מהערכים שחלו');
+      type(thick, '3');
+      await until(async () => (await K.getMachineSettingsForRecipe(recipe))[0].fields[0].value === 3, 'נשמר למתכון');
+      const rows = await K.getProductionMachineAssignments(rondo.id, { productCatalog });
+      assertEqual(rows.map((r) => `${r.targetType} ${r.fields[0].value}`).join('|'), 'category 4|recipe 3');
+
+      // מוצר: רואה את מה שקובע המתכון; מכונה אחרת נוספת למוצר עצמו
+      await M.renderMachineSection(host, { targetType: 'product', id: product });
+      assertOk(host.textContent.includes('לפי מתכון בצק 706') && host.textContent.includes('עובי 3'));
+      const cut = host.querySelector('[data-act="template"][data-name="חותכת"]');
+      cut.click(); cut.click();
+      await until(() => host.querySelector('.machine-val'), 'חותכת נוספה למוצר');
+      type(host.querySelector('.machine-val'), '12');
+      await until(async () => (await K.getMachineSettingsForRecipe(recipe)).length === 2, 'מגיע גם למתכון');
+      assertEqual((await K.getMachineSettingsForRecipe(other)).length, 0, 'מתכון אחר לא מושפע');
+      assertEqual((await db.productionMachineProducts.toArray()).length, 3, 'בלי כפילויות');
+
+      // רשימה: כמה מתכונים
+      delete main.dataset.machineDetailId;
+      await draw();
+      assertEqual([...main.querySelectorAll('.machine-table .stock-num')].map((x) => x.textContent.trim()).join('|'), '1|1');
+
+      // ספר המתכונים: שורה למכונה, ובלי לחזור על מה שכבר כתוב בשלבים
+      const set = await until(async () => { const x = await K.getMachineSettingsForRecipe(recipe); return x[1].fields.length && x; }, 'אורך החיתוך');
+      const lines = K.machineLinesForPrep(set);
+      assertEqual(lines[0].text, 'עובי 3 מ"מ · מהירות מדרגה 5.5');
+      assertEqual(K.machineLinesForPrep(set, ['רידוד (רונדו ליין: עובי 3)']).map((l) => l.name).join(), 'חותכת');
+      const pages = await B.collectRecipeBookPages({ recipes: [await db.recipes.get(recipe)], getRecipe: K.getRecipe, listRecipeVersions: K.listRecipeVersions, machinesFor: async () => lines });
+      assertOk(B.renderRecipePageHTML(pages[0]).includes('<strong>רונדו ליין</strong>: עובי 3'));
+
+      // הסרה מהמתכון מחזירה את הערכים של הקטגוריה
+      await M.renderMachineSection(host, { targetType: 'recipe', id: recipe });
+      host.querySelector('[data-act="remove"]').click();
+      await until(async () => (await K.getMachineSettingsForRecipe(recipe))[0].fields[0].value === 4, 'חזר לקטגוריה');
+    } finally {
+      window.confirm = confirmWas;
+      for (const m of await K.getProductionMachines()) await K.deleteProductionMachine(m.id);
+      for (const r of [recipe, other]) if (r) await K.deleteRecipe(r);
+      if (product) await db.products.delete(product);
+      if (cat) await db.categories.delete(cat);
+      if (group) await db.categoryGroups.delete(group);
+      main.remove(); host.remove();
     }
   });
 

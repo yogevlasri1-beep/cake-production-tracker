@@ -7,7 +7,7 @@ import {
   formatRecipeQuantity, formatRecipeIngredientsTotal, getRecipeProductYieldInfo, formatSubdivisionWeight,
   resolveRecipeBaking, formatOvenBakeParamsLine, getRecipeOvenLabel,
   computeBakerPercents, bakerPercentFor, formatBakerPercent, formatProcessParams,
-} from './kitchen-db.js?v=705';
+} from './kitchen-db.js?v=706';
 
 function esc(str) {
   return String(str ?? '')
@@ -71,6 +71,7 @@ export function recipePageLineCount(page) {
   const notes = String(page.notes || '').trim();
   if (notes) n += 1 + Math.ceil(notes.length / 70) + (notes.match(/\n/g) || []).length;
   if (page.params?.length) n += 1.5 * Math.ceil(page.params.length / 4);
+  if (page.machines?.length) n += 1 + page.machines.reduce((s, m) => s + Math.ceil((m.name.length + m.text.length) / 65), 0);
   const steps = page.steps || [];
   if (steps.length) n += 1.5 + steps.reduce((s, t) => s + 0.3 + Math.ceil(String(t).length / 50), 0);
   return n;
@@ -121,6 +122,7 @@ export function renderRecipePageHTML(page) {
         <h2 class="rb-sub-title">תוספת לאחר הכנה: ${esc(s.name)}</h2>
         ${matrixTableHTML(s.matrix, { small: true })}`).join('')}
       ${page.params?.length ? `<div class="rb-params">${page.params.map((c) => `<span>${esc(c.label)} <strong>${esc(c.value)}</strong></span>`).join('')}</div>` : ''}
+      ${page.machines?.length ? `<div class="rb-machines"><h2>מכונות</h2>${page.machines.map((m) => `<p><strong>${esc(m.name)}</strong>${m.text ? `: ${esc(m.text)}` : ''}</p>`).join('')}</div>` : ''}
       ${page.steps?.length ? `<div class="rb-steps"><h2>שלבי הכנה</h2><ol>${page.steps.map((t) => `<li><span class="rb-check"></span>${esc(t)}</li>`).join('')}</ol></div>` : ''}
       ${notes ? `<div class="rb-notes"><h2>${page.steps?.length ? 'הערות' : 'דרך הכנה / הערות'}</h2><p>${esc(notes)}</p></div>` : ''}
       <div class="rb-lines"><span>הערות</span></div>
@@ -195,6 +197,9 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Ne
 .rb-params { display: flex; flex-wrap: wrap; gap: 1.5mm; margin-top: 3mm; }
 .rb-params span { border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 10mm; padding: 0.6mm 3mm; font-size: 0.82em; color: #475569; }
 .rb-params strong { color: #0f172a; }
+.rb-machines { margin-top: 3mm; }
+.rb-machines h2 { font-size: 0.95em; margin: 0 0 1mm; color: #1d4ed8; }
+.rb-machines p { margin: 0 0 0.8mm; }
 .rb-steps { margin-top: 3mm; }
 .rb-steps h2 { font-size: 0.95em; margin: 0 0 1mm; color: #1d4ed8; }
 .rb-steps ol { margin: 0; padding-inline-start: 6mm; }
@@ -279,7 +284,7 @@ function totalText(ingredients, recipe) {
  */
 export async function collectRecipeBookPages({
   recipes, groups = [], subCategories = [], getRecipe, listRecipeVersions, profileMap = new Map(),
-  productLinks = () => '', printedAt = '', qrFor = null, allergensFor = null,
+  productLinks = () => '', printedAt = '', qrFor = null, allergensFor = null, machinesFor = null,
 }) {
   const subById = new Map(subCategories.map((s) => [Number(s.id), s]));
   const groupById = new Map(groups.map((g) => [Number(g.id), g]));
@@ -357,6 +362,7 @@ export async function collectRecipeBookPages({
       subs,
       info,
       notes: def?.notes || r.notes || '',
+      machines: machinesFor ? await machinesFor(r) : [],
       params: formatProcessParams(r.processParams),
       steps: Array.isArray(r.prepSteps) ? r.prepSteps : [],
       printedAt,
