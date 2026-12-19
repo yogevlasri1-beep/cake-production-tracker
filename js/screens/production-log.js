@@ -5,15 +5,16 @@
 import {
   db, getCategories, getProducts, getEntriesForDate, getEntriesForMonth, getProductionTotals,
   isWasteProductionEntry, updateProductionEntry, deleteProductionEntryFully,
-} from '../db.js?v=713';
+} from '../db.js?v=714';
 import {
   escapeHtml, showToast, formatMoney, formatDecimal, formatDateHebrew, formatProductQuantity,
   monthLabel, productRecordUsesKg,
-} from '../utils.js?v=713';
-import { buildProductMap, mapGetById, compareReportProducts, productProductionValue } from '../calc.js?v=713';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=713';
-import { requestAutoBackupNow } from '../backup-service.js?v=713';
-import { runCode } from './home-cards.js?v=713';
+} from '../utils.js?v=714';
+import { deleteWithUndo, isDeletePending } from '../undo-delete.js?v=714';
+import { buildProductMap, mapGetById, compareReportProducts, productProductionValue } from '../calc.js?v=714';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=714';
+import { requestAutoBackupNow } from '../backup-service.js?v=714';
+import { runCode } from './home-cards.js?v=714';
 
 const shortDay = (iso) => {
   const [, m, d] = String(iso).split('-').map(Number);
@@ -66,7 +67,7 @@ async function openRun(run) {
   if (run.date) main.dataset.selectedDate = run.date;
   main.dataset.view = 'run';
   main.dataset.runId = run.id;
-  const { navigate } = await import('../app.js?v=713');
+  const { navigate } = await import('../app.js?v=714');
   await navigate('process');
 }
 
@@ -81,7 +82,7 @@ export async function renderProductionLog(container, { period, linkEntries, bind
     getCategories(), getProducts(), isDay ? getEntriesForDate(day) : getEntriesForMonth(year, month),
   ]);
   const productMap = buildProductMap(products);
-  const all = linkEntries(raw, products, categories);
+  const all = linkEntries(raw, products, categories).filter((e) => !isDeletePending(`entry-${e.id}`));
   const productOf = (e) => mapGetById(productMap, e.productId);
   const catId = Number(container.dataset.homeLogCategory) || 0;
   const entries = all
@@ -177,10 +178,17 @@ export async function renderProductionLog(container, { period, linkEntries, bind
     openActionsMenu(what, actions, async (act) => {
       if (act === 'open') return openRun(run);
       if (act === 'edit') return openEntryEditor(entry, product, { onSaved: again });
-      if (!confirm(`למחוק את הרישום?\n${what}${runCode(run) ? `\nאצווה ${runCode(run)}` : ''}`)) return undefined;
-      await deleteProductionEntryFully(entry.id);
-      requestAutoBackupNow().catch(() => {});
-      showToast('נמחק');
+      await deleteWithUndo({
+        text: what,
+        key: `entry-${entry.id}`,
+        root: container,
+        commit: async () => {
+          await deleteProductionEntryFully(entry.id);
+          requestAutoBackupNow().catch(() => {});
+        },
+        refresh: again,
+        onUndo: again,
+      });
       return again();
     });
     return undefined;

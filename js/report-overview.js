@@ -4,7 +4,7 @@
  * המספרים זהים למסך הבית: שווי = כל הייצור לפי מחיר ללקוח; עלות = מה שמוגדר במוצר;
  * רווח ואחוז נספרים רק ממוצרים שיש להם מחיר ועלות (מגרסה 711). השווי של השאר הוא uncounted.
  */
-import { computeProductProfitability, mapGetById } from './calc.js?v=713';
+import { computeProductProfitability, mapGetById } from './calc.js?v=714';
 
 const HE_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 

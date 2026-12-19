@@ -16171,3 +16171,8 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .plog-day[open] > summary { background: #f1f5f9; }
 .plog-day[open] > summary i::before { content: '▾'; }
 .plog-day .mg-row:first-of-type { border-top: 1px solid var(--border, #e2e8f0); }
+
+/* ═════ «נמחק · בטל» אחרי מחיקה קטנה (גרסה 714) ═════ */
+.undo-bar { position: fixed; z-index: 210; left: 50%; bottom: calc(var(--nav-height, 64px) + var(--safe-bottom, 0px) + 10px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: min(94vw, 440px); box-sizing: border-box; padding: 8px 14px; border-radius: 14px; background: #1f2937; color: #fff; box-shadow: 0 6px 24px rgba(15, 23, 42, .35); }
+.undo-bar span { flex: 1; min-width: 0; font-size: .92rem; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.undo-bar button { flex: none; min-height: 44px; min-width: 72px; padding: 6px 16px; border: 1px solid #fff; border-radius: 10px; background: #fff; color: #1f2937; font: inherit; font-weight: 700; cursor: pointer; }
