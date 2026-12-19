@@ -2,8 +2,8 @@
 import {
   parsePayrollFile, validatePayroll, savePayrollImport, loadPayrollByMonth, computePayrollSummary,
   employeeDisplayName,
-} from '../payroll-import.js?v=710';
-import { escapeHtml, showToast } from '../utils.js?v=710';
+} from '../payroll-import.js?v=711';
+import { escapeHtml, showToast } from '../utils.js?v=711';
 
 const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 const monthLabel = (m) => {
@@ -90,22 +90,23 @@ function draftHTML() {
     </div>`;
 }
 
-export async function renderPayrollCard(host, { onSaved } = {}) {
+export async function renderPayrollCard(host, { onSaved, month: shownMonth = '' } = {}) {
   const byMonth = await loadPayrollByMonth();
   const months = Object.keys(byMonth).sort().reverse();
-  if (!state.selectedMonth || !byMonth[state.selectedMonth]) state.selectedMonth = months[0] || '';
+  // מסך הכספים בוחר את החודש לכל הדוחות יחד; בלי בחירה — החודש האחרון שיש לו דוח
+  if (shownMonth) state.selectedMonth = shownMonth;
+  else if (!state.selectedMonth || !byMonth[state.selectedMonth]) state.selectedMonth = months[0] || '';
   const current = state.selectedMonth ? byMonth[state.selectedMonth] : null;
 
   host.innerHTML = `
-    <div class="card payroll-card">
-      <div class="card-title">👥 שכר — דוח מעסיק${current ? ` · ${escapeHtml(monthLabel(state.selectedMonth))}` : ''}</div>
-      ${months.length > 1 ? `
+    <div class="payroll-card">
+      ${!shownMonth && months.length > 1 ? `
         <div class="payroll-months">${months.map((m) => `
           <button type="button" class="chip${m === state.selectedMonth ? ' is-active' : ''}" data-month="${m}">${escapeHtml(monthLabel(m))}</button>`).join('')}
         </div>` : ''}
       ${current ? `${kpisHTML(current.summary)}${summaryTableHTML(current.summary)}
         <p class="form-hint">עלות לשעה = עלות מעסיק ÷ שעות בפועל. מסומן: מעט שעות, או עלות לשעה גבוהה פי 1.5 / נמוכה מ-60% מהממוצע.</p>`
-        : '<p class="form-hint">עוד לא יובא דוח מעסיק. צלם את המסך בשיקלולית או דף מודפס — או העלה PDF.</p>'}
+        : `<p class="form-hint">${shownMonth ? `אין דוח מעסיק ל${escapeHtml(monthLabel(shownMonth))}` : 'עוד לא יובא דוח מעסיק'}. צלם את המסך בשיקלולית או דף מודפס, או העלה PDF.</p>`}
       <div class="payroll-upload">
         <label class="btn btn-primary btn-sm payroll-file-btn">
           📷 ${current ? 'ייבוא דוח נוסף' : 'ייבוא דוח מעסיק'}
@@ -116,7 +117,7 @@ export async function renderPayrollCard(host, { onSaved } = {}) {
       <div id="payroll-draft-host">${state.draft ? draftHTML() : ''}</div>
     </div>`;
 
-  const rerender = () => renderPayrollCard(host, { onSaved });
+  const rerender = () => renderPayrollCard(host, { onSaved, month: shownMonth });
 
   host.querySelectorAll('[data-month]').forEach((b) => b.addEventListener('click', () => {
     state.selectedMonth = b.dataset.month;
@@ -172,7 +173,7 @@ export async function renderPayrollCard(host, { onSaved } = {}) {
       state.draft = null;
       state.selectedMonth = month;
       await rerender();
-      if (typeof onSaved === 'function') await onSaved();
+      if (typeof onSaved === 'function') await onSaved(month);
     } catch (err) {
       btn.disabled = false;
       showToast(err.message || 'שגיאה בשמירה');

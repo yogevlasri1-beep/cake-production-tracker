@@ -3,38 +3,38 @@ import {
   getProductionTotals, getTarget, getEntriesInRange, getProcessLogsForDate,
   getProcessLogsForMonth, getEntriesForCategory, getCategoryGroups,
   getActiveProductionRuns, deleteProductionEntryFully, getSetting,
-} from '../db.js?v=710';
+} from '../db.js?v=711';
 import {
   pct, formatMoney, currentMonth, monthLabel,
   todayISO, formatDateHebrew, escapeHtml, formatDate, showToast, formatProductQuantity,
   todayDateButtonHTML, bindTodayDateButtons,
   formatPortionCount, formatDecimal,
-} from '../utils.js?v=710';
-import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=710';
+} from '../utils.js?v=711';
+import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=711';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, mapGetById,
-  compareReportProducts, productProductionCost,
-} from '../calc.js?v=710';
-import { requestAutoBackupNow } from '../backup-service.js?v=710';
-import { isProcessRun } from '../process-materials-math.js?v=710';
-import { listExpiryNotices } from '../process-materials.js?v=710';
+  compareReportProducts, productProductionCost, productCountsForProfit, productHasCost,
+} from '../calc.js?v=711';
+import { requestAutoBackupNow } from '../backup-service.js?v=711';
+import { isProcessRun } from '../process-materials-math.js?v=711';
+import { listExpiryNotices } from '../process-materials.js?v=711';
 import {
   expiryCardHTML, groupOpenRuns, homeFold, openBatchesCardHTML, openFinishLotDialog, runCode,
-} from './home-cards.js?v=710';
-import { getCurrentUserRole } from '../auth.js?v=710';
-import { canAdjustInventory } from '../permissions.js?v=710';
+} from './home-cards.js?v=711';
+import { getCurrentUserRole } from '../auth.js?v=711';
+import { canAdjustInventory } from '../permissions.js?v=711';
 import {
   computeHomeMaterialUsage,
   formatMaterialUsageQty,
-} from '../kitchen-db.js?v=710';
+} from '../kitchen-db.js?v=711';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
   dismissOrderReminderForCurrentWeek,
-} from '../order-reminder.js?v=710';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=710';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=710';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=710';
+} from '../order-reminder.js?v=711';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=711';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=711';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=711';
 
 /** שם לשורה: שם התזרים, ובמוצר גם המוצר / הקטגוריה אם הם לא כבר בשם. */
 function homeRunTitle(run, catMap, productMap, groupMap) {
@@ -54,8 +54,8 @@ function homeRunTitle(run, catMap, productMap, groupMap) {
 
 /** חומרי גלם במחסן שהתוקף שלהם עבר או מתקרב + שמות ומק״טים */
 async function loadStockExpiry(today) {
-  const { findExpiringStockLots } = await import('../inventory-db.js?v=710');
-  const { db } = await import('../db.js?v=710');
+  const { findExpiringStockLots } = await import('../inventory-db.js?v=711');
+  const { db } = await import('../db.js?v=711');
   if (!db.activeLots) return { stock: [], materialsById: new Map() };
   const [lots, materials] = await Promise.all([db.activeLots.toArray(), db.rawMaterials.toArray()]);
   return {
@@ -66,7 +66,7 @@ async function loadStockExpiry(today) {
 
 /** יום הייצור האחרון לפני התאריך שמוצג (ליום בלי ייצור). */
 async function lastProductionDayBefore(iso) {
-  const { db } = await import('../db.js?v=710');
+  const { db } = await import('../db.js?v=711');
   const row = await db.productionEntries.where('date').below(iso).reverse()
     .filter((e) => !e.isWaste && Number(e.quantity) > 0).first();
   return row?.date || '';
@@ -74,7 +74,7 @@ async function lastProductionDayBefore(iso) {
 
 /** מספרי האצוות של כל מוצר ברישומי התקופה. */
 async function batchCodesByProduct(entries) {
-  const { db } = await import('../db.js?v=710');
+  const { db } = await import('../db.js?v=711');
   const ids = [...new Set((entries || []).map((e) => Number(e.runId)).filter(Boolean))];
   const runs = new Map((await db.productionRuns.bulkGet(ids)).filter(Boolean).map((r) => [Number(r.id), runCode(r)]));
   const out = new Map();
@@ -232,7 +232,7 @@ function productsForHomeCards(allProducts, byProduct) {
 
 async function pullProductionHistoryForHome() {
   try {
-    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=710');
+    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=711');
     await ensureProductionHistoryPull();
     return await pullRecentProductionHistory({ notify: true, force: false });
   } catch (err) {
@@ -400,17 +400,25 @@ function homeTargetBar(current, target, label, { compact = false } = {}) {
     </div>`;
 }
 
-/** רווח גולמי: ערך ללקוח פחות עלות (חומרי גלם + אריזה + נוספות) לפי המחירים שבכרטיס המוצר. */
-function computeHomeProfit(allProducts, byProduct) {
+/** רווח גולמי: ערך ללקוח פחות עלות — רק ממוצרים שיש להם מחיר ועלות (אותו כלל כמו בדוחות ובכספים). */
+export function computeHomeProfit(allProducts, byProduct) {
   let cost = 0;
+  let value = 0;
+  let uncounted = 0;
   const missing = [];
   for (const p of allProducts || []) {
     const c = productProductionCost(p, byProduct);
     if (!(c.qty > 0)) continue;
-    cost += c.cost;
-    if (!(c.cost > 0)) missing.push(p.name);
+    const worth = productProductionValue(p, byProduct).value;
+    if (!productHasCost(p)) {
+      missing.push(p.name);
+      uncounted += worth;
+    } else if (productCountsForProfit(p)) {
+      cost += c.cost;
+      value += worth;
+    }
   }
-  return { cost: Math.round(cost), missing };
+  return { cost: Math.round(cost), profit: Math.round(value - cost), uncounted: Math.round(uncounted), missing };
 }
 
 function shiftDay(iso, n) {
@@ -548,7 +556,7 @@ function bindFolds(container) {
 export async function renderHome(container) {
   scheduleHomeCloudRefresh(container);
   // עגלות שנרשמו במכשיר אחר — הסכום היומי מתיישר לפני שמציגים
-  await import('../trolleys.js?v=710').then((m) => m.reconcileRecentTrolleys()).catch((err) => console.warn('עגלות', err));
+  await import('../trolleys.js?v=711').then((m) => m.reconcileRecentTrolleys()).catch((err) => console.warn('עגלות', err));
 
   if (container.dataset.homeProductionList === '1') {
     return renderHomeProductionList(container);
@@ -604,10 +612,10 @@ export async function renderHome(container) {
 
   const totalTarget = await getTarget('total', null, targetPeriod);
   const profit = computeHomeProfit(allProducts, totals.byProduct);
-  const profitValue = Math.round((Number(totals.totalValue) || 0) - profit.cost);
+  const profitValue = profit.profit;
   const targetTitle = isDay ? 'יעד יומי' : 'יעד חודשי';
   const missingCostNote = profit.missing.length
-    ? ` · ⚠️ ל-${profit.missing.length} ${profit.missing.length === 1 ? 'מוצר' : 'מוצרים'} אין עלות (${profit.missing.slice(0, 3).map(escapeHtml).join(', ')}${profit.missing.length > 3 ? '…' : ''}) — הרווח בפועל נמוך יותר`
+    ? ` · ⚠️ ל-${profit.missing.length} ${profit.missing.length === 1 ? 'מוצר' : 'מוצרים'} אין עלות (${profit.missing.slice(0, 3).map(escapeHtml).join(', ')}${profit.missing.length > 3 ? '…' : ''}) — ${formatMoney(profit.uncounted)} לא נכנסו לרווח`
     : '';
 
   const openKeys = homeOpenFolds(container);
@@ -619,7 +627,7 @@ export async function renderHome(container) {
   const processSection = buildProcessSection(processLogs, catMap, viewMode, periodLabel);
   let staleDays;
   try {
-    staleDays = await (await import('../db.js?v=710')).getStaleAlertDays();
+    staleDays = await (await import('../db.js?v=711')).getStaleAlertDays();
   } catch {
     staleDays = undefined;
   }
@@ -764,7 +772,7 @@ export async function renderHome(container) {
 
   container.querySelector('[data-order-reminder-go]')?.addEventListener('click', async () => {
     sessionStorage.setItem('yitzurSupplierTab', 'order');
-    const { navigateToWorkspace } = await import('../app.js?v=710');
+    const { navigateToWorkspace } = await import('../app.js?v=711');
     navigateToWorkspace('suppliers', 'suppliers');
   });
   container.querySelector('[data-order-reminder-dismiss]')?.addEventListener('click', () => {
@@ -784,7 +792,7 @@ export async function renderHome(container) {
     if (btnOrCard.dataset.runDate) main.dataset.selectedDate = btnOrCard.dataset.runDate;
     main.dataset.view = 'run';
     main.dataset.runId = runId;
-    const { navigate } = await import('../app.js?v=710');
+    const { navigate } = await import('../app.js?v=711');
     navigate('process');
   };
 
@@ -794,7 +802,7 @@ export async function renderHome(container) {
       if (btn.disabled) return;
       btn.disabled = true;
       try {
-        const { openFinishBatchForRun } = await import('./process.js?v=710');
+        const { openFinishBatchForRun } = await import('./process.js?v=711');
         await openFinishBatchForRun(Number(btn.dataset.runId), () => renderHome(container));
       } catch (err) {
         showToast(err.message || 'שגיאה');
@@ -831,7 +839,7 @@ export async function renderHome(container) {
 
   bindTodayDateButtons(container);
   container.querySelector('#home-stale-days-edit')?.addEventListener('click', async () => {
-    (await import('./stale-days-ui.js?v=710')).openStaleDaysEditor({ onSaved: () => renderHome(container) });
+    (await import('./stale-days-ui.js?v=711')).openStaleDaysEditor({ onSaved: () => renderHome(container) });
   });
   container.querySelectorAll('.home-date-step').forEach((btn) => {
     btn.addEventListener('click', () => {

@@ -1,5 +1,5 @@
-import { compareProductsByCatalog, compareCategoriesByCatalog, getCatalogOrder } from './catalog-order.js?v=710';
-import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=710';
+import { compareProductsByCatalog, compareCategoriesByCatalog, getCatalogOrder } from './catalog-order.js?v=711';
+import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=711';
 
 export { roundMoney };
 
@@ -58,6 +58,16 @@ export function productUnitCost(product) {
     + (Number(product?.packagingCost) || 0)
     + (Number(product?.additionalCosts) || 0),
   );
+}
+
+/** יש למוצר עלות? לפי חומרי הגלם — אריזה לבדה אינה עלות של מוצר (אותה הגדרה כמו «חסר נתון» בעמדת מוצרים) */
+export function productHasCost(product) {
+  return (Number(product?.rawMaterialsCost) || 0) > 0;
+}
+
+/** נכנס לחישוב הרווח: רק מוצר שיש לו גם מחיר ללקוח וגם עלות. בלי עלות — כל המחיר היה נראה כמו רווח */
+export function productCountsForProfit(product) {
+  return (Number(product?.unitPrice) || 0) > 0 && productHasCost(product);
 }
 
 /** ערך שורת ייצור לפי סוג תמחור */
@@ -560,7 +570,7 @@ export function computeProductProfitability(entries, productMap) {
     finish(row);
     for (const m of Object.values(row.months)) finish(m);
     const hasPrice = (Number(row.product.unitPrice) || 0) > 0;
-    const hasCost = productUnitCost(row.product) > 0;
+    const hasCost = productHasCost(row.product);
     if (!hasPrice) row.status = 'missing-price';
     else if (!hasCost) row.status = 'missing-cost';
     else if (row.profit < 0) row.status = 'loss';

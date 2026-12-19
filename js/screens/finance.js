@@ -1,4 +1,4 @@
-import { escapeHtml, showToast, todayISO } from '../utils.js?v=710';
+import { escapeHtml, showToast, todayISO } from '../utils.js?v=711';
 import {
   FINANCE_CATEGORIES,
   FINANCE_CATEGORY_LABELS,
@@ -7,7 +7,7 @@ import {
   FINANCE_SOURCES,
   listFinanceAccountMap,
   requireManualPeriod,
-} from '../finance-db.js?v=710';
+} from '../finance-db.js?v=711';
 import {
   FINANCE_COLUMN_ROLES,
   FINANCE_COLUMN_ROLE_LABELS,
@@ -21,13 +21,15 @@ import {
   uniqueAccountsFromLines,
   mappingHasRequiredRoles,
   commitFinanceImport,
-} from '../finance-import.js?v=710';
+} from '../finance-import.js?v=711';
 import {
   loadMonthlyProfitability, PROFIT_EXPENSE_ORDER, expenseCategoryLabel, MATERIALS_GAP_ALERT_PCT,
-} from '../finance-profit.js?v=710';
+} from '../finance-profit.js?v=711';
+import { openActionsMenu } from '../modal.js?v=711';
+import { bindSetupParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=711';
 
 export function financeMeta() {
-  return { title: 'כספים', subtitle: 'רווחיות חודשית · דוחות חשבשבת' };
+  return { title: 'כספים', subtitle: 'רווח חודשי' };
 }
 
 function monthBounds(iso) {
@@ -430,34 +432,52 @@ const money = (n) => (n == null ? '—' : `₪${Math.round(Number(n) || 0).toLoc
 const pctText = (n) => (n == null ? '—' : `${n}%`);
 const signCls = (n) => (n == null ? '' : n < 0 ? ' fin-neg' : ' fin-pos');
 
-/** לוח רווחיות חודשי (12 החודשים האחרונים עם נתונים) */
+/** החודש שמוצג בכניסה: האחרון שיש לו דוח, ואם אין — החודש המלא האחרון */
+export function defaultFinanceMonth(rows, today = todayISO()) {
+  const withReport = rows.find((r) => r.hasFinance || r.hasPayroll);
+  return (withReport || rows.find((r) => r.month < today.slice(0, 7)) || rows[0])?.month || today.slice(0, 7);
+}
+
+/** חודש אחד: מה שהאפליקציה חישבה מול מה שהיה בפועל */
+export function renderFinanceMonthHTML(row) {
+  if (!row) return '<p class="form-hint">עוד אין ייצור או דוחות.</p>';
+  const missing = '<span class="fin-miss">חסר</span>';
+  const none = '<span class="fin-missing">—</span>';
+  const line = (label, app, actual, cls = '') => `<tr class="${cls}"><th>${label}</th><td>${app}</td><td>${actual}</td></tr>`;
+  const profit = (value, pct) => `<strong class="${signCls(value)}">${money(value)}</strong> <small>${pctText(pct)}</small>`;
+  const f = row.hasFinance;
+  const payroll = f ? (row.expenses?.payroll || 0) : (row.hasPayroll ? row.laborCost : null);
+  const others = f ? PROFIT_EXPENSE_ORDER.filter((c) => !['materials', 'packaging', 'payroll'].includes(c) && row.expenses?.[c]) : [];
+  const notes = [];
+  if (row.materialsGapAlert) notes.push(`חומרים בפועל ${row.materialsGap > 0 ? 'גבוהים' : 'נמוכים'} ב-${Math.abs(row.materialsGapPct)}% ממה שהמתכונים אומרים (${money(Math.abs(row.materialsGap))})`);
+  if (row.unclassified?.length) notes.push(`${row.unclassified.length} חשבונות בלי סיווג לא נספרו`);
+  if (row.missingCost?.length) notes.push(`${row.missingCost.length} מוצרים בלי עלות. ${money(row.uncountedValue)} לא נכנסו לרווח`);
+  const info = [
+    'הרווח באפליקציה הוא על חומרים בלבד',
+    !f && row.hasPayroll ? `אחרי שכר: ${money(row.profitAfterLabor)} (${pctText(row.profitAfterLaborPct)})` : '',
+    row.hasPayroll && row.laborCostPerHour ? `שעת עבודה ${money(row.laborCostPerHour)}` : '',
+    f && row.costPerUnit != null ? `עלות אמיתית ליחידה ${money(row.costPerUnit)}` : '',
+  ].filter(Boolean);
+  return `
+    <table class="fin-month">
+      <colgroup><col><col class="fin-col"><col class="fin-col"></colgroup>
+      <thead><tr><th></th><th>לפי האפליקציה</th><th>בפועל</th></tr></thead>
+      <tbody>
+        ${line('הכנסות', money(row.productionValue), f ? money(row.revenue) : missing)}
+        ${line('חומרים ואריזה', money(row.theoreticalCost), f ? money(row.materialsActual) : missing)}
+        ${line('שכר', none, payroll ? money(payroll) : missing)}
+        ${f ? others.map((c) => line(escapeHtml(expenseCategoryLabel(c)), none, money(row.expenses[c]))).join('') : line('חשמל, שכירות ועוד', none, missing)}
+        ${line('רווח', profit(row.theoreticalProfit, row.theoreticalMarginPct), f ? profit(row.operatingProfit, row.operatingMarginPct) : '<span class="fin-missing">אחרי העלאה</span>', 'fin-total')}
+      </tbody>
+    </table>
+    ${notes.map((n) => `<p class="fin-alert">${n}</p>`).join('')}
+    <p class="form-hint fin-info">${info.join(' · ')}</p>`;
+}
+
+/** 12 חודשים בטבלה אחת */
 export function renderProfitDashboardHTML(rows = []) {
   const recent = rows.slice(0, 12);
-  if (!recent.length) {
-    return '<div class="card"><div class="card-title">📊 רווחיות חודשית</div><p class="form-hint">עוד אין ייצור או דוחות.</p></div>';
-  }
-  const latest = recent.find((r) => r.hasFinance) || recent[0];
-  const kpi = latest.hasFinance
-    ? `
-      <div class="fin-kpis">
-        <div class="fin-kpi"><span>הכנסות</span><strong>${money(latest.revenue)}</strong></div>
-        <div class="fin-kpi"><span>כל ההוצאות</span><strong>${money(latest.totalExpenses)}</strong></div>
-        <div class="fin-kpi"><span>רווח תפעולי</span><strong class="${signCls(latest.operatingProfit)}">${money(latest.operatingProfit)}</strong><em>${pctText(latest.operatingMarginPct)}</em></div>
-        <div class="fin-kpi"><span>עלות אמיתית ליחידה</span><strong>${money(latest.costPerUnit)}</strong></div>
-      </div>
-      ${latest.materialsGapAlert ? `<p class="fin-alert">⚠️ חומרים בפועל ${latest.materialsGap > 0 ? 'גבוהים' : 'נמוכים'} ב-${Math.abs(latest.materialsGapPct)}% ממה שהמתכונים אומרים (${money(Math.abs(latest.materialsGap))}). יכול להיות פחת, מחיר לא מעודכן במערכת, או מלאי שנקנה ולא נוצל.</p>` : ''}
-      ${latest.unclassified?.length ? `<p class="fin-alert">🔎 ${latest.unclassified.length} חשבונות בלי סיווג — לא נספרו.</p>` : ''}`
-    : `
-      <div class="fin-kpis">
-        <div class="fin-kpi"><span>ערך ייצור</span><strong>${money(latest.productionValue)}</strong></div>
-        <div class="fin-kpi"><span>חומרים + אריזה (לפי מתכון)</span><strong>${money(latest.theoreticalCost)}</strong></div>
-        <div class="fin-kpi"><span>רווח על חומרים</span><strong class="${signCls(latest.theoreticalProfit)}">${money(latest.theoreticalProfit)}</strong><em>${pctText(latest.theoreticalMarginPct)}</em></div>
-        ${latest.hasPayroll
-          ? `<div class="fin-kpi"><span>רווח אחרי שכר</span><strong class="${signCls(latest.profitAfterLabor)}">${money(latest.profitAfterLabor)}</strong><em>${pctText(latest.profitAfterLaborPct)} · שכר ${money(latest.laborCost)}</em></div>`
-          : `<div class="fin-kpi"><span>יחידות</span><strong>${Math.round(latest.units).toLocaleString('he-IL')}</strong></div>`}
-      </div>
-      <p class="form-hint">עוד אין דוח מחשבשבת ל${escapeHtml(formatFinanceMonth(latest.month))} — מוצג רק הצד של האפליקציה. אחרי העלאת מאזן בוחן יופיעו הכנסות, שכר והוצאות אמיתיות.</p>`;
-
+  if (!recent.length) return '<p class="form-hint">עוד אין ייצור או דוחות.</p>';
   const expenseCols = PROFIT_EXPENSE_ORDER.filter((c) => recent.some((r) => r.expenses?.[c]));
   const head = `<tr>
       <th>חודש</th><th>יחידות</th><th>ערך ייצור</th><th>חומרים לפי מתכון</th><th>רווח על חומרים</th>
@@ -484,53 +504,86 @@ export function renderProfitDashboardHTML(rows = []) {
       <td>${r.hasFinance ? money(r.costPerUnit) : ''}</td>
     </tr>`).join('');
   return `
-    <div class="card fin-dashboard">
-      <div class="card-title">📊 רווחיות — ${escapeHtml(formatFinanceMonth(latest.month))}</div>
-      ${kpi}
-      <div class="fin-table-wrap">
-        <table class="fin-table">
-          <thead>${head}</thead>
-          <tbody>${body}</tbody>
-        </table>
-      </div>
-      <p class="form-hint">«שכר (דוח מעסיק)» = עלות מעסיק מהדוח של שיקלולית; «% מערך» = כמה מתוך ערך הייצור הלך לשכר. אם במאזן הבוחן של החודש אין שכר — נלקח השכר מדוח המעסיק (לא נספר פעמיים).</p>
-      <p class="form-hint">«חומרים לפי מתכון» = מה שהייצור היה אמור לעלות לפי עלות המוצרים (חומרים, אריזה ועלויות נוספות). «פער חומרים» = חומרים ואריזה שנקנו בפועל לפי חשבשבת פחות מה שהמתכונים אומרים — פער של ${MATERIALS_GAP_ALERT_PCT}% ומעלה מסומן באדום.</p>
-    </div>`;
+    <div class="fin-table-wrap">
+      <table class="fin-table">
+        <thead>${head}</thead>
+        <tbody>${body}</tbody>
+      </table>
+    </div>
+    <p class="form-hint">גוללים הצידה לשאר העמודות. «חומרים לפי מתכון» כולל אריזה ועלויות נוספות. «פער חומרים» = מה שנקנה בפועל פחות מה שהייצור היה אמור לצרוך. מעל ${MATERIALS_GAP_ALERT_PCT}% מסומן באדום.</p>`;
 }
 
+let selectedMonth = '';
+
+const UPLOADS = [
+  ['fin-tb', '📄 מאזן בוחן מחשבשבת: צילום או PDF', '#tb-file'],
+  ['fin-payroll', '👥 דוח מעסיק (שכר): צילום או PDF', '#payroll-file'],
+  ['fin-excel', '📊 קובץ Excel או CSV', '#finance-file'],
+];
+
 export async function renderFinance(container, opts = {}) {
+  let rows;
+  try {
+    rows = await loadMonthlyProfitability();
+  } catch (err) {
+    container.innerHTML = `<div class="card"><p class="form-hint">שגיאה בחישוב: ${escapeHtml(err.message || String(err))}</p></div>`;
+    return;
+  }
+  if (!selectedMonth) selectedMonth = defaultFinanceMonth(rows);
+  const months = [...new Set([selectedMonth, ...rows.map((r) => r.month)])].sort().reverse();
+  const row = rows.find((r) => r.month === selectedMonth);
+  const monthName = formatFinanceMonth(selectedMonth);
   const wizardOpen = wizard.step > 1 || !!wizard.fileName || !!wizard.result;
+  const status = (has) => (has ? `✓ ${monthName}` : `חסר ל${monthName}`);
+  const reported = rows.slice(0, 12).filter((r) => r.hasFinance).length;
+
   container.innerHTML = `
-    <div id="finance-dashboard"><div class="card"><p class="form-hint">מחשב רווחיות...</p></div></div>
-    <div id="finance-payroll"></div>
-    <div id="finance-trial-balance"></div>
-    <details class="card fin-upload" id="finance-upload"${wizardOpen ? ' open' : ''}>
-      <summary class="card-title">⬆️ העלאת דוח מקובץ Excel / CSV</summary>
-      <div id="finance-wizard"></div>
-    </details>`;
+    <div class="fin-screen">
+      <div class="rov-top">
+        <select id="fin-month" aria-label="חודש">${months.map((m) => `<option value="${m}"${m === selectedMonth ? ' selected' : ''}>${escapeHtml(formatFinanceMonth(m))}</option>`).join('')}</select>
+        <button type="button" class="btn btn-primary btn-sm" id="fin-upload">העלאת דוח</button>
+      </div>
+      <div id="finance-dashboard">${renderFinanceMonthHTML(row)}</div>
+      <div class="run-secs fin-secs">
+        ${setupPartHTML('fin-tb', 'מאזן בוחן מחשבשבת', status(row?.hasFinance), '<div id="finance-trial-balance"></div>', { warn: !row?.hasFinance })}
+        ${setupPartHTML('fin-payroll', 'דוח מעסיק (שכר)', status(row?.hasPayroll), '<div id="finance-payroll"></div>', { warn: !row?.hasPayroll })}
+        ${setupPartHTML('fin-excel', 'קובץ Excel או CSV', '', '<div id="finance-wizard"></div>', { open: wizardOpen })}
+        ${setupPartHTML('fin-year', '12 חודשים', `${reported} מתוך ${Math.min(12, rows.length)} עם דוח`, renderProfitDashboardHTML(rows))}
+      </div>
+    </div>`;
   renderStep(document.getElementById('finance-wizard'));
   bind(container, opts);
-  const refreshDashboard = async () => {
-    const rows = await loadMonthlyProfitability();
-    const dash = document.getElementById('finance-dashboard');
-    if (dash) dash.innerHTML = renderProfitDashboardHTML(rows);
+  bindSetupParts(container);
+
+  // אחרי שמירה עוברים לחודש של הדוח שנשמר
+  const onSaved = async (month) => {
+    if (month) selectedMonth = month;
+    await renderFinance(container, opts);
   };
-  const payrollHost = document.getElementById('finance-payroll');
-  if (payrollHost) {
-    import('./payroll-ui.js?v=710')
-      .then(({ renderPayrollCard }) => renderPayrollCard(payrollHost, { onSaved: refreshDashboard }))
-      .catch((err) => { payrollHost.innerHTML = `<div class="card"><p class="form-hint">שגיאה בטעינת השכר: ${escapeHtml(err.message || String(err))}</p></div>`; });
-  }
-  const tbHost = document.getElementById('finance-trial-balance');
-  if (tbHost) {
-    import('./trial-balance-ui.js?v=710')
-      .then(({ renderTrialBalanceCard }) => renderTrialBalanceCard(tbHost, { onSaved: refreshDashboard }))
-      .catch((err) => { tbHost.innerHTML = `<div class="card"><p class="form-hint">שגיאה בטעינת מאזן בוחן: ${escapeHtml(err.message || String(err))}</p></div>`; });
-  }
-  try {
-    await refreshDashboard();
-  } catch (err) {
-    const dash = document.getElementById('finance-dashboard');
-    if (dash) dash.innerHTML = `<div class="card"><p class="form-hint">שגיאה בחישוב: ${escapeHtml(err.message || String(err))}</p></div>`;
-  }
+  container.querySelector('#fin-month')?.addEventListener('change', (e) => {
+    selectedMonth = e.target.value;
+    renderFinance(container, opts);
+  });
+  container.querySelector('#fin-upload')?.addEventListener('click', () => {
+    openActionsMenu('העלאת דוח', UPLOADS.map(([id, label]) => [id, label]), (id) => {
+      const part = container.querySelector(`[data-part="${id}"]`);
+      if (!part) return;
+      part.open = true;
+      setPartOpen(id, true);
+      part.scrollIntoView({ block: 'start' });
+      part.querySelector(UPLOADS.find(([key]) => key === id)[2])?.click();
+    });
+  });
+
+  const failed = (host, what, err) => { host.innerHTML = `<p class="form-hint">שגיאה בטעינת ${what}: ${escapeHtml(err.message || String(err))}</p>`; };
+  const payrollHost = container.querySelector('#finance-payroll');
+  const tbHost = container.querySelector('#finance-trial-balance');
+  await Promise.all([
+    import('./payroll-ui.js?v=711')
+      .then(({ renderPayrollCard }) => renderPayrollCard(payrollHost, { onSaved, month: selectedMonth }))
+      .catch((err) => failed(payrollHost, 'השכר', err)),
+    import('./trial-balance-ui.js?v=711')
+      .then(({ renderTrialBalanceCard }) => renderTrialBalanceCard(tbHost, { onSaved }))
+      .catch((err) => failed(tbHost, 'מאזן הבוחן', err)),
+  ]);
 }

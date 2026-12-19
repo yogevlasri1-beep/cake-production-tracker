@@ -1,20 +1,22 @@
 /**
- * עמדת דוחות — שלב א׳ (מגרסה 652): 📊 תמונת מצב · 🏆 רווחיות מוצרים · 📈 מגמה של 12 חודשים.
+ * עמדת דוחות: ארבעה מספרים, רווחיות מוצרים, ושורות סגורות לשאר (מגרסה 711 — צפוף).
  * קריאה בלבד: לא כותב שום דבר לדאטה.
  */
-import { db, getCategories, getProducts, getEntriesInRange } from '../db.js?v=710';
-import { computeHomeMaterialUsage } from '../kitchen-db.js?v=710';
-import { findStaleOpenRuns } from '../calc.js?v=710';
-import { listExpiryNotices } from '../process-materials.js?v=710';
-import { buildProductMap } from '../calc.js?v=710';
-import { escapeHtml, formatMoney, formatDecimal, todayISO, runDurationMs, formatDuration, weekStartISO } from '../utils.js?v=710';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=710';
-import { printReportElement } from '../report-page-export.js?v=710';
+import { db, getCategories, getProducts, getEntriesInRange } from '../db.js?v=711';
+import { computeHomeMaterialUsage } from '../kitchen-db.js?v=711';
+import { findStaleOpenRuns } from '../calc.js?v=711';
+import { listExpiryNotices } from '../process-materials.js?v=711';
+import { buildProductMap } from '../calc.js?v=711';
+import { escapeHtml, formatMoney, formatDecimal, todayISO, runDurationMs, formatDuration, weekStartISO } from '../utils.js?v=711';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=711';
+import { printReportElement } from '../report-page-export.js?v=711';
+import { openActionsMenu } from '../modal.js?v=711';
+import { bindSetupParts, openParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=711';
 import {
   OVERVIEW_PERIODS, overviewPeriodRange, entriesInRange, summarizePeriod, changePct,
   lastMonths, monthlyTrend, sortProfitRows, shortMonth, monthLabel,
   addDays, priceChangesInRange, monthlyPriceImpact, flowDurations, weekVsUsual,
-} from '../report-overview.js?v=710';
+} from '../report-overview.js?v=711';
 
 const STATUS_LABELS = {
   low: 'רווח נמוך',
@@ -24,12 +26,8 @@ const STATUS_LABELS = {
   'missing-price': 'חסר מחיר',
 };
 
-const SORTS = [
-  { key: 'profit', label: 'רווח ₪' },
-  { key: 'margin', label: '% רווח' },
-  { key: 'value', label: 'שווי' },
-  { key: 'qty', label: 'כמות' },
-];
+const SORTS = { value: 'שווי', qty: 'כמות', profit: 'רווח ₪', margin: '%' };
+const TOP_ROWS = 5;
 
 function pct(n) {
   return n == null ? '—' : `${Number(n).toLocaleString('he-IL', { maximumFractionDigits: 1 })}%`;
@@ -70,99 +68,75 @@ function stateOf(container) {
   };
 }
 
-function periodChipsHTML(state, range) {
+/** בחירת תקופה אחת: היום, השבוע, 12 החודשים האחרונים (כל חודש בלחיצה אחת) או טווח */
+function periodBarHTML(state, range, months) {
+  const opt = (key, label) => `<option value="${key}"${range.key === key ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+  const past = [...months].reverse().slice(1);
   return `
-    <div class="rov-periods" role="tablist" aria-label="תקופה">
-      ${OVERVIEW_PERIODS.map((p) => `<button type="button" class="rov-chip${range.key === p.key ? ' active' : ''}" data-ov-period="${p.key}">${p.label}</button>`).join('')}
+    <div class="rov-top rov-no-print">
+      <select id="rov-period" aria-label="תקופה">
+        ${OVERVIEW_PERIODS.filter((p) => p.key !== 'range').map((p) => opt(p.key, p.key === 'month' ? monthLabel(months[months.length - 1]) : p.label)).join('')}
+        ${past.map((m) => opt(m, monthLabel(m))).join('')}
+        <option value="range"${state.period === 'range' ? ' selected' : ''}>${range.key === 'range' ? escapeHtml(range.label) : 'טווח תאריכים'}</option>
+      </select>
+      <button type="button" class="run-icon-btn" id="rov-menu" aria-label="עוד פעולות">⋯</button>
     </div>
     ${state.period === 'range' ? `
-      <div class="rov-range">
+      <div class="rov-range rov-no-print">
         <label>מ־<input type="date" id="rov-from" value="${escapeHtml(state.from || range.from)}"></label>
         <label>עד <input type="date" id="rov-to" value="${escapeHtml(state.to || range.to)}"></label>
         <button type="button" class="btn btn-primary btn-sm" id="rov-range-apply">הצג</button>
       </div>` : ''}`;
 }
 
+const productCount = (n) => (n === 1 ? 'מוצר אחד' : `${n} מוצרים`);
+
 function snapshotHTML(cur, prev, range) {
-  const warn = [];
-  if (cur.missingCost.length) {
-    warn.push(`<li><strong>${cur.missingCost.length} מוצרים בלי עלות</strong> — נספרים בשווי אבל לא בעלות, אז הרווח האמיתי נמוך יותר: ${namesList(cur.missingCost)}</li>`);
-  }
-  if (cur.missingPrice.length) {
-    warn.push(`<li><strong>${cur.missingPrice.length} מוצרים בלי מחיר ללקוח</strong> — לא נספרים בשווי: ${namesList(cur.missingPrice)}</li>`);
-  }
-  if (cur.losing.length) {
-    warn.push(`<li><strong>${cur.losing.length} מוצרים מפסידים</strong> (העלות גבוהה מהמחיר): ${namesList(cur.losing)}</li>`);
-  }
-  if (cur.suspect.length) {
-    warn.push(`<li><strong>${cur.suspect.length} מוצרים עם עלות נמוכה באופן חשוד</strong> — כנראה חסר משהו במתכון: ${namesList(cur.suspect)}</li>`);
-  }
-  if (!cur.rows.length) {
-    return `<p class="rov-empty">אין ייצור בתקופה הזו (${escapeHtml(range.label)}).</p>`;
-  }
+  if (!cur.rows.length) return `<p class="rov-empty">אין ייצור בתקופה הזו (${escapeHtml(range.label)}).</p>`;
+  const cell = (label, value, delta, cls = '') => `<div><span>${label}</span><strong class="${cls}">${value}</strong>${delta}</div>`;
+  const notes = [];
+  if (cur.missingPrice.length) notes.push(`<b>${productCount(cur.missingPrice.length)} בלי מחיר ללקוח:</b> ${namesList(cur.missingPrice)}`);
+  if (cur.losing.length) notes.push(`<b>העלות גבוהה מהמחיר:</b> ${namesList(cur.losing)}`);
+  if (cur.suspect.length) notes.push(`<b>עלות נמוכה מדי, כנראה חסר משהו במתכון:</b> ${namesList(cur.suspect)}`);
   return `
-    <div class="rov-stats">
-      <div class="rov-stat">
-        <div class="rov-stat-label">שווי ייצור</div>
-        <div class="rov-stat-value">${money(cur.value)}</div>
-        ${deltaHTML(cur.value, prev.value)}
-      </div>
-      <div class="rov-stat">
-        <div class="rov-stat-label">עלות חומרים</div>
-        <div class="rov-stat-value">${money(cur.cost)}</div>
-        ${deltaHTML(cur.cost, prev.cost, { neutral: true })}
-      </div>
-      <div class="rov-stat rov-stat--profit">
-        <div class="rov-stat-label">רווח גולמי</div>
-        <div class="rov-stat-value ${cur.profit < 0 ? 'rov-neg' : 'rov-pos'}">${money(cur.profit)}</div>
-        ${deltaHTML(cur.profit, prev.profit)}
-      </div>
-      <div class="rov-stat">
-        <div class="rov-stat-label">% רווח</div>
-        <div class="rov-stat-value">${pct(cur.marginPct)}</div>
-        <span class="rov-delta rov-delta--none">${prev.marginPct != null ? `קודם ${pct(prev.marginPct)}` : '&nbsp;'}</span>
-      </div>
+    <div class="rov-nums">
+      ${cell('שווי ייצור', money(cur.value), deltaHTML(cur.value, prev.value))}
+      ${cell('חומרים', money(cur.cost), deltaHTML(cur.cost, prev.cost, { neutral: true }))}
+      ${cell('רווח', money(cur.profit), deltaHTML(cur.profit, prev.profit), cur.profit < 0 ? 'rov-neg' : 'rov-pos')}
+      ${cell('% רווח', pct(cur.marginPct), `<span class="rov-delta rov-delta--none">${prev.marginPct != null ? `קודם ${pct(prev.marginPct)}` : ''}</span>`)}
     </div>
-    <p class="rov-line">${formatDecimal(cur.qty)} יחידות · ${cur.rows.length} מוצרים${cur.top5Pct != null && cur.rows.length > 5 ? ` · <strong>5 המובילים = ${cur.top5Pct}% מהשווי</strong> (${namesList(cur.top5, 3)})` : ''}</p>
-    <p class="rov-compare">השוואה ל: ${escapeHtml(range.prevLabel)}</p>
-    ${warn.length ? `
-      <div class="rov-warn">
-        <div class="rov-warn-title">⚠️ חסר מידע — כדאי לתקן כדי שהמספרים יהיו מדויקים</div>
-        <ul>${warn.join('')}</ul>
-        <button type="button" class="btn btn-secondary btn-sm rov-no-print" id="rov-open-products">פתח מוצרים לתיקון</button>
-      </div>` : '<p class="rov-ok">✓ לכל המוצרים בתקופה יש מחיר ועלות</p>'}`;
+    <p class="rov-sub">${formatDecimal(cur.qty)} יח׳ · ${productCount(cur.rows.length)} · השוואה ל־${escapeHtml(range.prevLabel.replace(/^ה?(?=\d+ הימים)/, ''))}</p>
+    ${cur.missingCost.length ? `
+      <button type="button" class="rov-fix" data-ov-fix>
+        <span>${productCount(cur.missingCost.length)} בלי עלות. ${money(cur.uncounted)} לא נכנסו לרווח</span><b class="rov-no-print">תקן</b>
+      </button>` : ''}
+    ${notes.map((n) => `<p class="rov-note">${n}</p>`).join('')}`;
 }
 
 function rankingHTML(cur, state) {
   if (!cur.rows.length) return '<p class="rov-empty">אין ייצור בתקופה.</p>';
   const sorted = sortProfitRows(cur.rows, state.sort);
-  const shown = state.showAll ? sorted : sorted.slice(0, 10);
-  const maxProfit = Math.max(1, ...cur.rows.filter((r) => r.complete).map((r) => Math.abs(r.profit)));
-  const rows = shown.map((r, i) => {
-    const badge = STATUS_LABELS[r.status] ? `<span class="rov-badge rov-badge--${r.status}">${STATUS_LABELS[r.status]}</span>` : '';
-    const width = r.complete ? Math.max(2, Math.round((Math.abs(r.profit) / maxProfit) * 100)) : 0;
+  const shown = state.showAll ? sorted : sorted.slice(0, TOP_ROWS);
+  const head = (key) => `<button type="button" class="rov-th${state.sort === key ? ' active' : ''}" data-ov-sort="${key}" aria-pressed="${state.sort === key}">${SORTS[key]}${state.sort === key ? ' ▾' : ''}</button>`;
+  const rows = shown.map((r) => {
+    const badge = r.complete && STATUS_LABELS[r.status] ? ` <span class="rov-badge rov-badge--${r.status}">${STATUS_LABELS[r.status]}</span>` : '';
+    const nums = r.complete
+      ? `<td class="${r.profit < 0 ? 'rov-neg' : ''}"><strong>${money(r.profit)}</strong></td><td>${pct(r.marginPct == null ? null : Math.round(r.marginPct))}</td>`
+      : `<td colspan="2"><span class="rov-badge rov-badge--${r.status}">${STATUS_LABELS[r.status]}</span></td>`;
     return `
-      <li class="rov-rank rov-rank--${r.status}">
-        <span class="rov-rank-num">${i + 1}</span>
-        <div class="rov-rank-main">
-          <div class="rov-rank-name">${escapeHtml(r.name)} ${badge}</div>
-          <div class="rov-rank-meta">${formatDecimal(r.qty)} יח׳ · שווי ${money(r.value)}${r.cost > 0 ? ` · עלות ${money(r.cost)}` : ''}</div>
-          ${r.complete ? `<div class="rov-bar"><span class="${r.profit < 0 ? 'rov-bar--neg' : ''}" style="width:${width}%"></span></div>` : ''}
-        </div>
-        <div class="rov-rank-profit">
-          <strong class="${r.profit < 0 ? 'rov-neg' : ''}">${r.complete ? `${r.profit < 0 ? '−' : ''}${money(Math.abs(r.profit))}` : '—'}</strong>
-          <span>${r.complete ? pct(r.marginPct) : ''}</span>
-        </div>
-      </li>`;
+      <tr>
+        <td class="rov-cell-name">${escapeHtml(r.name)}${badge}<span class="stock-sub"><bdi>שווי ${money(r.value)}</bdi>${r.cost > 0 ? ` <bdi class="rov-wide">· עלות ${money(r.cost)}</bdi>` : ''}</span></td>
+        <td>${formatDecimal(r.qty)}</td>${nums}
+      </tr>`;
   }).join('');
   return `
-    <div class="rov-sorts rov-no-print">
-      <span>מיון:</span>
-      ${SORTS.map((s) => `<button type="button" class="rov-chip rov-chip--sm${state.sort === s.key ? ' active' : ''}" data-ov-sort="${s.key}">${s.label}</button>`).join('')}
-    </div>
-    <ol class="rov-ranking">${rows}</ol>
-    ${sorted.length > 10 ? `<button type="button" class="btn btn-secondary btn-sm rov-no-print" id="rov-show-all">${state.showAll ? 'הצג רק 10' : `הצג את כל ${sorted.length} המוצרים`}</button>` : ''}
-    <p class="rov-hint">רווח גולמי = שווי ללקוח פחות עלות חומרי גלם, אריזה ועלויות נוספות שבכרטיס המוצר. בלי שכר, חשמל ושכירות.</p>`;
+    <table class="rov-rank-table">
+      <colgroup><col><col class="rov-col-qty"><col class="rov-col-profit"><col class="rov-col-pct"></colgroup>
+      <thead><tr><th>מוצר ${head('value')}</th><th>${head('qty')}</th><th>${head('profit')}</th><th>${head('margin')}</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    ${sorted.length > TOP_ROWS ? `<button type="button" class="rov-more rov-no-print" id="rov-show-all">${state.showAll ? `הצג רק ${TOP_ROWS}` : `הצג את כל ${sorted.length} המוצרים`}</button>` : ''}
+    ${state.showAll || sorted.length <= TOP_ROWS ? '<p class="rov-hint">רווח = שווי ללקוח פחות חומרי גלם, אריזה ועלויות נוספות. בלי שכר, חשמל ושכירות.</p>' : ''}`;
 }
 
 function trendChartHTML(trend) {
@@ -176,12 +150,14 @@ function trendChartHTML(trend) {
     const x = pad + i * bw + 2;
     const w = Math.max(4, bw - 4);
     const hv = (t.value / max) * (H - 30);
-    const hc = (Math.min(t.cost, t.value) / max) * (H - 30);
+    const hk = ((t.value - t.uncounted) / max) * (H - 30);
+    const hc = (Math.min(t.cost, t.value - t.uncounted) / max) * (H - 30);
     const y0 = H - 18;
     return `
       <g>
         <title>${monthLabel(t.month)}: שווי ${money(t.value)} · עלות ${money(t.cost)} · רווח ${money(t.profit)} (${pct(t.marginPct)})</title>
-        <rect x="${x.toFixed(1)}" y="${(y0 - hv).toFixed(1)}" width="${w.toFixed(1)}" height="${hv.toFixed(1)}" class="rov-c-profit" rx="2"></rect>
+        <rect x="${x.toFixed(1)}" y="${(y0 - hv).toFixed(1)}" width="${w.toFixed(1)}" height="${hv.toFixed(1)}" class="rov-c-miss" rx="2"></rect>
+        <rect x="${x.toFixed(1)}" y="${(y0 - hk).toFixed(1)}" width="${w.toFixed(1)}" height="${hk.toFixed(1)}" class="rov-c-profit" rx="2"></rect>
         <rect x="${x.toFixed(1)}" y="${(y0 - hc).toFixed(1)}" width="${w.toFixed(1)}" height="${hc.toFixed(1)}" class="rov-c-cost" rx="2"></rect>
         <text x="${(x + w / 2).toFixed(1)}" y="${H - 5}" class="rov-c-label" text-anchor="middle">${shortMonth(t.month).slice(0, 2)}</text>
       </g>`;
@@ -192,7 +168,7 @@ function trendChartHTML(trend) {
       <line x1="${pad}" y1="${H - 18}" x2="${W}" y2="${H - 18}" class="rov-c-axis"></line>
       ${bars}
     </svg>
-    <div class="rov-legend"><span><i class="rov-c-cost-dot"></i>עלות</span><span><i class="rov-c-profit-dot"></i>רווח גולמי (הגובה כולו = שווי)</span></div>`;
+    <div class="rov-legend"><span><i class="rov-c-cost-dot"></i>עלות</span><span><i class="rov-c-profit-dot"></i>רווח</span><span><i class="rov-c-miss-dot"></i>בלי עלות, לא נכנס לרווח</span></div>`;
 }
 
 function trendHTML(trend, categories, state) {
@@ -210,7 +186,7 @@ function trendHTML(trend, categories, state) {
     </div>
     ${active.length ? `
       ${trendChartHTML(trend)}
-      <p class="rov-line">ממוצע רווח גולמי לחודש: <strong>${money(avg)}</strong>${best ? ` · הכי טוב: ${monthLabel(best.month)} (${money(best.profit)})` : ''}${worst && worst !== best ? ` · הכי חלש: ${monthLabel(worst.month)} (${money(worst.profit)})` : ''}</p>
+      <p class="rov-line">ממוצע רווח לחודש: <strong>${money(avg)}</strong>${best ? ` · הכי טוב: ${monthLabel(best.month)} (${money(best.profit)})` : ''}${worst && worst !== best ? ` · הכי חלש: ${monthLabel(worst.month)} (${money(worst.profit)})` : ''}</p>
       <div class="report-table-wrap">
         <table class="report-table rov-table">
           <thead><tr><th>חודש</th><th>שווי</th><th>רווח</th><th>%</th></tr></thead>
@@ -225,7 +201,7 @@ function trendHTML(trend, categories, state) {
           </tbody>
         </table>
       </div>
-      <p class="rov-hint">⚠️ ליד חודש = מוצרים בלי עלות באותו חודש, ולכן האחוז שם גבוה מהאמת.</p>` : '<p class="rov-empty">אין ייצור ב-12 החודשים האחרונים בקטגוריה הזו.</p>'}`;
+      <p class="rov-hint">⚠️ ליד חודש = כמה מוצרים בלי עלות היו בו. הם לא נכנסו לרווח ולאחוז.</p>` : '<p class="rov-empty">אין ייצור ב-12 החודשים האחרונים בקטגוריה הזו.</p>'}`;
 }
 
 /* ───────────── שלב ב׳ ───────────── */
@@ -402,6 +378,35 @@ function weekReportHTML(data) {
     ${planNote}`;
 }
 
+/** «רווחיות מוצרים» פתוח בהתחלה; אם סגרו אותו — נשאר סגור */
+const PROFIT_CLOSED = 'rov-profit:closed';
+
+/* הערך הקצר שרואים בשורה הסגורה */
+function trendValue(trend) {
+  const prev = trend[trend.length - 2];
+  return prev?.value > 0 ? `${monthLabel(prev.month).split(' ')[0]}: רווח ${money(prev.profit)}` : '';
+}
+
+function priceValue(data) {
+  if (!data) return 'לא נטען';
+  const up = data.changes.filter((c) => c.changePct > 0).length;
+  const down = data.changes.length - up;
+  return [up ? `${up} התייקרו` : '', down ? `${down} הוזלו` : ''].filter(Boolean).join(' · ') || 'אין שינוי';
+}
+
+function flowsValue(data) {
+  if (!data) return 'לא נטען';
+  const { stale, expiry, durations } = data;
+  return [stale.length ? `${stale.length} פתוחות מדי` : '', expiry.length ? `${expiry.length} עומדים לפוג` : ''].filter(Boolean).join(' · ')
+    || (durations.length ? `${durations.length} תזרימים` : 'אין אצוות');
+}
+
+function weekValue(data) {
+  if (!data) return 'לא נטען';
+  const n = data.rows.filter((r) => r.flag && r.flag !== 'plan-ok').length;
+  return n ? `${n} שונים מהרגיל` : 'כרגיל';
+}
+
 export async function renderReportsOverviewHTML(container) {
   const state = stateOf(container);
   const today = todayISO();
@@ -440,51 +445,47 @@ export async function renderReportsOverviewHTML(container) {
 
   return `
     <div class="rov" id="rov-root">
-      <div class="card rov-card rov-period-card rov-no-print">
-        <div class="rov-head">
-          <div class="card-title">📊 דוחות — ${escapeHtml(range.label)}</div>
-          <button type="button" class="btn btn-secondary btn-sm" id="rov-print">🖨 PDF / הדפסה</button>
-        </div>
-        ${periodChipsHTML(state, range)}
-      </div>
+      ${periodBarHTML(state, range, months)}
       <div id="rov-print-area">
         <div class="rov-print-title">דוח ייצור ורווחיות — ${escapeHtml(range.label)}</div>
-        <div class="card rov-card">
-          <div class="card-title">📊 תמונת מצב</div>
-          ${snapshotHTML(cur, prev, range)}
-        </div>
-        <div class="card rov-card">
-          <div class="card-title">🏆 רווחיות מוצרים</div>
-          ${rankingHTML(cur, state)}
-        </div>
-        <div class="card rov-card">
-          <div class="card-title">📈 מגמה — 12 חודשים</div>
-          ${trendHTML(trend, usedCats, state)}
-        </div>
-        <div class="card rov-card">
-          <div class="card-title">💰 מחירי חומרי גלם</div>
-          ${priceData ? priceReportHTML(priceData) : failed}
-        </div>
-        <div class="card rov-card">
-          <div class="card-title">⏱ תזרימים וזמנים</div>
-          ${flowsData ? flowsReportHTML(flowsData) : failed}
-        </div>
-        <div class="card rov-card">
-          <div class="card-title">📋 השבוע מול תוכנית / מול הרגיל</div>
-          ${weekData ? weekReportHTML(weekData) : failed}
+        ${snapshotHTML(cur, prev, range)}
+        <div class="run-secs rov-secs">
+          ${setupPartHTML('rov-profit', 'רווחיות מוצרים', String(cur.rows.length), rankingHTML(cur, state), { open: !openParts().has(PROFIT_CLOSED) })}
+          ${setupPartHTML('rov-trend', '12 חודשים', trendValue(trend), trendHTML(trend, usedCats, state))}
+          ${setupPartHTML('rov-price', 'מחירי חומרי גלם', priceValue(priceData), priceData ? priceReportHTML(priceData) : failed)}
+          ${setupPartHTML('rov-flows', 'תזרימים וזמנים', flowsValue(flowsData), flowsData ? flowsReportHTML(flowsData) : failed, { warn: !!(flowsData?.stale.length || flowsData?.expiry.length) })}
+          ${setupPartHTML('rov-week', 'השבוע מול הרגיל', weekValue(weekData), weekData ? weekReportHTML(weekData) : failed)}
         </div>
       </div>
     </div>`;
 }
 
-export function bindReportsOverview(container, rerender) {
+export function bindReportsOverview(container, rerender, { tools = [], onTool } = {}) {
   const root = container.querySelector('#rov-root');
   if (!root) return;
-  root.querySelectorAll('[data-ov-period]').forEach((btn) => btn.addEventListener('click', () => {
-    container.dataset.ovPeriod = btn.dataset.ovPeriod;
+  bindSetupParts(root);
+  root.querySelector('[data-part="rov-profit"]')?.addEventListener('toggle', (e) => setPartOpen(PROFIT_CLOSED, !e.target.open));
+  root.querySelector('#rov-period')?.addEventListener('change', (e) => {
+    container.dataset.ovPeriod = e.target.value;
     container.dataset.ovShowAll = '';
     rerender();
-  }));
+  });
+  root.querySelector('#rov-menu')?.addEventListener('click', () => {
+    openActionsMenu('דוחות', [['print', '🖨 הדפסה / PDF'], ...tools], async (act) => {
+      if (act !== 'print') {
+        onTool?.(act);
+        return;
+      }
+      // מדפיסים הכול: כל המוצרים וכל השורות פתוחות, גם אם במסך הן סגורות
+      if (container.dataset.ovShowAll !== '1') {
+        container.dataset.ovShowAll = '1';
+        await rerender();
+      }
+      const page = container.querySelector('#rov-print-area')?.cloneNode(true);
+      page?.querySelectorAll('details').forEach((d) => d.setAttribute('open', ''));
+      printReportElement(page);
+    });
+  });
   root.querySelector('#rov-range-apply')?.addEventListener('click', () => {
     const from = root.querySelector('#rov-from')?.value || '';
     const to = root.querySelector('#rov-to')?.value || '';
@@ -508,11 +509,10 @@ export function bindReportsOverview(container, rerender) {
     container.dataset.ovTrendCat = e.target.value || '';
     rerender();
   });
-  root.querySelector('#rov-print')?.addEventListener('click', () => {
-    printReportElement(root.querySelector('#rov-print-area'));
-  });
-  root.querySelector('#rov-open-products')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=710');
+  root.querySelector('[data-ov-fix]')?.addEventListener('click', async () => {
+    // עמדת מוצרים נפתחת ישר על «חסר נתון»
+    try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
+    const { navigate } = await import('../app.js?v=711');
     navigate('products');
   });
 }
