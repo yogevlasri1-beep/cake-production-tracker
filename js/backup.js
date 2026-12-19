@@ -1,13 +1,13 @@
-import { exportAllData, importAllData } from './db.js?v=696';
+import { exportAllData, importAllData } from './db.js?v=697';
 import {
   financeRestoreWouldWipe,
   confirmFinanceRestoreWipe,
-} from './finance-db.js?v=696';
-import { APP_VERSION } from './version.js?v=696';
-import { defaultColorForIndex } from './chart.js?v=696';
-import { sanitizeMoney, sanitizeCategoryColor, roundMoney, sanitizeQuantity } from './validators.js?v=696';
-import { productLineValue, entryQuantityForProduct } from './calc.js?v=696';
-import { ValidationError } from './validators.js?v=696';
+} from './finance-db.js?v=697';
+import { APP_VERSION } from './version.js?v=697';
+import { defaultColorForIndex } from './chart.js?v=697';
+import { sanitizeMoney, sanitizeCategoryColor, roundMoney, sanitizeQuantity } from './validators.js?v=697';
+import { productLineValue, entryQuantityForProduct } from './calc.js?v=697';
+import { ValidationError } from './validators.js?v=697';
 
 export const BACKUP_VERSION = 3;
 
@@ -594,7 +594,7 @@ export async function downloadBackupFile() {
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
   const d = new Date();
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const { downloadBlob } = await import('./download.js?v=696');
+  const { downloadBlob } = await import('./download.js?v=697');
   await downloadBlob(blob, `yitzur-gibuy-${date}.json`);
   return backup;
 }

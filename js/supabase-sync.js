@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=696';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=697';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=696';
+} from './supabase-backup.js?v=697';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -32,8 +32,8 @@ import {
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
   FINANCE_COLLECTIONS,
-} from './sync/collections.js?v=696';
-import { canAccessWorkspace } from './permissions.js?v=696';
+} from './sync/collections.js?v=697';
+import { canAccessWorkspace } from './permissions.js?v=697';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -90,19 +90,19 @@ import {
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
   APPEND_ONLY_COLLECTIONS,
-} from './sync/cloud-first.js?v=696';
+} from './sync/cloud-first.js?v=697';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=696';
+} from './sync/catalog-identity.js?v=697';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=696';
+} from './sync/category-groups-repair.js?v=697';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -113,7 +113,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=696';
+} from './sync/recipe-catalog-repair.js?v=697';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -125,7 +125,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=696';
+} from './sync/restore-lock.js?v=697';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -135,12 +135,12 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=696';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=696';
-import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=696';
-import { reportClientError } from './error-reporter.js?v=696';
-import { createRealtimeDoorbell } from './sync/realtime.js?v=696';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=696';
+} from './sync/id-map.js?v=697';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=697';
+import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=697';
+import { reportClientError } from './error-reporter.js?v=697';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=697';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=697';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
@@ -149,10 +149,10 @@ import {
   getCurrentUserRole,
   getCurrentWorkspaceAccess,
   isCurrentUserReadOnly,
-} from './auth.js?v=696';
-import { shouldBlockViewerWrite, VIEWER_WRITE_MESSAGE } from './sync/viewer-mode.js?v=696';
-import { diffLocalToCloud, classifyLeftover, leftoverRowLabel, leftoverCollectionLabel, LEFTOVER_KIND_TEXT } from './sync/leftovers.js?v=696';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=696';
+} from './auth.js?v=697';
+import { shouldBlockViewerWrite, VIEWER_WRITE_MESSAGE } from './sync/viewer-mode.js?v=697';
+import { diffLocalToCloud, classifyLeftover, leftoverRowLabel, leftoverCollectionLabel, LEFTOVER_KIND_TEXT } from './sync/leftovers.js?v=697';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=697';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -897,7 +897,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=696');
+    const { showToast } = await import('./utils.js?v=697');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -2447,6 +2447,29 @@ async function dedupeFlowChecklistLinksByName() {
   return removed;
 }
 
+/** כמה זמן רישום חדש בלי קישור לענן נחשב «עוד לא נשלח» גם אם עדיין לא נכנס לתור. */
+const FRESH_ENTRY_MS = 10 * 60 * 1000;
+
+/**
+ * רישום ייצור שנרשם כאן ועוד לא נשלח, ומגיע מהענן רישום אחר לאותו יום, מוצר ואצווה.
+ * כמות שונה (או אחד ידני ואחד מעגלות) = שני רישומים נפרדים — אסור שאחד ידרוס את השני.
+ * עותק ישן שאין לו שליחה ממתינה (אחרי שחזור) — לא נחשב, והענן מעדכן אותו כמו תמיד.
+ */
+async function isSeparateUnsentEntry(local, incoming) {
+  const sameQuantity = Number(local.quantity) === Number(incoming.quantity);
+  const sameSource = !!local.trolleyIds?.length === !!incoming.trolleyIds?.length;
+  if (sameQuantity && sameSource) return false;
+  const age = Date.now() - Date.parse(local.updatedAt || '');
+  if (age >= 0 && age < FRESH_ENTRY_MS) return true;
+  const waiting = await db.syncQueue
+    .where('status')
+    .anyOf('pending', 'error')
+    .filter((op) => op.collection === 'productionEntries' && op.type !== 'delete'
+      && String(op.localKey) === String(local.id))
+    .first();
+  return !!waiting;
+}
+
 async function applyRemoteRow(collection, cloudRow, deviceId, {
   allowUnresolvedFks = false,
   skipUnchanged = false,
@@ -2600,7 +2623,9 @@ async function applyRemoteRow(collection, cloudRow, deviceId, {
 
   // Match existing local row by fingerprint to avoid duplicates from multi-device seed
   if (!existingMeta) {
-    const match = await findLocalByFingerprint(collection, payload, { syncId });
+    let match = await findLocalByFingerprint(collection, payload, { syncId });
+    if (match && collection === 'productionEntries' && !preferRemote
+        && await isSeparateUnsentEntry(match, payload)) match = null;
     if (match) {
       if (match.__cloudDuplicateOf) {
         // מכשיר קורא לא מוחק שורה בענן. במשיכה הראשונה הענן מעדכן את העותק המקומי.
