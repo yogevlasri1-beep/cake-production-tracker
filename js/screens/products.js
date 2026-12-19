@@ -1,4 +1,4 @@
-import { compareRecipesByCatalog } from '../catalog-order.js?v=706';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=707';
 import {
   getProductsCatalogLayout, getCategories, getCategoryGroups, addCategory, updateCategory, deleteCategory,
   addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, setCategoriesInGroup,
@@ -8,7 +8,7 @@ import {
   getProductsWithEntryStats, mergeSelectedProducts,
   getLinkedFlowsForProduct, getCandidateFlowsForProduct, setProductFlowLinks,
   getPortionPresetsForProduct,
-} from '../db.js?v=706';
+} from '../db.js?v=707';
 import {
   getProductDetail,
   buildProductProfileCompleteness,
@@ -34,45 +34,23 @@ import {
   getPackagingMaterials, syncProductPackagingToMaterial, computePackagingCostPerProduct,
   getPackagingKindLabel, getSuppliers,
   portionMaterialDefaultWeightGrams,
-} from '../kitchen-db.js?v=706';
-import { formatMoney, showToast, escapeHtml, productUnitLabel, productPriceUnitLabel, formatDecimal } from '../utils.js?v=706';
-import { openModal, closeModal } from '../modal.js?v=706';
+} from '../kitchen-db.js?v=707';
+import { formatMoney, showToast, escapeHtml, productUnitLabel, formatDecimal } from '../utils.js?v=707';
+import { openModal, closeModal } from '../modal.js?v=707';
 import {
   sanitizePackagingItems, computeProductPackaging, packagingUnitCost,
   setProductsPackagingItems, listProductsByCategoryForPackaging,
-} from '../product-packaging.js?v=706';
-import { renderMachineSection } from '../recipes-machines.js?v=706';
-import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=706';
-import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=706';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=706';
+} from '../product-packaging.js?v=707';
+import { renderMachineSection } from '../recipes-machines.js?v=707';
+import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=707';
+import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=707';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=707';
 
 const EXPANDED_CATS_KEY = 'yitzurExpandedCategories';
 const EXPANDED_GROUPS_KEY = 'yitzurExpandedCategoryGroups';
-const PRODUCTS_MODE_KEY = 'yitzurProductsMode';
 
-function getProductsMode(container) {
-  const fromDom = container?.dataset?.productsMode;
-  if (fromDom === 'browse' || fromDom === 'build') return fromDom;
-  return sessionStorage.getItem(PRODUCTS_MODE_KEY) === 'build' ? 'build' : 'browse';
-}
-
-function setProductsMode(container, mode) {
-  const next = mode === 'build' ? 'build' : 'browse';
-  if (container) container.dataset.productsMode = next;
-  sessionStorage.setItem(PRODUCTS_MODE_KEY, next);
-}
-
-function renderProductsModeTabs(mode) {
-  return `
-    <div class="flow-scope-tabs products-mode-tabs" role="tablist" aria-label="עמדות מוצרים">
-      <button type="button" class="flow-scope-tab products-mode-tab${mode === 'browse' ? ' active' : ''}" data-products-mode="browse" role="tab" aria-selected="${mode === 'browse' ? 'true' : 'false'}">
-        📦 מוצרים מוגמרים
-      </button>
-      <button type="button" class="flow-scope-tab products-mode-tab${mode === 'build' ? ' active' : ''}" data-products-mode="build" role="tab" aria-selected="${mode === 'build' ? 'true' : 'false'}">
-        🛠️ עריכה ובנייה
-      </button>
-    </div>`;
-}
+/** מצב הרשימה. מתאפס בכל כניסה לעמדה, נשמר כשהרשימה מתרעננת אחרי שמירה */
+let listState = { search: '', cat: '', order: false, importOpen: false };
 
 function parseStoredIds(raw) {
   try {
@@ -116,26 +94,6 @@ function saveExpandedCategories() {
   sessionStorage.setItem(EXPANDED_CATS_KEY, JSON.stringify([...expandedCategories]));
 }
 
-function collapseAllProductsCatalog() {
-  expandedCategories = new Set();
-  expandedGroups = new Set();
-  saveExpandedCategories();
-  saveExpandedGroups();
-}
-
-function expandAllProductsCatalog(layout) {
-  expandedGroups = new Set((layout?.groups || []).map((g) => String(g.id)));
-  expandedCategories = new Set((layout?.allCategories || []).map((c) => String(c.id)));
-  saveExpandedCategories();
-  saveExpandedGroups();
-}
-
-function expandCategory(categoryId) {
-  if (categoryId == null || categoryId === '') return;
-  expandedCategories.add(String(categoryId));
-  saveExpandedCategories();
-}
-
 function toggleCategoryCard(card) {
   const id = String(card.dataset.categoryId || '');
   if (card.classList.toggle('is-expanded')) {
@@ -149,7 +107,7 @@ function toggleCategoryCard(card) {
 }
 
 async function toastAfterMerge(result) {
-  const { runProductionAudit } = await import('../integrity.js?v=706');
+  const { runProductionAudit } = await import('../integrity.js?v=707');
   const audit = await runProductionAudit();
   const qty = result.qtyBefore ?? audit.totals.total;
   if (audit.ok) {
@@ -203,26 +161,26 @@ function bindColorPickerInModal(prefix = 'cat') {
   return colorInput;
 }
 
-function productPriceMeta(p) {
-  const parts = [];
-  const unitBadge = p.priceUnit === 'kg' || p.priceUnit === 'kg_units' || p.priceUnit === 'kg_with_units' ? '⚖️ ' : '';
-  if (p.unitPrice > 0) {
-    parts.push(`${unitBadge}ללקוח: ${formatMoney(p.unitPrice)}/${productPriceUnitLabel(p).replace('₪/', '')}`);
-    if (p.priceUnit === 'kg_units') {
-      parts.push('רישום: יח\'');
-      if (p.unitWeightKg) parts.push(`~${p.unitWeightKg} ק"ג/יח'`);
-    } else if (p.priceUnit === 'kg_with_units') {
-      parts.push('רישום: ק"ג');
-      if (p.unitWeightKg) parts.push(`≈${p.unitWeightKg} ק"ג/יח'`);
-    }
-  }
-  const cost = sanitizeListMoney(p.rawMaterialsCost)
-    + sanitizeListMoney(p.packagingCost)
-    + sanitizeListMoney(p.additionalCosts);
-  if (cost > 0) parts.push(`עלות: ${formatMoney(cost)}`);
-  if (p.unitsPerCarton) parts.push(`${p.unitsPerCarton} יח'/קרטון`);
-  if (p.packagingMaterialId) parts.push('אריזה משויכת');
-  return parts.length ? parts.join(' · ') : 'ללא מחירים';
+/**
+ * מחיר, עלות ורווח למוצר, לפי יחידת הרישום שלו — אותו חישוב כמו בדוחות (calc.js).
+ * במחיר לק״ג עם רישום ביחידות, המחיר ליחידה הוא מחיר × משקל יחידה.
+ */
+export function productNumbers(p) {
+  const price = sanitizeListMoney(p.unitPrice);
+  const raw = sanitizeListMoney(p.rawMaterialsCost);
+  const cost = sanitizeListMoney(raw + sanitizeListMoney(p.packagingCost) + sanitizeListMoney(p.additionalCosts));
+  const unitRevenue = p.priceUnit === 'kg_units' ? price * (Number(p.unitWeightKg) || 0) : price;
+  const noPrice = !(price > 0);
+  const noCost = !(raw > 0);
+  return {
+    price,
+    cost,
+    noPrice,
+    noCost,
+    missing: noPrice || noCost,
+    perKg: String(p.priceUnit || '').startsWith('kg'),
+    profit: noPrice || noCost || !(unitRevenue > 0) ? null : Math.round((unitRevenue - cost) * 100) / 100,
+  };
 }
 
 function sanitizeListMoney(raw) {
@@ -243,152 +201,47 @@ function categoryUniformPricing(products) {
   return null;
 }
 
-function uniformPriceUnitLabel(priceUnit) {
-  if (priceUnit === 'kg' || priceUnit === 'kg_units' || priceUnit === 'kg_with_units') return 'ק"ג';
-  return "יח'";
-}
-
-function renderProductItem(p, index, mode = 'build') {
-  if (mode === 'browse') {
-    return `
-    <div class="list-item product-list-item product-list-item--clickable product-list-item--browse ${p.active ? '' : 'inactive-label'}" data-product-id="${p.id}" role="button" tabindex="0">
-      <div class="list-item-info">
-        <div class="list-item-name">${escapeHtml(p.name)}</div>
-        <div class="list-item-meta">${productPriceMeta(p)} ${p.active ? '' : '· לא פעיל'}</div>
-      </div>
-      <span class="product-browse-chevron" aria-hidden="true">‹</span>
-    </div>`;
-  }
+/* ═════ מצב «סדר»: גרירה של מוצרים, קטגוריות וקבוצות ═════ */
+function renderOrderProduct(p, index) {
   return `
-    <div class="list-item product-list-item product-list-item--clickable ${p.active ? '' : 'inactive-label'}" data-product-id="${p.id}" role="button" tabindex="0">
+    <div class="list-item product-list-item${p.active ? '' : ' inactive-label'}" data-product-id="${p.id}">
       <div class="product-order-col">
         <span class="product-order-num" aria-label="מיקום ${index + 1}">${index + 1}</span>
         <span class="product-drag-handle" role="button" tabindex="0" aria-label="גרור לשינוי סדר">⠿</span>
       </div>
-      <div class="list-item-info">
-        <div class="list-item-name">${escapeHtml(p.name)}</div>
-        <div class="list-item-meta">${productPriceMeta(p)} ${p.active ? '' : '· לא פעיל'}</div>
-      </div>
-      <div class="list-item-actions">
-        <button class="btn btn-secondary btn-sm edit-product" data-id="${p.id}">✏️</button>
-        <button class="btn btn-secondary btn-sm toggle-product" data-id="${p.id}">
-          ${p.active ? '🚫' : '✅'}
-        </button>
-      </div>
+      <div class="list-item-info"><div class="list-item-name">${escapeHtml(p.name)}</div></div>
     </div>`;
 }
 
-function renderCategoryCard(cat, catIndex, mode = 'build') {
-  const uniform = categoryUniformPricing(cat.products);
+function renderOrderCategory(cat, catIndex) {
   const isExpanded = expandedCategories.has(String(cat.id));
-  const priceBadge = uniform != null
-    ? `<span class="category-price-badge">${formatMoney(uniform.price)}/${uniformPriceUnitLabel(uniform.priceUnit)}</span>`
-    : '';
-  const browseClass = mode === 'browse' ? ' category-card--browse' : '';
-
-  if (mode === 'browse') {
-    return `
-    <div class="card category-card${browseClass}${isExpanded ? ' is-expanded' : ''}" data-category-id="${cat.id}">
-      <div class="section-header category-card-header">
-        <div class="category-header-start">
-          <button type="button" class="category-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}" aria-label="${isExpanded ? 'סגור מוצרים' : 'פתח מוצרים'} — ${escapeHtml(cat.name)}">
-            <span class="category-chevron" aria-hidden="true"></span>
-            <span class="category-chip cat-chip" style="${categoryChipStyle(cat.color)}">${escapeHtml(cat.name)}</span>
-            <span class="category-summary">${cat.products.length} מוצרים</span>
-            ${priceBadge}
-          </button>
-        </div>
-      </div>
-      <div class="category-products-area">
-        ${cat.products.length === 0
-    ? '<p class="category-products-empty">אין מוצרים בקטגוריה זו</p>'
-    : `<div class="product-list product-list--browse" data-category-id="${cat.id}">${cat.products.map((p, i) => renderProductItem(p, i, 'browse')).join('')}</div>`}
-      </div>
-    </div>`;
-  }
-
-  if (cat.synthetic) {
-    return `
-    <div class="card category-card${isExpanded ? ' is-expanded' : ''}" data-category-id="${cat.id}">
-      <div class="section-header category-card-header">
-        <div class="category-header-start">
-          <button type="button" class="category-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}" aria-label="${isExpanded ? 'סגור מוצרים' : 'פתח מוצרים'} — ${escapeHtml(cat.name)}">
-            <span class="category-chevron" aria-hidden="true"></span>
-            <span class="category-chip cat-chip">${escapeHtml(cat.name)}</span>
-            <span class="category-summary">${cat.products.length} מוצרים</span>
-          </button>
-        </div>
-      </div>
-      <div class="category-products-area">
-        ${cat.products.length === 0
-    ? '<p class="category-products-empty">אין מוצרים</p>'
-    : `<div class="product-list" data-category-id="${cat.id}">${cat.products.map((p, i) => renderProductItem(p, i, mode)).join('')}</div>`}
-      </div>
-    </div>`;
-  }
-  const unitPriceAttrs = `data-id="${cat.id}" data-name="${escapeHtml(cat.name)}" data-price="${uniform?.price ?? ''}" data-price-unit="${uniform?.priceUnit ?? 'unit'}" data-count="${cat.products.length}"`;
-  const unitPriceBtn = `<button type="button" class="btn btn-secondary btn-sm cat-unit-price-btn" ${unitPriceAttrs}>💰 מחיר אחיד</button>`;
   return `
     <div class="card category-card${isExpanded ? ' is-expanded' : ''}" data-category-id="${cat.id}">
       <div class="section-header category-card-header">
         <div class="category-header-start">
+          ${cat.synthetic ? '' : `
           <div class="category-order-col">
             <span class="product-order-num category-order-num" aria-label="מיקום ${catIndex + 1}">${catIndex + 1}</span>
             <span class="product-drag-handle category-drag-handle" role="button" tabindex="0" aria-label="גרור לשינוי סדר קטגוריה">⠿</span>
-          </div>
-          <button type="button" class="category-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}" aria-label="${isExpanded ? 'סגור מוצרים' : 'פתח מוצרים'} — ${escapeHtml(cat.name)}">
+          </div>`}
+          <button type="button" class="category-toggle" aria-expanded="${isExpanded}">
             <span class="category-chevron" aria-hidden="true"></span>
             <span class="category-chip cat-chip" style="${categoryChipStyle(cat.color)}">${escapeHtml(cat.name)}</span>
             <span class="category-summary">${cat.products.length} מוצרים</span>
-            ${priceBadge}
           </button>
-        </div>
-        <div class="category-actions">
-          <button class="btn btn-secondary btn-sm btn-icon edit-cat" aria-label="ערוך קטגוריה" title="ערוך" data-id="${cat.id}" data-name="${escapeHtml(cat.name)}" data-color="${categoryColorValue(cat)}" data-group-id="${cat.groupId || ''}">✏️</button>
-          <button class="btn btn-danger btn-sm btn-icon delete-cat" aria-label="מחק קטגוריה" title="מחק" data-id="${cat.id}" data-name="${escapeHtml(cat.name)}" data-count="${cat.products.length}">🗑</button>
         </div>
       </div>
       <div class="category-products-area">
-        <div class="category-products-toolbar">
-          <span class="category-products-label">מוצרים (${cat.products.length})</span>
-          <div class="category-products-toolbar-actions">
-            ${unitPriceBtn}
-            <button class="btn btn-primary btn-sm add-product" data-cat="${cat.id}" data-catname="${escapeHtml(cat.name)}">+ מוצר</button>
-          </div>
-        </div>
-        ${cat.products.length === 0
-    ? '<p class="category-products-empty">אין מוצרים בקטגוריה זו</p>'
-    : `<p class="product-drag-hint">גרור ⠿ לשינוי סדר · לחץ על מוצר לפרופיל מלא (מתכון · אפייה · תזרים)</p>
-             <div class="product-list" data-category-id="${cat.id}">${cat.products.map((p, i) => renderProductItem(p, i, 'build')).join('')}</div>`}
+        ${cat.products.length
+    ? `<div class="product-list" data-category-id="${cat.id}">${cat.products.map(renderOrderProduct).join('')}</div>`
+    : '<p class="category-products-empty">אין מוצרים בקטגוריה זו</p>'}
       </div>
     </div>`;
 }
 
-function renderGroupCard(group, groupIndex, categories, mode = 'build') {
-  const totalProducts = categories.reduce((s, c) => s + c.products.length, 0);
+function renderOrderGroup(group, groupIndex) {
   const isExpanded = expandedGroups.has(String(group.id));
-  const browseClass = mode === 'browse' ? ' category-group-card--browse' : '';
-
-  if (mode === 'browse') {
-    return `
-    <div class="card category-group-card${browseClass}${isExpanded ? ' is-expanded' : ''}" data-group-id="${group.id}">
-      <div class="section-header category-group-header">
-        <div class="category-header-start">
-          <button type="button" class="category-toggle category-group-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}" aria-label="${isExpanded ? 'סגור קטגוריות' : 'פתח קטגוריות'} — ${escapeHtml(group.name)}">
-            <span class="category-chevron" aria-hidden="true"></span>
-            <span class="category-group-chip" style="${categoryChipStyle(group.color)}">📁 ${escapeHtml(group.name)}</span>
-            <span class="category-summary">${categories.length} קטגוריות · ${totalProducts} מוצרים</span>
-          </button>
-        </div>
-      </div>
-      <div class="category-group-body">
-        ${categories.length === 0
-    ? '<p class="category-products-empty">אין קטגוריות בקבוצה</p>'
-    : `<div class="category-list" data-group-id="${group.id}">${categories.map((cat, i) => renderCategoryCard(cat, i, 'browse')).join('')}</div>`}
-      </div>
-    </div>`;
-  }
-
+  const { categories } = group;
   return `
     <div class="card category-group-card${isExpanded ? ' is-expanded' : ''}" data-group-id="${group.id}">
       <div class="section-header category-group-header">
@@ -397,82 +250,242 @@ function renderGroupCard(group, groupIndex, categories, mode = 'build') {
             <span class="product-order-num category-group-order-num" aria-label="מיקום ${groupIndex + 1}">${groupIndex + 1}</span>
             <span class="product-drag-handle category-group-drag-handle" role="button" tabindex="0" aria-label="גרור לשינוי סדר קבוצה">⠿</span>
           </div>
-          <button type="button" class="category-toggle category-group-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}" aria-label="${isExpanded ? 'סגור קטגוריות' : 'פתח קטגוריות'} — ${escapeHtml(group.name)}">
+          <button type="button" class="category-toggle category-group-toggle" aria-expanded="${isExpanded}">
             <span class="category-chevron" aria-hidden="true"></span>
             <span class="category-group-chip" style="${categoryChipStyle(group.color)}">📁 ${escapeHtml(group.name)}</span>
-            <span class="category-summary">${categories.length} קטגוריות · ${totalProducts} מוצרים</span>
+            <span class="category-summary">${categories.length} קטגוריות</span>
           </button>
         </div>
         <div class="category-actions">
-          <button class="btn btn-secondary btn-sm edit-group" data-id="${group.id}" data-name="${escapeHtml(group.name)}" data-color="${group.color || defaultColorForIndex(group.id)}">✏️</button>
-          <button class="btn btn-danger btn-sm delete-group" data-id="${group.id}" data-name="${escapeHtml(group.name)}" data-count="${categories.length}">🗑</button>
+          <button class="btn btn-secondary btn-sm edit-group" data-id="${group.id}" data-name="${escapeHtml(group.name)}" data-color="${group.color || defaultColorForIndex(group.id)}" aria-label="עריכת ${escapeHtml(group.name)}">✏️</button>
+          <button class="btn btn-danger btn-sm delete-group" data-id="${group.id}" data-name="${escapeHtml(group.name)}" data-count="${categories.length}" aria-label="מחיקת ${escapeHtml(group.name)}">🗑</button>
         </div>
       </div>
       <div class="category-group-body">
-        ${categories.length === 0
-    ? '<p class="category-products-empty">אין קטגוריות בקבוצה — ערוך את הקבוצה להוספת קטגוריות</p>'
-    : `<div class="category-list" data-group-id="${group.id}">${categories.map((cat, i) => renderCategoryCard(cat, i, 'build')).join('')}</div>`}
+        ${categories.length
+    ? `<div class="category-list" data-group-id="${group.id}">${categories.map(renderOrderCategory).join('')}</div>`
+    : '<p class="category-products-empty">אין קטגוריות בקבוצה. עורכים את הקבוצה כדי להוסיף.</p>'}
       </div>
     </div>`;
 }
 
-function renderCatalogHTML(layout, mode = 'build') {
+function renderProductsOrder(container, layout) {
   const { groups, ungrouped } = layout;
-  if (!layout.allCategories.length) return '';
+  container.innerHTML = `
+    <div class="products-station">
+      <div class="stock-bar edit-order-bar">
+        <strong>סידור המוצרים</strong>
+        <button type="button" class="btn btn-primary" id="products-order-done">✓ סיום</button>
+      </div>
+      <p class="product-drag-hint">גוררים ⠿ לשינוי סדר. לחיצה על קבוצה או קטגוריה פותחת אותה.</p>
+      ${groups.length ? `<div class="category-group-list">${groups.map(renderOrderGroup).join('')}</div>` : ''}
+      ${ungrouped.length ? `
+      ${groups.length ? '<h3 class="catalog-section-title">קטגוריות ללא קבוצה</h3>' : ''}
+      <div class="category-list" data-group-id="">${ungrouped.map(renderOrderCategory).join('')}</div>` : ''}
+    </div>`;
 
-  const parts = [];
-  if (groups.length) {
-    parts.push(`
-      <p class="product-drag-hint">${mode === 'browse'
-    ? 'לחץ על קבוצה או קטגוריה לפתיחה · לחץ על מוצר לפרופיל'
-    : 'קטגוריות כלליות — לחץ לפתיחה · גרור ⠿ לשינוי סדר'}</p>
-      <div class="category-group-list">
-        ${groups.map((g, i) => renderGroupCard(g, i, g.categories, mode)).join('')}
-      </div>`);
-  }
-  if (ungrouped.length) {
-    parts.push(`
-      ${groups.length ? '<h3 class="catalog-section-title">קטגוריות ללא קבוצה</h3>' : `<p class="product-drag-hint">${mode === 'browse' ? 'לחץ על קטגוריה לפתיחה · לחץ על מוצר לפרופיל' : 'לחץ על קטגוריה לפתיחה · גרור ⠿ לשינוי סדר'}</p>`}
-      <div class="category-list" data-group-id="">
-        ${ungrouped.map((cat, i) => renderCategoryCard(cat, i, mode)).join('')}
-      </div>`);
-  }
-  return parts.join('');
-}
-
-function bindProductsOptionsMenu(container) {
-  const btn = container.querySelector('#products-options-btn');
-  const menu = container.querySelector('#products-options-menu');
-  if (!btn || !menu) return;
-
-  const closeMenu = () => {
-    menu.classList.add('hidden');
-    btn.setAttribute('aria-expanded', 'false');
-  };
-
-  btn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const opening = menu.classList.contains('hidden');
-    if (opening) {
-      menu.classList.remove('hidden');
-      btn.setAttribute('aria-expanded', 'true');
-      setTimeout(() => {
-        document.addEventListener('click', closeMenu, { once: true });
-      }, 0);
-    } else {
-      closeMenu();
-    }
+  container.querySelector('#products-order-done').addEventListener('click', () => {
+    listState.order = false;
+    renderProducts(container);
+  });
+  container.querySelectorAll('.edit-group').forEach((btn) => {
+    btn.addEventListener('click', () => showGroupForm(container, { id: btn.dataset.id, name: btn.dataset.name, color: btn.dataset.color }));
+  });
+  container.querySelectorAll('.delete-group').forEach((btn) => {
+    btn.addEventListener('click', () => confirmDeleteGroup(container, {
+      id: btn.dataset.id, name: btn.dataset.name, categoryCount: Number(btn.dataset.count),
+    }));
+  });
+  container.querySelectorAll('.category-group-toggle').forEach((btn) => {
+    btn.addEventListener('click', () => toggleGroupCard(btn.closest('.category-group-card')));
+  });
+  container.querySelectorAll('.category-card .category-toggle').forEach((btn) => {
+    btn.addEventListener('click', () => toggleCategoryCard(btn.closest('.category-card')));
   });
 
-  menu.addEventListener('click', (e) => e.stopPropagation());
-  container._productsOptionsClose = closeMenu;
+  const save = (fn) => async (...args) => {
+    try {
+      await fn(...args);
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+      renderProducts(container);
+    }
+  };
+  bindProductDragLists(container, save((categoryId, productIds) => setProductOrderInCategory(categoryId, productIds)));
+  bindCategoryDragList(container, save((categoryIds, groupId) => setCategoryOrderInContainer(groupId, categoryIds)));
+  bindCategoryGroupDragList(container, save((groupIds) => setCategoryGroupOrder(groupIds)));
+}
+
+/* ═════ רשימת המוצרים: טבלה צפופה (גרסה 707) ═════ */
+const moneyCell = (n) => `<bdi dir="ltr">${formatDecimal(n)}</bdi>`;
+
+function productRowHTML(p) {
+  const n = productNumbers(p);
+  const sub = [p.active ? '' : 'לא פעיל', n.perKg && !n.noPrice ? 'מחיר לק״ג' : ''].filter(Boolean).join(' · ');
+  let cells;
+  if (n.noPrice && n.noCost) cells = '<td colspan="3" class="product-missing">חסרים מחיר ועלות</td>';
+  else if (n.noCost) cells = `<td class="stock-num">${moneyCell(n.price)}</td><td colspan="2" class="product-missing">חסרה עלות</td>`;
+  else {
+    cells = `
+        <td class="stock-num${n.noPrice ? ' product-missing' : ''}">${n.noPrice ? 'חסר' : moneyCell(n.price)}</td>
+        <td class="stock-num">${moneyCell(n.cost)}</td>
+        <td class="stock-num${n.profit == null ? '' : n.profit < 0 ? ' stock-out' : ' stock-in'}">${n.profit == null ? '—' : moneyCell(n.profit)}</td>`;
+  }
+  return `
+      <tr class="edit-row${p.active ? '' : ' is-off'}" data-product-id="${p.id}">
+        <td><button type="button" class="edit-open"><span class="stock-name">${escapeHtml(p.name)}</span>${sub ? `<span class="stock-sub">${sub}</span>` : ''}</button></td>
+        ${cells}
+        <td class="edit-col-more"><button type="button" class="edit-more" aria-label="פעולות ל${escapeHtml(p.name)}">⋯</button></td>
+      </tr>`;
+}
+
+/** החיפוש עובר על כל הקטגוריות. cat = מזהה קטגוריה, 'missing' למוצרים שחסר להם נתון, או ריק */
+export function filterProductCategories(cats, { search = '', cat = '' } = {}) {
+  const words = String(search).trim().toLocaleLowerCase('he').split(/\s+/).filter(Boolean);
+  if (words.length) {
+    return cats.map((c) => ({
+      ...c,
+      products: c.products.filter((p) => {
+        const hay = `${p.name} ${c.name}`.toLocaleLowerCase('he');
+        return words.every((w) => hay.includes(w));
+      }),
+    })).filter((c) => c.products.length);
+  }
+  if (cat === 'missing') {
+    return cats.map((c) => ({ ...c, products: c.products.filter((p) => p.active && productNumbers(p).missing) }))
+      .filter((c) => c.products.length);
+  }
+  return cat ? cats.filter((c) => String(c.id) === cat) : cats;
+}
+
+function productsTableHTML(cats) {
+  return `
+    <table class="stock-table edit-table product-table">
+      <thead><tr><th>מוצר</th><th class="product-col-num">מחיר</th><th class="product-col-num">עלות</th><th class="product-col-num">רווח</th><th class="edit-col-more"></th></tr></thead>
+      <tbody>${cats.map((c) => `
+      <tr class="recipe-cat-row" data-cat-id="${c.id}"><td colspan="4">${escapeHtml(c.name)} · ${c.products.length}${c.groupName ? ` <span class="product-cat-group">${escapeHtml(c.groupName)}</span>` : ''}</td>
+        <td class="edit-col-more">${c.synthetic ? '' : `<button type="button" class="edit-more cat-more" aria-label="פעולות לקטגוריה ${escapeHtml(c.name)}">⋯</button>`}</td></tr>
+      ${c.products.map(productRowHTML).join('')}`).join('')}</tbody>
+    </table>`;
+}
+
+const menuHTML = (actions) => actions
+  .map(([id, label, danger]) => `<button type="button" data-do="${id}"${danger ? ' class="stock-out"' : ''}>${label}</button>`).join('');
+
+function openActionsMenu(title, actions, onAction) {
+  openModal({
+    title,
+    bodyHTML: `<div class="stock-menu edit-actions">${menuHTML(actions)}</div>`,
+    footerHTML: '<button type="button" class="btn btn-secondary modal-cancel">סגור</button>',
+  });
+  document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  document.querySelector('.edit-actions')?.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-do]')?.dataset.do;
+    if (!act) return;
+    closeModal();
+    try {
+      await onAction(act);
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
+  });
+}
+
+function openProductActions(container, p) {
+  openActionsMenu(p.name, [
+    ['open', '👁 פרופיל המוצר'],
+    ['edit', '✏️ עריכת פרטים'],
+    ['toggle', p.active ? '🚫 סימון כלא פעיל' : '✅ החזרה לפעיל'],
+  ], async (act) => {
+    if (act === 'open') await openProductDetailModal(container, p.id);
+    if (act === 'edit') {
+      const fresh = await getProduct(p.id);
+      if (fresh) showProductForm(container, { ...fresh });
+    }
+    if (act === 'toggle') {
+      await toggleProductActive(p.id);
+      showToast('עודכן');
+      renderProducts(container);
+    }
+  });
+}
+
+function openCategoryActions(container, cat) {
+  const uniform = categoryUniformPricing(cat.products);
+  openActionsMenu(cat.name, [
+    ['add', '+ מוצר בקטגוריה'],
+    ...(cat.products.length ? [['price', '💰 מחיר אחיד לכל הקטגוריה']] : []),
+    ['edit', '✏️ עריכת הקטגוריה'],
+    ['delete', '🗑 מחיקת הקטגוריה', true],
+  ], (act) => {
+    if (act === 'add') showProductForm(container, { categoryId: cat.id, categoryName: cat.name });
+    if (act === 'price') {
+      showCategoryPriceModal(container, {
+        id: cat.id, name: cat.name, productCount: cat.products.length,
+        currentPrice: uniform?.price ?? '', priceUnit: uniform?.priceUnit ?? 'unit',
+      });
+    }
+    if (act === 'edit') showCategoryForm(container, { id: cat.id, name: cat.name, color: categoryColorValue(cat), groupId: cat.groupId || '' });
+    if (act === 'delete') confirmDeleteCategory(container, { id: cat.id, name: cat.name, productCount: cat.products.length });
+  });
+}
+
+function bindProductsTable(container, cats) {
+  const host = container.querySelector('#products-table-host');
+  const chips = container.querySelector('#products-chips');
+  const search = container.querySelector('#products-search');
+  const all = cats.flatMap((c) => c.products);
+  const missing = all.filter((p) => p.active && productNumbers(p).missing).length;
+  const known = listState.cat === 'missing' ? missing > 0 : cats.some((c) => String(c.id) === listState.cat);
+  if (!known) listState.cat = '';
+
+  const draw = () => {
+    const searching = !!listState.search.trim();
+    chips.innerHTML = [
+      ['', 'הכול', all.length],
+      ...(missing ? [['missing', 'חסר נתון', missing]] : []),
+      ...cats.filter((c) => c.products.length).map((c) => [String(c.id), c.name, c.products.length]),
+    ].map(([id, name, n]) => `<button type="button" class="stock-chip${id === 'missing' ? ' product-chip-missing' : ''}${!searching && id === listState.cat ? ' active' : ''}" data-cat="${id}">${escapeHtml(name)} · ${n}</button>`).join('');
+    const shown = filterProductCategories(cats, listState);
+    host.innerHTML = shown.length ? productsTableHTML(shown) : '<p class="stock-empty">לא נמצאו מוצרים לחיפוש הזה</p>';
+  };
+  search.addEventListener('input', () => {
+    listState.search = search.value;
+    draw();
+  });
+  chips.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-cat]');
+    if (!btn) return;
+    listState.cat = btn.dataset.cat;
+    listState.search = '';
+    search.value = '';
+    draw();
+  });
+  host.addEventListener('click', async (e) => {
+    if (e.target.closest('.cat-more')) {
+      const cat = cats.find((c) => String(c.id) === e.target.closest('[data-cat-id]').dataset.catId);
+      if (cat) openCategoryActions(container, cat);
+      return;
+    }
+    const row = e.target.closest('.edit-row');
+    const p = row && all.find((x) => String(x.id) === row.dataset.productId);
+    if (!p) return;
+    if (e.target.closest('.edit-more')) {
+      openProductActions(container, p);
+      return;
+    }
+    try {
+      await openProductDetailModal(container, p.id);
+    } catch (err) {
+      showToast(err.message || 'לא ניתן לפתוח את המוצר');
+    }
+  });
+  draw();
 }
 
 export async function renderProducts(container) {
-  const mode = getProductsMode(container);
-  setProductsMode(container, mode);
-  const isBuild = mode === 'build';
-  const sheetsHTML = isBuild ? await renderSheetsStatusHTML() : '';
+  // כניסה חדשה לעמדה מתחילה מהרשימה המלאה. רענון אחרי שמירה נשאר באותו מקום
+  if (!container.querySelector('.products-station')) listState = { search: '', cat: '', order: false, importOpen: false };
   // Always reconcile stored product costs with live composition so the list
   // matches the numbers shown inside the product profile.
   try {
@@ -481,170 +494,97 @@ export async function renderProducts(container) {
     console.warn('product cost sync', err);
   }
   const layout = await getProductsCatalogLayout();
-  const totalProducts = (layout.allCategories || []).reduce((s, c) => s + (c.products?.length || 0), 0);
-
-  const emptyState = isBuild
-    ? `<div class="empty-state">
-          <div class="empty-state-icon">📦</div>
-          <p>התחל מאפס — הוסף קטגוריה ראשונה<br>או צור קטגוריה כללית לארגון קבוצות.</p>
-          <button class="btn btn-primary" id="add-category-empty">+ הוסף קטגוריה</button>
-        </div>`
-    : `<div class="empty-state">
-          <div class="empty-state-icon">📦</div>
-          <p>אין מוצרים עדיין</p>
-          <button type="button" class="btn btn-primary" id="products-go-build">עבור לעריכה ובנייה</button>
-        </div>`;
-
-  const browseToolbar = `
-    <div class="section-header products-toolbar">
-      <h2>מוצרים מוגמרים${totalProducts ? ` · ${totalProducts}` : ''}</h2>
-      <div class="products-toolbar-actions">
-        <button type="button" class="btn btn-secondary btn-sm" id="products-expand-all" ${layout.allCategories.length ? '' : 'disabled'}>📂 פתח הכל</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="products-collapse-all" ${layout.allCategories.length ? '' : 'disabled'}>🗂 מזער הכל</button>
-      </div>
-    </div>
-    <p class="form-hint products-mode-hint">תצוגה נוחה של כל המוצרים · לחץ על מוצר לפרופיל (מתכון · אפייה · תזרים)</p>`;
-
-  const buildToolbar = `
-    <div class="section-header products-toolbar">
-      <h2>עריכה ובניית מוצרים</h2>
-      <div class="products-toolbar-actions">
-        <button type="button" class="btn btn-secondary btn-sm" id="products-collapse-all" ${layout.allCategories.length ? '' : 'disabled'} title="מזער את כל הקבוצות והקטגוריות">🗂 מזער הכל</button>
-        <button class="btn btn-primary btn-sm" id="add-category-btn">+ קטגוריה</button>
-        <button class="btn btn-secondary btn-sm" id="add-group-btn">+ קטגוריה כללית</button>
-        <div class="products-options-wrap">
-          <button type="button" class="btn btn-secondary btn-sm" id="products-options-btn" aria-expanded="false" aria-haspopup="true">⚙️ אופציות</button>
-          <div class="products-options-menu hidden" id="products-options-menu" role="menu">
-            <button type="button" class="products-options-item" id="manual-merge-btn" role="menuitem">🔗 איחוד מוצרים נבחרים</button>
-            <button type="button" class="products-options-item" id="merge-duplicates-btn" role="menuitem">🔗 איחוד כפילויות</button>
-          </div>
-        </div>
-      </div>
-    </div>
-    <p class="form-hint products-mode-hint">כאן בונים פרופיל מלא למוצר — שיוך למתכון, אפייה ותזרים · וגם מבנה קטגוריות</p>`;
-
-  const buildFooters = isBuild ? `
-    <details class="card" style="margin-top:8px">
-      <summary style="cursor:pointer;font-weight:600;font-size:0.9rem;color:var(--text-muted)">ייבוא מקובץ Excel (גיבוי)</summary>
-      <p style="font-size:0.85rem;color:var(--text-muted);margin:12px 0;line-height:1.5">
-        מומלץ לייבא מ-<strong>Google Sheets</strong> (למטה) · או מקובץ Excel ישירות.
-      </p>
-      <input type="file" id="csv-import" accept=".csv,.xlsx,.xls,.txt" hidden>
-      <button class="btn btn-secondary btn-sm" id="import-btn" style="width:100%;margin-bottom:8px">📥 בחר קובץ</button>
-      <button class="btn btn-secondary btn-sm" id="template-btn" style="width:100%">הורד קובץ דוגמה</button>
-    </details>
-
-    <details class="card backup-card">
-      <summary class="import-summary">גיבוי ושחזור</summary>
-      <p class="import-hint">גיבוי אוטומטי, בחירת תיקייה, ושחזור אחרי מחיקת האפליקציה</p>
-      <button type="button" class="btn btn-primary btn-sm" id="open-backup-screen" style="width:100%">
-        💾 פתח מסך גיבוי
-      </button>
-    </details>
-
-    <div class="card sheets-footer-card">
-      <div class="card-title">📊 ייבוא מ-Google Sheets</div>
-      <div id="sheets-status">${sheetsHTML}</div>
-    </div>
-
-    <button class="btn btn-danger btn-sm" id="reset-all" style="width:100%;margin-top:12px">🔄 איפוס — התחלה מאפס</button>` : '';
-
-  container.innerHTML = `
-    ${renderProductsModeTabs(mode)}
-    ${isBuild ? buildToolbar : browseToolbar}
-    ${layout.allCategories.length === 0 ? emptyState : renderCatalogHTML(layout, mode)}
-    ${buildFooters}`;
-
-  container.querySelectorAll('.products-mode-tab').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      setProductsMode(container, btn.dataset.productsMode);
-      const meta = productsMeta(container);
-      const sub = document.getElementById('page-subtitle');
-      if (sub) sub.textContent = meta.subtitle;
-      renderProducts(container);
-    });
-  });
-
-  document.getElementById('products-go-build')?.addEventListener('click', () => {
-    setProductsMode(container, 'build');
-    renderProducts(container);
-  });
-
-  document.getElementById('products-collapse-all')?.addEventListener('click', () => {
-    collapseAllProductsCatalog();
-    showToast('הכל מוזער ✓');
-    renderProducts(container);
-  });
-
-  document.getElementById('products-expand-all')?.addEventListener('click', () => {
-    expandAllProductsCatalog(layout);
-    showToast('הכל נפתח ✓');
-    renderProducts(container);
-  });
-
-  if (!isBuild) {
-    container.querySelectorAll('.category-group-toggle').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const card = btn.closest('.category-group-card');
-        if (card) toggleGroupCard(card);
-      });
-    });
-    container.querySelectorAll('.category-card .category-toggle').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const card = btn.closest('.category-card');
-        if (card) toggleCategoryCard(card);
-      });
-    });
-    bindProductDetailOpen(container);
+  const top = container.querySelector('.products-station') ? container.scrollTop : 0;
+  if (listState.order && layout.allCategories.length) {
+    renderProductsOrder(container, layout);
+    container.scrollTop = top;
     return;
   }
+  listState.order = false;
+  const sheetsHTML = listState.importOpen ? await renderSheetsStatusHTML() : '';
+  const cats = [
+    ...layout.groups.flatMap((g) => g.categories.map((c) => ({ ...c, groupName: g.name }))),
+    ...layout.ungrouped,
+  ];
 
-  bindProductsOptionsMenu(container);
-  container.querySelector('#add-category-btn')?.addEventListener('click', () => showCategoryForm(container));
+  container.innerHTML = `
+    <div class="card stock-card products-station">
+      <div class="stock-bar">
+        <input type="search" id="products-search" placeholder="חיפוש מוצר" value="${escapeHtml(listState.search)}" autocomplete="off">
+        ${cats.length ? '<button type="button" class="btn btn-primary" id="new-product-btn">+ מוצר</button>' : ''}
+        <button type="button" class="edit-more" id="products-tools-btn" aria-label="כלים: קטגוריות, סדר, איחוד, ייבוא וגיבוי" aria-expanded="false">⋯</button>
+      </div>
+      <div class="stock-menu" id="products-tools-menu" hidden>${menuHTML([
+    ['add-cat', '+ קטגוריה'],
+    ['add-group', '+ קטגוריה כללית'],
+    ...(cats.length ? [['order', '↕ סדר וקטגוריות כלליות']] : []),
+    ['merge', '🔗 איחוד מוצרים נבחרים'],
+    ['dups', '🔗 איחוד כפילויות'],
+    ['import', '📥 ייבוא (Excel / Google Sheets)'],
+    ['backup', '💾 גיבוי ושחזור'],
+    ['reset', '🗑 איפוס כל הנתונים', true],
+  ])}</div>
+      ${listState.importOpen ? `
+      <div class="product-import-box">
+        <div class="machine-item-head"><strong>ייבוא מוצרים</strong><button type="button" class="btn btn-secondary btn-sm" id="products-import-close">סגור</button></div>
+        <input type="file" id="csv-import" accept=".csv,.xlsx,.xls,.txt" hidden>
+        <div class="stock-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="import-btn">📥 קובץ Excel</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="template-btn">הורד קובץ דוגמה</button>
+        </div>
+        <div id="sheets-status">${sheetsHTML}</div>
+      </div>` : ''}
+      ${cats.length ? `
+      <div class="stock-chips" id="products-chips"></div>
+      <div id="products-table-host"></div>` : `
+      <div class="empty-state">
+        <div class="empty-state-icon">📦</div>
+        <p>אין עדיין מוצרים. מתחילים בקטגוריה ראשונה.</p>
+        <button type="button" class="btn btn-primary" id="add-category-empty">+ קטגוריה</button>
+      </div>`}
+    </div>`;
+
+  if (cats.length) bindProductsTable(container, cats);
+  container.scrollTop = top;
+
   container.querySelector('#add-category-empty')?.addEventListener('click', () => showCategoryForm(container));
-  container.querySelector('#add-group-btn')?.addEventListener('click', () => showGroupForm(container));
-  container.querySelector('#merge-duplicates-btn')?.addEventListener('click', () => {
-    container._productsOptionsClose?.();
-    showMergeDuplicatesModal(container);
+  container.querySelector('#new-product-btn')?.addEventListener('click', () => {
+    const cat = cats.find((c) => !c.synthetic && String(c.id) === listState.cat);
+    showProductForm(container, { categoryId: cat?.id ?? null, categoryName: cat?.name || '' });
   });
-  container.querySelector('#manual-merge-btn')?.addEventListener('click', () => {
-    container._productsOptionsClose?.();
-    showManualMergeModal(container);
+  container.querySelector('#products-import-close')?.addEventListener('click', () => {
+    listState.importOpen = false;
+    renderProducts(container);
+  });
+
+  const toolsBtn = container.querySelector('#products-tools-btn');
+  const toolsMenu = container.querySelector('#products-tools-menu');
+  toolsBtn.addEventListener('click', () => {
+    toolsMenu.hidden = !toolsMenu.hidden;
+    toolsBtn.setAttribute('aria-expanded', String(!toolsMenu.hidden));
+  });
+  toolsMenu.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-do]')?.dataset.do;
+    if (!act) return;
+    toolsMenu.hidden = true;
+    toolsBtn.setAttribute('aria-expanded', 'false');
+    if (act === 'add-cat') showCategoryForm(container);
+    if (act === 'add-group') showGroupForm(container);
+    if (act === 'merge') showManualMergeModal(container);
+    if (act === 'dups') showMergeDuplicatesModal(container);
+    if (act === 'reset') confirmResetAll(container);
+    if (act === 'order' || act === 'import') {
+      if (act === 'order') listState.order = true;
+      else listState.importOpen = true;
+      await renderProducts(container);
+      container.scrollTop = 0;
+    }
+    if (act === 'backup') (await import('../app.js?v=707')).navigate('backup');
   });
 
   bindSheetsStatusEvents(container, {
     onRefresh: () => renderProducts(container),
     onImportComplete: () => renderProducts(container),
-  });
-
-  container.querySelectorAll('.delete-cat').forEach((btn) => {
-    btn.addEventListener('click', () => confirmDeleteCategory(container, {
-      id: btn.dataset.id,
-      name: btn.dataset.name,
-      productCount: Number(btn.dataset.count),
-    }));
-  });
-
-  document.getElementById('open-backup-screen')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=706');
-    navigate('backup');
-  });
-
-  document.getElementById('reset-all')?.addEventListener('click', () => {
-    openModal({
-      title: 'איפוס כל הנתונים',
-      bodyHTML: `<p style="line-height:1.6">פעולה זו תמחק <strong>הכל</strong>: קטגוריות, מוצרים, רישומי ייצור ויעדים.<br><br>להמשיך?</p>`,
-      footerHTML: `
-        <button class="btn btn-secondary modal-cancel">ביטול</button>
-        <button class="btn btn-danger" id="confirm-reset">מחק הכל</button>`,
-    });
-    document.querySelector('.modal-cancel').addEventListener('click', closeModal);
-    document.getElementById('confirm-reset').addEventListener('click', async () => {
-      await resetAllData();
-      closeModal();
-      showToast('הנתונים נמחקו — התחל מחדש');
-      renderProducts(container);
-    });
   });
 
   document.getElementById('import-btn')?.addEventListener('click', () => {
@@ -656,7 +596,7 @@ export async function renderProducts(container) {
     if (!file) return;
     e.target.value = '';
     try {
-      const { parseImportFile, importParsedRows, previewText } = await import('../import.js?v=706');
+      const { parseImportFile, importParsedRows, previewText } = await import('../import.js?v=707');
       const parsed = await parseImportFile(file);
       const { sample, total, categories } = previewText(parsed);
       openModal({
@@ -703,7 +643,7 @@ export async function renderProducts(container) {
   });
 
   document.getElementById('template-btn')?.addEventListener('click', async () => {
-    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=706');
+    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=707');
     const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -711,109 +651,23 @@ export async function renderProducts(container) {
     a.click();
     URL.revokeObjectURL(a.href);
   });
+}
 
-  container.querySelectorAll('.edit-cat').forEach((btn) => {
-    btn.addEventListener('click', () => showCategoryForm(container, {
-      id: btn.dataset.id,
-      name: btn.dataset.name,
-      color: btn.dataset.color,
-      groupId: btn.dataset.groupId || '',
-    }));
+function confirmResetAll(container) {
+  openModal({
+    title: 'איפוס כל הנתונים',
+    bodyHTML: '<p style="line-height:1.6">פעולה זו תמחק <strong>הכל</strong>: קטגוריות, מוצרים, רישומי ייצור ויעדים.<br><br>להמשיך?</p>',
+    footerHTML: `
+        <button class="btn btn-secondary modal-cancel">ביטול</button>
+        <button class="btn btn-danger" id="confirm-reset">מחק הכל</button>`,
   });
-
-  container.querySelectorAll('.edit-group').forEach((btn) => {
-    btn.addEventListener('click', () => showGroupForm(container, {
-      id: btn.dataset.id,
-      name: btn.dataset.name,
-      color: btn.dataset.color,
-    }));
+  document.querySelector('.modal-cancel').addEventListener('click', closeModal);
+  document.getElementById('confirm-reset').addEventListener('click', async () => {
+    await resetAllData();
+    closeModal();
+    showToast('הנתונים נמחקו — התחל מחדש');
+    renderProducts(container);
   });
-
-  container.querySelectorAll('.delete-group').forEach((btn) => {
-    btn.addEventListener('click', () => confirmDeleteGroup(container, {
-      id: btn.dataset.id,
-      name: btn.dataset.name,
-      categoryCount: Number(btn.dataset.count),
-    }));
-  });
-
-  container.querySelectorAll('.cat-unit-price-btn').forEach((btn) => {
-    btn.addEventListener('click', () => showCategoryPriceModal(container, {
-      id: btn.dataset.id,
-      name: btn.dataset.name,
-      productCount: Number(btn.dataset.count),
-      currentPrice: btn.dataset.price,
-      priceUnit: btn.dataset.priceUnit || 'unit',
-    }));
-  });
-
-  bindProductDragLists(container, async (categoryId, productIds) => {
-    try {
-      await setProductOrderInCategory(categoryId, productIds);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-      renderProducts(container);
-    }
-  });
-
-  bindCategoryDragList(container, async (categoryIds, groupId) => {
-    try {
-      await setCategoryOrderInContainer(groupId, categoryIds);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-      renderProducts(container);
-    }
-  });
-
-  bindCategoryGroupDragList(container, async (groupIds) => {
-    try {
-      await setCategoryGroupOrder(groupIds);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-      renderProducts(container);
-    }
-  });
-
-  container.querySelectorAll('.category-group-toggle').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const card = btn.closest('.category-group-card');
-      if (card) toggleGroupCard(card);
-    });
-  });
-
-  container.querySelectorAll('.category-card .category-toggle').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const card = btn.closest('.category-card');
-      if (card) toggleCategoryCard(card);
-    });
-  });
-
-  container.querySelectorAll('.add-product').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const categoryId = btn.dataset.cat;
-      expandCategory(categoryId);
-      showProductForm(container, { categoryId, categoryName: btn.dataset.catname });
-    });
-  });
-
-  container.querySelectorAll('.edit-product').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const p = await getProduct(btn.dataset.id);
-      if (p) showProductForm(container, { ...p });
-    });
-  });
-
-  container.querySelectorAll('.toggle-product').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      await toggleProductActive(btn.dataset.id);
-      showToast('עודכן');
-      renderProducts(container);
-    });
-  });
-
-  bindProductDetailOpen(container);
 }
 
 function formatCompositionKg(grams) {
@@ -944,28 +798,6 @@ function buildLinkedCompositionCandidates({
     return String(a.name || '').localeCompare(String(b.name || ''), 'he');
   });
   return items;
-}
-
-function bindProductDetailOpen(container) {
-  const openById = async (id) => {
-    try {
-      await openProductDetailModal(container, id);
-    } catch (err) {
-      showToast(err.message || 'לא ניתן לפתוח את המוצר');
-    }
-  };
-  container.querySelectorAll('.product-list-item--clickable').forEach((row) => {
-    row.addEventListener('click', (e) => {
-      if (e.target.closest('.edit-product, .toggle-product, .product-drag-handle')) return;
-      openById(row.dataset.productId);
-    });
-    row.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      if (e.target.closest('.product-drag-handle')) return;
-      e.preventDefault();
-      openById(row.dataset.productId);
-    });
-  });
 }
 
 /** תווית לפריט אריזה ברשימה: שם · ספק · מחיר ליחידה */
@@ -1107,12 +939,31 @@ export function bindProductPackagingEditor(container, productId, refreshModal) {
   loadMats().then(renderRows).catch(() => renderRows());
 }
 
+/** מה שחסר בפרופיל: [הסעיף שנפתח בלחיצה, השם שמוצג] */
+const PROFILE_MISSING = {
+  composition: ['composition', 'הרכב'],
+  weight: ['composition', 'משקל בהרכב'],
+  price: ['sell', 'מחיר'],
+  sell_weight: ['sell', 'משקל ליחידה'],
+  baking: ['baking', 'פרופיל אפייה'],
+  packaging: ['sell', 'אריזה'],
+  allergens: ['allergens', 'אלרגנים'],
+  shelf_life: ['shelf', 'חיי מדף'],
+};
+
+/** כותרת סעיף בפרופיל: שם הסעיף והערך הנוכחי. הסעיף סגור עד שלוחצים */
+function profileSectionHead(id, title, value) {
+  return `<details class="product-detail-section product-detail-collapse" data-sec="${id}">
+        <summary class="product-detail-collapse-summary"><span>${title}</span><span class="profile-val">${escapeHtml(value || 'אין עדיין')}</span></summary>`;
+}
+
 function buildProductDetailHTML(detail, {
   allRecipes, portionMaterials = [], bakingProfiles, profileMap, linkedFlows = [], candidateFlows = [],
   packagingMaterial = null, packagingSupplierName = '', portionPresets = [],
   packMats = [], packSupMap = new Map(), packProductGroups = [],
 }) {
   const { product, category, components, linkedRecipes, bakingProfile, bakingProfileLink, totalWeightGrams } = detail;
+  const numbers = productNumbers({ ...product, rawMaterialsCost: detail.currentCosts.rawMaterialsCost });
   const totalWeightText = totalWeightGrams > 0 ? formatKgWeight(totalWeightGrams / 1000) : '—';
   const usedRecipeIds = new Set(components.filter((c) => c.kind !== 'portion').map((c) => c.recipeId));
   const usedPortionIds = new Set(components.filter((c) => c.kind === 'portion').map((c) => c.rawMaterialId));
@@ -1131,9 +982,6 @@ function buildProductDetailHTML(detail, {
     linkedFlows,
     allergenIds,
   });
-  const sellWeightText = Number(product.unitWeightKg) > 0
-    ? `${formatDecimal(product.unitWeightKg)} ק"ג/יח'`
-    : '';
   const allergenSummary = allergenIds.length
     ? allergenIds.map((id) => productAllergenLabel(id)).join(' · ')
     : '';
@@ -1254,8 +1102,7 @@ function buildProductDetailHTML(detail, {
     </label>`).join('');
 
   const allergensSection = `
-    <details class="recipe-sheet-section product-detail-section product-detail-collapse" open aria-label="אלרגנים">
-      <summary class="recipe-sheet-section-title product-detail-collapse-summary">אלרגנים · סימון מוצר</summary>
+    ${profileSectionHead('allergens', 'אלרגנים', allergenSummary)}
       <div class="product-allergens-mode" role="radiogroup" aria-label="מצב אלרגנים">
         <label class="product-allergens-mode-option">
           <input type="radio" name="product-allergens-mode" value="auto" ${allergensMode === 'auto' ? 'checked' : ''}>
@@ -1281,8 +1128,7 @@ function buildProductDetailHTML(detail, {
     </details>`;
 
   const shelfSection = `
-    <details class="recipe-sheet-section product-detail-section product-detail-collapse" open aria-label="חיי מדף ואחסון">
-      <summary class="recipe-sheet-section-title product-detail-collapse-summary">חיי מדף · תנאי אחסון</summary>
+    ${profileSectionHead('shelf', 'חיי מדף ואחסון', shelfSummary)}
       <div class="haccp-form-row product-shelf-storage-row" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
         <div class="form-group" style="flex:0 0 auto;min-width:110px">
           <label for="product-detail-shelf-value">חיי מדף</label>
@@ -1311,28 +1157,17 @@ function buildProductDetailHTML(detail, {
       <button type="button" class="btn btn-primary btn-sm" id="product-detail-save-shelf" style="margin-top:8px">שמור חיי מדף</button>
     </details>`;
 
-  const completenessHtml = `
-    <div class="product-profile-completeness" aria-label="השלמת פרופיל">
-      <div class="product-profile-completeness-head">
-        <strong>פרופיל מוצר · ${completeness.percent}%</strong>
-        <span class="form-hint">${completeness.doneRequired}/${completeness.totalRequired} חובה
-          ${completeness.ready ? '· מוכן לייצור/מכירה בסיסי' : '· חסרים שדות חובה'}</span>
-      </div>
-      <div class="product-profile-completeness-bar" aria-hidden="true">
-        <span style="width:${completeness.percent}%"></span>
-      </div>
-      <ul class="product-profile-completeness-list">
-        ${completeness.items.map((item) => `
-          <li class="${item.done ? 'done' : 'missing'}${item.required ? '' : ' optional'}">
-            <span>${item.done ? '✓' : '○'} ${escapeHtml(item.label)}</span>
-            <span class="form-hint">${escapeHtml(item.detail || '')}${item.required ? '' : ' · רשות'}</span>
-          </li>`).join('')}
-      </ul>
-    </div>`;
+  const missingChips = completeness.items
+    .filter((item) => !item.done && PROFILE_MISSING[item.id] && !(item.id === 'weight' && !components.length))
+    .map((item) => [...PROFILE_MISSING[item.id], item.required]);
+  if (numbers.noCost && components.length) missingChips.push(['cost', 'עלות חומרים', true]);
+  const missingHtml = missingChips.length ? `
+        <div class="profile-missing"><span class="stock-sub">חסר:</span>${missingChips
+    .map(([sec, label, required]) => `<button type="button" class="stock-chip${required ? ' product-chip-missing' : ''}" data-open-sec="${sec}">${label}</button>`).join('')}
+        </div>` : '';
 
   const portionPresetsHtml = `
-    <details class="recipe-sheet-section product-detail-section product-detail-collapse" open aria-label="מנות מתכון">
-      <summary class="recipe-sheet-section-title product-detail-collapse-summary">מנות מתכון / תזרים</summary>
+    ${profileSectionHead('portions', 'מנות מתכון ותזרים', portionPresets?.length ? String(portionPresets.length) : '')}
       <p class="form-hint">מנות שמוגדרות בעמדת מתכונים ומשויכות למוצר / קטגוריה / משפחה — לשימוש בתזרים ובשקילה.</p>
       ${(portionPresets || []).length
     ? `<ul class="product-portion-presets-list">
@@ -1347,22 +1182,7 @@ function buildProductDetailHTML(detail, {
     </details>`;
 
   const sellWeightSection = `
-    <details class="recipe-sheet-section product-detail-section product-detail-collapse" open aria-label="מחיר ומשקל מכירה">
-      <summary class="recipe-sheet-section-title product-detail-collapse-summary">מחיר · משקל מכירה · אריזה</summary>
-      <div class="product-weight-summary">
-        <div class="product-weight-chip">
-          <span class="form-hint">משקל הרכב</span>
-          <strong>${totalWeightText}</strong>
-        </div>
-        <div class="product-weight-chip">
-          <span class="form-hint">משקל ליחידה (מכירה)</span>
-          <strong>${sellWeightText || '—'}</strong>
-        </div>
-        <div class="product-weight-chip">
-          <span class="form-hint">מחיר ללקוח</span>
-          <strong>${Number(product.unitPrice) > 0 ? formatMoney(product.unitPrice) : '—'}</strong>
-        </div>
-      </div>
+    ${profileSectionHead('sell', 'מחיר, משקל ואריזה', [numbers.noPrice ? '' : formatMoney(numbers.price), product.unitsPerCarton ? `${product.unitsPerCarton} בקרטון` : ''].filter(Boolean).join(' · '))}
       ${productPriceUnitFieldsHTML(product)}
       <div class="haccp-form-row" style="display:flex;gap:8px;margin-top:8px">
         <div class="form-group" style="flex:1;min-width:0">
@@ -1427,8 +1247,8 @@ function buildProductDetailHTML(detail, {
     }).filter(Boolean).join('')
     : '';
 
-  const marginHtml = detail.margin != null
-    ? `<span class="product-detail-margin ${detail.margin >= 0 ? 'positive' : 'negative'}">רווח: ${formatMoney(detail.margin)}</span>`
+  const marginHtml = numbers.profit != null
+    ? `<span class="product-detail-margin ${numbers.profit >= 0 ? 'positive' : 'negative'}">רווח: ${formatMoney(numbers.profit)}</span>`
     : '';
 
   const rawSource = detail.currentCosts.rawMaterialsCostSource || 'recipes';
@@ -1449,31 +1269,20 @@ function buildProductDetailHTML(detail, {
 
   return `
     <article class="product-detail-sheet">
-      <header class="recipe-sheet-header">
-        <p class="recipe-sheet-breadcrumb">${category ? escapeHtml(category.name) : ''}</p>
+      <header class="profile-head">
         <h1 class="recipe-sheet-title">${escapeHtml(product.name)}</h1>
-        <div class="recipe-sheet-meta">
-          <span class="recipe-meta-pill">⚖️ הרכב ${totalWeightText}</span>
-          ${sellWeightText ? `<span class="recipe-meta-pill">יח׳ ${escapeHtml(sellWeightText)}</span>` : ''}
-          ${Number(product.unitPrice) > 0 ? `<span class="recipe-meta-pill">💰 ${formatMoney(product.unitPrice)}</span>` : ''}
-          ${bakingProfile ? `<span class="recipe-meta-pill">🔥 ${escapeHtml(bakingProfile.name)}</span>` : ''}
-          ${allergenSummary ? `<span class="recipe-meta-pill" title="${escapeHtml(allergenSummary)}">⚠ ${allergenIds.length} אלרגנים</span>` : ''}
-          ${shelfSummary ? `<span class="recipe-meta-pill" title="${escapeHtml(shelfSummary)}">⏳ מדף</span>` : ''}
-          ${product.unitsPerCarton ? `<span class="recipe-meta-pill">📦 ${product.unitsPerCarton} יח׳ בקרטון</span>` : ''}
-          ${packagingMaterial ? `<span class="recipe-meta-pill">🥡 ${escapeHtml(packagingMaterial.name)}${packagingSupplierName ? ` · ${escapeHtml(packagingSupplierName)}` : ''}</span>` : ''}
-          ${product.active ? '' : '<span class="recipe-meta-pill">לא פעיל</span>'}
+        <p class="stock-sub">${category ? escapeHtml(category.name) : ''}${product.active ? '' : ' · לא פעיל'}</p>
+        <div class="profile-nums">
+          <div><span class="stock-sub">מחיר${numbers.perKg ? ' לק״ג' : ''}</span><strong>${numbers.noPrice ? '—' : formatMoney(numbers.price)}</strong></div>
+          <div><span class="stock-sub">עלות</span><strong>${numbers.cost > 0 ? formatMoney(numbers.cost) : '—'}</strong></div>
+          <div><span class="stock-sub">רווח</span><strong class="${numbers.profit == null ? '' : numbers.profit < 0 ? 'stock-out' : 'stock-in'}">${numbers.profit == null ? '—' : formatMoney(numbers.profit)}</strong></div>
         </div>
-        ${completenessHtml}
-        <div class="product-detail-collapse-toolbar">
-          <button type="button" class="btn btn-secondary btn-sm" id="product-detail-collapse-all">🗂 מזער הכל</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="product-detail-expand-all">📂 פתח הכל</button>
-        </div>
+        ${missingHtml}
       </header>
 
       ${sellWeightSection}
 
-      <details class="recipe-sheet-section product-detail-section product-detail-collapse" open aria-label="הרכב מוצר">
-        <summary class="recipe-sheet-section-title product-detail-collapse-summary">הרכב מוצר · מתכונים ומנות</summary>
+      ${profileSectionHead('composition', 'הרכב המוצר', components.length ? `${components.length} רכיבים${totalWeightGrams > 0 ? ` · ${totalWeightText}` : ''}` : '')}
         ${linkedRecipesChips}
         <div class="product-composition-list">${compositionRows}</div>
         ${linkedPickList}
@@ -1505,12 +1314,9 @@ function buildProductDetailHTML(detail, {
         <p class="form-hint" style="margin-top:8px">כמות נשמרת בגרמים · ברירת מחדל להזנה: גרם · לחץ על שם מתכון לפתיחה</p>
       </details>
 
-      ${allergensSection}
-      ${shelfSection}
       ${portionPresetsHtml}
 
-      <details class="recipe-sheet-section product-detail-section product-detail-collapse" open aria-label="אפייה">
-        <summary class="recipe-sheet-section-title product-detail-collapse-summary">אפייה · שיוך פרופיל</summary>
+      ${profileSectionHead('baking', 'אפייה', bakingProfile?.name)}
         <div class="product-baking-product">
           <label for="product-baking-profile-select">פרופיל אפייה למוצר</label>
           <select id="product-baking-profile-select">
@@ -1527,20 +1333,17 @@ function buildProductDetailHTML(detail, {
         </div>
       </details>
 
-      <details class="recipe-sheet-section product-detail-section product-detail-collapse" open aria-label="מכונות">
-        <summary class="recipe-sheet-section-title product-detail-collapse-summary">מכונות</summary>
+      ${profileSectionHead('machines', 'מכונות', '')}
         <div id="product-machines-host"></div>
       </details>
 
-      <details class="recipe-sheet-section product-detail-section product-detail-collapse" open aria-label="תזרימי ייצור">
-        <summary class="recipe-sheet-section-title product-detail-collapse-summary">תזרימי ייצור · שיוך לתזרים</summary>
+      ${profileSectionHead('flows', 'תזרים ייצור', linkedFlows.map((row) => row.flow.name).join(' · '))}
         <p class="form-hint product-detail-subtitle">שיוך ישיר גובר על תזרים לפי קטגוריה. ניתן לשייך כמה תזרימים למוצר.</p>
         <div class="product-flow-links-list">${flowCheckboxes}</div>
         <button type="button" class="btn btn-primary btn-sm" id="product-save-flow-links" style="margin-top:10px">שמור שיוך תזרימים</button>
       </details>
 
-      <details class="recipe-sheet-section product-detail-section product-detail-collapse" open aria-label="עלות ורווח">
-        <summary class="recipe-sheet-section-title product-detail-collapse-summary">עלות ורווח</summary>
+      ${profileSectionHead('cost', 'עלות ורווח', numbers.cost > 0 ? formatMoney(numbers.cost) : '')}
         <div class="product-pricing-grid">
           <div class="product-pricing-row highlight">
             <span>עלות מומלצת (ספק)</span>
@@ -1581,6 +1384,8 @@ function buildProductDetailHTML(detail, {
         ${marginHtml}
         ${rawCostActions}
       </details>
+      ${allergensSection}
+      ${shelfSection}
     </article>`;
 }
 
@@ -1649,7 +1454,9 @@ async function openProductDetailModal(container, rawProductId) {
     await loadContext();
     const body = document.getElementById('modal-body');
     const typed = keepTyped ? readTypedProfileFields(body) : null;
+    const openSecs = [...(body?.querySelectorAll('details[data-sec][open]') || [])].map((el) => el.dataset.sec);
     if (body) body.innerHTML = buildProductDetailHTML(detail, detailOpts());
+    openSecs.forEach((sec) => { const el = body.querySelector(`details[data-sec="${sec}"]`); if (el) el.open = true; });
     restoreTypedProfileFields(body, typed);
     bindProductDetailModalEvents(container, productId, refreshModal);
   }
@@ -1747,16 +1554,21 @@ function readProductProfilePatch(body) {
 }
 
 function bindProductDetailModalEvents(container, productId, refreshModal) {
-  renderMachineSection(document.getElementById('product-machines-host'), { targetType: 'product', id: productId })
+  const machinesHost = document.getElementById('product-machines-host');
+  const showMachinesCount = () => {
+    const n = machinesHost?.querySelectorAll('.machine-item').length;
+    const val = machinesHost?.closest('details')?.querySelector('.profile-val');
+    if (val) val.textContent = n ? String(n) : 'אין עדיין';
+  };
+  if (machinesHost) new MutationObserver(showMachinesCount).observe(machinesHost, { childList: true });
+  renderMachineSection(machinesHost, { targetType: 'product', id: productId })
     .catch((err) => showToast(err.message || 'שגיאה'));
-  document.getElementById('product-detail-collapse-all')?.addEventListener('click', () => {
-    document.querySelectorAll('.product-detail-collapse').forEach((el) => {
-      el.open = false;
-    });
-  });
-  document.getElementById('product-detail-expand-all')?.addEventListener('click', () => {
-    document.querySelectorAll('.product-detail-collapse').forEach((el) => {
-      el.open = true;
+  document.querySelectorAll('[data-open-sec]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sec = document.querySelector(`.modal-product-detail details[data-sec="${btn.dataset.openSec}"]`);
+      if (!sec) return;
+      sec.open = true;
+      sec.scrollIntoView({ block: 'start' });
     });
   });
 
@@ -2022,8 +1834,8 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     const id = Number(recipeId);
     if (!id) return;
     try {
-      const { requestOpenRecipe } = await import('./recipes.js?v=706');
-      const { navigateToWorkspace } = await import('../app.js?v=706');
+      const { requestOpenRecipe } = await import('./recipes.js?v=707');
+      const { navigateToWorkspace } = await import('../app.js?v=707');
       requestOpenRecipe(id);
       closeModal();
       await navigateToWorkspace('recipes', 'recipes');
@@ -2042,7 +1854,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-share-baking')?.addEventListener('click', async () => {
     try {
-      const { shareBakingForProduct } = await import('./recipes.js?v=706');
+      const { shareBakingForProduct } = await import('./recipes.js?v=707');
       const method = await shareBakingForProduct(productId);
       if (method === 'cancelled') return;
       if (method === 'share') showToast('נפתח Share — אפשר לשלוח או להדפיס');
@@ -2064,7 +1876,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-allergens-recompute')?.addEventListener('click', async () => {
     try {
-      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=706');
+      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=707');
       const computed = await computeProductAllergensFromComposition(productId);
       const ids = new Set(sanitizeProductAllergenIds(computed.allergenIds));
       document.querySelectorAll('.product-allergen-cb').forEach((cb) => {
@@ -2084,7 +1896,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     let allergens = [...document.querySelectorAll('.product-allergen-cb:checked')].map((cb) => cb.value);
     try {
       if (mode === 'auto') {
-        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=706');
+        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=707');
         const computed = await computeProductAllergensFromComposition(productId);
         allergens = sanitizeProductAllergenIds(computed.allergenIds);
       } else {
@@ -2338,7 +2150,7 @@ function showCategoryPriceModal(container, { id, name, productCount, currentPric
     bodyHTML: `
       <p class="form-hint" style="margin-bottom:12px;line-height:1.5">
         המחיר יוחל על <strong>${productCount}</strong> מוצרים בקטגוריה.
-        אפשר לערוך מחיר לכל מוצר בנפרד בכפתור ✏️.
+        אפשר לשנות אחר כך מחיר למוצר אחד בפרופיל שלו.
       </p>
       ${priceUnitFieldsHTML('cat', { unitPrice: currentPrice, priceUnit: priceUnit || 'unit', hintScope: 'category' })}`,
     footerHTML: `
@@ -2759,7 +2571,7 @@ async function showProductForm(container, opts) {
   }).join('');
 
   openModal({
-    title: opts.id ? 'עריכת מוצר' : `מוצר חדש — ${opts.categoryName || ''}`,
+    title: opts.id ? 'עריכת מוצר' : `מוצר חדש${opts.categoryName ? ` — ${opts.categoryName}` : ''}`,
     bodyHTML: `
       <div class="form-group">
         <label for="prod-name">שם מוצר *</label>
@@ -2768,7 +2580,8 @@ async function showProductForm(container, opts) {
       <div class="form-group">
         <label for="prod-cat">קטגוריה</label>
         <select id="prod-cat">
-          ${categories.map((c) => `<option value="${c.id}" ${c.id === opts.categoryId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+          ${opts.id || opts.categoryId ? '' : '<option value="">— בחר קטגוריה —</option>'}
+          ${categories.map((c) => `<option value="${c.id}" ${String(c.id) === String(opts.categoryId) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
         </select>
       </div>
       ${productPriceUnitFieldsHTML(opts)}
@@ -2799,6 +2612,7 @@ async function showProductForm(container, opts) {
   document.getElementById('save-prod').addEventListener('click', async () => {
     const name = document.getElementById('prod-name').value.trim();
     if (!name) return showToast('יש להזין שם מוצר');
+    if (!document.getElementById('prod-cat').value) return showToast('יש לבחור קטגוריה');
 
     const rawMaterialsCostSource = document.querySelector('input[name="prod-raw-source"]:checked')?.value || 'recipes';
     const packagingMaterialId = opts.packagingMaterialId || null;
@@ -2842,7 +2656,11 @@ async function showProductForm(container, opts) {
         unitsPerCarton,
         syncCost: false,
       });
-      expandCategory(data.categoryId);
+      if (!opts.id) {
+        // המוצר החדש יופיע ברשימה גם אם היה סינון לקטגוריה אחרת
+        listState.search = '';
+        if (listState.cat) listState.cat = String(data.categoryId);
+      }
       closeModal();
       showToast('נשמר ✓');
       renderProducts(container);
@@ -2852,12 +2670,8 @@ async function showProductForm(container, opts) {
   });
 }
 
-export function productsMeta(container) {
-  const mode = getProductsMode(container || document.getElementById('main-content'));
-  if (mode === 'build') {
-    return { title: 'מוצרים', subtitle: 'עריכה ובנייה · פרופיל מלא, קטגוריות ושיוכים' };
-  }
-  return { title: 'מוצרים', subtitle: 'מוצרים מוגמרים · תצוגה נוחה' };
+export function productsMeta() {
+  return { title: 'מוצרים', subtitle: 'מחיר, עלות ורווח לכל מוצר' };
 }
 
 function showImportError(message) {
