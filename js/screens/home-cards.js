@@ -2,10 +2,10 @@
  * כרטיסי עמדת בית: אצוות פתוחות (כרטיס אחד), תוקף (חומרי מחסן + חומרים בתהליך), וכפתור «סיימתי».
  * כלל: בכל שורה מופיע מספר אצווה / lot, ואם אין — מק״ט או מספר חשבונית.
  */
-import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=709';
-import { findStaleOpenRuns } from '../calc.js?v=709';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=709';
-import { openModal, closeModal } from '../modal.js?v=709';
+import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=710';
+import { findStaleOpenRuns, shownSteps } from '../calc.js?v=710';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=710';
+import { openModal, closeModal } from '../modal.js?v=710';
 
 const dots = (iso) => {
   const m = String(iso || '').match(/^\d{4}-(\d{2})-(\d{2})/);
@@ -32,10 +32,11 @@ export function groupOpenRuns(activeRuns, days, nowMs = Date.now()) {
 }
 
 function stepText(run, { withNext = true } = {}) {
-  const steps = run.steps || [];
+  const steps = shownSteps(run.steps);
   if (!steps.length) return '';
   const active = steps.findIndex((s) => s.status === 'active');
-  const idx = active >= 0 ? active : Math.min(Math.max(0, run.currentStepIndex ?? 0), steps.length - 1);
+  const waiting = steps.findIndex((s) => s.status !== 'completed');
+  const idx = active >= 0 ? active : (waiting >= 0 ? waiting : steps.length - 1);
   const next = withNext && steps.slice(idx + 1).find((s) => s.status !== 'completed');
   return `שלב ${idx + 1}/${steps.length}: ${steps[idx]?.stepName || ''}${next ? ` · הבא: ${next.stepName}` : ''}`;
 }
@@ -151,7 +152,7 @@ function processExpiryRow(notice, days) {
 
 /** «סיימתי חומר גלם»: השתמשנו / נזרק → יורד מהמלאי ונעלם מההתראה. */
 export async function openFinishLotDialog(lotId, { onDone } = {}) {
-  const { db } = await import('../db.js?v=709');
+  const { db } = await import('../db.js?v=710');
   const lot = await db.activeLots.get(Number(lotId));
   if (!lot || lot.status === 'closed') {
     showToast('המנה כבר נסגרה');
@@ -181,11 +182,11 @@ export async function openFinishLotDialog(lotId, { onDone } = {}) {
     if (btn.disabled) return;
     buttons.forEach((b) => { b.disabled = true; });
     try {
-      const { finishStockLot } = await import('../inventory-db.js?v=709');
+      const { finishStockLot } = await import('../inventory-db.js?v=710');
       const res = await finishStockLot(lot.id, { outcome: btn.dataset.outcome });
       closeModal();
       showToast(`${material?.name || 'החומר'}: ירדו ${formatDecimal(res.qty)} ${lot.unit || ''} מהמלאי ✓`);
-      import('../backup-service.js?v=709').then((m) => m.requestAutoBackupNow()).catch(() => {});
+      import('../backup-service.js?v=710').then((m) => m.requestAutoBackupNow()).catch(() => {});
       onDone?.();
     } catch (err) {
       buttons.forEach((b) => { b.disabled = false; });

@@ -1,7 +1,34 @@
-import { compareProductsByCatalog, compareCategoriesByCatalog, getCatalogOrder } from './catalog-order.js?v=709';
-import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=709';
+import { compareProductsByCatalog, compareCategoriesByCatalog, getCatalogOrder } from './catalog-order.js?v=710';
+import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=710';
 
 export { roundMoney };
+
+/** שלב פנימי: עליו נשענים רישומי הייצור והפחת של האצווה. לא מוצג ולא נספר כשלב עבודה. */
+export const PRODUCTION_STEP_NAME = 'תיעוד ייצור';
+export const isRecordOnlyStep = (step) => (step?.stepName ?? step?.name) === PRODUCTION_STEP_NAME;
+/** שלבי העבודה שרואים על המסך (לאצווה שיש בה רק את השלב הפנימי — הוא מוצג) */
+export function shownSteps(steps) {
+  const shown = (steps || []).filter((s) => !isRecordOnlyStep(s));
+  return shown.length ? shown : (steps || []);
+}
+
+/**
+ * השלב הפנימי לא מעכב את האצווה: הוא תמיד נחשב גמור, ואם הוא היה «הנוכחי» — ממשיכים לשלב הבא.
+ * משנה רק את העותק שבזיכרון.
+ */
+export function settleRecordOnlyStep(steps) {
+  if (!(steps || []).some((s) => !isRecordOnlyStep(s))) return steps;
+  for (const step of steps) {
+    if (!isRecordOnlyStep(step) || step.status === 'completed') continue;
+    const wasActive = step.status === 'active';
+    step.status = 'completed';
+    if (!wasActive || steps.some((s) => s.status === 'active')) continue;
+    const at = steps.indexOf(step);
+    const next = steps.slice(at).find((s) => s.status !== 'completed') || steps.find((s) => s.status !== 'completed');
+    if (next) next.status = 'active';
+  }
+  return steps;
+}
 
 export function buildProductMap(products) {
   const map = new Map();

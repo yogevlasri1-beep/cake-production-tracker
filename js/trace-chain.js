@@ -3,6 +3,8 @@
  * חישוב טהור, בלי גישה למסד. הטעינה ב-lot-trace.js (loadTraceGraph).
  */
 
+import { shownSteps } from './calc.js?v=710';
+
 function norm(value) {
   return String(value || '').trim().toLocaleLowerCase('he');
 }
@@ -116,7 +118,7 @@ export function buildTraceGraph({
       wasteQty,
       supplierLots: supplierLotsOfRun(run, { flow, ingredientBatches: ingredientBatchesByRun.get(id) || [] }),
       products,
-      steps: (run.steps || []).map((s) => ({
+      steps: shownSteps(run.steps).map((s) => ({
         name: s.stepName || s.name || '',
         status: s.status || '',
         startedAt: s.startedAt || '',

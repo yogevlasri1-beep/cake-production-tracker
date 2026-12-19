@@ -16442,3 +16442,39 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .pm-station .run-adds button { font-size: .8rem; padding-inline: 4px; white-space: nowrap; }
 .runs-table .nowrap-part { white-space: nowrap; }
 .runs-history-filters select, .runs-history-filters input { min-height: 44px; padding: 6px 10px; border: 1px solid var(--border, #dbe3ea); border-radius: 10px; background: #fff; }
+
+/* ═════ הגדרת תזרימים: רשימה צפופה ומסך עריכה אחד למוצר ולחומר (גרסה 710) ═════ */
+.fs-bar { display: flex; gap: 6px; margin-bottom: 6px; }
+.fs-bar .pf-search { flex: 1; min-width: 0; }
+.fs-bar .btn { flex: none; width: auto; min-height: 40px; white-space: nowrap; }
+.fs-table { margin-bottom: 8px; }
+.fs-col-more { width: 46px; }
+.fs-star { color: #b45309; }
+.fs-table .fs-kg { width: 78px; white-space: nowrap; font-size: .85rem; }
+.fs-import { margin-top: 10px; }
+.fs-import-btns { display: flex; gap: 6px; }
+.fs-import-btns .btn { flex: 1; }
+.fs-steps { margin: 0; padding: 0; list-style: none; }
+.fs-step { display: flex; align-items: center; gap: 6px; min-height: 44px; border-top: 1px solid var(--border, #e2e8f0); background: #fff; }
+.fs-step:first-child { border-top: 0; }
+.fs-step.is-dragging { border-radius: 10px; background: #e1f0fa; box-shadow: 0 4px 12px rgba(15, 23, 42, .18); }
+.fs-step-num { flex: none; width: 22px; text-align: center; font-size: .82rem; color: #64748b; }
+.fs-step-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.25; text-align: right; cursor: pointer; }
+.fs-step-open > span { min-width: 0; }
+.fs-chip { flex: none; padding: 1px 8px; border-radius: 8px; background: #e1f0fa; color: #1d5c93; font-size: .76rem; font-style: normal; }
+.fs-step-drag.fs-step-drag { flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border: 0; background: none; box-shadow: none; touch-action: none; }
+.fs-add { display: flex; gap: 6px; margin-top: 8px; }
+.fs-add input { flex: 1; min-width: 0; min-height: 44px; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font: inherit; font-size: 16px; }
+.fs-add .btn { flex: none; width: auto; min-height: 44px; }
+.fs-undo { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; padding: 4px 10px; border-radius: 10px; background: #fff4de; color: #6b3a00; font-size: .88rem; }
+.fs-undo span { flex: 1; min-width: 0; }
+.fs-undo .btn { flex: none; width: auto; }
+.fs-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 10px; }
+.fs-check { display: flex; align-items: center; gap: 8px; min-height: 42px; font-size: .92rem; line-height: 1.2; cursor: pointer; }
+.fs-check input { flex: none; width: 22px; height: 22px; margin: 0; }
+.fs-edit .pm-save-status { margin-top: -6px; }
+.fs-edit [data-checks] :is(.fcl-manage-head, .fcl-manage-wrap > .form-hint) { display: none; }
+.fs-edit [data-checks] .fcl-manage { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+.fs-edit .pm-link-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 10px; }
+.fs-edit .pm-link-list .checkbox-label { min-width: 0; min-height: 42px; display: flex; align-items: center; gap: 8px; line-height: 1.2; }
+.fs-edit .pm-link-list .checkbox-label span { min-width: 0; }

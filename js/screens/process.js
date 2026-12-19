@@ -1,16 +1,10 @@
-import { runChecklistHTML, bindRunChecklists } from './flow-checklists.js?v=709';
-import { compareProductsByCatalog, compareCategoriesByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=709';
+import { runChecklistHTML, bindRunChecklists } from './flow-checklists.js?v=710';
+import { compareProductsByCatalog, compareCategoriesByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=710';
 import {
   getProductsCatalogLayout, getCategoryGroups, getProducts, getCategories, getAllFlowsOverview,
-  getFlowsForCategory, getFlowsForGroup, getFlowStepsForFlow, resolveFlows, resolveFlowSteps,
-  resolveFlowsForCategorySelection,
-  createFlow, updateFlow, moveFlowOrder, deleteFlow, duplicateFlow,
-  addFlowStepToFlow, updateFlowStep, deleteFlowStep,
-  setFlowStepOrderForFlow, copyDefaultFlowStepsToFlow, ensureFlowProductionStep,
-  getFlowPortionPresets, getGroupPortionPresets, addGroupPortionPreset, updateGroupPortionPreset, deleteGroupPortionPreset,
-  getFlowPreparations, addFlowPreparation, deleteFlowPreparation, setFlowPreparationOrder, importFlowPreparationsFromActivityPresets,
-  getAvailableChecklistTasksForFlow, linkChecklistTaskToFlow, repairLocalChecklistDuplicates,
-  getFlowCleaningTasks, addFlowCleaningTask, deleteFlowCleaningTask, setFlowCleaningTaskOrder,
+  getFlowStepsForFlow, resolveFlows,
+  duplicateFlow,
+  getFlowPortionPresets,
   startProductionRun, getProductionRun, getActiveProductionRuns,
   getAllProductionRuns,
   getProductionRunsForFlow, getFlowProductsHistory, getFlow,
@@ -27,9 +21,9 @@ import {
   getRunSettings, setRunSettings, resolveNextJulianBatchNumber, getStaleAlertDays,
   getRunProductionEntries, addRunStepProductionEntry, updateProductionEntry, removeRunStepProductionEntry,
   resolveProductionStepIndex,
-  ensureRunPreparationChecks, addRunPreparationFromFlow,
-  ensureRunCleaningChecks, addRunCleaningTaskFromFlow,
-  getLinkedProductsForFlow, getCandidateProductsForFlow, setFlowProductLinks,
+  ensureRunPreparationChecks,
+  ensureRunCleaningChecks,
+  getLinkedProductsForFlow,
   productsForFlowRun, categoryIdsForFlowRun, categoriesForFlowLayout, relatedSizeCategories,
   productsMatchingFlowName,
   ensureProductWasteCategory, isProductWasteCategory, isWasteProductionEntry,
@@ -38,10 +32,10 @@ import {
   idsEqual, mapGetById, findLayoutCategory, findLayoutGroup,
   getSetting,
   db,
-} from '../db.js?v=709';
+} from '../db.js?v=710';
 
 function wirePortionIngredientsButtons(root, { onSaved } = {}) {
-  import('../portion-ingredients.js?v=709').then(({ bindPortionIngredientsButtons }) => {
+  import('../portion-ingredients.js?v=710').then(({ bindPortionIngredientsButtons }) => {
     bindPortionIngredientsButtons(root, { onSaved });
   }).catch((err) => {
     console.warn('portion-ingredients load failed', err);
@@ -84,11 +78,11 @@ async function offerInventoryIssueForPortion(run, entry, {
       previewProductionStockIssue,
       issueStockFromProduction,
       formatProductionIssueConfirm,
-    } = await import('../inventory-db.js?v=709');
-    const { resolvePortionEntry } = await import('../kitchen-db.js?v=709');
+    } = await import('../inventory-db.js?v=710');
+    const { resolvePortionEntry } = await import('../kitchen-db.js?v=710');
     const refs = await resolvePortionEntry(entry);
     // למתכון יש תזרים חומר — החומרים יורדים שם, בסוף התהליך. כאן לא מורידים שוב
-    if (await (await import('../process-stock.js?v=709')).recipeIssuedInFlow(refs.recipeId)) return;
+    if (await (await import('../process-stock.js?v=710')).recipeIssuedInFlow(refs.recipeId)) return;
     const preview = await previewProductionStockIssue({
       portionPresetId: refs.presetId || null,
       recipeId: refs.recipeId || null,
@@ -129,7 +123,7 @@ async function offerInventoryIssueForPortion(run, entry, {
 async function reverseInventoryIssueForPortion(run, entry) {
   if (!entry?.inventoryIssued || !entry.inventoryIssueLines?.length) return;
   try {
-    const { reverseStockIssueLines } = await import('../inventory-db.js?v=709');
+    const { reverseStockIssueLines } = await import('../inventory-db.js?v=710');
     await reverseStockIssueLines(entry.inventoryIssueLines, {
       reasonLabel: `ביטול ניפוק · אצווה ${batchLabelForRun(run)} · ${entry.name || 'מנה'}`,
     });
@@ -155,8 +149,8 @@ async function resyncInventoryIssueForPortion(run, entry, {
     const {
       previewProductionStockIssue,
       issueStockFromProduction,
-    } = await import('../inventory-db.js?v=709');
-    const { resolvePortionEntry } = await import('../kitchen-db.js?v=709');
+    } = await import('../inventory-db.js?v=710');
+    const { resolvePortionEntry } = await import('../kitchen-db.js?v=710');
     const refs = await resolvePortionEntry(entry);
     const preview = await previewProductionStockIssue({
       portionPresetId: refs.presetId || null,
@@ -186,21 +180,24 @@ async function resyncInventoryIssueForPortion(run, entry, {
     showToast(err.message || 'שגיאה בעדכון ניפוק');
   }
 }
-import { todayISO, localDateTimeISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=709';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=709';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=709';
-import { metricsProductionValueBreakdown } from '../calc.js?v=709';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=709';
-import { requestAutoBackupNow } from '../backup-service.js?v=709';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=709';
-import { bindFlowChecklistDragLists } from '../product-drag.js?v=709';
-import { materialMatchesSearch } from '../kitchen-db.js?v=709';
-import { trolleyPanelHTML, bindTrolleyPanel, trolleyProducts } from './trolleys-ui.js?v=709';
-import { liveTrolleys, openTrolleys, productTrolleyKinds, trolleysForStepName, reconcileTrolleyEntries } from '../trolleys.js?v=709';
-import { getCurrentUserRole } from '../auth.js?v=709';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=709';
-import { isProcessFlow, isProcessRun, formatStepParams, daysBetweenISO } from '../process-materials-math.js?v=709';
-import { suggestRunFinishTime } from '../calc.js?v=709';
+import { todayISO, localDateTimeISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=710';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=710';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=710';
+import { metricsProductionValueBreakdown } from '../calc.js?v=710';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=710';
+import { requestAutoBackupNow } from '../backup-service.js?v=710';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=710';
+import {
+  bindSetupList, bindSetupParts, openNewProductFlow, openProductFlowMenu, productFlowCounts, productFlowRow,
+  renderProductFlowEdit, setupListHTML, setupPartHTML,
+} from './flow-setup.js?v=710';
+import { materialMatchesSearch } from '../kitchen-db.js?v=710';
+import { trolleyPanelHTML, bindTrolleyPanel, trolleyProducts } from './trolleys-ui.js?v=710';
+import { liveTrolleys, openTrolleys, productTrolleyKinds, trolleysForStepName, reconcileTrolleyEntries } from '../trolleys.js?v=710';
+import { getCurrentUserRole } from '../auth.js?v=710';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=710';
+import { isProcessFlow, isProcessRun, formatStepParams, daysBetweenISO } from '../process-materials-math.js?v=710';
+import { suggestRunFinishTime, isRecordOnlyStep, shownSteps } from '../calc.js?v=710';
 import {
   bindMaterialModeTabs,
   bindMaterialsWorkspace,
@@ -217,9 +214,9 @@ import {
   bindProductPortionUse,
   autoWeightIfProcessDone,
   offerProcessStockIssue,
-} from './process-materials-ui.js?v=709';
-import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=709';
-import { issueProcessStock } from '../process-stock.js?v=709';
+} from './process-materials-ui.js?v=710';
+import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=710';
+import { issueProcessStock } from '../process-stock.js?v=710';
 
 const FLOW_STEP_PORTIONS_ICON = `<span class="flow-step-portions-icon" aria-hidden="true"><svg class="flow-step-portions-scale" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h14"/><path d="M7 18l1.5-7h7L17 18"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg><span class="flow-step-portions-plus">+</span></span>`;
 
@@ -487,32 +484,6 @@ function bucketFlowsForCatalog(flowsOverview, layout) {
   return { flowsByCategory, flowsByGroup, otherFlows };
 }
 
-function filterFlowsForManageTarget(allFlowsOverview, layout, { isGroupTarget, groupId, categoryId }) {
-  if (isGroupTarget && groupId) {
-    const group = findLayoutGroup(layout, { groupId });
-    const gid = group?.id ?? groupId;
-    return allFlowsOverview.filter((f) => {
-      if (idsEqual(f.categoryGroupId, gid) && !f.categoryId) return true;
-      if (f.targetType === 'group' && idsEqual(f.groupId || f.categoryGroupId, gid)) return true;
-      if (f.targetType === 'category' && f.categoryId) {
-        const cat = findLayoutCategory(layout, { categoryId: f.categoryId, categoryName: f.targetLabel });
-        return cat && idsEqual(cat.groupId, gid);
-      }
-      return false;
-    });
-  }
-  if (categoryId) {
-    const cat = findLayoutCategory(layout, { categoryId });
-    return allFlowsOverview.filter((f) => {
-      if (f.targetType !== 'category') return false;
-      const resolved = findLayoutCategory(layout, { categoryId: f.categoryId, categoryName: f.targetLabel });
-      return idsEqual(f.categoryId, categoryId)
-        || (cat && resolved && idsEqual(resolved.id, cat.id));
-    });
-  }
-  return [];
-}
-
 function renderFlowPickButtonHTML(f, selectedFlowId, options = {}) {
   const {
     pickExtraClass = 'start-flow-pick',
@@ -546,9 +517,9 @@ function renderFlowPickListHTML(flows, selectedFlowId, layout, options = {}) {
   const selectable = requireSteps ? flows.filter((f) => f.stepCount > 0) : flows;
   if (!selectable.length) {
     if (flows.length && requireSteps && flows.every((f) => f.stepCount <= 0)) {
-      return '<p class="form-hint">יש תזרימים אך אין בהם שלבים — הוסף שלבים ב«נהל תזרים»</p>';
+      return '<p class="form-hint">יש תזרימים אך אין בהם שלבים — הוסף שלבים ב«הגדרת תזרימים»</p>';
     }
-    return `<p class="form-hint">${emptyMessage || 'אין תזרימים — הגדר ב«נהל תזרים»'}</p>`;
+    return `<p class="form-hint">${emptyMessage || 'אין תזרימים — הגדר ב«הגדרת תזרימים»'}</p>`;
   }
 
   if (!layout) {
@@ -614,86 +585,6 @@ function renderFlowPickListHTML(flows, selectedFlowId, layout, options = {}) {
   return `<div class="flow-pick-list flow-pick-list--grouped">${blocks.join('')}</div>`;
 }
 
-function renderFlowsOverviewGrouped(flowsOverview, layout, { showHistoryButton = true } = {}) {
-  if (!flowsOverview.length) return '';
-  const { flowsByCategory, flowsByGroup, otherFlows } = bucketFlowsForCatalog(flowsOverview, layout);
-
-  const renderFlowRow = (f) => `
-    <div class="flows-overview-row">
-      <button type="button" class="flows-overview-open"
-        data-flow-id="${f.id}"
-        data-target-type="${f.targetType}"
-        data-group-id="${f.groupId || f.categoryGroupId || ''}"
-        data-category-id="${f.categoryId || ''}">
-        <strong>${escapeHtml(f.name)}</strong>${f.isDefault ? ' ★' : ''}
-        <span class="flows-overview-open-meta"> · ${escapeHtml(f.targetLabel)} · ${f.stepCount} שלבים</span>
-      </button>
-      ${showHistoryButton ? `<button type="button" class="btn btn-secondary btn-sm flows-overview-history" data-flow-id="${f.id}" title="היסטוריה">📋</button>` : ''}
-    </div>`;
-
-  const sections = [];
-  for (const group of layout.groups) {
-    const groupFlows = flowsByGroup.get(group.id) || [];
-    const catSections = group.categories
-      .slice()
-      .sort(compareProductCategories)
-      .map((cat) => {
-        const catFlows = flowsByCategory.get(cat.id) || [];
-        if (!catFlows.length) return '';
-        return `
-          <div class="flows-overview-subsection">
-            <div class="flows-overview-subtitle">${escapeHtml(cat.name)}</div>
-            ${catFlows.map(renderFlowRow).join('')}
-          </div>`;
-      })
-      .filter(Boolean);
-
-    if (!groupFlows.length && !catSections.length) continue;
-    sections.push(`
-      <div class="flows-overview-section">
-        <div class="flows-overview-group-title">${escapeHtml(group.name)}</div>
-        ${groupFlows.length ? `
-          <div class="flows-overview-subsection">
-            <div class="flows-overview-subtitle">תזרימי קבוצה</div>
-            ${groupFlows.map(renderFlowRow).join('')}
-          </div>` : ''}
-        ${catSections.join('')}
-      </div>`);
-  }
-
-  const ungroupedSections = (layout.ungrouped || [])
-    .slice()
-    .sort(compareProductCategories)
-    .map((cat) => {
-      const catFlows = flowsByCategory.get(cat.id) || [];
-      if (!catFlows.length) return '';
-      return `
-          <div class="flows-overview-subsection">
-            <div class="flows-overview-subtitle">${escapeHtml(cat.name)}</div>
-            ${catFlows.map(renderFlowRow).join('')}
-          </div>`;
-    })
-    .filter(Boolean);
-
-  if (ungroupedSections.length) {
-    sections.push(`
-      <div class="flows-overview-section">
-        <div class="flows-overview-group-title">קטגוריות ללא קבוצה</div>
-        ${ungroupedSections.join('')}
-      </div>`);
-  }
-
-  if (otherFlows.length) {
-    sections.push(`
-      <div class="flows-overview-section">
-        <div class="flows-overview-group-title">אחר</div>
-        ${otherFlows.map(renderFlowRow).join('')}
-      </div>`);
-  }
-
-  return sections.join('');
-}
-
 function openFlowHistoryView(container, flowId) {
   container.dataset.processScrollRestore = String(container.scrollTop || 0);
   container.dataset.view = 'flow-history';
@@ -712,13 +603,9 @@ function restoreProcessScrollIfNeeded(container) {
   });
 }
 
-function openFlowInManageView(container, { flowId, targetType, groupId, categoryId }) {
+function openFlowInManageView(container, flowId) {
   container.dataset.view = 'manage';
-  container.dataset.manageTarget = targetType === 'category' ? 'category' : 'group';
-  container.dataset.manageGroup = groupId || '';
-  container.dataset.manageCategory = categoryId || '';
-  container.dataset.manageFlowId = flowId || '';
-  if (groupId) container.dataset.managePortionGroup = groupId;
+  container.dataset.manageFlowId = String(flowId);
   renderProcess(container);
 }
 
@@ -879,8 +766,8 @@ function portionPresetHasRecipe(p) {
 /** כתובת דף האצווה הציבורי (לפי מזהה הענן), או '' אם האצווה עוד לא סונכרנה. */
 async function runPublicUrl(run) {
   const [{ getMetaByLocal }, { batchPublicUrl }] = await Promise.all([
-    import('../sync/id-map.js?v=709'),
-    import('../app-qr.js?v=709'),
+    import('../sync/id-map.js?v=710'),
+    import('../app-qr.js?v=710'),
   ]);
   const meta = await getMetaByLocal('productionRuns', run.id);
   return meta?.syncId ? batchPublicUrl(meta.syncId) : '';
@@ -894,11 +781,11 @@ async function openRunLabelModal(run, listProducts, runEntries) {
     formatMayContainLine, PRODUCT_ALLERGENS, sanitizeProductAllergenIds,
     resolveProductStorageConditionId, productStorageConditionLabel,
   }] = await Promise.all([
-    import('../batch-label.js?v=709'),
-    import('../app-qr.js?v=709'),
-    import('../kitchen-db.js?v=709'),
+    import('../batch-label.js?v=710'),
+    import('../app-qr.js?v=710'),
+    import('../kitchen-db.js?v=710'),
   ]);
-  const { db, getSetting, setSetting, saveRunLabelInfo } = await import('../db.js?v=709');
+  const { db, getSetting, setSetting, saveRunLabelInfo } = await import('../db.js?v=710');
   const sourceIds = [...(run.processUseCopies || []), ...(run.processPulls || [])].map((x) => Number(x.sourceRunId)).filter(Boolean);
   const sourceRuns = new Map((await db.productionRuns.bulkGet([...new Set(sourceIds)])).filter(Boolean).map((r) => [Number(r.id), r]));
   const linked = labelLib.linkedMaterialRuns(run, (id) => sourceRuns.get(Number(id)));
@@ -1059,8 +946,8 @@ async function openRunLabelModal(run, listProducts, runEntries) {
 /** ברקוד QR לאצווה → דף ציבורי לתצוגה בלבד, נפתח בכל מכשיר. */
 async function openRunQrModal(run) {
   const [{ getMetaByLocal }, { createQrDataUrl, batchPublicUrl, copyTextToClipboard }] = await Promise.all([
-    import('../sync/id-map.js?v=709'),
-    import('../app-qr.js?v=709'),
+    import('../sync/id-map.js?v=710'),
+    import('../app-qr.js?v=710'),
   ]);
   const meta = await getMetaByLocal('productionRuns', run.id);
   const code = run.processBatchCode || run.batchNumber || '';
@@ -1096,7 +983,7 @@ async function openRunQrModal(run) {
   });
   document.getElementById('run-qr-open')?.addEventListener('click', () => window.open(url, '_blank', 'noopener'));
   document.getElementById('run-qr-print')?.addEventListener('click', async () => {
-    const { printReportElement } = await import('../report-page-export.js?v=709');
+    const { printReportElement } = await import('../report-page-export.js?v=710');
     printReportElement(document.getElementById('run-qr-label'));
   });
 }
@@ -1272,27 +1159,6 @@ function portionPresetIsLinked(p) {
   return !!(p?.sourceRecipeId || p?.sourceRawMaterialId);
 }
 
-function renderChecklistLibraryHTML(tasks, { categoryLabel = '' } = {}) {
-  if (!tasks.length) return '';
-  const scopeHint = categoryLabel
-    ? `מקטגוריה «${categoryLabel}» — סמן ✓ להוספה`
-    : 'סמן ✓ להוספה לתזרim';
-  return `
-    <details class="flow-checklist-library">
-      <summary class="flow-checklist-library-summary">
-        ספריית משימות <span class="flow-checklist-library-count">(${tasks.length})</span>
-      </summary>
-      <p class="flow-checklist-library-hint">${escapeHtml(scopeHint)}</p>
-      <div class="flow-checklist-library-grid">
-        ${tasks.map((t) => `
-          <label class="flow-checklist-library-pick" title="הוסף לתזרim">
-            <input type="checkbox" class="link-checklist-task-cb" data-task-id="${t.id}">
-            <span class="flow-checklist-library-pick-label">${escapeHtml(t.name)}</span>
-          </label>`).join('')}
-      </div>
-    </details>`;
-}
-
 function stepPortionBatchesHTML(step, stepIndex, { canAdd = false, canEdit = false, presets = [], runId = null } = {}) {
   if (!step.tracksPortions) return '';
   const batches = getStepPortionBatches(step);
@@ -1419,24 +1285,6 @@ function flowStepPortionSummary(step) {
   return ` <span class="flow-step-portion-badge">🍽 ${size} ${unit}/מנה</span>`;
 }
 
-function flowStepPortionConfigHTML(step, idPrefix) {
-  const tracks = !!step?.tracksPortions;
-  return `
-    <label class="group-category-option flow-portion-toggle" style="margin-top:8px">
-      <input type="checkbox" id="${idPrefix}-portions" ${tracks ? 'checked' : ''}>
-      <span>תיעוד מנות בשלב זה</span>
-    </label>
-    <p class="form-hint" style="margin-top:4px">הגדר את רשימת המנות למטה — ביצור בוחרים מנה ומזינים כמה מנות</p>`;
-}
-
-function bindFlowStepPortionConfig(_idPrefix) {
-  /* checkbox only */
-}
-
-function readFlowStepPortionConfig(idPrefix) {
-  return { tracksPortions: !!document.getElementById(`${idPrefix}-portions`)?.checked };
-}
-
 function stepPortionFieldsHTML(step, stepIndex, presets = []) {
   if (!step.tracksPortions) return '';
   if (presets.length) {
@@ -1451,7 +1299,7 @@ function stepPortionFieldsHTML(step, stepIndex, presets = []) {
       <fieldset class="flow-portion-fieldset flow-step-portion-fieldset">
         <legend>מנות בשלב זה (אופציונלי)</legend>
         ${missingDef
-    ? '<p class="form-hint" style="color:var(--warning);margin-bottom:8px">⚠️ הגדר מנות ב«נהל תזרים» → רשימת מנות מוכנות</p>'
+    ? '<p class="form-hint" style="color:var(--warning);margin-bottom:8px">⚠️ מוסיפים מנות ב«הגדרת תזרימים» ← מנות מוכנות</p>'
     : `<p class="form-hint" style="margin-bottom:8px">מנה מוגדרת: <strong>${escapeHtml(sizeLabel)}</strong></p>`}
         <div class="form-group">
           <label for="step-${stepIndex}-portion-count">כמה מנות יצרת (הוספה)</label>
@@ -1765,7 +1613,10 @@ function renderTimelineStep(step, stepIndex, currentIndex, totalSteps, portionPr
   const visual = stepVisualState(stepIndex, currentIndex, totalSteps, step.status, { undoneIsRed });
   const hasNotes = step.notes || step.issues || step.improvements;
   const portionText = stepPortionLabel(step);
-  const prevStep = stepIndex > 0 ? run.steps[stepIndex - 1] : null;
+  // stepIndex הוא המקום האמיתי באצווה; המספר והשלב הקודם — לפי מה שרואים
+  const shown = shownSteps(run.steps);
+  const shownAt = shown.indexOf(step);
+  const prevStep = shownAt > 0 ? shown[shownAt - 1] : null;
   const stepDurMs = stepDurationMs(step, prevStep?.completedAt, run.startedAt);
   const stepDurationLabel = stepDurMs != null ? formatDuration(stepDurMs) : '';
   const stepStartedLabel = step.startedAt ? formatDateTime(step.startedAt) : '';
@@ -1858,7 +1709,7 @@ function renderTimelineStep(step, stepIndex, currentIndex, totalSteps, portionPr
           </button>
           <div class="flow-step-title-block">
             <div class="flow-step-title-row">
-              <span class="flow-step-num">${stepIndex + 1}</span>
+              <span class="flow-step-num">${shownAt + 1}</span>
               <span class="flow-step-name">${escapeHtml(step.stepName)}</span>
             </div>
             ${metaHTML}
@@ -1950,7 +1801,7 @@ function bindRunRows(container, runs) {
       ], async (act) => {
         if (act === 'open') btn.closest('tr').click();
         else if (act === 'finish') await openFinishBatchForRun(run.id, () => renderProcess(container));
-        else if (act === 'report') (await import('./trace-report.js?v=709')).openBatchReport(run.id);
+        else if (act === 'report') (await import('./trace-report.js?v=710')).openBatchReport(run.id);
         else if (act === 'delete') await confirmDeleteRun(container, run);
       });
     });
@@ -2032,18 +1883,23 @@ function flowGroupIdForQuickList(flow, layout) {
   return null;
 }
 
+/** תזרימים עם הקטגוריה הכללית שלהם, לפי סדר הקטלוג */
+function flowsWithGroup(flows, layout) {
+  const groups = layout.groups || [];
+  const orderOf = (key) => (key === 'none' ? groups.length : groups.findIndex((g) => String(g.id) === key));
+  return flows.map((flow) => {
+    const gid = flowGroupIdForQuickList(flow, layout);
+    const group = gid ? groups.find((g) => idsEqual(g.id, gid)) : null;
+    return { flow, key: group ? String(group.id) : 'none', label: group ? group.name : 'אחר' };
+  }).sort((a, b) => orderOf(a.key) - orderOf(b.key) || compareFlowsByCatalog(a.flow, b.flow));
+}
+
 /** התחלת אצווה — שורה לכל תזרים, חיפוש וסינון לפי קטגוריה כללית */
 function renderProductFlowQuickListHTML(flows, layout) {
   if (!flows.length) {
     return '<p class="form-hint">אין תזרימים — מוסיפים ב«הגדרת תזרימים».</p>';
   }
-  const groups = layout.groups || [];
-  const orderOf = (key) => (key === 'none' ? groups.length : groups.findIndex((g) => String(g.id) === key));
-  const rows = flows.map((flow) => {
-    const gid = flowGroupIdForQuickList(flow, layout);
-    const group = gid ? groups.find((g) => idsEqual(g.id, gid)) : null;
-    return { flow, key: group ? String(group.id) : 'none', label: group ? group.name : 'אחר' };
-  }).sort((a, b) => orderOf(a.key) - orderOf(b.key) || compareFlowsByCatalog(a.flow, b.flow));
+  const rows = flowsWithGroup(flows, layout);
   const used = [...new Map(rows.map((r) => [r.key, r.label]))];
   const searchKey = (...parts) => escapeHtml(parts.filter(Boolean).join(' ').toLowerCase());
   return `
@@ -2349,8 +2205,8 @@ function collectRunPortionTypeRows(run) {
 }
 
 function collectRunStepTimingRows(run) {
-  return (run?.steps || []).map((step, i) => {
-    const prev = i > 0 ? run.steps[i - 1] : null;
+  return shownSteps(run?.steps).map((step, i, steps) => {
+    const prev = i > 0 ? steps[i - 1] : null;
     const wallMs = stepDurationMs(step, prev?.completedAt, run.startedAt);
     const timerMs = getStepTimerElapsedMs(step);
     return {
@@ -2424,14 +2280,14 @@ async function openRunPortionsWeightModal(run) {
   let portionSections = '<p class="form-hint">אין מנות מתועדות</p>';
 
   try {
-    const { getRecipe } = await import('../kitchen-db.js?v=709');
-    const { db } = await import('../db.js?v=709');
+    const { getRecipe } = await import('../kitchen-db.js?v=710');
+    const { db } = await import('../db.js?v=710');
     const blocks = [];
 
     for (const row of rows) {
       if (!row.count) continue;
 
-      const { resolvePortionEntry } = await import('../kitchen-db.js?v=709');
+      const { resolvePortionEntry } = await import('../kitchen-db.js?v=710');
       const recipeId = (await resolvePortionEntry(row)).recipeId;
 
       let ingredientsHtml = '';
@@ -3146,7 +3002,7 @@ async function renderRunView(container, runId, ctx) {
   let kitchenMaterials = [];
   let kitchenSuppliers = [];
   try {
-    const kitchen = await import('../kitchen-db.js?v=709');
+    const kitchen = await import('../kitchen-db.js?v=710');
     [kitchenMaterials, kitchenSuppliers] = await Promise.all([
       kitchen.getRawMaterials(),
       kitchen.getSuppliers(),
@@ -3238,10 +3094,11 @@ async function renderRunView(container, runId, ctx) {
 
   /** מסך אצווה אחד — מספרים, כפתורי רישום, ושורה סגורה לכל נושא. מוצר וחומר באותה מסגרת */
   function runStationHTML() {
-    const done = run.steps.filter((x) => x.status === 'completed').length;
-    const total = run.steps.length;
+    const workSteps = shownSteps(run.steps);
+    const done = workSteps.filter((x) => x.status === 'completed').length;
+    const total = workSteps.length;
     const nextIndex = run.steps.findIndex((x) => x.status === 'active');
-    const current = run.steps[nextIndex >= 0 ? nextIndex : run.steps.findIndex((x) => x.status !== 'completed')];
+    const current = run.steps[nextIndex] || workSteps.find((x) => x.status !== 'completed');
     const active = run.status === 'active';
     const canRecord = active || run.status === 'completed';
     // השלב האחרון נסגר ב«סיימתי את האצווה», ששואל מתי היא הסתיימה
@@ -3296,7 +3153,7 @@ async function renderRunView(container, runId, ctx) {
         ${total ? section('steps', 'שלבים', current ? `${done}/${total} · ${escapeHtml(current.stepName)}` : `✓ ${done}/${total}`, `
           ${editAllMode ? '<p class="form-hint">מצב עריכה — אפשר לתקן את כל השלבים שכבר הגעתם אליהם</p>' : ''}
           <div class="flow-timeline${editAllMode ? ' flow-timeline--edit-all' : ''}">
-            ${run.steps.map((step, i) => renderTimelineStep(step, i, currentIndex, total, portionPresets, run.status, editAllMode, run, productionCtx, productionStepIdx)).join('')}
+            ${run.steps.map((step, i) => (workSteps.includes(step) ? renderTimelineStep(step, i, currentIndex, total, portionPresets, run.status, editAllMode, run, productionCtx, productionStepIdx) : '')).join('')}
           </div>
           ${editAllMode ? '<button type="button" class="btn btn-primary" id="save-all-steps" style="width:100%">שמור את כל השינויים</button>' : ''}`, {
     open: editAllMode,
@@ -3371,6 +3228,7 @@ async function renderRunView(container, runId, ctx) {
     const reachableIndexes = run.steps
       .map((step, i) => ({ step, i }))
       .filter(({ step, i }) => {
+        if (isRecordOnlyStep(step)) return false;
         const visual = stepVisualState(i, currentIndex, run.steps.length, step.status, { undoneIsRed: isProcessRun(run) });
         return visual === 'active' || visual === 'done';
       })
@@ -3414,7 +3272,7 @@ async function renderRunView(container, runId, ctx) {
       ['sync', '🔄 רענון מהגדרות התזרים'],
       ['delete', '🗑 מחיקת האצווה', true],
     ], async (act) => {
-      if (act === 'report') (await import('./trace-report.js?v=709')).openBatchReport(run.id);
+      if (act === 'report') (await import('./trace-report.js?v=710')).openBatchReport(run.id);
       else if (act === 'qr') await openRunQrModal(run);
       else if (act === 'details') openRunDetailsModal(container, run, ctx);
       else if (act === 'steps') toggleEditAll();
@@ -3473,7 +3331,7 @@ async function renderRunView(container, runId, ctx) {
   document.getElementById('back-to-list')?.addEventListener('click', async () => {
     container.dataset.view = 'list';
     delete container.dataset.runId;
-    const { navigate } = await import('../app.js?v=709');
+    const { navigate } = await import('../app.js?v=710');
     navigate(isProcessRun(run) ? 'materials' : 'process');
   });
 
@@ -4218,750 +4076,33 @@ function openRunDetailsModal(container, run, ctx, { focusTime = false } = {}) {
 }
 
 
-async function renderManageView(container, ctx) {
-  const manageTarget = container.dataset.manageTarget || 'group';
-  const groupId = container.dataset.manageGroup || '';
-  const categoryId = container.dataset.manageCategory || '';
-  const { layout, groups } = ctx;
-
-  const groupCategories = groupId
-    ? layout.allCategories.filter((c) => idsEqual(c.groupId, groupId))
-    : layout.allCategories;
-
-  const isGroupTarget = manageTarget === 'group';
-  const activeGroupId = isGroupTarget ? groupId : '';
-  const activeCategoryId = !isGroupTarget ? categoryId : '';
-  const targetReady = isGroupTarget ? !!activeGroupId : !!activeCategoryId;
-
-  const allFlows = await getAllFlowsOverview();
-  const targetFlowsOverview = targetReady
-    ? filterFlowsForManageTarget(allFlows, layout, {
-      isGroupTarget,
-      groupId,
-      categoryId: activeCategoryId,
-    })
-    : [];
-
-  let activeFlowId = container.dataset.manageFlowId || '';
-  if (targetReady && targetFlowsOverview.length) {
-    const flowExists = targetFlowsOverview.some((f) => String(f.id) === String(activeFlowId));
-    if (!flowExists) {
-      const defaultFlow = targetFlowsOverview.find((f) => f.isDefault) || targetFlowsOverview[0];
-      activeFlowId = String(defaultFlow.id);
-      container.dataset.manageFlowId = activeFlowId;
-    }
-  } else if (targetReady) {
-    activeFlowId = '';
-    container.dataset.manageFlowId = '';
-  } else {
-    activeFlowId = '';
-    container.dataset.manageFlowId = '';
-  }
-
-  const activeFlow = targetFlowsOverview.find((f) => String(f.id) === String(activeFlowId)) || null;
-  const portionManageGroupId = container.dataset.managePortionGroup || '';
-  const portionGroupName = portionManageGroupId
-    ? (groups.find((g) => String(g.id) === String(portionManageGroupId))?.name || '')
-    : '';
-  if (activeFlow) {
-    await ensureFlowProductionStep(activeFlow.id);
-  }
-  // ניקוי חד-פעמי לסשן: כפילויות צ׳קליסט שנצברו מסנכרון ישן
-  if (!container.dataset.checklistRepairDone) {
-    try {
-      const repaired = await repairLocalChecklistDuplicates();
-      container.dataset.checklistRepairDone = '1';
-      if (repaired.removedTasks || repaired.removedLinks) {
-        showToast(`נוקו כפילויות בצ׳קליסט (${(repaired.removedTasks || 0) + (repaired.removedLinks || 0)})`);
-      }
-    } catch (err) {
-      console.warn('checklist repair failed', err);
-      container.dataset.checklistRepairDone = '1';
-    }
-  }
-  const [steps, flowPreps, flowCleaningTasks, availableChecklistTasks, portionPresets, linkedProducts, candidateProducts] = await Promise.all([
-    activeFlow ? getFlowStepsForFlow(activeFlow.id) : Promise.resolve([]),
-    activeFlow ? getFlowPreparations(activeFlow.id, { pruneDuplicates: true }) : Promise.resolve([]),
-    activeFlow ? getFlowCleaningTasks(activeFlow.id) : Promise.resolve([]),
-    activeFlow ? getAvailableChecklistTasksForFlow(activeFlow.id) : Promise.resolve([]),
-    portionManageGroupId ? getGroupPortionPresets(portionManageGroupId) : Promise.resolve([]),
-    activeFlow ? getLinkedProductsForFlow(activeFlow.id) : Promise.resolve([]),
-    activeFlow ? getCandidateProductsForFlow(activeFlow.id) : Promise.resolve([]),
-  ]);
-
-  const linkedProductIds = new Set(linkedProducts.map((row) => row.product.id));
-  const flowProductsHTML = activeFlow && candidateProducts.length
-    ? `<div class="flow-prep-manage-card flow-linked-products-card">
-          <div class="card-title" style="margin-bottom:6px">📦 מוצרים משויכים · ${escapeHtml(activeFlow.name)}</div>
-          <p class="form-hint" style="margin-bottom:10px">מוצרים שיופיעו בתזרים זה ובתיעוד ייצור — גם מקטגוריות אחרות</p>
-          <div class="product-flow-links-list flow-product-links-list">
-            ${candidateProducts.map((p) => `
-              <label class="product-flow-link-item">
-                <input type="checkbox" class="flow-product-link-cb" value="${p.id}" ${linkedProductIds.has(p.id) ? 'checked' : ''}>
-                <span class="product-flow-link-name">${escapeHtml(p.name)}</span>
-              </label>`).join('')}
-          </div>
-          <button type="button" class="btn btn-primary btn-sm" id="save-flow-product-links" style="margin-top:10px">שמור שיוך מוצרים</button>
-        </div>`
-    : '';
-
-  const managePickOptions = {
-    pickExtraClass: '',
-    showTargetMeta: true,
-    requireSteps: false,
+/** פעולות ⋯ של תזרים מוצר — מהרשימה וממסך העריכה */
+function productFlowDeps(container, ctx) {
+  return {
+    rerender: () => renderProcess(container),
+    openHistory: (flow) => {
+      container.dataset.flowHistoryBack = container.dataset.view || 'list';
+      openFlowHistoryView(container, flow.id);
+    },
+    openDuplicate: (flow) => openDuplicateFlowModal(container, ctx, flow, flow.stepCount),
   };
-  const targetFlowListHTML = targetFlowsOverview.length
-    ? renderFlowPickListHTML(targetFlowsOverview, activeFlowId, layout, {
-      ...managePickOptions,
-      scopeGroupId: isGroupTarget ? groupId : null,
-      restrictCategoryId: !isGroupTarget ? categoryId : null,
-      emptyMessage: 'אין תזרימים — צור תזרים חדש',
-    })
-    : '<p class="form-hint">אין תזרימים — לחץ «+ תזרים חדש»</p>';
-  const allFlowsListHTML = allFlows.length
-    ? renderFlowPickListHTML(allFlows, activeFlowId, layout, managePickOptions)
-    : '';
-
-  container.innerHTML = `
-    <div class="card">
-      <button type="button" class="btn btn-secondary btn-sm" id="back-from-manage">← חזרה</button>
-      <h2 style="font-size:1rem;margin:12px 0 8px">הגדרת תזרימי יצור</h2>
-      <p class="form-hint" style="margin-bottom:12px">צור כמה תזרימים עם שמות שונים לאותה קטגוריה — לדוגמה: עוגות גדולות, עוגות אישיות.</p>
-
-      <div class="form-group">
-        <label>סוג תזרים</label>
-        <div class="flow-scope-tabs">
-          <button type="button" class="flow-scope-tab manage-target-tab${isGroupTarget ? ' active' : ''}" data-target="group">קטגוריה כללית</button>
-          <button type="button" class="flow-scope-tab manage-target-tab${!isGroupTarget ? ' active' : ''}" data-target="category">קטגוריה בודדת</button>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label for="manage-group">קטגוריה כללית</label>
-        <select id="manage-group">
-          <option value="">בחר קטגוריה כללית...</option>
-          ${groups.map((g) => `<option value="${g.id}" ${String(g.id) === String(groupId) ? 'selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}
-        </select>
-      </div>
-
-      ${!isGroupTarget ? `
-        <div class="form-group">
-          <label for="manage-category">קטגוריה</label>
-          <select id="manage-category" ${!groupId ? 'disabled' : ''}>
-            <option value="">${groupId ? 'בחר קטגוריה...' : 'קודם בחר קטגוריה כללית'}</option>
-            ${groupCategories.map((c) => `<option value="${c.id}" ${String(c.id) === String(categoryId) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
-          </select>
-        </div>` : ''}
-
-      ${targetReady ? `
-        <div class="form-group manage-target-flows">
-          <label>תזרימים${isGroupTarget && groupId ? ` · ${escapeHtml(groups.find((g) => String(g.id) === String(groupId))?.name || '')}` : ''}</label>
-          <p class="form-hint" style="margin-bottom:8px">לפי קטגוריות — לחץ על תזרים לעריכה</p>
-          <div class="filter-row" style="margin-bottom:10px">
-            ${canManageFlows(getCurrentUserRole()) ? '<button type="button" class="btn btn-primary btn-sm" id="new-flow-btn">+ תזרים חדש</button>' : ''}
-          </div>
-          ${targetFlowListHTML}
-          ${activeFlow ? `
-            <div class="filter-row" style="margin-top:12px;margin-bottom:12px">
-              ${canManageFlows(getCurrentUserRole()) ? '<button type="button" class="btn btn-secondary btn-sm" id="rename-flow-btn">✏️ שנה שם</button>' : ''}
-              <button type="button" class="btn btn-secondary btn-sm" id="flow-history-btn">📋 היסטוריה</button>
-              ${canManageFlows(getCurrentUserRole()) ? '<button type="button" class="btn btn-secondary btn-sm" id="duplicate-flow-btn">📋 שכפל</button>' : ''}
-              ${canManageFlows(getCurrentUserRole()) && !activeFlow.isDefault ? `<button type="button" class="btn btn-secondary btn-sm" id="set-default-flow-btn">★ ברירת מחדל</button>` : ''}
-              ${canManageFlows(getCurrentUserRole()) && targetFlowsOverview.length > 1 ? `<button type="button" class="btn btn-secondary btn-sm flow-move-btn" data-dir="-1" title="הזז את התזרים למעלה ברשימה">⬆ למעלה</button><button type="button" class="btn btn-secondary btn-sm flow-move-btn" data-dir="1" title="הזז את התזרים למטה ברשימה">⬇ למטה</button>` : ''}
-              ${canManageFlows(getCurrentUserRole()) && targetFlowsOverview.length > 1 ? `<button type="button" class="btn btn-danger btn-sm" id="delete-flow-btn">🗑 מחק</button>` : ''}
-            </div>` : ''}
-        </div>
-
-        ${activeFlow ? `
-        ${flowProductsHTML}
-        <div class="flow-prep-manage-card">
-          <div class="card-title" style="margin-bottom:6px">✅ צ׳קליסט משימות · ${escapeHtml(activeFlow.name)}</div>
-          <p class="form-hint" style="margin-bottom:10px">רשימה ייחודית לתזרim זה — גרור ⠿ לשינוי סדר · מחיקה מסירה מהתזרim בלבד</p>
-          ${flowPreps.length ? `
-            <ul class="product-prep-list flow-prep-manage-list flow-checklist-sortable" data-checklist-kind="prep">
-              ${flowPreps.map((p, i) => `
-                <li class="product-prep-item flow-checklist-item" data-prep-id="${p.id}">
-                  <span class="flow-checklist-drag-handle product-drag-handle" role="button" tabindex="0" aria-label="גרור לשינוי סדר">⠿</span>
-                  <span class="flow-prep-manage-num flow-checklist-order-num">${i + 1}.</span>
-                  <span style="flex:1">${escapeHtml(p.name)}</span>
-                  <button type="button" class="btn btn-danger btn-sm delete-flow-prep" data-id="${p.id}" title="הסר מהתזרim">🗑</button>
-                </li>`).join('')}
-            </ul>` : '<p class="form-hint" style="margin-bottom:8px">אין משימות בתזרim — הוסף חדשה או שייך מהספרייה</p>'}
-          <div class="filter-row" style="margin-top:10px">
-            <input type="text" id="new-flow-prep-name" placeholder="משימה חדשה (למשל: הכנת בצק)">
-            <button type="button" class="btn btn-secondary btn-sm" id="add-flow-prep-btn">+ הוסף</button>
-          </div>
-          ${renderChecklistLibraryHTML(availableChecklistTasks, {
-    categoryLabel: activeFlow.categoryId ? activeFlow.targetLabel : '',
-  })}
-          <button type="button" class="btn btn-secondary btn-sm" id="import-flow-prep-btn" style="width:100%;margin-top:8px">ייבא מסוגי הכנה בקטגוריה</button>
-        </div>
-
-        <div class="flow-prep-manage-card flow-clean-manage-card">
-          <div class="card-title" style="margin-bottom:6px">🧹 צ׳קליסט ניקיון</div>
-          <p class="form-hint" style="margin-bottom:10px">רשימה קבועה לתזרים «${escapeHtml(activeFlow.name)}» — גרור ⠿ לשינוי סדר</p>
-          ${flowCleaningTasks.length ? `
-            <ul class="product-prep-list flow-prep-manage-list flow-checklist-sortable" data-checklist-kind="clean">
-              ${flowCleaningTasks.map((t, i) => `
-                <li class="product-prep-item flow-checklist-item" data-clean-id="${t.id}">
-                  <span class="flow-checklist-drag-handle product-drag-handle" role="button" tabindex="0" aria-label="גרור לשינוי סדר">⠿</span>
-                  <span class="flow-prep-manage-num flow-checklist-order-num">${i + 1}.</span>
-                  <span style="flex:1">${escapeHtml(t.name)}</span>
-                  <button type="button" class="btn btn-danger btn-sm delete-flow-clean" data-id="${t.id}">🗑</button>
-                </li>`).join('')}
-            </ul>` : '<p class="form-hint" style="margin-bottom:8px">אין משימות ניקיון — הוסף למטה</p>'}
-          <div class="filter-row" style="margin-top:10px">
-            <input type="text" id="new-flow-clean-name" placeholder="למשל: ניקוי משטחים, רצפה...">
-            <button type="button" class="btn btn-secondary btn-sm" id="add-flow-clean-btn">+ הוסף</button>
-          </div>
-        </div>
-
-        <div class="flow-new-step-card">
-          <p class="form-hint" style="margin-bottom:8px">כל תזרים כולל שלב <strong>תיעוד ייצור</strong> אוטומטי בסוף — שם מתועדים המוצרים</p>
-          <div class="form-group" style="margin-bottom:8px">
-            <label for="new-step-name">שלב חדש</label>
-            <input type="text" id="new-step-name" placeholder="שם השלב">
-          </div>
-          ${flowStepPortionConfigHTML(null, 'new-step')}
-          <button class="btn btn-primary btn-sm" id="add-step" style="width:100%;margin-top:8px">+ הוסף שלב</button>
-        </div>
-        ${steps.length === 0
-          ? '<p class="form-hint">אין שלבים — הוסף שלב למעלה</p>'
-          : `<p class="product-drag-hint">גרור ⠿ לשינוי סדר</p>
-             <div class="flow-step-manage-list" data-flow-id="${activeFlow.id}">
-               ${steps.map((s, i) => `
-                 <div class="list-item flow-step-manage-item${s.tracksProduction ? ' flow-step-manage-item--production' : ''}" data-step-id="${s.id}">
-                   <div class="product-order-col">
-                     <span class="product-order-num">${i + 1}</span>
-                     <span class="product-drag-handle flow-step-drag-handle" role="button" tabindex="0">⠿</span>
-                   </div>
-                   <div class="list-item-info">
-                     <div class="list-item-name">${escapeHtml(s.name)}${s.tracksProduction ? ' <span class="flow-step-production-badge">📦 ייצור · חובה</span>' : ''}${s.tracksPortions ? ' <span class="flow-step-portion-badge">🍽 מנות</span>' : ''}</div>
-                   </div>
-                   <div class="list-item-actions">
-                     <button class="btn btn-secondary btn-sm edit-step" data-id="${s.id}" data-name="${escapeHtml(s.name)}" data-tracks-portions="${s.tracksPortions ? '1' : ''}" data-tracks-production="${s.tracksProduction ? '1' : ''}" data-portion-unit="${s.portionUnit || 'units'}" data-portion-size="${s.portionSize ?? ''}">✏️</button>
-                     ${s.tracksProduction ? '' : `<button class="btn btn-danger btn-sm delete-step" data-id="${s.id}">🗑</button>`}
-                   </div>
-                 </div>`).join('')}
-             </div>`}
-        ` : `
-          <p class="form-hint" style="margin-bottom:12px">צור תזרים ראשון כדי להגדיר שלבים</p>
-          <button type="button" class="btn btn-primary" id="create-first-flow" style="width:100%">+ צור תזרים ראשון</button>
-        `}
-      ` : `<p class="form-hint">${isGroupTarget ? 'בחר קטגוריה כללית להגדרת תזרימים' : 'בחר קבוצה וקטגוריה'}</p>`}
-
-      ${allFlows.length ? `
-      <div class="manage-flows-overview manage-flows-overview--bottom">
-        <div class="card-title">כל התזרימים (${allFlows.length})</div>
-        <p class="form-hint" style="margin-bottom:8px">לפי קטגוריות מוצרים — לחץ על תזרים כדי לערוך</p>
-        ${allFlowsListHTML}
-      </div>` : ''}
-
-      <div class="flow-portion-presets-card manage-portions-section">
-        <div class="card-title" style="margin-bottom:8px">🍽 מנות מוכנות</div>
-        <p class="form-hint" style="margin-bottom:12px">בחר קטגוריה כללית — הרשימה משותפת לכל התזרימים באותה קבוצה</p>
-        <div class="form-group">
-          <label for="portion-manage-group">קטגוריה כללית</label>
-          <select id="portion-manage-group">
-            <option value="">בחר קטגוריה כללית...</option>
-            ${groups.map((g) => `<option value="${g.id}" ${String(g.id) === String(portionManageGroupId) ? 'selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}
-          </select>
-        </div>
-        ${portionManageGroupId ? `
-          ${portionGroupName ? `<p class="form-hint" style="margin-bottom:12px">מנות עבור: <strong>${escapeHtml(portionGroupName)}</strong> · <span class="flow-preset-recipe-hint">★ ממתכון / חומר גלם</span></p>` : ''}
-          ${portionPresets.length ? `
-            <ul class="flow-preset-list">
-              ${portionPresets.map((p) => `
-                <li class="flow-preset-item list-item${portionPresetIsLinked(p) ? ' flow-preset-item--recipe' : ''}">
-                  <div class="list-item-info">
-                    <div class="list-item-name">${portionPresetIsLinked(p) ? `<span class="flow-preset-recipe-star" title="${p.sourceRawMaterialId ? 'מחומר גלם' : 'ממתכון מקושר'}">★</span> ` : ''}${escapeHtml(p.name)}</div>
-                    <div class="list-item-meta">${p.weight} ק"ג${p.extra ? ` · ${escapeHtml(p.extra)}` : ''}${p.sourceRecipeId ? ' · עריכה במתכונים' : ''}${p.sourceRawMaterialId ? ' · עריכה בספקים' : ''}</div>
-                  </div>
-                  ${p.sourceRecipeId ? `
-                  <div class="list-item-actions">
-                    <button type="button" class="btn btn-secondary btn-sm portion-ingredients-btn"
-                      data-id="${p.id}" title="רשימת חומרי גלם ומספר מנה">📋 רשימה</button>
-                  </div>` : p.sourceRawMaterialId ? `
-                  <div class="list-item-actions"></div>` : `
-                  <div class="list-item-actions">
-                    <button type="button" class="btn btn-secondary btn-sm edit-preset"
-                      data-id="${p.id}" data-name="${escapeHtml(p.name)}"
-                      data-weight="${p.weight}" data-extra="${escapeHtml(p.extra || '')}">✏️</button>
-                    <button type="button" class="btn btn-danger btn-sm delete-preset" data-id="${p.id}">🗑</button>
-                  </div>`}
-                </li>`).join('')}
-            </ul>` : '<p class="form-hint">אין מנות — הוסף מנה למטה או שייך מתכון/חומר גלם למוצר</p>'}
-          <div class="flow-new-preset-form" style="margin-top:12px">
-            <div class="form-group">
-              <label for="new-preset-name">שם מנה</label>
-              <input type="text" id="new-preset-name" placeholder="לדוגמה: פרוס עוגה">
-            </div>
-            <div class="form-group">
-              <label for="new-preset-weight">משקל (ק"ג)</label>
-              <input type="number" id="new-preset-weight" min="0.001" step="0.001" inputmode="decimal" placeholder="0.12">
-            </div>
-            <div class="form-group">
-              <label for="new-preset-extra">תוספת למנה</label>
-              <input type="text" id="new-preset-extra" placeholder="לדוגמה: קרם, פירות">
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" id="add-preset-btn" style="width:100%">+ הוסף מנה לרשימה</button>
-          </div>
-        ` : '<p class="form-hint">בחר קטגוריה כללית כדי לראות ולערוך מנות</p>'}
-      </div>
-    </div>`;
-
-  document.getElementById('back-from-manage')?.addEventListener('click', () => {
-    container.dataset.view = 'list';
-    renderProcess(container);
-  });
-
-  container.querySelectorAll('.manage-target-tab').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      container.dataset.manageTarget = btn.dataset.target;
-      container.dataset.manageCategory = '';
-      container.dataset.manageFlowId = '';
-      renderProcess(container);
-    });
-  });
-
-  document.getElementById('manage-group')?.addEventListener('change', (e) => {
-    container.dataset.manageGroup = e.target.value;
-    container.dataset.manageCategory = '';
-    container.dataset.manageFlowId = '';
-    renderProcess(container);
-  });
-
-  document.getElementById('manage-category')?.addEventListener('change', (e) => {
-    container.dataset.manageCategory = e.target.value;
-    container.dataset.manageFlowId = '';
-    renderProcess(container);
-  });
-
-  document.getElementById('portion-manage-group')?.addEventListener('change', (e) => {
-    container.dataset.managePortionGroup = e.target.value;
-    renderProcess(container);
-  });
-
-  container.querySelectorAll('.manage-flow-pick').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      openFlowInManageView(container, {
-        flowId: btn.dataset.flowId,
-        targetType: btn.dataset.targetType,
-        groupId: btn.dataset.groupId,
-        categoryId: btn.dataset.categoryId,
-      });
-    });
-  });
-
-  document.getElementById('save-flow-product-links')?.addEventListener('click', async () => {
-    if (!activeFlow) return;
-    const productIds = [...container.querySelectorAll('.flow-product-link-cb:checked')].map((cb) => Number(cb.value));
-    try {
-      await setFlowProductLinks(activeFlow.id, productIds);
-      requestAutoBackupNow().catch(() => {});
-      showToast('שיוך מוצרים נשמר ✓');
-      renderProcess(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  document.getElementById('add-flow-prep-btn')?.addEventListener('click', async () => {
-    const name = document.getElementById('new-flow-prep-name')?.value?.trim();
-    if (!name) return showToast('הזן שם משימה');
-    if (!activeFlow) return;
-    try {
-      await addFlowPreparation(activeFlow.id, name);
-      requestAutoBackupNow().catch(() => {});
-      showToast('משימה נוספה ✓');
-      renderProcess(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  document.getElementById('add-flow-clean-btn')?.addEventListener('click', async () => {
-    const name = document.getElementById('new-flow-clean-name')?.value?.trim();
-    if (!name) return showToast('הזן משימת ניקיון');
-    if (!activeFlow) return;
-    try {
-      await addFlowCleaningTask(activeFlow.id, name);
-      requestAutoBackupNow().catch(() => {});
-      showToast('משימת ניקיון נוספה ✓');
-      renderProcess(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  document.getElementById('new-flow-clean-name')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      document.getElementById('add-flow-clean-btn')?.click();
-    }
-  });
-
-  container.querySelectorAll('.delete-flow-clean').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('למחוק משימת ניקיון זו מהתזרים?')) return;
-      try {
-        await deleteFlowCleaningTask(Number(btn.dataset.id));
-        requestAutoBackupNow().catch(() => {});
-        showToast('נמחק');
-        renderProcess(container);
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
-
-  document.getElementById('new-flow-prep-name')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      document.getElementById('add-flow-prep-btn')?.click();
-    }
-  });
-
-  document.getElementById('import-flow-prep-btn')?.addEventListener('click', async () => {
-    if (!activeFlow) return;
-    try {
-      const added = await importFlowPreparationsFromActivityPresets(activeFlow.id);
-      requestAutoBackupNow().catch(() => {});
-      showToast(added ? `${added} הכנות יובאו ✓` : 'אין הכנות חדשות לייבוא');
-      renderProcess(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  container.querySelectorAll('.delete-flow-prep').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('להסיר משימה זו מהתזרim? (תישאר בספרייה לתזרimים אחרים)')) return;
-      try {
-        await deleteFlowPreparation(Number(btn.dataset.id));
-        requestAutoBackupNow().catch(() => {});
-        showToast('הוסר מהתזרim');
-        renderProcess(container);
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
-
-  container.querySelectorAll('.link-checklist-task-cb').forEach((cb) => {
-    cb.addEventListener('change', async () => {
-      if (!cb.checked || !activeFlow) return;
-      const taskId = Number(cb.dataset.taskId);
-      cb.disabled = true;
-      try {
-        await linkChecklistTaskToFlow(activeFlow.id, taskId);
-        requestAutoBackupNow().catch(() => {});
-        showToast('משימה נוספה ✓');
-        renderProcess(container);
-      } catch (err) {
-        cb.checked = false;
-        cb.disabled = false;
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
-
-  if (activeFlow) {
-    bindFlowChecklistDragLists(container, {
-      onPrepOrderSave: async (ids) => {
-        await setFlowPreparationOrder(activeFlow.id, ids);
-        requestAutoBackupNow().catch(() => {});
-      },
-      onCleanOrderSave: async (ids) => {
-        await setFlowCleaningTaskOrder(activeFlow.id, ids);
-        requestAutoBackupNow().catch(() => {});
-      },
-    });
-  }
-
-  document.getElementById('new-flow-btn')?.addEventListener('click', () => {
-    if (!canManageFlows(getCurrentUserRole())) return showToast(PERMISSION_DENIED_MESSAGE);
-    openModal({
-      title: 'תזרים חדש',
-      bodyHTML: `
-        <div class="form-group"><label>שם התזרים</label><input type="text" id="new-flow-name" placeholder="לדוגמה: עוגות אישיות"></div>
-        <label class="group-category-option"><input type="checkbox" id="new-flow-defaults" checked> הוסף שלבים ברירת מחדל</label>`,
-      footerHTML: `<button class="btn btn-secondary modal-cancel">ביטול</button><button class="btn btn-primary" id="save-new-flow">צור</button>`,
-    });
-    document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
-    document.getElementById('save-new-flow')?.addEventListener('click', async () => {
-      const name = document.getElementById('new-flow-name').value.trim();
-      if (!name) return showToast('הזן שם תזרים');
-      const withDefaults = document.getElementById('new-flow-defaults').checked;
-      try {
-        const flowId = await createFlow({
-          categoryId: activeCategoryId || null,
-          categoryGroupId: activeGroupId || null,
-          name,
-          withDefaults,
-        });
-        closeModal();
-        container.dataset.manageFlowId = String(flowId);
-        showToast('תזרים נוצר ✓');
-        renderProcess(container);
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
-
-  document.getElementById('create-first-flow')?.addEventListener('click', () => {
-    document.getElementById('new-flow-btn')?.click();
-  });
-
-  document.getElementById('rename-flow-btn')?.addEventListener('click', () => {
-    if (!canManageFlows(getCurrentUserRole())) return showToast(PERMISSION_DENIED_MESSAGE);
-    if (!activeFlow) return;
-    openModal({
-      title: 'שינוי שם תזרים',
-      bodyHTML: `<div class="form-group"><label>שם</label><input type="text" id="rename-flow-name" value="${escapeHtml(activeFlow.name)}"></div>`,
-      footerHTML: `<button class="btn btn-secondary modal-cancel">ביטול</button><button class="btn btn-primary" id="save-rename-flow">שמור</button>`,
-    });
-    document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
-    document.getElementById('save-rename-flow')?.addEventListener('click', async () => {
-      try {
-        await updateFlow(activeFlow.id, { name: document.getElementById('rename-flow-name').value });
-        closeModal();
-        showToast('עודכן ✓');
-        renderProcess(container);
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
-
-  document.querySelectorAll('.flow-move-btn').forEach((btn) => btn.addEventListener('click', async () => {
-    if (!activeFlow) return;
-    try {
-      const moved = await moveFlowOrder(activeFlow.id, Number(btn.dataset.dir));
-      if (!moved) { showToast(Number(btn.dataset.dir) < 0 ? 'כבר ראשון' : 'כבר אחרון'); return; }
-      showToast('הסדר עודכן ✓');
-      renderProcess(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  }));
-
-  document.getElementById('flow-history-btn')?.addEventListener('click', () => {
-    if (!activeFlow) return;
-    container.dataset.flowHistoryBack = 'manage';
-    openFlowHistoryView(container, activeFlow.id);
-  });
-
-  document.getElementById('duplicate-flow-btn')?.addEventListener('click', () => {
-    if (!canManageFlows(getCurrentUserRole())) return showToast(PERMISSION_DENIED_MESSAGE);
-    if (!activeFlow) return;
-    openDuplicateFlowModal(container, ctx, activeFlow, steps.length);
-  });
-
-  document.getElementById('set-default-flow-btn')?.addEventListener('click', async () => {
-    if (!canManageFlows(getCurrentUserRole())) return showToast(PERMISSION_DENIED_MESSAGE);
-    if (!activeFlow) return;
-    try {
-      await updateFlow(activeFlow.id, { isDefault: true });
-      showToast('הוגדר כברירת מחדל ✓');
-      renderProcess(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  document.getElementById('delete-flow-btn')?.addEventListener('click', async () => {
-    if (!canManageFlows(getCurrentUserRole())) return showToast(PERMISSION_DENIED_MESSAGE);
-    if (!activeFlow || !confirm(`למחוק את התזרים «${activeFlow.name}»?`)) return;
-    try {
-      await deleteFlow(activeFlow.id);
-      container.dataset.manageFlowId = '';
-      showToast('נמחק');
-      renderProcess(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  document.getElementById('add-step')?.addEventListener('click', async () => {
-    const name = document.getElementById('new-step-name').value.trim();
-    if (!name) return showToast('הזן שם שלב');
-    if (!activeFlow) return showToast('בחר תזרים');
-    try {
-      await addFlowStepToFlow(activeFlow.id, name, readFlowStepPortionConfig('new-step'));
-      showToast('נוסף ✓');
-      renderProcess(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  bindFlowStepPortionConfig('new-step');
-
-  document.getElementById('add-preset-btn')?.addEventListener('click', async () => {
-    if (!portionManageGroupId) return showToast('בחר קטגוריה כללית');
-    try {
-      await addGroupPortionPreset(portionManageGroupId, {
-        name: document.getElementById('new-preset-name')?.value,
-        weight: document.getElementById('new-preset-weight')?.value,
-        extra: document.getElementById('new-preset-extra')?.value,
-      });
-      showToast('מנה נוספה ✓');
-      renderProcess(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  container.querySelectorAll('.edit-preset').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      openModal({
-        title: 'עריכת מנה',
-        bodyHTML: `
-          <div class="form-group"><label>שם מנה</label><input type="text" id="edit-preset-name" value="${btn.dataset.name}"></div>
-          <div class="form-group"><label>משקל (ק"ג)</label><input type="number" id="edit-preset-weight" min="0.001" step="0.001" value="${btn.dataset.weight}"></div>
-          <div class="form-group"><label>תוספת למנה</label><input type="text" id="edit-preset-extra" value="${btn.dataset.extra || ''}"></div>`,
-        footerHTML: `<button class="btn btn-secondary modal-cancel">ביטול</button><button class="btn btn-primary" id="save-preset">שמור</button>`,
-      });
-      document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
-      document.getElementById('save-preset')?.addEventListener('click', async () => {
-        try {
-          await updateGroupPortionPreset(Number(btn.dataset.id), {
-            name: document.getElementById('edit-preset-name').value,
-            weight: document.getElementById('edit-preset-weight').value,
-            extra: document.getElementById('edit-preset-extra').value,
-          });
-          closeModal();
-          showToast('עודכן ✓');
-          renderProcess(container);
-        } catch (err) {
-          showToast(err.message || 'שגיאה');
-        }
-      });
-    });
-  });
-
-  container.querySelectorAll('.delete-preset').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('למחוק מנה מהרשימה?')) return;
-      await deleteGroupPortionPreset(Number(btn.dataset.id));
-      showToast('נמחק');
-      renderProcess(container);
-    });
-  });
-
-  wirePortionIngredientsButtons(container, {
-    onSaved: () => renderProcess(container),
-  });
-
-  container.querySelectorAll('.edit-step').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      openModal({
-        title: 'עריכת שלב',
-        bodyHTML: `
-          ${btn.dataset.tracksProduction ? '<p class="form-hint" style="margin-bottom:8px">שלב תיעוד ייצור — חובה בכל תזרים. ניתן לשנות שם בלבד.</p>' : ''}
-          <div class="form-group"><label>שם</label><input type="text" id="edit-step-name" value="${btn.dataset.name}"></div>
-          ${btn.dataset.tracksProduction ? '' : flowStepPortionConfigHTML({
-            tracksPortions: !!btn.dataset.tracksPortions,
-            portionUnit: btn.dataset.portionUnit || 'units',
-            portionSize: btn.dataset.portionSize || '',
-          }, 'edit-step')}`,
-        footerHTML: `<button class="btn btn-secondary modal-cancel">ביטול</button><button class="btn btn-primary" id="save-step">שמור</button>`,
-      });
-      bindFlowStepPortionConfig('edit-step');
-      document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
-      document.getElementById('save-step')?.addEventListener('click', async () => {
-        try {
-          await updateFlowStep(Number(btn.dataset.id), {
-            name: document.getElementById('edit-step-name').value,
-            ...(btn.dataset.tracksProduction ? {} : readFlowStepPortionConfig('edit-step')),
-          });
-          closeModal();
-          showToast('עודכן ✓');
-          renderProcess(container);
-        } catch (err) {
-          showToast(err.message || 'שגיאה');
-        }
-      });
-    });
-  });
-
-  container.querySelectorAll('.delete-step').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (confirm('למחוק שלב זה?')) {
-        await deleteFlowStep(Number(btn.dataset.id));
-        showToast('נמחק');
-        renderProcess(container);
-      }
-    });
-  });
-
-  if (activeFlow && steps.length) bindFlowStepDrag(container);
-  restoreProcessScrollIfNeeded(container);
 }
 
-function bindFlowStepDrag(container) {
-  const list = container.querySelector('.flow-step-manage-list');
-  if (!list) return;
-  const flowId = Number(list.dataset.flowId) || null;
-  let drag = null;
-
-  const finish = async (shouldSave) => {
-    if (!drag) return;
-    const { item, handle, pointerId, orderBefore } = drag;
-    drag = null;
-    item.classList.remove('is-dragging');
-    list.classList.remove('is-sorting');
-    try { handle.releasePointerCapture?.(pointerId); } catch { /* ignore */ }
-    if (!shouldSave) return;
-    const newOrder = [...list.querySelectorAll('.flow-step-manage-item')].map((el) => Number(el.dataset.stepId));
-    if (JSON.stringify(orderBefore) === JSON.stringify(newOrder)) return;
-    try {
-      await setFlowStepOrderForFlow(flowId, newOrder);
-    } catch {
-      showToast('שגיאה בשמירת סדר');
-    }
+async function renderManageView(container, ctx) {
+  const back = () => {
+    container.dataset.view = 'list';
+    container.dataset.manageFlowId = '';
     renderProcess(container);
   };
-
-  list.addEventListener('pointerdown', (e) => {
-    const handle = e.target.closest('.flow-step-drag-handle');
-    if (!handle) return;
-    const item = handle.closest('.flow-step-manage-item');
-    if (!item || drag) return;
-    e.preventDefault();
-    try { handle.setPointerCapture(e.pointerId); } catch { return; }
-    drag = {
-      item,
-      handle,
-      pointerId: e.pointerId,
-      orderBefore: [...list.querySelectorAll('.flow-step-manage-item')].map((el) => Number(el.dataset.stepId)),
-    };
-    item.classList.add('is-dragging');
-    list.classList.add('is-sorting');
-
-    const onMove = (ev) => {
-      if (!drag || ev.pointerId !== drag.pointerId) return;
-      ev.preventDefault();
-      const others = [...list.querySelectorAll('.flow-step-manage-item')].filter((el) => el !== drag.item);
-      let insertBefore = null;
-      for (const el of others) {
-        const rect = el.getBoundingClientRect();
-        if (ev.clientY < rect.top + rect.height / 2) { insertBefore = el; break; }
-      }
-      if (insertBefore) list.insertBefore(drag.item, insertBefore);
-      else list.appendChild(drag.item);
-    };
-    const onUp = (ev) => {
-      if (!drag || ev.pointerId !== drag.pointerId) return;
-      document.removeEventListener('pointermove', onMove);
-      document.removeEventListener('pointerup', onUp);
-      finish(true);
-    };
-    document.addEventListener('pointermove', onMove, { passive: false });
-    document.addEventListener('pointerup', onUp);
+  const found = await renderProductFlowEdit(container, container.dataset.manageFlowId, {
+    ...productFlowDeps(container, ctx),
+    back,
+    isStale: ctx.isStale,
+    wireIngredients: (root) => wirePortionIngredientsButtons(root, { onSaved: () => renderProcess(container) }),
   });
+  if (!found) return back();
+  restoreProcessScrollIfNeeded(container);
+  return undefined;
 }
 
 function activeGroupIdFromFlow(flow) {
@@ -5043,12 +4184,8 @@ async function openDuplicateFlowModal(container, ctx, sourceFlow, stepCount = 0)
         categoryId: targetType === 'category' ? cid : null,
       });
       closeModal();
-      container.dataset.manageTarget = targetType;
-      container.dataset.manageGroup = String(gid);
-      container.dataset.manageCategory = targetType === 'category' ? String(cid) : '';
-      container.dataset.manageFlowId = String(newId);
       showToast('תזרים שוכפל ✓');
-      renderProcess(container);
+      openFlowInManageView(container, newId);
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
@@ -5291,7 +4428,7 @@ async function renderStartView(container, ctx) {
         : !selectedFlowId
           ? `<p class="form-hint" style="color:var(--warning);margin-bottom:12px">⚠️ בחר תזרים מהרשימה למעלה</p>`
           : stepCount <= 0
-            ? `<p class="form-hint" style="color:var(--warning);margin-bottom:12px">⚠️ לתזרים אין שלבים — הוסף ב«נהל תזרים»</p>`
+            ? `<p class="form-hint" style="color:var(--warning);margin-bottom:12px">⚠️ לתזרים אין שלבים — הוסף ב«הגדרת תזרימים»</p>`
             : scopeType === 'product'
               ? `<p class="form-hint" style="color:var(--warning);margin-bottom:12px">⚠️ בחר מוצר</p>`
               : !groupId && !selectedCategories.length
@@ -5380,7 +4517,7 @@ async function renderStartView(container, ctx) {
   });
 
   document.getElementById('stale-days-edit')?.addEventListener('click', async () => {
-    (await import('./stale-days-ui.js?v=709')).openStaleDaysEditor({ onSaved: () => renderProcess(container) });
+    (await import('./stale-days-ui.js?v=710')).openStaleDaysEditor({ onSaved: () => renderProcess(container) });
   });
   document.getElementById('auto-batch-enabled')?.addEventListener('change', async (e) => {
     await setRunSettings({ autoBatchEnabled: e.target.checked });
@@ -5611,43 +4748,29 @@ export async function renderProcess(container) {
     <div class="pf-head"><h3>התחלת אצווה</h3><button type="button" class="btn btn-secondary btn-sm" id="new-run">טופס מלא</button></div>
     ${renderProductFlowQuickListHTML(productFlows, layout)}`;
 
+  const setupGroups = [];
+  if (isBuildMode) {
+    const counts = await productFlowCounts(productFlows);
+    for (const { flow, key, label } of flowsWithGroup(productFlows, layout)) {
+      if (setupGroups.at(-1)?.key !== key) setupGroups.push({ key, label, rows: [] });
+      setupGroups.at(-1).rows.push(productFlowRow(flow, counts));
+    }
+  }
   const buildModeHTML = `
     ${listModeTabs}
     ${warningsHTML}
 
-    <button type="button" class="btn btn-primary" id="manage-flow" style="width:100%;margin-bottom:10px">⚙️ נהל תזרים — יצירה ועריכה</button>
-
-    <p class="form-hint" style="margin-bottom:12px">הגדר תזרימים, שלבים ומנות — ואז התחל תהליך מ«תזרימים פעילים»</p>
-
-    ${productFlows.length ? `
-    <div class="card flows-overview">
-      <div class="card-title">תזרימים מוגדרים (${productFlows.length})</div>
-      <p class="form-hint" style="margin-bottom:8px">לחיצה על תזרים פותחת את העריכה והשלבים שלו</p>
-      ${renderFlowsOverviewGrouped(productFlows, layout, { showHistoryButton: false })}
-    </div>` : `
-    <div class="card">
-      <p class="form-hint" style="text-align:center;padding:16px">אין תזרימים מוגדרים — לחץ «נהל תזרים» ליצירה</p>
-    </div>`}
-
-    <div class="card sheets-primary-card">
-      <div class="card-title">📊 Google Sheets</div>
-      <div id="sheets-status">${sheetsHTML}</div>
-    </div>
-
-    <details class="card import-card">
-      <summary class="import-summary">ייבוא מקובץ Excel (גיבוי)</summary>
-      <p class="import-hint">
-        העלה קובץ Excel או CSV עם התיעוד שלך (סוג, תאריך, כמות).
-        מוצרים וקטגוריות חדשים ייווצרו אוטומטית.
-      </p>
-      <input type="file" id="process-import-file" accept=".csv,.xlsx,.xls,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
-      <button type="button" class="btn btn-secondary" id="process-import-btn" style="width:100%;margin-bottom:8px">
-        📥 בחר קובץ Excel / CSV
-      </button>
-      <button type="button" class="btn btn-secondary btn-sm" id="process-template-btn" style="width:100%">
-        הורד קובץ דוגמה
-      </button>
-    </details>`;
+    ${setupListHTML(setupGroups)}
+    <div class="run-secs fs-import">
+      ${setupPartHTML('setup-import', 'ייבוא וייצוא', 'Google Sheets · Excel', `
+        <div id="sheets-status">${sheetsHTML}</div>
+        <p class="import-hint">ייבוא מ-Excel או CSV (סוג, תאריך, כמות). מוצרים וקטגוריות חדשים נוצרים לבד.</p>
+        <input type="file" id="process-import-file" accept=".csv,.xlsx,.xls,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
+        <div class="fs-import-btns">
+          <button type="button" class="btn btn-secondary btn-sm" id="process-import-btn">📥 בחירת קובץ</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="process-template-btn">קובץ לדוגמה</button>
+        </div>`)}
+    </div>`;
 
   if (isStale()) return undefined;
   container.innerHTML = isBuildMode ? buildModeHTML : activeModeHTML;
@@ -5704,25 +4827,17 @@ export async function renderProcess(container) {
     renderProcess(container);
   });
 
-  document.getElementById('manage-flow')?.addEventListener('click', () => {
-    container.dataset.view = 'manage';
-    renderProcess(container);
-  });
-
-  container.querySelectorAll('.flows-overview-open').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      openFlowInManageView(container, {
-        flowId: btn.dataset.flowId,
-        targetType: btn.dataset.targetType,
-        groupId: btn.dataset.groupId,
-        categoryId: btn.dataset.categoryId,
-      });
-    });
-  });
-
   bindRunRows(container, productActiveRuns);
 
   if (isBuildMode) {
+    bindSetupParts(container);
+    bindSetupList(container, {
+      onOpen: (id) => openFlowInManageView(container, id),
+      onMenu: (id) => openProductFlowMenu(productFlows.find((f) => String(f.id) === id), productFlowDeps(container, ctx)),
+      onNew: () => openNewProductFlow({
+        groups: layout.groups, categories: layout.allCategories, onCreated: (id) => openFlowInManageView(container, id),
+      }),
+    });
     bindSheetsStatusEvents(container, {
       onRefresh: () => renderProcess(container),
       onImportComplete: () => renderProcess(container),
@@ -5733,7 +4848,7 @@ export async function renderProcess(container) {
     });
 
     document.getElementById('process-template-btn')?.addEventListener('click', async () => {
-      const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=709');
+      const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=710');
       const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -5746,7 +4861,7 @@ export async function renderProcess(container) {
       const file = e.target.files?.[0];
       if (!file) return;
       e.target.value = '';
-      const { handleProductionImportFile } = await import('../import-flow.js?v=709');
+      const { handleProductionImportFile } = await import('../import-flow.js?v=710');
       await handleProductionImportFile(file, { onComplete: () => renderProcess(container) });
     });
   }

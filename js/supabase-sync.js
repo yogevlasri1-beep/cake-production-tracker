@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=709';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=710';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=709';
+} from './supabase-backup.js?v=710';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -32,8 +32,8 @@ import {
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
   FINANCE_COLLECTIONS,
-} from './sync/collections.js?v=709';
-import { canAccessWorkspace } from './permissions.js?v=709';
+} from './sync/collections.js?v=710';
+import { canAccessWorkspace } from './permissions.js?v=710';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -90,19 +90,19 @@ import {
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
   APPEND_ONLY_COLLECTIONS,
-} from './sync/cloud-first.js?v=709';
+} from './sync/cloud-first.js?v=710';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=709';
+} from './sync/catalog-identity.js?v=710';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=709';
+} from './sync/category-groups-repair.js?v=710';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -113,7 +113,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=709';
+} from './sync/recipe-catalog-repair.js?v=710';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -125,7 +125,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=709';
+} from './sync/restore-lock.js?v=710';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -135,12 +135,12 @@ import {
   remapFksToLocalIds,
   remapFksToSyncIds,
   upsertMeta,
-} from './sync/id-map.js?v=709';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=709';
-import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=709';
-import { reportClientError } from './error-reporter.js?v=709';
-import { createRealtimeDoorbell } from './sync/realtime.js?v=709';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=709';
+} from './sync/id-map.js?v=710';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=710';
+import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=710';
+import { reportClientError } from './error-reporter.js?v=710';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=710';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=710';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
@@ -149,10 +149,10 @@ import {
   getCurrentUserRole,
   getCurrentWorkspaceAccess,
   isCurrentUserReadOnly,
-} from './auth.js?v=709';
-import { shouldBlockViewerWrite, VIEWER_WRITE_MESSAGE } from './sync/viewer-mode.js?v=709';
-import { diffLocalToCloud, classifyLeftover, leftoverRowLabel, leftoverCollectionLabel, LEFTOVER_KIND_TEXT } from './sync/leftovers.js?v=709';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=709';
+} from './auth.js?v=710';
+import { shouldBlockViewerWrite, VIEWER_WRITE_MESSAGE } from './sync/viewer-mode.js?v=710';
+import { diffLocalToCloud, classifyLeftover, leftoverRowLabel, leftoverCollectionLabel, LEFTOVER_KIND_TEXT } from './sync/leftovers.js?v=710';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=710';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -897,7 +897,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=709');
+    const { showToast } = await import('./utils.js?v=710');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }

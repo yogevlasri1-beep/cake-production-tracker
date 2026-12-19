@@ -1,5 +1,5 @@
-import { openModal, closeModal } from './modal.js?v=709';
-import { showToast } from './utils.js?v=709';
+import { openModal, closeModal } from './modal.js?v=710';
+import { showToast } from './utils.js?v=710';
 
 let zxingLoadPromise = null;
 
@@ -8,7 +8,7 @@ export function loadZXing() {
   if (!zxingLoadPromise) {
     zxingLoadPromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = './js/vendor/zxing.min.js?v=709';
+      script.src = './js/vendor/zxing.min.js?v=710';
       script.onload = () => (window.ZXing ? resolve(window.ZXing) : reject(new Error('ZXing לא נטען')));
       script.onerror = () => reject(new Error('טעינת ספריית הסריקה נכשלה'));
       document.head.appendChild(script);

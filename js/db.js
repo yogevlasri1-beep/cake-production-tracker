@@ -1,4 +1,4 @@
-import { compareProductsByCatalog, compareFlowsByCatalog, flowCatalogRank } from './catalog-order.js?v=709';
+import { compareProductsByCatalog, compareFlowsByCatalog, flowCatalogRank } from './catalog-order.js?v=710';
 import {
   ValidationError,
   isValidISODate,
@@ -11,16 +11,18 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=709';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=709';
-import { defaultColorForIndex } from './chart.js?v=709';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=709';
-import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=709';
-import { logAuditEvent } from './audit.js?v=709';
+} from './validators.js?v=710';
+import {
+  computeProductionTotals, sumEntriesForProducts, PRODUCTION_STEP_NAME, isRecordOnlyStep, settleRecordOnlyStep,
+} from './calc.js?v=710';
+import { defaultColorForIndex } from './chart.js?v=710';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=710';
+import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=710';
+import { logAuditEvent } from './audit.js?v=710';
 
 export { ValidationError };
 
-export const PRODUCTION_STEP_NAME = 'תיעוד ייצור';
+export { PRODUCTION_STEP_NAME };
 export const PRODUCT_WASTE_CATEGORY_NAME = 'פחת מוצר';
 
 export const db = new Dexie('CakeProduction');
@@ -839,7 +841,7 @@ db.version(28).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=709');
+  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=710');
   await repairRecipeCategoryPlacement();
 });
 
@@ -881,7 +883,7 @@ db.version(29).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { migrateToRecipeTypeCatalog } = await import('./kitchen-db.js?v=709');
+  const { migrateToRecipeTypeCatalog } = await import('./kitchen-db.js?v=710');
   await migrateToRecipeTypeCatalog();
 });
 
@@ -924,7 +926,7 @@ db.version(30).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { backfillRawMaterialPriceHistory } = await import('./kitchen-db.js?v=709');
+  const { backfillRawMaterialPriceHistory } = await import('./kitchen-db.js?v=710');
   await backfillRawMaterialPriceHistory();
 });
 
@@ -1672,7 +1674,7 @@ db.version(44).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=709');
+  const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=710');
   await syncAllRecipePortionPresets();
 });
 
@@ -3586,13 +3588,13 @@ export async function initDB() {
 /** תיקונים חד-פעמיים — אחרי שהמסך הראשון כבר מוצג */
 export async function runDeferredDbMaintenance() {
   try {
-    const { ensurePurchaseCategories } = await import('./purchasing-db.js?v=709');
+    const { ensurePurchaseCategories } = await import('./purchasing-db.js?v=710');
     await ensurePurchaseCategories();
   } catch (err) {
     console.warn('purchase categories', err);
   }
   try {
-    const { repairSplitDoubledRecipeVersionIngredients } = await import('./kitchen-db.js?v=709');
+    const { repairSplitDoubledRecipeVersionIngredients } = await import('./kitchen-db.js?v=710');
     const split = await repairSplitDoubledRecipeVersionIngredients();
     if (split?.recipes) {
       console.info('recipe version ingredient repair', split);
@@ -3605,7 +3607,7 @@ export async function runDeferredDbMaintenance() {
     // (fixes stale weights e.g. עוגת דבש 4542→46.67 after quantity corrections)
     const synced = await getSetting('recipePortionPresetsSyncedV2');
     if (!synced) {
-      const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=709');
+      const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=710');
       await syncAllRecipePortionPresets();
       await setSetting('recipePortionPresetsSyncedV2', true);
       await setSetting('recipePortionPresetsSynced', true);
@@ -3616,7 +3618,7 @@ export async function runDeferredDbMaintenance() {
   try {
     const costSynced = await getSetting('productRecipesCostDefaultSynced');
     if (!costSynced) {
-      const { syncAllProductsCostFromRecipes } = await import('./kitchen-db.js?v=709');
+      const { syncAllProductsCostFromRecipes } = await import('./kitchen-db.js?v=710');
       await syncAllProductsCostFromRecipes();
       await setSetting('productRecipesCostDefaultSynced', true);
     }
@@ -3624,7 +3626,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=709');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=710');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3988,7 +3990,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=709');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=710');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -4996,7 +4998,7 @@ export async function importAllData(payload, options = {}) {
       }
     }
   );
-  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=709');
+  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=710');
   await repairRecipeCategoryPlacement();
 }
 
@@ -6955,7 +6957,7 @@ function mapFlowsToCatalogLayout(flows = [], steps = [], categories = [], groups
   }
   const stepCounts = new Map();
   for (const s of steps) {
-    if (s.flowId == null || s.flowId === '') continue;
+    if (s.flowId == null || s.flowId === '' || isRecordOnlyStep(s)) continue;
     // Set — מזהה מספרי לא נספר פעמיים (פעם כמו שהוא ופעם אחרי Number)
     const keys = new Set([s.flowId, String(s.flowId)]);
     const n = Number(s.flowId);
@@ -7013,10 +7015,10 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
     });
 }
 
-/** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
+/** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«הגדרת תזרימים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=709');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=710');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
@@ -7055,7 +7057,7 @@ export async function getFlowStepsForFlow(flowId) {
     const all = await db.flowSteps.toArray();
     steps = all.filter((s) => idsEqual(s.flowId, fid) || idsEqual(s.flowId, flowId));
   }
-  return steps.sort(compareFlowSteps);
+  return steps.filter((s) => !isRecordOnlyStep(s)).sort(compareFlowSteps);
 }
 
 export async function getFlowSteps(categoryId) {
@@ -7146,8 +7148,6 @@ export async function createFlow({ categoryId, categoryGroupId, name, withDefaul
 
   if (withDefaults) {
     await copyDefaultFlowStepsToFlow(newFlowId);
-  } else {
-    await ensureFlowProductionStep(newFlowId);
   }
   logAuditEvent({
     entityTable: 'flows',
@@ -7231,8 +7231,6 @@ export async function duplicateFlow(sourceFlowId, { name, categoryId, categoryGr
         sortOrder: link.sortOrder ?? 0,
       });
     }
-
-    await ensureFlowProductionStep(newFlowId);
 
     return newFlowId;
   });
@@ -7332,9 +7330,15 @@ export async function deleteFlow(flowId) {
   });
 }
 
-async function addFlowStepRecord({ flowId, name, tracksPortions = false, tracksProduction = false, portionUnit = null, portionSize = null }) {
+function cleanStepName(name) {
   const clean = sanitizeName(name, 80);
   if (!clean) throw new ValidationError('שם שלב לא תקין');
+  if (clean === PRODUCTION_STEP_NAME) throw new ValidationError('אין צורך בשלב «תיעוד ייצור» — רושמים ייצור מתוך האצווה');
+  return clean;
+}
+
+async function addFlowStepRecord({ flowId, name, tracksPortions = false, tracksProduction = false, portionUnit = null, portionSize = null }) {
+  const clean = cleanStepName(name);
   const fid = sanitizeProductId(flowId);
   if (!fid) throw new ValidationError('תזרים לא תקין');
   const flow = await db.flows.get(fid);
@@ -7386,17 +7390,10 @@ export async function updateFlowStep(id, { name, tracksPortions, tracksProductio
   if (!existing) throw new ValidationError('שלב לא נמצא');
   const patch = {};
   if (name != null) {
-    const clean = sanitizeName(name, 80);
-    if (!clean) throw new ValidationError('שם שלב לא תקין');
-    patch.name = clean;
+    patch.name = cleanStepName(name);
   }
   if (tracksPortions !== undefined) patch.tracksPortions = !!tracksPortions;
-  if (tracksProduction !== undefined) {
-    if (tracksProduction === false && existing.tracksProduction) {
-      throw new ValidationError('שלב תיעוד ייצור הוא חובה בכל תזרים — לא ניתן לבטל');
-    }
-    patch.tracksProduction = !!tracksProduction;
-  }
+  if (tracksProduction !== undefined) patch.tracksProduction = !!tracksProduction;
   if (portionUnit !== undefined) patch.portionUnit = portionUnit === 'weight' ? 'weight' : 'units';
   if (portionSize !== undefined) {
     patch.portionSize = portionSize === '' || portionSize == null
@@ -7428,13 +7425,7 @@ export async function updateFlowStep(id, { name, tracksPortions, tracksProductio
 }
 
 export async function deleteFlowStep(id) {
-  const step = await db.flowSteps.get(id);
-  if (step?.tracksProduction) {
-    throw new ValidationError('לא ניתן למחוק את שלב תיעוד הייצור — הוא חובה בכל תזרים');
-  }
-  const flowId = step?.flowId;
   await db.flowSteps.delete(id);
-  if (flowId) await ensureFlowProductionStep(flowId);
 }
 
 export async function getGroupPortionPresets(categoryGroupId) {
@@ -7570,7 +7561,7 @@ async function portionPresetAppliesToProduct(preset, productId, prod, cat, gid, 
     if (gid && !idsEqual(preset.categoryGroupId, gid) && Number(preset.categoryGroupId) !== 0) {
       return false;
     }
-    const { getRecipe, getProductRecipeComponents } = await import('./kitchen-db.js?v=709');
+    const { getRecipe, getProductRecipeComponents } = await import('./kitchen-db.js?v=710');
     const componentRecipeIds = (await getProductRecipeComponents(productId)).map((c) => c.recipeId);
     if (componentRecipeIds.some((id) => idsEqual(id, preset.sourceRecipeId))) return true;
 
@@ -7768,7 +7759,7 @@ export async function getPortionPresetsForProduct(productId) {
  * לתזרים: שיוך לקבוצה נחשב כהתאמה למוצרים בקבוצה (לא נחסם).
  */
 async function resolveRecipeFlowLinkScope(recipeId) {
-  const { getRecipe } = await import('./kitchen-db.js?v=709');
+  const { getRecipe } = await import('./kitchen-db.js?v=710');
   const recipe = await getRecipe(recipeId);
   if (!recipe) return { productIds: [], categoryIds: [], groupIds: [] };
 
@@ -7825,7 +7816,7 @@ async function portionPresetAppliesToFlowProducts(preset, flowProducts, links = 
   }
 
   if (preset.sourceRecipeId) {
-    const { getProductRecipeComponents } = await import('./kitchen-db.js?v=709');
+    const { getProductRecipeComponents } = await import('./kitchen-db.js?v=710');
     for (const product of flowProducts) {
       const componentRecipeIds = new Set(
         (await getProductRecipeComponents(product.id)).map((c) => c.recipeId),
@@ -8013,6 +8004,7 @@ export async function setFlowStepOrderForGroup(categoryGroupId, orderedIds) {
 
 const DEFAULT_FLOW_STEPS = ['הכנת חומרי גלם', 'ערבוב / הכנה', 'שקילה', 'עיצוב', 'אפייה', 'קירור', 'אריזה'];
 
+/** רק לשדרוגי מסד ישנים (גרסאות Dexie קודמות). תזרימים חדשים נבנים בלי השלב הזה. */
 async function ensureFlowProductionStepInTx(tx, flowId) {
   const flow = await tx.table('flows').get(flowId);
   if (flow?.flowKind === 'process') return false;
@@ -8039,14 +8031,6 @@ async function ensureFlowProductionStepInTx(tx, flowId) {
   return true;
 }
 
-export async function ensureFlowProductionStep(flowId) {
-  const fid = sanitizeProductId(flowId);
-  if (!fid) return false;
-  const stores = pickDbTables('flowSteps', 'flows');
-  if (stores.length < 2) throw new ValidationError('מסד נתונים לא מוכן — לחץ על מספר הגרסה לעדכון');
-  return db.transaction('rw', ...stores, (tx) => ensureFlowProductionStepInTx(tx, fid));
-}
-
 export async function copyDefaultFlowStepsToFlow(flowId) {
   const fid = sanitizeProductId(flowId);
   if (!fid) return 0;
@@ -8055,8 +8039,7 @@ export async function copyDefaultFlowStepsToFlow(flowId) {
   for (let i = 0; i < DEFAULT_FLOW_STEPS.length; i++) {
     await addFlowStepRecord({ flowId: fid, name: DEFAULT_FLOW_STEPS[i] });
   }
-  await addFlowStepRecord({ flowId: fid, name: PRODUCTION_STEP_NAME, tracksProduction: true });
-  return DEFAULT_FLOW_STEPS.length + 1;
+  return DEFAULT_FLOW_STEPS.length;
 }
 
 export async function copyDefaultFlowStepsToCategory(categoryId) {
@@ -8304,7 +8287,6 @@ export async function startProductionRun({
   }
 
   if (resolvedFlowId) {
-    await ensureFlowProductionStep(resolvedFlowId);
     steps = await resolveFlowSteps({
       categoryId: resolvedCategoryId,
       categoryGroupId: gid,
@@ -8312,7 +8294,7 @@ export async function startProductionRun({
     });
   }
 
-  if (!steps.length) throw new ValidationError('אין שלבי תזרים — הגדר שלבים ב«נהל תזרים»');
+  if (!steps.length) throw new ValidationError('אין שלבי תזרים — הגדר שלבים ב«הגדרת תזרימים»');
 
   await assertProductionDbReady();
 
@@ -8374,6 +8356,7 @@ export async function startProductionRun({
         productionEntryIds: [],
       });
     }
+    if (!steps.some((fs) => fs.tracksProduction)) await db.runStepStates.add(recordOnlyStepState(runId, steps.length));
     if (resolvedFlowId) {
       for (const prep of prepChecks) {
         await db.runPreparationChecks.add({
@@ -8409,6 +8392,28 @@ export async function startProductionRun({
   return runId;
 }
 
+/** השורה הפנימית שמחזיקה את רישומי הייצור של האצווה — בסוף, ותמיד גמורה */
+function recordOnlyStepState(runId, stepIndex) {
+  return {
+    runId,
+    stepIndex,
+    stepName: PRODUCTION_STEP_NAME,
+    status: 'completed',
+    startedAt: null,
+    completedAt: null,
+    notes: '',
+    issues: '',
+    improvements: '',
+    tracksPortions: false,
+    tracksProduction: true,
+    portionUnit: null,
+    portionSize: null,
+    portionCount: null,
+    portionBatches: [],
+    productionEntryIds: [],
+  };
+}
+
 async function normalizeRunProductionSteps(run) {
   if (!run?.steps?.length) return false;
   if (run.flowKind === 'process' || isProcessBatchCode(run.processBatchCode || run.batchNumber)) return false;
@@ -8424,61 +8429,11 @@ async function normalizeRunProductionSteps(run) {
     }
   }
 
-  if (!run.steps.some((s) => s.tracksProduction) && run.flowId) {
-    const flowSteps = await db.flowSteps.where('flowId').equals(run.flowId).toArray();
-    flowSteps.sort(compareFlowSteps);
-    const prodFlowStep = flowSteps.find((s) => s.tracksProduction || s.name === PRODUCTION_STEP_NAME);
-    if (prodFlowStep) {
-      const byName = run.steps.find((s) => s.stepName === prodFlowStep.name || s.stepName === PRODUCTION_STEP_NAME);
-      if (byName && !byName.tracksProduction) {
-        await db.runStepStates.update(byName.id, { tracksProduction: true });
-        byName.tracksProduction = true;
-        changed = true;
-      } else if (!byName) {
-        // אם כל השלבים הקיימים הושלמו — מסיימים לפני הוספת שלב תיעוד,
-        // כדי שלא יישאר תזרים "פעיל" עם שלב חדש שלא ניתן לסיים בקלות
-        if (run.status !== 'completed' && runStepsAllCompleted(run.steps)) {
-          await finalizeProductionRunIfComplete(run);
-        }
-        const newIndex = run.steps.length;
-        const stepId = await db.runStepStates.add({
-          runId: run.id,
-          stepIndex: newIndex,
-          stepName: prodFlowStep.name,
-          status: run.status === 'completed' ? 'completed' : 'pending',
-          completedAt: run.status === 'completed' ? run.completedAt : null,
-          notes: '',
-          issues: '',
-          improvements: '',
-          tracksPortions: false,
-          tracksProduction: true,
-          portionUnit: null,
-          portionSize: null,
-          portionCount: null,
-          portionBatches: [],
-          productionEntryIds: [],
-        });
-        run.steps.push({
-          id: stepId,
-          runId: run.id,
-          stepIndex: newIndex,
-          stepName: prodFlowStep.name,
-          status: run.status === 'completed' ? 'completed' : 'pending',
-          completedAt: run.status === 'completed' ? run.completedAt : null,
-          notes: '',
-          issues: '',
-          improvements: '',
-          tracksPortions: false,
-          tracksProduction: true,
-          portionUnit: null,
-          portionSize: null,
-          portionCount: null,
-          portionBatches: [],
-          productionEntryIds: [],
-        });
-        changed = true;
-      }
-    }
+  // כל אצוות מוצר צריכה מקום לרישום הייצור והפחת — גם כשאין בתזרים שלב כזה
+  if (run.flowId && !run.steps.some((s) => s.tracksProduction)) {
+    const state = recordOnlyStepState(run.id, Math.max(...run.steps.map((s) => Number(s.stepIndex) || 0)) + 1);
+    run.steps.push({ ...state, id: await db.runStepStates.add(state) });
+    changed = true;
   }
 
   return changed;
@@ -8501,7 +8456,7 @@ export async function getProductionRun(runId, { normalize = true } = {}) {
   if (!run) return null;
   const steps = await db.runStepStates.where('runId').equals(run.id).toArray();
   steps.sort((a, b) => a.stepIndex - b.stepIndex);
-  const result = { ...run, steps };
+  const result = { ...run, steps: settleRecordOnlyStep(steps) };
   if (normalize) {
     await normalizeRunProductionSteps(result);
     // שחזור: כל השלבים הושלמו אבל התזרים נשאר "פעיל"
@@ -9581,6 +9536,7 @@ export async function reopenRunStep(runId, targetStepIndex) {
   return db.transaction('rw', db.productionRuns, db.runStepStates, async () => {
     for (let i = idx; i < run.steps.length; i++) {
       const s = run.steps[i];
+      if (isRecordOnlyStep(s)) continue;
       await db.runStepStates.update(s.id, {
         status: i === idx ? 'active' : 'pending',
         completedAt: null,
@@ -9660,9 +9616,31 @@ export async function updateRunStepFields(runId, stepIndex, {
   }
 }
 
+/**
+ * מי מתאים למי: שלב באצווה ↔ שלב בהגדרות התזרים — לפי השם, לא לפי המקום.
+ * כך מחיקה, הוספה או שינוי סדר בהגדרות לא מחליפים שמות של שלבים באצווה שכבר רצה.
+ * שינוי שם מזוהה רק כשמספר השלבים זהה ושני השלבים שנותרו בלי התאמה עומדים באותו מקום.
+ */
+export function matchRunStepsToTemplate(runSteps, templateSteps) {
+  const steps = (runSteps || []).filter((s) => !isRecordOnlyStep(s)).sort((a, b) => a.stepIndex - b.stepIndex);
+  const pairs = [];
+  const used = new Set();
+  const left = [];
+  steps.forEach((step, i) => {
+    const j = templateSteps.findIndex((t, k) => !used.has(k) && t.name === step.stepName);
+    if (j < 0) { left.push([step, i]); return; }
+    used.add(j);
+    pairs.push([step, templateSteps[j]]);
+  });
+  if (steps.length === templateSteps.length) {
+    for (const [step, i] of left) if (!used.has(i)) pairs.push([step, templateSteps[i]]);
+  }
+  return pairs;
+}
+
 /** מסנכרן תהליך פעיל/הושלם עם הגדרות התזרים העדכניות (שלבים, דגלים, שמות).
  * לא מוסיף שלבים חדשים לתהליך קיים — זה פתח תזרימים ישנים מחדש. */
-export async function syncProductionRunWithFlow(runId, { addMissingSteps = false } = {}) {
+export async function syncProductionRunWithFlow(runId) {
   const run = await getProductionRun(runId, { normalize: false });
   if (!run) throw new ValidationError('תהליך לא נמצא');
   if (!run.flowId) return { updated: false, reason: 'no-flow' };
@@ -9672,63 +9650,25 @@ export async function syncProductionRunWithFlow(runId, { addMissingSteps = false
     /* run.status מעודכן בזיכרון */
   }
 
-  await ensureFlowProductionStep(run.flowId);
   const flow = await db.flows.get(run.flowId);
   const templateSteps = await resolveFlowSteps(resolveFlowStepsParamsFromRun(run));
   if (!templateSteps.length) return { updated: false, reason: 'no-steps' };
 
   let changed = false;
   await db.transaction('rw', db.productionRuns, db.runStepStates, async () => {
-    const existing = [...run.steps].sort((a, b) => a.stepIndex - b.stepIndex);
-
     if (flow?.name && flow.name !== run.flowName) {
       await db.productionRuns.update(run.id, { flowName: flow.name });
       changed = true;
     }
 
-    for (let i = 0; i < templateSteps.length; i++) {
-      const tpl = templateSteps[i];
-      const meta = flowStepMetaFromTemplate(tpl);
-      const ex = existing[i];
-
-      if (ex) {
-        const patch = {};
-        for (const [k, v] of Object.entries(meta)) {
-          if (ex[k] !== v) patch[k] = v;
-        }
-        if (Object.keys(patch).length) {
-          await db.runStepStates.update(ex.id, patch);
-          changed = true;
-        }
-      } else {
-        let stepStatus = 'pending';
-        if (run.status === 'completed') stepStatus = 'completed';
-        else if (i < run.currentStepIndex) stepStatus = 'completed';
-        else if (i === run.currentStepIndex) stepStatus = 'active';
-
-        if (!addMissingSteps) continue;
-        await db.runStepStates.add({
-          runId: run.id,
-          stepIndex: i,
-          stepName: meta.stepName,
-          status: stepStatus,
-          startedAt: stepStatus === 'active' ? nowISO() : null,
-          completedAt: stepStatus === 'completed'
-            ? (run.completedAt || nowISO())
-            : null,
-          notes: '',
-          issues: '',
-          improvements: '',
-          tracksPortions: meta.tracksPortions,
-          tracksProduction: meta.tracksProduction,
-          portionUnit: meta.portionUnit,
-          portionSize: meta.portionSize,
-          portionCount: null,
-          portionBatches: [],
-          productionEntryIds: [],
-        });
-        changed = true;
+    for (const [step, tpl] of matchRunStepsToTemplate(run.steps, templateSteps)) {
+      const patch = {};
+      for (const [k, v] of Object.entries(flowStepMetaFromTemplate(tpl))) {
+        if (k !== 'tracksProduction' && step[k] !== v) patch[k] = v;
       }
+      if (!Object.keys(patch).length) continue;
+      await db.runStepStates.update(step.id, patch);
+      changed = true;
     }
   });
 
@@ -9949,6 +9889,7 @@ export async function completeAllRunSteps(runId, { completedDate, completedTime 
             timerSegmentStartedAt: null,
           });
         }
+        if (isRecordOnlyStep(step)) await db.runStepStates.update(step.id, { status: 'completed' });
         continue;
       }
       await db.runStepStates.update(step.id, {
@@ -9977,7 +9918,7 @@ export async function deleteProductionRun(runId) {
   const run = await db.productionRuns.get(rid);
   // חומרי הגלם שירדו מהמלאי חוזרים לפני המחיקה. אם ההחזרה נכשלת — האצווה לא נמחקת
   if (run?.stockIssue?.lines?.length) {
-    await (await import('./process-stock.js?v=709')).reverseProcessStock(rid, { reason: 'אצווה נמחקה' });
+    await (await import('./process-stock.js?v=710')).reverseProcessStock(rid, { reason: 'אצווה נמחקה' });
   }
 
   await db.transaction('rw', db.productionRuns, db.runStepStates, db.productionEntries, db.runPreparationChecks, db.runCleaningChecks, async () => {
