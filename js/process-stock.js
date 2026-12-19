@@ -6,13 +6,13 @@
  * - אין מספיק: יורד מה שיש, והחסר מוצג. הייצור לא נעצר.
  * - הרישום נשמר על האצווה (`stockIssue`) באותה טרנזקציה עם המלאי — לכן לא יורד פעמיים ולא יורד חלקית.
  */
-import { db, ValidationError } from './db.js?v=708';
-import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=708';
-import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=708';
-import { processStockNeeds, listProcessFlows } from './process-materials.js?v=708';
-import { isProcessRun } from './process-materials-math.js?v=708';
-import { localDateTimeISO, todayISO } from './utils.js?v=708';
-import { logAuditEvent } from './audit.js?v=708';
+import { db, ValidationError } from './db.js?v=709';
+import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=709';
+import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=709';
+import { processStockNeeds, listProcessFlows } from './process-materials.js?v=709';
+import { isProcessRun } from './process-materials-math.js?v=709';
+import { localDateTimeISO, todayISO } from './utils.js?v=709';
+import { logAuditEvent } from './audit.js?v=709';
 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 const EPS = 0.0005;
@@ -141,13 +141,14 @@ export function runCanIssueStock(run, today = todayISO()) {
   return Number.isFinite(done) && (Date.parse(today) - done) / 86400000 <= STOCK_ISSUE_MAX_DAYS;
 }
 
-export async function previewProcessStock(runId) {
+/** doneAt: שעת סיום שעוד לא נשמרה (מחלון הסיום) */
+export async function previewProcessStock(runId, { doneAt = null } = {}) {
   const run = await db.productionRuns.get(Number(runId));
   if (!run || !isProcessRun(run)) throw new ValidationError('אצוות חומר לא נמצאה');
   const [needs, materials, balances, lots] = await Promise.all([
     processStockNeeds(run), getRawMaterials(), db.inventoryBalances.toArray(), db.activeLots.toArray(),
   ]);
-  return { run, ...planStockTake({ needs, materials, balances, lots, doneAt: run.completedAt }) };
+  return { run, ...planStockTake({ needs, materials, balances, lots, doneAt: run.completedAt || doneAt }) };
 }
 
 const runCode = (run) => run?.processBatchCode || run?.batchNumber || '';
