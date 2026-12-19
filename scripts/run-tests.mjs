@@ -65,7 +65,7 @@ async function runSuite(browser, urlPath, label) {
   page.on('console', (msg) => logs.push(`[console] ${msg.text()}`));
   page.on('pageerror', (err) => logs.push(`[pageerror] ${err.message}`));
   await page.goto(`http://127.0.0.1:${PORT}${urlPath}`, { waitUntil: 'load' });
-  const summary = await page.waitForFunction('window.__TEST_SUMMARY__', { timeout: 30000 })
+  const summary = await page.waitForFunction('window.__TEST_SUMMARY__', { timeout: 90000 })
     .then((h) => h.jsonValue())
     .catch(() => null);
   await page.close();

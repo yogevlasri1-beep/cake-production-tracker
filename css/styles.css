@@ -16427,3 +16427,18 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .run-station .run-processing-subsection > summary { cursor: pointer; }
 .run-station .flow-step-header-actions .btn { width: auto; }
 .run-station .run-portion-log-item .flow-portion-batch-name { flex: 1 0 100%; }
+
+/* ═════ חומרים בתהליך: אותה מסגרת כמו תזרימי מוצר (גרסה 709) ═════ */
+.run-open-chip.is-bad { background: #fde8e8; color: #991b1b; font-weight: 700; }
+.run-num.is-warn b { color: #b91c1c; }
+.pm-start-table .recipe-cat-row td { font-size: .82rem; }
+.pm-station .pm-lots-head-row { display: none; }
+.pm-station .pm-end-quantity { margin: 10px 0 0; padding: 0; border: 0; box-shadow: none; background: none; }
+.run-finish-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.run-finish-pair input { width: 100%; min-width: 0; }
+.run-finish-stock { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 700; }
+.run-finish-stock input { width: 22px; height: 22px; flex: none; }
+.run-station .run-top bdi, .runs-table .stock-sub bdi { white-space: nowrap; }
+.pm-station .run-adds button { font-size: .8rem; padding-inline: 4px; white-space: nowrap; }
+.runs-table .nowrap-part { white-space: nowrap; }
+.runs-history-filters select, .runs-history-filters input { min-height: 44px; padding: 6px 10px; border: 1px solid var(--border, #dbe3ea); border-radius: 10px; background: #fff; }
