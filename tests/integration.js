@@ -3650,6 +3650,36 @@ await testAsync('סנכרון — רישום ייצור ידני שעוד לא �
       // הרישום נשמר לפני שהמסך מתרענן — מחכים לרענון
       await until(() => nums() === '40|0|−5|400', `המספרים מתעדכנים (${nums()})`);
 
+      // רענון ישן שנתקע ומסיים אחרי רענון חדש — לא דורס את המסך
+      const realGet = db.runStepStates.where;
+      let slow = true;
+      db.runStepStates.where = function where(...args) {
+        const out = realGet.apply(this, args);
+        if (!slow) return out;
+        slow = false;
+        const realEquals = out.equals.bind(out);
+        out.equals = (v) => {
+          const col = realEquals(v);
+          for (const name of ['toArray', 'sortBy']) {
+            const real = col[name].bind(col);
+            col[name] = async (...x) => { const rows = await real(...x); await wait(700); return rows; };
+          }
+          return col;
+        };
+        return out;
+      };
+      try {
+        const old = S.renderProductFlowsScreen(main);
+        await until(() => !slow, 'הרענון הישן נתקע');
+        await S.renderProductFlowsScreen(main);
+        const marker = q('.run-station');
+        assertOk(marker, 'הרענון החדש הוצג');
+        await old;
+        assertOk(q('.run-station') === marker, 'הרענון הישן לא דרס את החדש');
+      } finally {
+        db.runStepStates.where = realGet;
+      }
+
       // ✓ בשורת «שלבים»: לחיצה כפולה מסיימת שלב אחד בלבד
       q('.run-sec[data-run-collapse="production"]').open = false;
       const quick = q('.run-step-done');

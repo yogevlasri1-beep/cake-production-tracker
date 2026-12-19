@@ -2636,6 +2636,7 @@ async function renderRunsHistoryView(container, ctx) {
   const page = shown.slice(0, limit);
   const entries = await entriesByRun();
 
+  if (ctx.isStale?.()) return;
   container.innerHTML = `
     ${productFlowTabsHTML('history')}
     <div class="runs-history-filters">
@@ -3315,6 +3316,7 @@ async function renderRunView(container, runId, ctx) {
   // שמירה באמצע המסך לא מקפיצה למעלה
   const sameRun = container.dataset.shownRunId === String(run.id) && !!container.querySelector('.run-station');
   const scrollY = sameRun ? [container.scrollTop, window.scrollY] : [0, 0];
+  if (ctx.isStale?.()) return;
   container.innerHTML = runStationHTML();
 
   container.dataset.shownRunId = String(run.id);
@@ -5519,7 +5521,13 @@ async function renderStartView(container, ctx) {
   });
 }
 
+/** כל רענון מקבל מספר. רענון ישן שמסיים אחרי חדש לא דורס אותו. */
+const renderTurns = new WeakMap();
+
 export async function renderProcess(container) {
+  const turn = (renderTurns.get(container) || 0) + 1;
+  renderTurns.set(container, turn);
+  const isStale = () => renderTurns.get(container) !== turn;
   const view = container.dataset.view || 'list';
 
   await ensureProductWasteCategory();
@@ -5532,7 +5540,8 @@ export async function renderProcess(container) {
   const catMap = new Map(layout.allCategories.map((c) => [c.id, c.name]));
   const productMap = new Map(products.map((p) => [p.id, p]));
   const groupMap = new Map(groups.map((g) => [g.id, g.name]));
-  const ctx = { layout, groups, products, catMap, productMap, groupMap };
+  const ctx = { layout, groups, products, catMap, productMap, groupMap, isStale };
+  if (isStale()) return undefined;
 
   if (view === 'run' && container.dataset.runId) {
     return renderRunView(container, container.dataset.runId, ctx);
@@ -5551,7 +5560,9 @@ export async function renderProcess(container) {
   const materialMode = getMaterialMode() === 'materials';
 
   if (materialMode) {
-    container.innerHTML = await renderMaterialsWorkspaceHTML(container);
+    const html = await renderMaterialsWorkspaceHTML(container);
+    if (isStale()) return undefined;
+    container.innerHTML = html;
     bindMaterialsWorkspace(container, () => renderProcess(container), {
       onFinish: (run) => openFinishBatchForRun(run.id, () => renderProcess(container)),
       onDelete: (run) => confirmDeleteRun(container, run),
@@ -5638,6 +5649,7 @@ export async function renderProcess(container) {
       </button>
     </details>`;
 
+  if (isStale()) return undefined;
   container.innerHTML = isBuildMode ? buildModeHTML : activeModeHTML;
 
   bindMaterialModeTabs(container, () => renderProcess(container));
