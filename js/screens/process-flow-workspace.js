@@ -1,7 +1,9 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=697';
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=697';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=697';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=697';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=698';
+import { db, getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=698';
+import {
+  getMachineUnitLabel, getProductionMachineFields, getProductionMachines, getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch,
+} from '../kitchen-db.js?v=698';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=698';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -14,10 +16,11 @@ import {
   setProcessMaterialPull,
   repairProcessMaterialLinks,
   updateProcessStep,
-} from '../process-materials.js?v=697';
+} from '../process-materials.js?v=698';
 import {
-  PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, isProcessFlow, formatStepParams, processStepLabel,
-} from '../process-materials-math.js?v=697';
+  PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, isProcessFlow, formatStepParams, inferProcessStepType,
+  processStepLabel, sanitizeStepMachine,
+} from '../process-materials-math.js?v=698';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -40,6 +43,108 @@ export function setOpenProcessEdit(flowId) {
 }
 
 const SCREEN_MODES = ['start', 'stock', 'build', 'history'];
+
+const OPEN_KEY = 'yitzur-pm-open-parts';
+
+/** אילו שלבים וחלקים פתוחים — נשמר כדי שהמסך לא יקפוץ אחרי שמירה */
+function openParts() {
+  try {
+    return new Set(JSON.parse(sessionStorage.getItem(OPEN_KEY) || '[]'));
+  } catch {
+    return new Set();
+  }
+}
+
+function setPartOpen(key, open) {
+  const parts = openParts();
+  if (open) parts.add(key); else parts.delete(key);
+  try { sessionStorage.setItem(OPEN_KEY, JSON.stringify([...parts].slice(-40))); } catch { /* ignore */ }
+}
+
+/** מצב השמירה בראש התזרים: «שומר…» / «✓ נשמר» / «לא נשמר» */
+function saveStatus(card, text, bad = false) {
+  const el = card?.querySelector('.pm-save-status');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('is-bad', bad);
+}
+
+let saveChain = Promise.resolve();
+
+/** שמירה לבד, אחת אחרי השנייה — לחיצה על «למעלה» מחכה לשדה שעוד נשמר */
+export function saveInCard(el, work) {
+  const card = el?.closest('[data-pm-flow]');
+  saveStatus(card, 'שומר…');
+  saveChain = saveChain.then(async () => {
+    try {
+      await work();
+      saveStatus(card, '✓ נשמר');
+    } catch (err) {
+      saveStatus(card, 'לא נשמר', true);
+      showToast(err.message || 'לא נשמר');
+    }
+  });
+  return saveChain;
+}
+
+function stepMeta(step) {
+  const type = step.processType && step.processType !== 'plain' && !step.machineName ? processStepLabel(step.processType) : '';
+  return [type, formatStepParams(step)].filter(Boolean).join(' · ');
+}
+
+function machineFieldHTML(field, value) {
+  const name = escapeHtml(field.name);
+  const current = value ?? '';
+  if (field.measureKind === 'bool') {
+    return `<label>${name}<select class="pm-machine-val" data-field="${name}">
+      <option value=""></option><option value="1"${String(current) === '1' ? ' selected' : ''}>כן</option><option value="0"${String(current) === '0' ? ' selected' : ''}>לא</option></select></label>`;
+  }
+  const unit = field.unitLabel ? ` <small>(${escapeHtml(field.unitLabel)})</small>` : '';
+  const type = field.measureKind === 'text' ? 'type="text" maxlength="120"' : 'type="number" inputmode="decimal" step="any"';
+  return `<label><span>${name}${unit}</span><input ${type} class="pm-machine-val" data-field="${name}" value="${escapeHtml(String(current))}"></label>`;
+}
+
+function stepRowHTML(step, index, { machines, parts }) {
+  const type = step.processType || (step.tracksYield ? 'cook' : 'plain');
+  const { machineName, machineValues } = sanitizeStepMachine(step);
+  const machine = machines.find((m) => m.name === machineName);
+  const values = new Map(machineValues.map((v) => [v.name, v.value]));
+  const params = PROCESS_STEP_PARAM_FIELDS.filter((f) => !f.mixOnly || !machineName || step[f.key] != null);
+  return `
+    <details class="pm-step-row" data-step-id="${step.id}" data-part="step-${step.id}" data-step-type="${escapeHtml(type)}"${parts.has(`step-${step.id}`) ? ' open' : ''}>
+      <summary class="pm-step-head">
+        <span class="pm-step-num">${index + 1}</span>
+        <span class="pm-step-text"><span class="pm-step-title">${escapeHtml(step.name)}</span><span class="pm-step-meta">${escapeHtml(stepMeta(step))}</span></span>
+        <span class="pm-chevron" aria-hidden="true">▾</span>
+      </summary>
+      <div class="pm-step-body">
+        <div class="pm-step-line">
+          <label class="pm-grow"><span>שם השלב</span><input type="text" class="pm-step-name" maxlength="80" value="${escapeHtml(step.name)}"></label>
+          <label><span>סוג</span><select class="pm-step-type">${stepOptions(type)}</select></label>
+        </div>
+        <p class="form-hint pm-weight-hint">בסוף השלב הזה שוקלים ורושמים משקל אחרי העיבוד.</p>
+        <div class="pm-step-line">
+          <label class="pm-grow"><span>⚙️ מכונה</span><select class="pm-step-machine">
+            <option value="">בלי מכונה</option>
+            ${machineName && !machine ? `<option value="${escapeHtml(machineName)}" selected>${escapeHtml(machineName)} (לא ברשימה)</option>` : ''}
+            ${machines.map((m) => `<option value="${escapeHtml(m.name)}"${m.name === machineName ? ' selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}
+            <option value="__new__">＋ מכונה חדשה</option>
+          </select></label>
+          ${machine ? `<button type="button" class="btn btn-secondary btn-sm pm-machine-field-add" data-machine-id="${machine.id}">＋ הגדרה</button>` : ''}
+        </div>
+        ${machine?.fields.length ? `<div class="pm-step-line pm-machine-fields">${machine.fields.map((f) => machineFieldHTML(f, values.get(f.name))).join('')}</div>` : ''}
+        <div class="pm-step-line pm-step-params-edit">
+          ${params.map((f) => `<label${f.mixOnly ? ' class="pm-mix-only"' : ''}><span>${f.label} <small>(${f.unit})</small></span><input type="number" inputmode="decimal" min="0" max="${f.max}" step="any" class="pm-step-param" data-param="${f.key}" value="${step[f.key] ?? ''}"></label>`).join('')}
+        </div>
+        <input type="text" class="pm-step-detail-input" maxlength="300" placeholder="פירוט (רשות) — מה בדיוק עושים" value="${escapeHtml(step.detail || '')}">
+        <div class="pm-step-line pm-step-actions">
+          <button type="button" class="btn btn-secondary btn-sm pm-step-up" data-step-id="${step.id}">▲ למעלה</button>
+          <button type="button" class="btn btn-secondary btn-sm pm-step-down" data-step-id="${step.id}">▼ למטה</button>
+          <button type="button" class="btn btn-danger btn-sm pm-step-delete" data-step-id="${step.id}">מחק</button>
+        </div>
+      </div>
+    </details>`;
+}
 
 function screenMode() {
   try {
@@ -78,7 +183,7 @@ function selectedGroupId(flow, categories) {
 
 function stepOptions(selected) {
   return PROCESS_STEP_TYPES.map((type) => `
-    <option value="${type.id}"${type.id === selected ? ' selected' : ''}>${type.label}${type.losesWeight ? ' · משקל אחרי עיבוד' : ' · הכמות נשארת'}</option>`).join('');
+    <option value="${type.id}"${type.id === selected ? ' selected' : ''}>${type.label}</option>`).join('');
 }
 
 function materialLabel(row) {
@@ -287,7 +392,13 @@ function supplierCatalog(materials, suppliers) {
   }));
 }
 
-function flowCard(flow, { steps, productFlows, recipes, categories, groups, otherFlows, openRuns, average }) {
+function flowCard(flow, { steps, productFlows, recipes, categories, groups, otherFlows, openRuns, average, machines = [] }) {
+  const parts = openParts();
+  const part = (id, icon, title, meta, body) => `
+        <details class="pm-part" data-part="${id}-${flow.id}"${parts.has(`${id}-${flow.id}`) ? ' open' : ''}>
+          <summary class="pm-part-head"><span class="pm-part-title">${icon} ${title}</span><span class="pm-part-meta">${escapeHtml(meta)}</span><span class="pm-chevron" aria-hidden="true">▾</span></summary>
+          <div class="pm-part-body">${body}</div>
+        </details>`;
   const editing = String(openEditId()) === String(flow.id);
   const stepLine = steps.length
     ? steps.map((step) => step.name).join(' → ')
@@ -303,6 +414,8 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
         <span class="pm-row-go">עריכה ›</span>
       </summary>
       <div class="pm-edit-panel" id="pm-edit-${flow.id}">
+        <div class="pm-save-status" role="status">כל שינוי נשמר לבד</div>
+        ${part('details', '⚙', 'פרטים', [flow.recipeName, flow.shelfLifeDays ? `תוקף ${flow.shelfLifeDays} ימים` : ''].filter(Boolean).join(' · ') || 'קטגוריה · מתכון · תוקף', `
         <div class="form-group">
           <label>קטגוריה</label>
           <select class="pm-edit-category">${categoryOptions(groups, selectedGroupId(flow, categories))}</select>
@@ -345,7 +458,8 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
           <label>תפוקה רגילה אחרי בישול או אפייה (%)</label>
           <input type="number" class="pm-edit-yield" min="1" max="100" step="0.1" value="${flow.expectedYieldPct || ''}" placeholder="למשל 60">
         </div>
-        <div class="run-portions-subsection-title">שלבים</div>
+        `)}
+        <div class="pm-steps-title"><span>שלבים</span><span class="pm-part-meta">${steps.length ? `${steps.length} שלבים` : ''}</span></div>
         ${flow.followRecipePrep && flow.recipeId ? `
           <p class="form-hint">📋 השלבים מגיעים מ«דרך הכנה» של המתכון «${escapeHtml(flow.recipeName || '')}». לשינוי — עורכים במתכון (📝 דרך הכנה), או מורידים את הסימון למעלה.</p>
           ${steps.length ? `<ol class="pm-steps-readonly">${steps.map((step) => `
@@ -358,30 +472,13 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
           ? `<p class="form-hint">📤 השלבים כאן הם דרך ההכנה של המתכון «${escapeHtml(flow.recipeName || '')}» — במסך, במצב מטבח ובספר המתכונים.</p>`
           : flow.recipeId ? '<p class="form-hint">⚠️ למתכון יש שלבי הכנה משלו, והם לא מתעדכנים מכאן. לחיבור — מסמנים למעלה אחד משני הכיוונים.</p>'
             : '<p class="form-hint">⚠️ בלי מתכון — השלבים לא יופיעו בספר המתכונים. בוחרים מתכון למעלה.</p>'}
-        <p class="form-hint">בישול ואפייה מבקשים משקל אחרי העיבוד. מיקסר וטחינה שומרים את אותה כמות. זמן / טמפ׳ / לחות — רשות.</p>
-        ${steps.map((step) => `
-          <div class="pm-step-row" data-step-id="${step.id}" data-step-type="${escapeHtml(step.processType || (step.tracksYield ? 'cook' : 'plain'))}">
-            <div class="pm-step-line">
-              <input type="text" class="pm-step-name" value="${escapeHtml(step.name)}">
-              <select class="pm-step-type">${stepOptions(step.processType || (step.tracksYield ? 'cook' : 'plain'))}</select>
-            </div>
-            <div class="pm-step-line pm-step-params-edit">
-              ${PROCESS_STEP_PARAM_FIELDS.map((f) => `<label${f.mixOnly ? ' class="pm-mix-only"' : ''}>${f.label} <small>(${f.unit})</small><input type="number" inputmode="decimal" min="0" max="${f.max}" step="0.5" class="pm-step-param" data-param="${f.key}" value="${step[f.key] ?? ''}"></label>`).join('')}
-            </div>
-            <input type="text" class="pm-step-detail-input" maxlength="300" placeholder="פירוט (רשות) — מה בדיוק עושים" value="${escapeHtml(step.detail || '')}">
-            <div class="pm-step-line">
-              <button type="button" class="btn btn-secondary btn-sm pm-step-up" data-step-id="${step.id}">למעלה</button>
-              <button type="button" class="btn btn-secondary btn-sm pm-step-down" data-step-id="${step.id}">למטה</button>
-              <button type="button" class="btn btn-secondary btn-sm pm-step-save" data-step-id="${step.id}">שמור שלב</button>
-              <button type="button" class="btn btn-danger btn-sm pm-step-delete" data-step-id="${step.id}">מחק</button>
-            </div>
-          </div>`).join('')}
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-          <input type="text" class="pm-new-step-name" placeholder="שם השלב" style="flex:1;min-width:8rem">
-          <select class="pm-new-step-type">${stepOptions('cook')}</select>
-          <button type="button" class="btn btn-secondary btn-sm pm-add-step" data-flow-id="${flow.id}">הוסף שלב</button>
+        <div class="pm-steps">${steps.map((step, index) => stepRowHTML(step, index, { machines, parts })).join('')}</div>
+        <div class="pm-add-row">
+          <input type="text" class="pm-new-step-name" placeholder="שלב חדש" enterkeyhint="done">
+          <select class="pm-new-step-type" aria-label="סוג השלב">${stepOptions('plain')}</select>
+          <button type="button" class="btn btn-secondary btn-sm pm-add-step" data-flow-id="${flow.id}">＋ הוסף</button>
         </div>`}
-        <div class="run-portions-subsection-title">פירוט חומרים</div>
+        ${part('materials', '📦', 'חומרים', materials.length ? `${materials.length} חומרים` : 'אין עדיין', `
         ${materials.length ? materials.map((row) => `
           <div class="pm-material-row" style="margin:0 0 6px">
             <span class="form-hint" style="margin:0">
@@ -410,8 +507,9 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
           <button type="button" class="btn btn-secondary btn-sm pm-add-process" data-flow-id="${flow.id}">הוסף משיכה</button>
           <p class="form-hint">למשל מילוי שמושך תפוחים מבושלים. באצווה רושמים כמה ק״ג נלקחו, ואפשר כמה אצוות.</p>
         </div>
+        `)}
+        ${part('links', '🔗', 'מופיע במוצרים', (flow.linkedProductFlowIds || []).length ? `${flow.linkedProductFlowIds.length} מוצרים` : 'לא סומן', `
         <div class="form-group">
-          <label>מופיע בתזרימי מוצר</label>
           <div class="pm-link-list">
             ${productFlows.map((productFlow) => `
               <label class="checkbox-label">
@@ -420,14 +518,13 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
               </label>`).join('') || '<p class="form-hint">אין תזרימי מוצר</p>'}
           </div>
         </div>
+        `)}
+        ${part('checks', '✅', 'הכנות וניקיון', 'צ׳קליסטים', `
         <div class="form-group">
-          <label>צ׳קליסטים קבועים — הכנות וניקיון</label>
           <div class="pm-checklists-host" data-flow-id="${flow.id}"><p class="form-hint">טוען…</p></div>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" class="btn btn-primary btn-sm pm-save" data-flow-id="${flow.id}">שמור פרטים</button>
-          <button type="button" class="btn btn-danger btn-sm pm-delete" data-flow-id="${flow.id}">מחק תזרים</button>
-        </div>
+        `)}
+        <button type="button" class="btn btn-danger btn-sm pm-delete" data-flow-id="${flow.id}">מחק תזרים</button>
       </div>
     </details>`;
 }
@@ -507,7 +604,13 @@ export async function renderProcessWorkspaceHTML(forcedMode) {
   } else if (mode === 'stock') {
     body = stockHTML({ runs, categories, groups, today });
   } else if (mode === 'build') {
-    const [rawMaterials, suppliers, overview] = await Promise.all([getRawMaterials(), getSuppliers(), getAllFlowsOverview()]);
+    const [rawMaterials, suppliers, overview, machineRows] = await Promise.all([
+      getRawMaterials(), getSuppliers(), getAllFlowsOverview(), getProductionMachines(),
+    ]);
+    const machines = await Promise.all(machineRows.map(async (m) => ({
+      ...m,
+      fields: (await getProductionMachineFields(m.id)).map((f) => ({ ...f, unitLabel: f.unit === 'num' || f.measureKind === 'text' ? '' : getMachineUnitLabel(f.measureKind, f.unit) })),
+    })));
     const catalog = supplierCatalog(rawMaterials, suppliers);
     const productFlows = overview.filter((flow) => !isProcessFlow(flow));
     body = `
@@ -527,6 +630,7 @@ export async function renderProcessWorkspaceHTML(forcedMode) {
             otherFlows: flows.filter((item) => Number(item.id) !== Number(flow.id)),
             openRuns: runs.filter((run) => Number(run.flowId) === Number(flow.id) && isOpenRun(run)),
             average: null,
+            machines,
           })).join('')}
           </div>
         </details>`).join('')}`;
@@ -549,7 +653,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=697');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=698');
     const flowId = Number(host.dataset.flowId);
     host.innerHTML = await flowChecklistsManageHTML(flowId);
     bindFlowChecklistsManage(host, flowId);
@@ -612,8 +716,15 @@ export function bindProcessFlowBuilder(container, rerender) {
     btn.addEventListener('click', async () => {
       const card = btn.closest('[data-pm-flow]');
       try {
+        const name = card?.querySelector('.pm-new-step-name')?.value;
+        if (!String(name || '').trim()) {
+          showToast('רשמו שם לשלב');
+          return;
+        }
+        btn.disabled = true;
+        await saveChain;
         await addProcessStep(btn.dataset.flowId, {
-          name: card?.querySelector('.pm-new-step-name')?.value,
+          name,
           processType: card?.querySelector('.pm-new-step-type')?.value,
         });
         showToast('השלב נוסף');
@@ -621,58 +732,112 @@ export function bindProcessFlowBuilder(container, rerender) {
         try { sessionStorage.setItem('yitzur-pm-focus-step', '1'); } catch { /* ignore */ }
         rerender();
       } catch (err) {
+        btn.disabled = false;
         showToast(err.message || 'שגיאה');
       }
     });
   });
 
-  // זמן מיקסר איטי / מהיר — רק כשסוג השלב «מיקסר»
-  container.querySelectorAll('.pm-step-row .pm-step-type').forEach((sel) => {
-    sel.addEventListener('change', () => {
-      const row = sel.closest('.pm-step-row');
-      if (row) row.dataset.stepType = sel.value;
+  container.querySelectorAll('details[data-part]').forEach((item) => {
+    item.addEventListener('toggle', () => {
+      setPartOpen(item.dataset.part, item.open);
+      if (!item.open || !item.classList.contains('pm-step-row')) return;
+      item.parentElement.querySelectorAll('.pm-step-row[open]').forEach((other) => { if (other !== item) other.open = false; });
     });
   });
 
-  container.querySelectorAll('.pm-step-save').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const row = btn.closest('.pm-step-row');
-      try {
-        const params = {};
-        row?.querySelectorAll('.pm-step-param').forEach((inp) => { params[inp.dataset.param] = inp.value; });
-        await updateProcessStep(btn.dataset.stepId, {
-          name: row?.querySelector('.pm-step-name')?.value,
-          processType: row?.querySelector('.pm-step-type')?.value,
-          detail: row?.querySelector('.pm-step-detail-input')?.value,
-          ...params,
-        });
-        showToast('השלב נשמר');
+  container.querySelectorAll('.pm-new-step-name').forEach((input) => {
+    // סוג השלב נבחר לבד לפי השם («בישול תפוחים» ← בישול), עד שבוחרים ביד
+    const type = input.closest('.pm-add-row')?.querySelector('.pm-new-step-type');
+    type?.addEventListener('change', () => { type.dataset.picked = '1'; });
+    input.addEventListener('input', () => {
+      if (type && !type.dataset.picked) type.value = inferProcessStepType(input.value);
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      input.closest('.pm-add-row')?.querySelector('.pm-add-step')?.click();
+    });
+  });
+
+  container.querySelectorAll('.pm-step-row').forEach((row) => {
+    const id = Number(row.dataset.stepId);
+    const pending = new Map();
+    let timer = null;
+    const showStep = (step) => {
+      row.querySelector('.pm-step-title').textContent = step.name;
+      row.querySelector('.pm-step-meta').textContent = stepMeta(step);
+    };
+    const flush = () => {
+      clearTimeout(timer);
+      if (!pending.size) return Promise.resolve();
+      const patch = {};
+      for (const [key, value] of pending) {
+        if (key.startsWith('machine:')) (patch.machineValues ||= {})[key.slice(8)] = value;
+        else patch[key] = value;
+      }
+      pending.clear();
+      return saveInCard(row, async () => {
+        await updateProcessStep(id, patch);
+        const step = await db.flowSteps.get(id);
+        if (step) showStep(step);
+      });
+    };
+    const watch = (el, key) => {
+      el?.addEventListener('input', () => {
+        pending.set(key, el.value);
+        clearTimeout(timer);
+        timer = setTimeout(flush, 900);
+      });
+      el?.addEventListener('change', flush);
+    };
+    watch(row.querySelector('.pm-step-name'), 'name');
+    watch(row.querySelector('.pm-step-type'), 'processType');
+    watch(row.querySelector('.pm-step-detail-input'), 'detail');
+    row.querySelectorAll('.pm-step-param').forEach((el) => watch(el, el.dataset.param));
+    row.querySelectorAll('.pm-machine-val').forEach((el) => watch(el, `machine:${el.dataset.field}`));
+    // זמן מיקסר איטי / מהיר — רק כשסוג השלב «מיקסר»
+    row.querySelector('.pm-step-type')?.addEventListener('change', (event) => { row.dataset.stepType = event.target.value; });
+
+    const setMachine = (name) => saveInCard(row, async () => {
+      await updateProcessStep(id, { machineName: name });
+      rerender();
+    });
+    const machineSelect = row.querySelector('.pm-step-machine');
+    const machineBefore = machineSelect?.value || '';
+    machineSelect?.addEventListener('change', async () => {
+      await flush();
+      if (machineSelect.value !== '__new__') {
+        setMachine(machineSelect.value);
+        return;
+      }
+      machineSelect.value = machineBefore;
+      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=698');
+      openMachineForm({ dataset: {} }, {
+        starterFields: row.dataset.stepType === 'mix' ? MIXER_STARTER_FIELDS : [],
+        onSaved: async (machineId) => setMachine((await getProductionMachines()).find((m) => m.id === machineId)?.name),
+      });
+    });
+    row.querySelector('.pm-machine-field-add')?.addEventListener('click', async (event) => {
+      const machineId = Number(event.currentTarget.dataset.machineId);
+      await flush();
+      const { openMachineFieldForm } = await import('../recipes-machines.js?v=698');
+      openMachineFieldForm({ machineId, onSaved: rerender });
+    });
+
+    row.querySelector('.pm-step-delete')?.addEventListener('click', async () => {
+      if (!confirm(`למחוק את השלב «${row.querySelector('.pm-step-title').textContent}»?`)) return;
+      clearTimeout(timer);
+      pending.clear();
+      await saveInCard(row, () => deleteProcessStep(id));
+      rerender();
+    });
+    row.querySelectorAll('.pm-step-up, .pm-step-down').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await flush();
+        await saveInCard(row, () => moveProcessStep(id, btn.classList.contains('pm-step-up') ? -1 : 1));
         rerender();
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
-
-  container.querySelectorAll('.pm-step-delete').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      try {
-        await deleteProcessStep(btn.dataset.stepId);
-        rerender();
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
-
-  container.querySelectorAll('.pm-step-up, .pm-step-down').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      try {
-        await moveProcessStep(btn.dataset.stepId, btn.classList.contains('pm-step-up') ? -1 : 1);
-        rerender();
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
+      });
     });
   });
 
@@ -784,13 +949,17 @@ export function bindProcessFlowBuilder(container, rerender) {
   if (openId) {
     const card = document.querySelector(`[data-pm-flow="${openId}"]`);
     const stepName = card?.querySelector('.pm-new-step-name');
-    (stepName || card)?.scrollIntoView({ block: 'center' });
     let focusStep = false;
     try {
       focusStep = sessionStorage.getItem('yitzur-pm-focus-step') === '1';
       sessionStorage.removeItem('yitzur-pm-focus-step');
     } catch { /* ignore */ }
-    if (focusStep) stepName?.focus();
+    if (focusStep) {
+      stepName?.scrollIntoView({ block: 'center' });
+      stepName?.focus();
+    } else {
+      (card?.querySelector('.pm-step-row[open]') || card?.querySelector('.pm-build-head'))?.scrollIntoView({ block: 'nearest' });
+    }
   }
 }
 

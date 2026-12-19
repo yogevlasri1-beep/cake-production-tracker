@@ -1,17 +1,17 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=697';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=697';
+import { resolvePortionRefs } from './portion-resolve.js?v=698';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=698';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=697';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=697';
-import { logAuditEvent } from './audit.js?v=697';
-import { markMetaDeleted } from './sync/id-map.js?v=697';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=697';
+} from './validators.js?v=698';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=698';
+import { logAuditEvent } from './audit.js?v=698';
+import { markMetaDeleted } from './sync/id-map.js?v=698';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=698';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=697';
+} from './sync/recipe-catalog-repair.js?v=698';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -8546,6 +8546,30 @@ export async function countEffectiveMachineProducts(machineId, productCatalog) {
   return covered.size;
 }
 
+/** ערך של הגדרת מכונה לשמירה בשלב: הערך עצמו + הטקסט להצגה («4 דק׳») */
+export function machineValueForStep(field, raw) {
+  const value = sanitizeMachineValue(raw, field);
+  return { name: field.name, value, text: value == null ? '' : formatMachineValue(field, value).replace(/ דקות$/, ' דק׳') };
+}
+
+/** שינוי שם / יחידה במכונה — מתעדכן גם בשלבי התזרימים. אצוות שכבר התחילו שומרות את מה שהיה. */
+async function updateStepsWithMachine(machineName, change) {
+  const steps = await db.flowSteps.filter((s) => s.machineName === machineName).toArray();
+  for (const step of steps) await db.flowSteps.update(step.id, change(step));
+}
+
+async function assertMachineNameFree(name, exceptId = null) {
+  const taken = (await db.productionMachines.toArray())
+    .some((m) => Number(m.id) !== Number(exceptId) && m.name === name);
+  if (taken) throw new ValidationError(`כבר יש מכונה בשם «${name}»`);
+}
+
+async function assertMachineFieldNameFree(machineId, name, exceptId = null) {
+  const taken = (await getProductionMachineFields(machineId))
+    .some((f) => Number(f.id) !== Number(exceptId) && f.name === name);
+  if (taken) throw new ValidationError(`כבר יש למכונה הגדרה בשם «${name}»`);
+}
+
 export async function getProductionMachines() {
   const rows = await db.productionMachines.toArray();
   rows.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
@@ -8561,6 +8585,7 @@ export async function getProductionMachine(id) {
 export async function addProductionMachine({ name, notes } = {}) {
   const cleanName = sanitizeName(name, 80);
   if (!cleanName) throw new ValidationError('שם מכונה לא תקין');
+  await assertMachineNameFree(cleanName);
   const existing = await getProductionMachines();
   const maxOrder = existing.reduce((m, row) => Math.max(m, row.sortOrder ?? 0), 0);
   return db.productionMachines.add({
@@ -8578,11 +8603,13 @@ export async function updateProductionMachine(id, { name, notes } = {}) {
   if (name != null) {
     const cleanName = sanitizeName(name, 80);
     if (!cleanName) throw new ValidationError('שם מכונה לא תקין');
+    if (cleanName !== current.name) await assertMachineNameFree(cleanName, mid);
     patch.name = cleanName;
   }
   if (notes !== undefined) patch.notes = String(notes || '').trim().slice(0, 500);
   if (!Object.keys(patch).length) return;
   await db.productionMachines.update(mid, patch);
+  if (patch.name && patch.name !== current.name) await updateStepsWithMachine(current.name, () => ({ machineName: patch.name }));
 }
 
 export async function deleteProductionMachine(id) {
@@ -8614,6 +8641,7 @@ export async function addProductionMachineField(machineId, { name, measureKind, 
   const machine = await db.productionMachines.get(mid);
   if (!machine) throw new ValidationError('מכונה לא נמצאה');
   const field = normalizeMachineFieldInput({ name, measureKind, unit });
+  await assertMachineFieldNameFree(mid, field.name);
   const existing = await getProductionMachineFields(mid);
   const maxOrder = existing.reduce((m, row) => Math.max(m, row.sortOrder ?? 0), 0);
   return db.productionMachineFields.add({ machineId: mid, ...field, sortOrder: maxOrder + 1 });
@@ -8627,6 +8655,7 @@ export async function updateProductionMachineField(id, { name, measureKind, unit
   if (name != null) {
     const cleanName = sanitizeName(name, 80);
     if (!cleanName) throw new ValidationError('שם פרמטר לא תקין');
+    if (cleanName !== current.name) await assertMachineFieldNameFree(current.machineId, cleanName, fid);
     patch.name = cleanName;
   }
   if (measureKind != null || unit != null) {
@@ -8640,11 +8669,32 @@ export async function updateProductionMachineField(id, { name, measureKind, unit
   }
   if (!Object.keys(patch).length) return;
   await db.productionMachineFields.update(fid, patch);
+  const machine = await db.productionMachines.get(current.machineId);
+  const field = { ...current, ...patch };
+  if (machine) {
+    await updateStepsWithMachine(machine.name, (step) => ({
+      machineValues: (step.machineValues || []).map((v) => {
+        if (v.name !== current.name) return v;
+        try {
+          return machineValueForStep(field, v.value);
+        } catch {
+          return { name: field.name, value: null, text: '' }; // טקסט שהפך למספר — אין ערך
+        }
+      }).filter((v) => v.value != null),
+    }));
+  }
 }
 
 export async function deleteProductionMachineField(id) {
   const fid = Number(id);
   if (!fid) return;
+  const gone = await db.productionMachineFields.get(fid);
+  const machine = gone ? await db.productionMachines.get(gone.machineId) : null;
+  if (machine) {
+    await updateStepsWithMachine(machine.name, (step) => ({
+      machineValues: (step.machineValues || []).filter((v) => v.name !== gone.name),
+    }));
+  }
   await db.transaction('rw', ...pickDbTables('productionMachineFields', 'productionMachineProductValues'), async () => {
     const values = await db.productionMachineProductValues.where('fieldId').equals(fid).toArray();
     for (const v of values) await db.productionMachineProductValues.delete(v.id);
@@ -8917,7 +8967,7 @@ export async function getMachineSettingsForRecipe(recipeId) {
       machineName: machine.name,
       scopeLabel: best.label,
       scopeKind: inferMachineTargetType(best.r),
-      fields: fields.map((f) => ({ name: f.name, valueText: formatMachineValue(f, vmap.get(f.id) ?? null) }))
+      fields: fields.map((f) => ({ name: f.name, value: vmap.get(f.id) ?? null, valueText: formatMachineValue(f, vmap.get(f.id) ?? null) }))
         .filter((f) => f.valueText !== '—'),
     });
   }

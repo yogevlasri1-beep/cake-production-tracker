@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=697';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=697';
-import { todayISO, localDateTimeISO } from './utils.js?v=697';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=698';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=698';
+import { todayISO, localDateTimeISO } from './utils.js?v=698';
 import {
   getRecipe,
   getRecipes,
@@ -10,7 +10,11 @@ import {
   scaleIngredientsToTargetGrams,
   computeRecipeMaterialsCostFiltered,
   computePricePerKg,
-} from './kitchen-db.js?v=697';
+  getProductionMachines,
+  getProductionMachineFields,
+  getMachineSettingsForRecipe,
+  machineValueForStep,
+} from './kitchen-db.js?v=698';
 import {
   addDaysToISO,
   expiryStatus,
@@ -40,11 +44,12 @@ import {
   buildRecipePrepFromSteps,
   overlayRecipePrep,
   sanitizeStepParams,
+  sanitizeStepMachine,
   PROCESS_STEP_PARAM_FIELDS,
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=697';
+} from './process-materials-math.js?v=698';
 
 export {
   expiryStatus,
@@ -192,6 +197,7 @@ export async function syncProcessFlowStepsFromRecipe(flowId) {
         processType: type.id,
         tracksYield: type.losesWeight,
         ...sanitizeStepParams(w),
+        ...sanitizeStepMachine(null),
         sortOrder: i + 1,
         fromRecipePrep: true,
       };
@@ -368,7 +374,31 @@ export async function addProcessStep(flowId, { name, processType = 'plain' } = {
   return newId;
 }
 
-export async function updateProcessStep(stepId, { name, processType, detail, ...paramInput } = {}) {
+/**
+ * המכונה וההגדרות של השלב. השדות מגיעים מרשימת המכונות; כאן נשמרים רק הערכים.
+ * מכונה שנבחרה עכשיו ויש לה הגדרות למתכון של התזרים — מתחילים מהן.
+ */
+async function stepMachinePatch(step, flow, machineName, values = {}) {
+  const wanted = String(machineName || '').trim();
+  if (!wanted) return sanitizeStepMachine(null);
+  const current = sanitizeStepMachine(step);
+  const machine = (await getProductionMachines()).find((m) => m.name === wanted);
+  if (!machine) {
+    if (wanted === current.machineName) return current;
+    throw new ValidationError('המכונה לא נמצאה ברשימת המכונות');
+  }
+  const same = wanted === current.machineName;
+  const start = new Map(same ? current.machineValues.map((v) => [v.name, v.value]) : []);
+  if (!same && flow.recipeId) {
+    const own = (await getMachineSettingsForRecipe(flow.recipeId)).find((m) => Number(m.machineId) === Number(machine.id));
+    for (const f of own?.fields || []) start.set(f.name, f.value);
+  }
+  const rows = (await getProductionMachineFields(machine.id))
+    .map((field) => machineValueForStep(field, Object.hasOwn(values, field.name) ? values[field.name] : start.get(field.name)));
+  return sanitizeStepMachine({ machineName: wanted, machineValues: rows });
+}
+
+export async function updateProcessStep(stepId, { name, processType, detail, machineName, machineValues, ...paramInput } = {}) {
   const step = await db.flowSteps.get(Number(stepId));
   const flow = step ? await db.flows.get(step.flowId) : null;
   if (!step || !isProcessFlow(flow)) throw new ValidationError('שלב לא נמצא');
@@ -388,6 +418,9 @@ export async function updateProcessStep(stepId, { name, processType, detail, ...
   if (paramKeys.length) {
     const clean = sanitizeStepParams({ ...step, ...paramInput });
     for (const k of paramKeys) patch[k] = clean[k];
+  }
+  if (machineName !== undefined || machineValues !== undefined) {
+    Object.assign(patch, await stepMachinePatch(step, flow, machineName !== undefined ? machineName : step.machineName, machineValues));
   }
   if (Object.keys(patch).length) {
     await db.flowSteps.update(step.id, patch);
@@ -649,6 +682,7 @@ export async function startProcessRun({
         stepName: step.name,
         stepDetail: step.detail || '',
         ...sanitizeStepParams(step),
+        ...sanitizeStepMachine(step),
         status: i === 0 ? 'active' : 'pending',
         startedAt: i === 0 ? startedAt : null,
         completedAt: null,
