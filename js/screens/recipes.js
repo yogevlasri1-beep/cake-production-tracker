@@ -1062,127 +1062,120 @@ function groupBakingProductsByCategoryOrder(items) {
   return [...map.values()];
 }
 
-function renderBakingParamsCells(baking) {
-  const cell = (value) => `<td class="baking-col-param">${value != null && value !== '' ? escapeHtml(String(value)) : '—'}</td>`;
-  return `
-    ${cell(baking.bakeTempC ? `${baking.bakeTempC}°` : null)}
-    ${cell(baking.bakeTimeMinutes != null && baking.bakeTimeMinutes !== '' ? `${baking.bakeTimeMinutes} דק׳` : null)}
-    ${cell(baking.bakeSteamSeconds != null && baking.bakeSteamSeconds !== '' ? `${baking.bakeSteamSeconds} שנ׳` : null)}
-    ${cell(baking.bakeDryMinutes != null && baking.bakeDryMinutes !== '' ? `${baking.bakeDryMinutes} דק׳` : null)}`;
+const hasBakingValue = (value) => value != null && value !== '';
+
+function renderBakingParamsCells(baking, { steam = true, dry = true } = {}) {
+  const cell = (value, unit) => `<td class="baking-col-param">${hasBakingValue(value) ? escapeHtml(`${value}${unit}`) : '—'}</td>`;
+  return [
+    cell(baking.bakeTempC || null, '°'),
+    cell(baking.bakeTimeMinutes, ' דק׳'),
+    steam ? cell(baking.bakeSteamSeconds, ' שנ׳') : '',
+    dry ? cell(baking.bakeDryMinutes, ' דק׳') : '',
+  ].join('');
+}
+
+function bakingProfileCountsText(productCount, recipeCount, scopeCounts = {}) {
+  return [
+    [scopeCounts.groups, 'קבוצות'], [scopeCounts.categories, 'קטגוריות'], [productCount, 'מוצרים'], [recipeCount, 'מתכונים'],
+  ].filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`).join(' · ') || 'עוד לא שויך';
 }
 
 function renderBakingProfileCatalogRow(profile, productCount, recipeCount, scopeCounts = {}) {
   const ovens = getEnabledBakingOvens(profile);
-  const counts = [
-    [scopeCounts.groups, 'קבוצות'], [scopeCounts.categories, 'קטגוריות'], [productCount, 'מוצרים'], [recipeCount, 'מתכונים'],
-  ].filter(([n]) => n > 0).map(([n, label]) => `${n} ${label}`).join(' · ') || 'עוד לא שויך';
+  const notes = String(profile.notes || '').trim().replace(/\s*\n\s*/g, ' · ');
   return `
     <div class="baking-profile-row baking-profile-row--clickable" data-profile-id="${profile.id}" role="button" tabindex="0">
       <div class="baking-profile-row-main">
-        <strong class="baking-profile-name">${escapeHtml(profile.name)}</strong>
-        ${ovens.length
-    ? ovens.map((o) => `<span class="baking-profile-meta">${escapeHtml(`${o.label}: ${formatOvenBakeParamsLine(o)}`)}</span>`).join('')
-    : '<span class="baking-profile-meta">—</span>'}
-        <span class="baking-profile-count">${counts}</span>
+        <div class="baking-profile-title"><strong class="baking-profile-name">${escapeHtml(profile.name)}</strong> <span class="baking-profile-count">${bakingProfileCountsText(productCount, recipeCount, scopeCounts)}</span></div>
+        <div class="baking-profile-ovens">${ovens.length
+    ? ovens.map((o) => `<span class="baking-profile-meta">${escapeHtml(`${o.label.replace('תנור ', '')}: ${formatOvenBakeParamsLine(o)}`)}</span>`).join('')
+    : '<span class="baking-profile-meta">—</span>'}</div>
+        ${notes ? `<div class="baking-profile-notes">${escapeHtml(notes)}</div>` : ''}
       </div>
-      <div class="baking-profile-row-side">
-        <button type="button" class="btn btn-primary btn-sm btn-icon link-baking-profile" data-id="${profile.id}" title="שייך קבוצה / קטגוריה / מוצר / מתכון" aria-label="שיוך">+</button>
-        <button type="button" class="btn btn-secondary btn-sm btn-icon edit-baking-profile" data-id="${profile.id}" title="עריכת פרופיל" aria-label="עריכה">✏️</button>
-        <button type="button" class="btn btn-danger btn-sm btn-icon delete-baking-profile" data-id="${profile.id}" title="מחיקה" aria-label="מחיקה">🗑</button>
-      </div>
-      ${profile.notes ? `<span class="baking-profile-notes">${escapeHtml(profile.notes)}</span>` : ''}
+      <button type="button" class="btn btn-secondary btn-sm btn-icon baking-profile-menu-btn" data-id="${profile.id}" title="אפשרויות" aria-label="אפשרויות — ${escapeHtml(profile.name)}" aria-haspopup="dialog">⋮</button>
     </div>`;
 }
 
-function renderBakingListGroupCard(group, viewMode = 'category') {
-  const isCategory = viewMode === 'category';
-  const nameHeader = isCategory ? 'קטגוריה' : 'מוצר';
-  const countLabel = isCategory
-    ? `${group.items.length} קטגוריות`
-    : `${group.items.length} מוצרים`;
+/** תפריט קצר: כל אפשרות היא כפתור ברוחב מלא. items: [{ label, danger, run }] */
+function openBakingMenu(title, items, noteText = '') {
+  openModal({
+    title,
+    bodyHTML: `${noteText ? `<p class="baking-menu-note">${escapeHtml(noteText)}</p>` : ''}
+      <div class="baking-menu">${items.map((item, i) => `
+        <button type="button" class="btn ${item.danger ? 'btn-danger' : 'btn-secondary'}" data-baking-menu="${i}">${escapeHtml(item.label)}</button>`).join('')}
+      </div>`,
+    footerHTML: '<button type="button" class="btn btn-secondary modal-cancel">סגור</button>',
+  });
+  document.querySelector('#modal-footer .modal-cancel')?.addEventListener('click', closeModal);
+  document.querySelectorAll('#modal-body [data-baking-menu]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      closeModal();
+      items[Number(btn.dataset.bakingMenu)].run();
+    });
+  });
+}
+
+function renderBakingListRow(item, isCategory, cols) {
+  const override = isCategory && item.isProductOverride;
+  const name = (isCategory && !override ? item.categoryName : '') || item.productName || '';
+  const parts = override
+    ? [item.baking.profileName, `מוצר ב${item.parentCategoryName || 'קטגוריה'}`]
+    : [item.baking.profileName, item.source === 'group' ? bakingSourceLabel(item.source) : ''];
+  // שם פרופיל זהה לשם השורה לא מוסיף מידע — חוסכים שורה
+  const secondary = parts.filter((part) => part && part !== name).join(' · ');
+  const rowClass = isCategory && !override ? 'baking-category-row' : 'baking-product-row';
+  const idAttr = isCategory && !override ? `data-category-id="${item.categoryId}"` : `data-product-id="${item.productId}"`;
   return `
-    <div class="card baking-profile-group-card" data-baking-group-key="${escapeHtml(group.key)}">
-      <div class="baking-oven-group-header">
-        <div>
-          <h3 class="baking-oven-group-title">${isCategory ? '📂' : '📦'} ${escapeHtml(group.label)}</h3>
-        </div>
-        <span class="baking-oven-group-count">${countLabel}</span>
-      </div>
-      <div class="baking-table-wrap">
-        <table class="baking-table">
-          <thead>
-            <tr>
-              <th scope="col" class="baking-col-name">${nameHeader}</th>
-              <th scope="col" class="baking-col-param">טמפ׳</th>
-              <th scope="col" class="baking-col-param">זמן</th>
-              <th scope="col" class="baking-col-param">קיטור</th>
-              <th scope="col" class="baking-col-param">יבוש</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${group.items.map((item) => {
-    const source = bakingSourceLabel(item.source);
-    if (isCategory && item.isProductOverride) {
-      const secondary = [item.baking.profileName, `מוצר ב${item.parentCategoryName || 'קטגוריה'}`].filter(Boolean).join(' · ');
-      return `
-            <tr class="baking-row baking-product-row baking-override-row" data-profile-id="${item.profileId}" data-product-id="${item.productId}" role="button" tabindex="0">
+            <tr class="baking-row ${rowClass}${override ? ' baking-override-row' : ''}" data-profile-id="${item.profileId}" ${idAttr} role="button" tabindex="0">
               <td class="baking-col-name">
-                <strong class="baking-recipe-name">↳ ${escapeHtml(item.productName)}</strong>
-                <span class="baking-recipe-path">${escapeHtml(secondary)}</span>
+                <strong class="baking-recipe-name">${override ? '↳ ' : ''}${escapeHtml(name)}</strong>
+                ${secondary ? `<span class="baking-recipe-path">${escapeHtml(secondary)}</span>` : ''}
               </td>
-              ${renderBakingParamsCells(item.baking)}
+              ${renderBakingParamsCells(item.baking, cols)}
             </tr>`;
-    }
-    if (isCategory) {
-      const secondary = [item.baking.profileName, source].filter(Boolean).join(' · ');
-      return `
-            <tr class="baking-row baking-category-row" data-profile-id="${item.profileId}" data-category-id="${item.categoryId}" role="button" tabindex="0">
-              <td class="baking-col-name">
-                <strong class="baking-recipe-name">${escapeHtml(item.categoryName || item.productName)}</strong>
-                <span class="baking-recipe-path">${escapeHtml(secondary)}</span>
-              </td>
-              ${renderBakingParamsCells(item.baking)}
-            </tr>`;
-    }
-    const secondary = [item.categoryPath, item.baking.profileName, source].filter(Boolean).join(' · ');
-    return `
-            <tr class="baking-row baking-product-row" data-profile-id="${item.profileId}" data-product-id="${item.productId}" role="button" tabindex="0">
-              <td class="baking-col-name">
-                <strong class="baking-recipe-name">${escapeHtml(item.productName)}</strong>
-                <span class="baking-recipe-path">${escapeHtml(secondary)}</span>
-              </td>
-              ${renderBakingParamsCells(item.baking)}
-            </tr>`;
-  }).join('')}
-          </tbody>
-        </table>
-      </div>
-    </div>`;
 }
 
 function renderBakingOvenSection(ovenType, label, items, viewMode) {
   const isCategory = viewMode === 'category';
-  const unit = isCategory ? 'קטגוריות' : 'מוצרים';
-  if (!items.length) {
-    return `
-    <section class="baking-oven-section baking-oven-section--${ovenType} baking-oven-section--empty">
+  const head = `
       <div class="baking-oven-section-header">
         <h2 class="baking-oven-section-title">${escapeHtml(label)}</h2>
-        <span class="baking-oven-section-count">0 ${unit}</span>
-      </div>
+        <span class="baking-oven-section-count">${items.length} ${isCategory ? 'קטגוריות' : 'מוצרים'}</span>
+      </div>`;
+  if (!items.length) {
+    return `
+    <section class="baking-oven-section baking-oven-section--${ovenType} baking-oven-section--empty">${head}
       <p class="form-hint baking-oven-section-empty">${isCategory ? 'אין קטגוריות עם פרופיל אפייה לתנור זה' : 'אין מוצרים משויכים לתנור זה'}</p>
     </section>`;
   }
   const groups = isCategory
     ? groupBakingItemsByCatalogGroup(items)
     : groupBakingProductsByCategoryOrder(items);
+  // עמודות קיטור / יבוש מוצגות רק כשיש בהן ערך כלשהו
+  const cols = {
+    steam: items.some((item) => hasBakingValue(item.baking.bakeSteamSeconds)),
+    dry: items.some((item) => hasBakingValue(item.baking.bakeDryMinutes)),
+  };
+  const colCount = 3 + (cols.steam ? 1 : 0) + (cols.dry ? 1 : 0);
   return `
-    <section class="baking-oven-section baking-oven-section--${ovenType}">
-      <div class="baking-oven-section-header">
-        <h2 class="baking-oven-section-title">${escapeHtml(label)}</h2>
-        <span class="baking-oven-section-count">${items.length} ${unit}</span>
+    <section class="card baking-oven-section baking-oven-section--${ovenType}">${head}
+      <div class="baking-table-wrap">
+        <table class="baking-table">
+          <thead>
+            <tr>
+              <th scope="col" class="baking-col-name">${isCategory ? 'קטגוריה' : 'מוצר'}</th>
+              <th scope="col" class="baking-col-param">טמפ׳</th>
+              <th scope="col" class="baking-col-param">זמן</th>
+              ${cols.steam ? '<th scope="col" class="baking-col-param">קיטור</th>' : ''}
+              ${cols.dry ? '<th scope="col" class="baking-col-param">יבוש</th>' : ''}
+            </tr>
+          </thead>
+          <tbody>${groups.map((group) => `
+            <tr class="baking-group-row"><th colspan="${colCount}" scope="colgroup">${escapeHtml(group.label)}</th></tr>
+            ${group.items.map((item) => renderBakingListRow(item, isCategory, cols)).join('')}`).join('')}
+          </tbody>
+        </table>
       </div>
-      ${groups.map((g) => renderBakingListGroupCard(g, viewMode)).join('')}
     </section>`;
 }
 
@@ -1287,7 +1280,7 @@ async function renderRecipesBaking(container, { layout, productCatalog }) {
   const listHTML = hasList ? `
     <div class="section-header baking-recipes-header">
       <div class="baking-recipes-header-main">
-        <h2>${viewMode === 'product' ? 'אפיות — מפורט למוצרים' : 'אפיות לפי קטגוריות'}</h2>
+        <h2>${viewMode === 'product' ? 'אפיות לפי מוצרים' : 'אפיות לפי קטגוריות'}</h2>
         <span class="baking-total-count">${countLabel}</span>
       </div>
       <div class="flow-scope-tabs baking-view-tabs">
@@ -1296,25 +1289,22 @@ async function renderRecipesBaking(container, { layout, productCatalog }) {
       </div>
     </div>
     ${renderBakingOvenSection('large', RECIPE_OVEN_TYPES.large, byOven.large, viewMode)}
-    <div class="baking-oven-divider" aria-hidden="true"></div>
     ${renderBakingOvenSection('small', RECIPE_OVEN_TYPES.small, byOven.small, viewMode)}`
     : `
     <div class="empty-state">
       <div class="empty-state-icon">🔥</div>
       <p>${viewMode === 'category' ? 'אין קטגוריות עם פרופיל אפייה עדיין' : 'אין מוצרים עם אפייה עדיין'}</p>
-      <p class="form-hint">שייך פרופיל לקבוצה או לקטגוריה · מוצרים בודדים יופיעו ב«מפורט למוצרים»</p>
+      <p class="form-hint">שייך פרופיל לקבוצה או לקטגוריה · מוצרים בודדים יופיעו ב«לפי מוצרים»</p>
     </div>`;
 
   container.innerHTML = `
     <div class="card baking-profiles-card">
       <div class="section-header baking-profiles-header">
         <h2>פרופילי אפייה (${profiles.length})</h2>
-        <button type="button" class="btn btn-primary btn-sm" id="add-baking-profile-btn">+ פרופיל</button>
-      </div>
-      <div class="baking-print-actions">
-        <button type="button" class="btn btn-secondary btn-sm" id="baking-a4-btn" title="שני עמודי A4: תנור גדול ותנור קטן, לפי התצוגה שנבחרה">🖨 ${viewMode === 'product' ? 'לפי מוצרים' : 'לפי קטגוריות'}</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="baking-profiles-a4-btn" title="הפרופילים עצמם, בלי מוצרים וקטגוריות">🖨 פרופילים בלבד</button>
-        <button type="button" class="btn btn-secondary btn-sm btn-icon" id="baking-share-btn" title="שתף קובץ אפיות" aria-label="שתף קובץ אפיות">📤</button>
+        <div class="baking-profiles-header-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="baking-print-menu-btn" aria-haspopup="dialog">🖨 הדפסה</button>
+          <button type="button" class="btn btn-primary btn-sm" id="add-baking-profile-btn">+ פרופיל</button>
+        </div>
       </div>
       <div class="baking-profile-list">${profileCatalog}</div>
     </div>
@@ -1329,11 +1319,7 @@ async function renderRecipesBaking(container, { layout, productCatalog }) {
     });
   });
 
-  document.getElementById('baking-share-btn')?.addEventListener('click', () => {
-    openBakingShareChooser(productCatalog, { defaultMode: viewMode });
-  });
-
-  // דף אפיות: שני עמודי A4 — עמוד לתנור הגדול ועמוד לתנור הקטן (לפי התצוגה שנבחרה)
+  // דף אפיות: שני עמודי A4 — עמוד לתנור הגדול ועמוד לתנור הקטן
   const printBaking = async (build, emptyText) => {
     try {
       const html = await build();
@@ -1347,10 +1333,13 @@ async function renderRecipesBaking(container, { layout, productCatalog }) {
       showToast(err.message || 'שגיאה בהדפסה');
     }
   };
-  document.getElementById('baking-a4-btn')?.addEventListener('click', () => (
-    printBaking(() => buildBakingA4Html(productCatalog, viewMode), 'אין אפיות להדפסה — שייכו פרופילי אפייה')));
-  document.getElementById('baking-profiles-a4-btn')?.addEventListener('click', () => (
-    printBaking(() => buildBakingProfilesA4Html(profiles), 'אין פרופילי אפייה להדפסה')));
+  const noBakingText = 'אין אפיות להדפסה — שייכו פרופילי אפייה';
+  document.getElementById('baking-print-menu-btn')?.addEventListener('click', () => openBakingMenu('הדפסה ושיתוף', [
+    { label: '🖨 לפי קטגוריות', run: () => printBaking(() => buildBakingA4Html(productCatalog, 'category'), noBakingText) },
+    { label: '🖨 לפי מוצרים', run: () => printBaking(() => buildBakingA4Html(productCatalog, 'product'), noBakingText) },
+    { label: '🖨 פרופילים בלבד', run: () => printBaking(() => buildBakingProfilesA4Html(profiles), 'אין פרופילי אפייה להדפסה') },
+    { label: '📤 שיתוף קובץ', run: () => openBakingShareChooser(productCatalog, { defaultMode: viewMode }) },
+  ]));
 
   document.getElementById('add-baking-profile-btn')?.addEventListener('click', () => {
     openBakingProfileForm(container, { layout, productCatalog });
@@ -1367,6 +1356,7 @@ async function renderRecipesBaking(container, { layout, productCatalog }) {
       reopenLinks(Number(row.dataset.profileId));
     });
     row.addEventListener('keydown', (e) => {
+      if (e.target.closest('button')) return;
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         reopenLinks(Number(row.dataset.profileId));
@@ -1386,33 +1376,31 @@ async function renderRecipesBaking(container, { layout, productCatalog }) {
     });
   });
 
-  container.querySelectorAll('.link-baking-profile').forEach((btn) => {
+  const editProfile = async (profileId) => {
+    const ctx = await loadFreshBakingContext();
+    const profile = await getBakingProfile(profileId);
+    if (profile) openBakingProfileForm(container, { profile, ...ctx });
+  };
+  const removeProfile = async (profileId) => {
+    if (!confirm('למחוק פרופיל אפייה? השיוכים לקבוצות, קטגוריות, מוצרים ומתכונים יוסרו.')) return;
+    try {
+      await deleteBakingProfile(profileId);
+      showToast('נמחק');
+      await reloadBakingTab(container);
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
+  };
+  container.querySelectorAll('.baking-profile-menu-btn').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      reopenLinks(Number(btn.dataset.id), { focusAdd: true });
-    });
-  });
-
-  container.querySelectorAll('.edit-baking-profile').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const ctx = await loadFreshBakingContext();
-      const profile = await getBakingProfile(Number(btn.dataset.id));
-      if (profile) openBakingProfileForm(container, { profile, ...ctx });
-    });
-  });
-
-  container.querySelectorAll('.delete-baking-profile').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      if (!confirm('למחוק פרופיל אפייה? השיוכים לקבוצות, קטגוריות, מוצרים ומתכונים יוסרו.')) return;
-      try {
-        await deleteBakingProfile(Number(btn.dataset.id));
-        showToast('נמחק');
-        await reloadBakingTab(container);
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
+      const profileId = Number(btn.dataset.id);
+      const profile = profiles.find((p) => Number(p.id) === profileId);
+      openBakingMenu(profile?.name || 'פרופיל אפייה', [
+        { label: '🔗 שיוך לקבוצה / קטגוריה / מוצר', run: () => reopenLinks(profileId, { focusAdd: true }) },
+        { label: '✏️ עריכה', run: () => editProfile(profileId) },
+        { label: '🗑 מחיקה', danger: true, run: () => removeProfile(profileId) },
+      ], profile?.notes || '');
     });
   });
 }
