@@ -1,40 +1,39 @@
 import {
   getCategories, getProducts, getEntriesForMonth, getEntriesForDate,
   getProductionTotals, getTarget, getEntriesInRange, getProcessLogsForDate,
-  getProcessLogsForMonth, getEntriesForCategory, getCategoryGroups,
-  getActiveProductionRuns, deleteProductionEntryFully, getSetting,
-} from '../db.js?v=712';
+  getProcessLogsForMonth, getCategoryGroups,
+  getActiveProductionRuns, getSetting,
+} from '../db.js?v=713';
 import {
   pct, formatMoney, currentMonth, monthLabel,
-  todayISO, formatDateHebrew, escapeHtml, formatDate, showToast, formatProductQuantity,
+  todayISO, formatDateHebrew, escapeHtml, showToast, formatProductQuantity,
   todayDateButtonHTML, bindTodayDateButtons,
   formatPortionCount, formatDecimal,
-} from '../utils.js?v=712';
-import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=712';
+} from '../utils.js?v=713';
+import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=713';
 import {
-  buildProductMap, sumCategoryTotals, productProductionValue, mapGetById,
-  compareReportProducts, productProductionCost, productCountsForProfit, productHasCost,
-} from '../calc.js?v=712';
-import { requestAutoBackupNow } from '../backup-service.js?v=712';
-import { isProcessRun } from '../process-materials-math.js?v=712';
-import { listExpiryNotices } from '../process-materials.js?v=712';
+  buildProductMap, sumCategoryTotals, productProductionValue,
+  productProductionCost, productCountsForProfit, productHasCost,
+} from '../calc.js?v=713';
+import { isProcessRun } from '../process-materials-math.js?v=713';
+import { listExpiryNotices } from '../process-materials.js?v=713';
 import {
   expiryCardHTML, groupOpenRuns, homeFold, openBatchesCardHTML, openFinishLotDialog, runCode,
-} from './home-cards.js?v=712';
-import { getCurrentUserRole } from '../auth.js?v=712';
-import { canAdjustInventory } from '../permissions.js?v=712';
+} from './home-cards.js?v=713';
+import { getCurrentUserRole } from '../auth.js?v=713';
+import { canAdjustInventory } from '../permissions.js?v=713';
 import {
   computeHomeMaterialUsage,
   formatMaterialUsageQty,
-} from '../kitchen-db.js?v=712';
+} from '../kitchen-db.js?v=713';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
   dismissOrderReminderForCurrentWeek,
-} from '../order-reminder.js?v=712';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=712';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=712';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=712';
+} from '../order-reminder.js?v=713';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=713';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=713';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=713';
 
 /** שם לשורה: שם התזרים, ובמוצר גם המוצר / הקטגוריה אם הם לא כבר בשם. */
 function homeRunTitle(run, catMap, productMap, groupMap) {
@@ -54,8 +53,8 @@ function homeRunTitle(run, catMap, productMap, groupMap) {
 
 /** חומרי גלם במחסן שהתוקף שלהם עבר או מתקרב + שמות ומק״טים */
 async function loadStockExpiry(today) {
-  const { findExpiringStockLots } = await import('../inventory-db.js?v=712');
-  const { db } = await import('../db.js?v=712');
+  const { findExpiringStockLots } = await import('../inventory-db.js?v=713');
+  const { db } = await import('../db.js?v=713');
   if (!db.activeLots) return { stock: [], materialsById: new Map() };
   const [lots, materials] = await Promise.all([db.activeLots.toArray(), db.rawMaterials.toArray()]);
   return {
@@ -66,7 +65,7 @@ async function loadStockExpiry(today) {
 
 /** יום הייצור האחרון לפני התאריך שמוצג (ליום בלי ייצור). */
 async function lastProductionDayBefore(iso) {
-  const { db } = await import('../db.js?v=712');
+  const { db } = await import('../db.js?v=713');
   const row = await db.productionEntries.where('date').below(iso).reverse()
     .filter((e) => !e.isWaste && Number(e.quantity) > 0).first();
   return row?.date || '';
@@ -74,7 +73,7 @@ async function lastProductionDayBefore(iso) {
 
 /** מספרי האצוות של כל מוצר ברישומי התקופה. */
 async function batchCodesByProduct(entries) {
-  const { db } = await import('../db.js?v=712');
+  const { db } = await import('../db.js?v=713');
   const ids = [...new Set((entries || []).map((e) => Number(e.runId)).filter(Boolean))];
   const runs = new Map((await db.productionRuns.bulkGet(ids)).filter(Boolean).map((r) => [Number(r.id), runCode(r)]));
   const out = new Map();
@@ -106,10 +105,6 @@ function monthFromDay(dayIso) {
   return dayIso.slice(0, 7);
 }
 
-function monthKeyFromDate(iso) {
-  return iso?.slice(0, 7) || '';
-}
-
 function addDays(iso, n) {
   const d = new Date(iso + 'T12:00:00');
   d.setDate(d.getDate() + n);
@@ -119,95 +114,6 @@ function addDays(iso, n) {
 function monthEndIso(year, month) {
   const last = new Date(year, month, 0).getDate();
   return `${year}-${String(month).padStart(2, '0')}-${String(last).padStart(2, '0')}`;
-}
-
-function sortProductionEntries(entries, productMap, categories) {
-  return (entries || []).slice().sort((a, b) => {
-    const dateCmp = b.date.localeCompare(a.date);
-    if (dateCmp !== 0) return dateCmp;
-    const pa = mapGetById(productMap, a.productId);
-    const pb = mapGetById(productMap, b.productId);
-    return compareReportProducts(pa || {}, pb || {}, categories);
-  });
-}
-
-function buildProductionEntriesListHTML(entries, productMap, categories, catMap, { showDelete = false } = {}) {
-  const sorted = sortProductionEntries(entries, productMap, categories)
-    .filter((entry) => mapGetById(productMap, entry.productId) || String(entry.productName || '').trim());
-  if (sorted.length === 0) {
-    return '<p class="report-empty">אין רישומי ייצור</p>';
-  }
-
-  let html = '';
-  let lastMonth = '';
-  let lastDate = '';
-
-  for (const entry of sorted) {
-    const product = mapGetById(productMap, entry.productId);
-    const qty = product
-      ? productProductionValue(product, { [Number(product.id)]: entry.quantity }).qty
-      : (Number(entry.quantity) || 0);
-    const value = product
-      ? productProductionValue(product, { [Number(product.id)]: entry.quantity }).value
-      : 0;
-    const monthKey = monthKeyFromDate(entry.date);
-    const catName = catMap.get(product?.categoryId) || entry.categoryName || '';
-
-    if (monthKey !== lastMonth) {
-      lastMonth = monthKey;
-      lastDate = '';
-      const [y, m] = monthKey.split('-').map(Number);
-      html += `<div class="history-month-divider">${escapeHtml(monthLabel(y, m))}</div>`;
-    }
-
-    if (entry.date !== lastDate) {
-      lastDate = entry.date;
-      html += `<div class="history-date-label">${escapeHtml(formatDateHebrew(entry.date))}</div>`;
-    }
-
-    html += `
-      <div class="list-item home-prod-entry" data-entry-id="${entry.id}">
-        <div class="list-item-info">
-          <div class="list-item-name">${escapeHtml(product?.name || entry.productName || 'מוצר')}</div>
-          <div class="list-item-meta">
-            ${catName ? `<span class="category-chip">${escapeHtml(catName)}</span> · ` : ''}
-            ${formatDate(entry.date)} · ${product ? formatProductQuantity(product, qty) : qty} · ${formatMoney(value)}
-          </div>
-        </div>
-        ${showDelete ? `
-        <div class="list-item-actions">
-          <button type="button" class="btn btn-danger btn-sm btn-icon home-prod-del" data-id="${entry.id}" title="מחק">🗑</button>
-        </div>` : ''}
-      </div>`;
-  }
-
-  const totalQty = sorted.reduce((s, e) => s + (Number(e.quantity) || 0), 0);
-  const totalVal = sorted.reduce((s, e) => {
-    const p = mapGetById(productMap, e.productId);
-    return s + productProductionValue(p || {}, { [Number(p?.id)]: e.quantity }).value;
-  }, 0);
-
-  return `
-    <p class="history-summary">
-      סה"כ ${sorted.length} רישומים · ${formatDecimal(totalQty)} יח' · ${formatMoney(totalVal)}
-    </p>
-    ${html}`;
-}
-
-function bindProductionEntryDeletes(container, onDeleted) {
-  container.querySelectorAll('.home-prod-del').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('למחוק את רישום הייצור?')) return;
-      try {
-        await deleteProductionEntryFully(Number(btn.dataset.id));
-        requestAutoBackupNow().catch(() => {});
-        showToast('נמחק');
-        onDeleted();
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
 }
 
 function labelProductsForEntries(products, categories) {
@@ -232,7 +138,7 @@ function productsForHomeCards(allProducts, byProduct) {
 
 async function pullProductionHistoryForHome() {
   try {
-    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=712');
+    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=713');
     await ensureProductionHistoryPull();
     return await pullRecentProductionHistory({ notify: true, force: false });
   } catch (err) {
@@ -250,113 +156,55 @@ function scheduleHomeCloudRefresh(container) {
   });
 }
 
-async function renderHomeProductionList(container) {
-  const today = todayISO();
-  const { year: curY, month: curM } = currentMonth();
-  const defaultMonth = `${curY}-${String(curM).padStart(2, '0')}`;
-
-  const viewMode = container.dataset.homeViewMode || 'day';
-  const selectedDay = container.dataset.homeDay || today;
-  const selectedMonth = parseMonthValue(container.dataset.homeMonth || monthFromDay(selectedDay) || defaultMonth);
-  const isDay = viewMode === 'day';
-  const periodLabel = isDay
-    ? formatDateHebrew(selectedDay)
-    : monthLabel(selectedMonth.year, selectedMonth.month);
-
-  const [categories, allProducts, entries] = await Promise.all([
-    getCategories(),
-    getProducts(),
-    isDay
-      ? getEntriesForDate(selectedDay)
-      : getEntriesForMonth(selectedMonth.year, selectedMonth.month),
-  ]);
-  const linkedEntries = linkHomeEntries(entries, allProducts, categories);
-
-  const productMap = buildProductMap(allProducts);
-  const catMap = new Map(categories.map((c) => [c.id, c.name]));
-  const listTitle = isDay ? `רשימת ייצור יומי · ${periodLabel}` : `רשימת ייצור חודשי · ${periodLabel}`;
-
-  document.getElementById('page-title').textContent = isDay ? 'ייצור יומי' : 'ייצור חודשי';
-  document.getElementById('page-subtitle').textContent = periodLabel;
-
-  container.innerHTML = `
-    <button type="button" class="btn btn-secondary btn-sm history-back-btn" id="home-prod-list-back">← חזרה לבית</button>
-    <div class="card history-card">
-      <div class="card-title">${listTitle}</div>
-      <p class="form-hint" style="margin-bottom:12px">לחץ 🗑 למחיקת רישום — גם אם נוצר מתזרים יצור</p>
-      ${buildProductionEntriesListHTML(linkedEntries, productMap, categories, catMap, { showDelete: true })}
-    </div>`;
-
-  document.getElementById('home-prod-list-back')?.addEventListener('click', () => {
-    delete container.dataset.homeProductionList;
-    renderHome(container);
-  });
-
-  bindProductionEntryDeletes(container, () => renderHomeProductionList(container));
-}
-
-function buildCategoryHistoryHTML(entries, productMap, categories, category, catMap) {
-  const filtered = entries.filter((e) => {
-    const p = mapGetById(productMap, e.productId);
-    return p?.categoryId === category.id;
-  });
-  const body = buildProductionEntriesListHTML(filtered, productMap, categories, catMap, { showDelete: true });
-  if (filtered.length === 0) {
-    return '<p class="report-empty">אין רישומי ייצור לקטגוריה זו</p>';
-  }
-  return body;
-}
-
-async function renderCategoryHistory(container, categoryId) {
-  const today = todayISO();
-  const { year: curY, month: curM } = currentMonth();
-  const defaultMonth = `${curY}-${String(curM).padStart(2, '0')}`;
-  const viewMode = container.dataset.homeViewMode || 'day';
-  const selectedDay = container.dataset.homeDay || today;
-  const selectedMonth = parseMonthValue(container.dataset.homeMonth || monthFromDay(selectedDay) || defaultMonth);
-  const isDay = viewMode === 'day';
-  const periodLabel = isDay
-    ? formatDateHebrew(selectedDay)
-    : monthLabel(selectedMonth.year, selectedMonth.month);
-
-  const [categories, allProducts, periodEntries] = await Promise.all([
-    getCategories(),
-    getProducts(),
-    isDay
-      ? getEntriesForDate(selectedDay)
-      : getEntriesForMonth(selectedMonth.year, selectedMonth.month),
-  ]);
-  const linkedEntries = linkHomeEntries(periodEntries, allProducts, categories);
-
-  const category = categories.find((c) => Number(c.id) === Number(categoryId));
-  if (!category) {
-    delete container.dataset.homeCategoryHistory;
-    return renderHome(container);
-  }
-
-  const productMap = buildProductMap(allProducts);
-  const catMap = new Map(categories.map((c) => [c.id, c.name]));
-  const body = buildCategoryHistoryHTML(linkedEntries, productMap, categories, category, catMap);
-
-  document.getElementById('page-title').textContent = category.name;
-  document.getElementById('page-subtitle').textContent = `היסטוריית ייצור · ${periodLabel}`;
-
-  container.innerHTML = `
-    <button type="button" class="btn btn-secondary btn-sm history-back-btn" id="history-back">← חזרה לבית</button>
-    <div class="card history-card">
-      <div class="section-header" style="margin-bottom:8px">
-        <span class="category-chip" style="${categoryChipStyle(category.color, category.id)}">${escapeHtml(category.name)}</span>
+/** פס יום/חודש ותאריך — משותף לבית ול«תיעוד ייצור» */
+function dateBarHTML(isDay, value) {
+  return `
+    <div class="card home-period-bar">
+      <div class="tabs home-view-tabs" role="tablist">
+        <button type="button" class="tab ${isDay ? 'active' : ''}" data-view="day">יום</button>
+        <button type="button" class="tab ${!isDay ? 'active' : ''}" data-view="month">חודש</button>
       </div>
-      <p class="form-hint" style="margin-bottom:12px">${escapeHtml(periodLabel)} · לחץ 🗑 למחיקת רישום</p>
-      ${body}
+      <div class="home-date-nav date-input-row">
+        <button type="button" class="home-date-step" data-step="-1" aria-label="${isDay ? 'יום קודם' : 'חודש קודם'}">‹</button>
+        <input type="${isDay ? 'date' : 'month'}" id="home-date" value="${value}" aria-label="${isDay ? 'תאריך' : 'חודש'}">
+        <button type="button" class="home-date-step" data-step="1" aria-label="${isDay ? 'יום הבא' : 'חודש הבא'}">›</button>
+        ${todayDateButtonHTML()}
+      </div>
     </div>`;
+}
 
-  document.getElementById('history-back')?.addEventListener('click', () => {
-    delete container.dataset.homeCategoryHistory;
+function bindDateBar(container) {
+  const isDay = (container.dataset.homeViewMode || 'day') === 'day';
+  const selectedDay = container.dataset.homeDay || todayISO();
+  const setDay = (iso) => {
+    container.dataset.homeDay = iso;
+    container.dataset.homeMonth = monthFromDay(iso);
+  };
+  container.querySelectorAll('.home-view-tabs .tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const next = tab.dataset.view;
+      if (next === (isDay ? 'day' : 'month')) return;
+      container.dataset.homeViewMode = next;
+      container.dataset.chartPeriod = next === 'day' ? 'day' : 'month';
+      if (next === 'month' && !container.dataset.homeMonth) container.dataset.homeMonth = monthFromDay(selectedDay);
+      renderHome(container);
+    });
+  });
+  bindTodayDateButtons(container);
+  container.querySelectorAll('.home-date-step').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const step = Number(btn.dataset.step) || 0;
+      if (isDay) setDay(shiftDay(selectedDay, step));
+      else container.dataset.homeMonth = shiftMonth(container.dataset.homeMonth || monthFromDay(selectedDay), step);
+      renderHome(container);
+    });
+  });
+  container.querySelector('#home-date').addEventListener('change', (e) => {
+    if (!e.target.value) return;
+    if (isDay) setDay(e.target.value);
+    else container.dataset.homeMonth = e.target.value;
     renderHome(container);
   });
-
-  bindProductionEntryDeletes(container, () => renderCategoryHistory(container, categoryId));
 }
 
 function formatHomeProductQty(product, qty) {
@@ -450,7 +298,7 @@ async function buildCategorySections(categories, activeProducts, totals, targetP
         <span class="home-cat-totals">${formatPortionCount(qty)} יח' · <strong>${formatMoney(catValue)}</strong></span>`, `
         ${catTarget > 0 ? homeTargetBar(qty, catTarget, targetPeriod === 'daily' ? 'יעד יומי' : 'יעד חודשי', { compact: true }) : ''}
         ${productLines}
-        <button type="button" class="btn btn-secondary btn-sm home-cat-history" data-cat-id="${cat.id}">📋 רישומים ומחיקה</button>`, 'home-cat-fold');
+        <button type="button" class="btn btn-secondary btn-sm home-cat-history" data-cat-id="${cat.id}">📋 רישומים ותיקון</button>`, 'home-cat-fold');
   }
   return html ? `<div class="card home-cats-card">${html}</div>` : '';
 }
@@ -532,7 +380,8 @@ function buildMaterialsUsageSection(usage, { materialsById, openKeys }) {
 function bindCategoryHistory(container) {
   container.querySelectorAll('.home-cat-history').forEach((btn) => {
     btn.addEventListener('click', () => {
-      container.dataset.homeCategoryHistory = btn.dataset.catId;
+      container.dataset.homeLogCategory = btn.dataset.catId;
+      container.dataset.homeProductionList = '1';
       renderHome(container);
     });
   });
@@ -556,15 +405,7 @@ function bindFolds(container) {
 export async function renderHome(container) {
   scheduleHomeCloudRefresh(container);
   // עגלות שנרשמו במכשיר אחר — הסכום היומי מתיישר לפני שמציגים
-  await import('../trolleys.js?v=712').then((m) => m.reconcileRecentTrolleys()).catch((err) => console.warn('עגלות', err));
-
-  if (container.dataset.homeProductionList === '1') {
-    return renderHomeProductionList(container);
-  }
-
-  if (container.dataset.homeCategoryHistory) {
-    return renderCategoryHistory(container, container.dataset.homeCategoryHistory);
-  }
+  await import('../trolleys.js?v=713').then((m) => m.reconcileRecentTrolleys()).catch((err) => console.warn('עגלות', err));
 
   const today = todayISO();
   const { year: curY, month: curM } = currentMonth();
@@ -583,6 +424,20 @@ export async function renderHome(container) {
     : monthLabel(selectedMonth.year, selectedMonth.month);
   const targetPeriod = isDay ? 'daily' : 'monthly';
   const dateInputValue = isDay ? selectedDay : selectedMonth.iso;
+
+  if (container.dataset.homeProductionList === '1') {
+    const { renderProductionLog } = await import('./production-log.js?v=713');
+    return renderProductionLog(container, {
+      period: { isDay, day: selectedDay, monthIso: selectedMonth.iso, dateBarHTML: dateBarHTML(isDay, dateInputValue) },
+      linkEntries: linkHomeEntries,
+      bindDateBar,
+      onBack: () => {
+        delete container.dataset.homeProductionList;
+        delete container.dataset.homeLogCategory;
+        renderHome(container);
+      },
+    });
+  }
 
   const [categories, allProducts, entries, processLogs, groups, activeRuns] = await Promise.all([
     getCategories(),
@@ -627,7 +482,7 @@ export async function renderHome(container) {
   const processSection = buildProcessSection(processLogs, catMap, viewMode, periodLabel);
   let staleDays;
   try {
-    staleDays = await (await import('../db.js?v=712')).getStaleAlertDays();
+    staleDays = await (await import('../db.js?v=713')).getStaleAlertDays();
   } catch {
     staleDays = undefined;
   }
@@ -674,18 +529,7 @@ export async function renderHome(container) {
   document.getElementById('page-subtitle').textContent = periodLabel;
 
   container.innerHTML = `
-    <div class="card home-period-bar">
-      <div class="tabs home-view-tabs" role="tablist">
-        <button type="button" class="tab ${isDay ? 'active' : ''}" data-view="day">יום</button>
-        <button type="button" class="tab ${!isDay ? 'active' : ''}" data-view="month">חודש</button>
-      </div>
-      <div class="home-date-nav date-input-row">
-        <button type="button" class="home-date-step" data-step="-1" aria-label="${isDay ? 'יום קודם' : 'חודש קודם'}">‹</button>
-        <input type="${isDay ? 'date' : 'month'}" id="home-date" value="${dateInputValue}" aria-label="${isDay ? 'תאריך' : 'חודש'}">
-        <button type="button" class="home-date-step" data-step="1" aria-label="${isDay ? 'יום הבא' : 'חודש הבא'}">›</button>
-        ${todayDateButtonHTML()}
-      </div>
-    </div>
+    ${dateBarHTML(isDay, dateInputValue)}
 
     ${restoreModeWarning ? `<div class="card" style="border-color:var(--danger)"><p class="form-hint" style="color:var(--danger);margin:0;line-height:1.5"><strong>מצב שחזור.</strong> ${escapeHtml(restoreModeWarning)}</p></div>` : ''}
     ${duplicateWarning ? `<div class="card" style="border-color:var(--danger)"><p class="form-hint" style="color:var(--danger);margin:0;line-height:1.5"><strong>התראת תקלה.</strong> ${escapeHtml(duplicateWarning)}</p></div>` : ''}
@@ -772,7 +616,7 @@ export async function renderHome(container) {
 
   container.querySelector('[data-order-reminder-go]')?.addEventListener('click', async () => {
     sessionStorage.setItem('yitzurSupplierTab', 'order');
-    const { navigateToWorkspace } = await import('../app.js?v=712');
+    const { navigateToWorkspace } = await import('../app.js?v=713');
     navigateToWorkspace('suppliers', 'suppliers');
   });
   container.querySelector('[data-order-reminder-dismiss]')?.addEventListener('click', () => {
@@ -781,6 +625,7 @@ export async function renderHome(container) {
   });
 
   const openProdList = () => {
+    delete container.dataset.homeLogCategory;
     container.dataset.homeProductionList = '1';
     renderHome(container);
   };
@@ -792,7 +637,7 @@ export async function renderHome(container) {
     if (btnOrCard.dataset.runDate) main.dataset.selectedDate = btnOrCard.dataset.runDate;
     main.dataset.view = 'run';
     main.dataset.runId = runId;
-    const { navigate } = await import('../app.js?v=712');
+    const { navigate } = await import('../app.js?v=713');
     navigate('process');
   };
 
@@ -802,7 +647,7 @@ export async function renderHome(container) {
       if (btn.disabled) return;
       btn.disabled = true;
       try {
-        const { openFinishBatchForRun } = await import('./process.js?v=712');
+        const { openFinishBatchForRun } = await import('./process.js?v=713');
         await openFinishBatchForRun(Number(btn.dataset.runId), () => renderHome(container));
       } catch (err) {
         showToast(err.message || 'שגיאה');
@@ -824,46 +669,10 @@ export async function renderHome(container) {
     });
   });
 
-  container.querySelectorAll('.home-view-tabs .tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      const next = tab.dataset.view;
-      if (next === container.dataset.homeViewMode) return;
-      container.dataset.homeViewMode = next;
-      container.dataset.chartPeriod = next === 'day' ? 'day' : 'month';
-      if (next === 'month' && !container.dataset.homeMonth) {
-        container.dataset.homeMonth = monthFromDay(container.dataset.homeDay || today);
-      }
-      renderHome(container);
-    });
-  });
-
-  bindTodayDateButtons(container);
+  bindDateBar(container);
   container.querySelector('#home-stale-days-edit')?.addEventListener('click', async () => {
-    (await import('./stale-days-ui.js?v=712')).openStaleDaysEditor({ onSaved: () => renderHome(container) });
+    (await import('./stale-days-ui.js?v=713')).openStaleDaysEditor({ onSaved: () => renderHome(container) });
   });
-  container.querySelectorAll('.home-date-step').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const step = Number(btn.dataset.step) || 0;
-      if (isDay) {
-        const next = shiftDay(selectedDay, step);
-        container.dataset.homeDay = next;
-        container.dataset.homeMonth = monthFromDay(next);
-      } else {
-        container.dataset.homeMonth = shiftMonth(selectedMonth.iso, step);
-      }
-      renderHome(container);
-    });
-  });
-  document.getElementById('home-date').addEventListener('change', (e) => {
-    if (isDay) {
-      container.dataset.homeDay = e.target.value;
-      container.dataset.homeMonth = monthFromDay(e.target.value);
-    } else {
-      container.dataset.homeMonth = e.target.value;
-    }
-    renderHome(container);
-  });
-
   const anchorDate = isDay
     ? selectedDay
     : `${selectedMonth.year}-${String(selectedMonth.month).padStart(2, '0')}-01`;

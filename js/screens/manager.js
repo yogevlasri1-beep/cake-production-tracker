@@ -17,24 +17,24 @@ import {
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=712';
+} from '../db.js?v=713';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
   weekStartISO, weekDayLabels, addDaysISO, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=712';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=712';
-import { loadManagerAttention } from '../manager-attention.js?v=712';
-import { loadWorkProcedures } from '../work-procedures.js?v=712';
-import { renderTargets } from './targets.js?v=712';
-import { renderPurchasingInManager } from './purchasing.js?v=712';
-import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=712';
-import { forceAppUpdate } from '../sw-register.js?v=712';
-import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=712';
-import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=712';
+} from '../utils.js?v=713';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=713';
+import { loadManagerAttention } from '../manager-attention.js?v=713';
+import { loadWorkProcedures } from '../work-procedures.js?v=713';
+import { renderTargets } from './targets.js?v=713';
+import { renderPurchasingInManager } from './purchasing.js?v=713';
+import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=713';
+import { forceAppUpdate } from '../sw-register.js?v=713';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=713';
+import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=713';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=712';
+} from '../daily-plan-export.js?v=713';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();
@@ -137,7 +137,7 @@ async function openRunFromManager(ref) {
   if (ref.date) main.dataset.selectedDate = ref.date;
   main.dataset.view = 'run';
   main.dataset.runId = ref.id;
-  const { navigateToWorkspace } = await import('../app.js?v=712');
+  const { navigateToWorkspace } = await import('../app.js?v=713');
   await navigateToWorkspace('production', 'process');
 }
 
@@ -147,7 +147,7 @@ async function openAttention(container, item) {
     renderManager(container);
   } else if (item.products) {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
-    const { navigateToWorkspace } = await import('../app.js?v=712');
+    const { navigateToWorkspace } = await import('../app.js?v=713');
     await navigateToWorkspace('production', 'products');
   } else if (item.runs.length === 1) {
     await openRunFromManager(item.runs[0]);
