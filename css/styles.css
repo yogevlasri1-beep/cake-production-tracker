@@ -15035,7 +15035,7 @@ details.card > summary.card-title {
 .run-label-product { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-weight: 400; }
 .run-label-product input { width: 20px; height: 20px; flex: none; }
 .run-label-previews { display: grid; gap: 10px; margin: 8px 0; }
-.run-label-img { width: 100%; max-width: 420px; aspect-ratio: 100 / 70; border: 1px solid #ccc; border-radius: 6px; justify-self: center; background: #fff; }
+.run-label-img { width: 100%; max-width: 420px; aspect-ratio: 100 / 80; border: 1px solid #ccc; border-radius: 6px; justify-self: center; background: #fff; }
 
 /* ── עמדת חומרים: תפריט, רשימה מצומצמת, הפעלה מהירה ── */
 .pm-tabs {

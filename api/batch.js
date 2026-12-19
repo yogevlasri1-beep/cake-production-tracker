@@ -60,13 +60,119 @@ export function collectBatchLots(run, steps = []) {
   return [...byName.values()].map((x) => ({ ...x, codes: [...x.codes] }));
 }
 
-/** בניית דף HTML לאצווה. */
-export function renderBatchPageHTML({ run, steps = [], entries = [], productNames = new Map() }) {
+function unitWeightText(product) {
+  const kg = Number(product?.unitWeightKg);
+  if (!(kg > 0) || product.priceUnit === 'kg') return '';
+  return kg < 1 ? `${fmtNum(kg * 1000)} גרם` : `${Math.round(kg * 1000) / 1000} ק״ג`;
+}
+
+/** תוקף מתאריך הייצור לפי חיי המדף של המוצר — אותו חישוב כמו במדבקה (js/batch-label.js). */
+export function productExpiry(prodDate, product) {
+  const m = String(prodDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  let value = Math.floor(Number(product?.shelfLifeValue));
+  let unit = product?.shelfLifeUnit;
+  if (!(value > 0) || !unit) {
+    const t = String(product?.shelfLife || '').match(/(\d+)\s*(ימים|יום|חודשים|חודש|שנים|שנה)/);
+    if (!t) return '';
+    value = Number(t[1]);
+    unit = { י: 'day', ח: 'month', ש: 'year' }[t[2][0]];
+  }
+  if (!m || !['day', 'month', 'year'].includes(unit)) return '';
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
+  if (unit === 'day') d.setUTCDate(d.getUTCDate() + value);
+  if (unit === 'month') d.setUTCMonth(d.getUTCMonth() + value);
+  if (unit === 'year') d.setUTCFullYear(d.getUTCFullYear() + value);
+  return d.toISOString().slice(0, 10);
+}
+
+/** אצוות חומר בתהליך שנכנסו לאצווה: קוד, שם, כמות כוללת ומזהה הענן. */
+export function linkedSources(run) {
+  const byCode = new Map();
+  for (const item of [...(run?.processUseCopies || []), ...(run?.processPulls || [])]) {
+    const code = String(item.sourceCode || '').trim();
+    if (!code) continue;
+    if (!byCode.has(code)) {
+      byCode.set(code, { code, name: item.flowName || item.sourceFlowName || 'חומר בתהליך', kg: 0, id: '' });
+    }
+    const row = byCode.get(code);
+    row.kg += Number(item.kg) || 0;
+    if (!row.id && isBatchId(item.sourceRunIdSid)) row.id = item.sourceRunIdSid;
+  }
+  return [...byCode.values()];
+}
+
+const row = (label, value) => (value ? `<tr><th>${esc(label)}</th><td>${value}</td></tr>` : '');
+
+function stepsTable(steps) {
+  return `<table>${steps.map((s) => `<tr>
+      <th class="${s.status === 'completed' ? 'step-done' : 'step-open'}">${s.status === 'completed' ? '✓' : '○'} ${esc(s.stepName || '')}</th>
+      <td>${s.status === 'completed' ? esc(fmtDateTime(s.completedAt)) : (s.status === 'active' ? 'בביצוע' : '—')}</td>
+    </tr>`).join('')}</table>`;
+}
+
+function lotsHTML(lots) {
+  return lots.length
+    ? `<table>${lots.map((l) => row(l.name, l.codes.map((c) => `<span class="lot">${esc(c)}</span>`).join(' '))).join('')}</table>`
+    : '<p class="muted">לא נרשמו מספרי מנה לאצווה זו</p>';
+}
+
+const byStepIndex = (a, b) => (Number(a.stepIndex) || 0) - (Number(b.stepIndex) || 0);
+
+function linkedCardHTML(linked) {
+  if (!linked.length) return '';
+  return `
+  <div class="card">
+    <h2>חומרים בתהליך שנכנסו</h2>
+    ${linked.map(({ code, name, kg, id, run, steps = [] }) => {
+    // הקוד מאמת שזו באמת אותה אצווה — אחרת לא מציגים פרטים של אצווה אחרת
+    const known = run && String(run.processBatchCode || run.batchNumber || '') === code;
+    const nested = known ? linkedSources(run) : [];
+    return `<details class="linked"><summary><strong>${esc(name)}</strong> <span class="lot">${esc(code)}</span>
+      <div class="muted">${[known ? esc(fmtDateTime(String(run.date || run.startedAt || '').slice(0, 10))) : '', kg > 0 ? `נכנסו ${fmtNum(kg)} ק״ג` : ''].filter(Boolean).join(' · ')}</div></summary>
+      ${known ? `
+      <table>
+        ${row('תוקף', run.expiresAt ? esc(fmtDateTime(run.expiresAt)) : '')}
+        ${row('משקל אחרי עיבוד', Number(run.outputKg) > 0 ? `${fmtNum(run.outputKg)} ק״ג` : '')}
+        ${row('מתזרימים קודמים', nested.map((n) => `${esc(n.name)} <span class="lot">${esc(n.code)}</span>`).join('<br>'))}
+      </table>
+      ${steps.length ? `<h3>שלבים</h3>${stepsTable([...steps].sort(byStepIndex))}` : ''}
+      <h3>מספרי מנה</h3>${lotsHTML(collectBatchLots(run, steps))}` : '<p class="muted">אין פרטים נוספים</p>'}
+      ${known && isBatchId(id) ? `<p><a href="/b/${esc(id)}">לדף המלא של האצווה</a></p>` : ''}
+    </details>`;
+  }).join('')}
+  </div>`;
+}
+
+function productCardsHTML(run, products) {
+  const prodDate = String(run.date || run.startedAt || '').slice(0, 10);
+  const label = new Map((run.labelInfo?.products || []).map((p) => [p.name, p]));
+  const strip = (text) => String(text || '').replace(/^[^:]*:\s*/, '');
+  return products.map((p) => {
+    const printed = label.get(p.name);
+    const body = [
+      row('משקל יחידה', esc(unitWeightText(p))),
+      row('ייצור', esc(fmtDateTime(prodDate))),
+      row('תוקף', productExpiry(prodDate, p) ? esc(fmtDateTime(productExpiry(prodDate, p))) : ''),
+      row('אחסון', esc(p.storageConditions || '')),
+      row('מכיל', printed?.allergens ? `<strong>${esc(strip(printed.allergens))}</strong>` : '<span class="muted">לא אושר במדבקה — לבדוק מול המפעל</span>'),
+      row('עלול להכיל', esc(strip(printed?.mayContain))),
+    ].join('');
+    return products.length > 1
+      ? `<div class="card"><details><summary><strong>${esc(p.name)}</strong></summary><table>${body}</table></details></div>`
+      : `<div class="card"><h2>${esc(p.name)}</h2><table>${body}</table></div>`;
+  }).join('');
+}
+
+/**
+ * בניית דף HTML לאצווה.
+ * products: פרטי המוצרים שיוצרו (שם, משקל, חיי מדף, אחסון). linked: חומרים בתהליך, עם האצווה והשלבים שלהם.
+ */
+export function renderBatchPageHTML({ run, steps = [], entries = [], productNames = new Map(), products = [], linked = [] }) {
   const isProcess = run.flowKind === 'process' || /^P-\d{5}-\d+$/.test(String(run.processBatchCode || ''));
   const code = run.processBatchCode || run.batchNumber || '';
   const title = run.flowName || (isProcess ? 'חומר בתהליך' : 'אצוות ייצור');
   const product = run.productId ? productNames.get(run.productId) : '';
-  const sortedSteps = [...steps].sort((a, b) => (Number(a.stepIndex) || 0) - (Number(b.stepIndex) || 0));
+  const sortedSteps = [...steps].sort(byStepIndex);
   const done = sortedSteps.filter((s) => s.status === 'completed').length;
   const finished = run.status === 'completed' || run.closedManually;
   const status = finished ? 'הסתיימה' : (sortedSteps.length ? `בעבודה · ${done}/${sortedSteps.length} שלבים` : 'בעבודה');
@@ -78,7 +184,6 @@ export function renderBatchPageHTML({ run, steps = [], entries = [], productName
   }
   const lots = collectBatchLots(run, sortedSteps);
 
-  const row = (label, value) => (value ? `<tr><th>${esc(label)}</th><td>${value}</td></tr>` : '');
   return `<!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
@@ -99,6 +204,11 @@ export function renderBatchPageHTML({ run, steps = [], entries = [], productName
   th { color: #5b6475; font-weight: 600; width: 40%; }
   .step-done { color: #1f7a45; } .step-open { color: #8a5a00; }
   .lot { direction: ltr; display: inline-block; background: #eef2ff; border-radius: 6px; padding: 1px 6px; margin: 2px; font-family: ui-monospace, monospace; }
+  h3 { font-size: .88rem; margin: 10px 0 2px; color: #5b6475; }
+  summary { cursor: pointer; }
+  .linked { padding: 8px 0; border-bottom: 1px solid #eef0f3; }
+  .linked:last-child { border-bottom: 0; }
+  a { color: #1d5fa8; }
   .muted { color: #7a8394; font-size: .82rem; }
 </style>
 </head>
@@ -114,11 +224,14 @@ export function renderBatchPageHTML({ run, steps = [], entries = [], productName
       ${row('מוצר', esc(product))}
       ${row('התחלה', esc(fmtDateTime(run.startedAt || run.date)))}
       ${row('סיום', finished ? esc(fmtDateTime(run.completedAt)) : '')}
+      ${row('מדבקה הודפסה', run.labelInfo?.printedAt ? esc(fmtDateTime(run.labelInfo.printedAt)) : '')}
       ${isProcess ? row('משקל לפני עיבוד', Number(run.inputKg) > 0 ? `${fmtNum(run.inputKg)} ק״ג` : '') : ''}
       ${isProcess ? row('משקל אחרי עיבוד', Number(run.outputKg) > 0 ? `${fmtNum(run.outputKg)} ק״ג` : '') : ''}
       ${isProcess ? row('תוקף', run.expiresAt ? esc(fmtDateTime(run.expiresAt)) : '') : ''}
     </table>
   </div>
+  ${isProcess ? '' : productCardsHTML(run, products)}
+  ${linkedCardHTML(linked)}
   ${produced.size ? `
   <div class="card">
     <h2>ייצור שנרשם</h2>
@@ -127,16 +240,11 @@ export function renderBatchPageHTML({ run, steps = [], entries = [], productName
   ${sortedSteps.length ? `
   <div class="card">
     <h2>שלבים</h2>
-    <table>${sortedSteps.map((s) => `<tr>
-      <th class="${s.status === 'completed' ? 'step-done' : 'step-open'}">${s.status === 'completed' ? '✓' : '○'} ${esc(s.stepName || '')}</th>
-      <td>${s.status === 'completed' ? esc(fmtDateTime(s.completedAt)) : (s.status === 'active' ? 'בביצוע' : '—')}</td>
-    </tr>`).join('')}</table>
+    ${stepsTable(sortedSteps)}
   </div>` : ''}
   <div class="card">
     <h2>מספרי מנה של חומרי גלם</h2>
-    ${lots.length
-    ? `<table>${lots.map((l) => row(l.name, l.codes.map((c) => `<span class="lot">${esc(c)}</span>`).join(' '))).join('')}</table>`
-    : '<p class="muted">לא נרשמו מספרי מנה לאצווה זו</p>'}
+    ${lotsHTML(lots)}
   </div>
   <p class="muted" style="text-align:center">עודכן מהמערכת בזמן הסריקה</p>
 </main></body></html>`;
@@ -200,16 +308,29 @@ export default async function handler(req, res) {
     ]);
     const entries = entryRows.map((r) => r.payload).filter(Boolean);
     const productIds = [...new Set([run.productId, ...entries.map((e) => e.productId)].filter(isBatchId))];
-    const productNames = new Map();
-    if (productIds.length) {
-      const prods = await select(key, 'sync_products', `kitchen_id=eq.${KITCHEN_ID}&id=in.(${productIds.join(',')})&select=id,payload->>name`);
-      for (const p of prods) productNames.set(p.id, p.name);
-    }
+    const sources = linkedSources(run);
+    const sourceIds = [...new Set(sources.map((x) => x.id).filter(isBatchId))].slice(0, 30);
+    // רק השדות שמוצגים — בלי מחירים ועלויות
+    const productFields = ['name', 'unitWeightKg', 'priceUnit', 'shelfLife', 'shelfLifeValue', 'shelfLifeUnit', 'storageConditions']
+      .map((f) => `payload->>${f}`).join(',');
+    const [products, sourceRuns, sourceSteps] = await Promise.all([
+      productIds.length ? select(key, 'sync_products', `kitchen_id=eq.${KITCHEN_ID}&id=in.(${productIds.join(',')})&select=id,${productFields}`) : [],
+      sourceIds.length ? select(key, 'sync_production_runs', `${base}&id=in.(${sourceIds.join(',')})&select=id,payload`) : [],
+      sourceIds.length ? select(key, 'sync_run_step_states', `${base}&payload->>runId=in.(${sourceIds.join(',')})&select=payload`) : [],
+    ]);
+    const productNames = new Map(products.map((p) => [p.id, p.name]));
+    const linked = sources.map((x) => ({
+      ...x,
+      run: sourceRuns.find((r) => r.id === x.id)?.payload,
+      steps: sourceSteps.map((r) => r.payload).filter((step) => step && step.runId === x.id),
+    }));
     send(res, 200, renderBatchPageHTML({
       run,
       steps: stepRows.map((r) => r.payload).filter(Boolean),
       entries,
       productNames,
+      products,
+      linked,
     }));
   } catch (err) {
     console.error('batch view', err);
