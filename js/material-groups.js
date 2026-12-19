@@ -6,9 +6,9 @@
  * קבוצה שייכת לתפקיד (raw / packaging / cleaning). שיוך לקבוצה של תפקיד אחר
  * מעביר את החומר גם לקטגוריית התפקיד (למשל נייר אפייה → אריזות).
  */
-import { db, getSetting, setSetting, ValidationError } from './db.js?v=700';
-import { clusterMaterialRows, ensureRoleSupplierCategories } from './kitchen-db.js?v=700';
-import { localDateTimeISO } from './utils.js?v=700';
+import { db, getSetting, setSetting, ValidationError } from './db.js?v=701';
+import { clusterMaterialRows, ensureRoleSupplierCategories } from './kitchen-db.js?v=701';
+import { localDateTimeISO } from './utils.js?v=701';
 
 /** חותמת זמן חדשה — בלעדיה הסנכרון שולח לענן את הזמן הישן של השורה, ומכשירים אחרים לא רואים את השינוי. */
 const stamp = () => ({ updatedAt: localDateTimeISO() });
@@ -140,12 +140,37 @@ export function suggestMaterialGroup(name, groups, { roles = null } = {}) {
   return null;
 }
 
+/** «ייבוא ממתכונים» — מקום זמני לחומרים שנוצרו מייבוא מתכון */
+export function isImportCategory(cat) {
+  const name = String(cat?.name || '');
+  return /יי?בוא/.test(name) && /מתכו/.test(name);
+}
+
+/**
+ * מעביר את מה שנשאר ב«ייבוא ממתכונים» למקום שלו: חומרי גלם, או אריזות / ניקיון אם כך סומן.
+ * משנה רק קטגוריה — ספק, מחיר, קבוצה וחיבור למתכונים נשארים.
+ * @returns {Promise<number>} כמה חומרים עברו
+ */
+export async function moveImportedMaterials() {
+  const roleCats = await roleCategoryIds();
+  const from = new Set((await db.supplierCategories.toArray()).filter(isImportCategory).map((c) => String(c.id)));
+  let moved = 0;
+  for (const m of await db.rawMaterials.toArray()) {
+    if (!from.has(String(m.supplierCategoryId ?? ''))) continue;
+    const target = roleCats[GROUP_ROLES.includes(m.groupRole) ? m.groupRole : 'raw'];
+    if (!target || from.has(String(target))) continue;
+    await db.rawMaterials.update(m.id, { supplierCategoryId: target, ...stamp() });
+    moved += 1;
+  }
+  return moved;
+}
+
 async function roleCategoryIds() {
   const byRole = await ensureRoleSupplierCategories();
   const out = {};
   for (const role of GROUP_ROLES) out[role] = byRole.get(role)?.id ?? null;
   const cats = await db.supplierCategories.toArray();
-  out.special = new Set(cats.filter((c) => c.isPackaging || c.isCleaning).map((c) => String(c.id)));
+  out.special = new Set(cats.filter((c) => c.isPackaging || c.isCleaning || isImportCategory(c)).map((c) => String(c.id)));
   return out;
 }
 
@@ -158,7 +183,7 @@ const NO_PACKAGING = {
  * מה משתנה בשורה כשהיא נכנסת לקבוצה.
  * groupRole נשמר על החומר — כך התיקון האוטומטי אחרי סנכרון (inferRawMaterialSupplierRole)
  * לא מחזיר אריזה/ניקיון שהמשתמש בחר בעצמו לחומרי גלם, ולהפך.
- * חומר גלם ב«ייבוא ממתכונים» נשאר שם — רק מאריזות/ניקיון עוברים לחומרי גלם.
+ * חומר גלם שנכנס לקבוצה עובר ל«חומרי גלם» מאריזות, מניקיון ומ«ייבוא ממתכונים». מקטגוריה אחרת — נשאר במקומו.
  */
 export function categoryPatch(row, group, roleCats) {
   if (!group) return { groupRole: null };

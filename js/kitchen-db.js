@@ -1,17 +1,17 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=700';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=700';
+import { resolvePortionRefs } from './portion-resolve.js?v=701';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=701';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=700';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=700';
-import { logAuditEvent } from './audit.js?v=700';
-import { markMetaDeleted } from './sync/id-map.js?v=700';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=700';
+} from './validators.js?v=701';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=701';
+import { logAuditEvent } from './audit.js?v=701';
+import { markMetaDeleted } from './sync/id-map.js?v=701';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=701';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=700';
+} from './sync/recipe-catalog-repair.js?v=701';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -1725,12 +1725,24 @@ export async function getRecipe(id, { versionId = null, useDefaultVersion = true
   };
 }
 
+/**
+ * גרסת ברירת המחדל היחידה. אם שתיים מסומנות (סימון ישן שלא ירד בסנכרון) — זו שנבחרה אחרונה,
+ * ובלי תאריך בחירה — החדשה יותר: גרסה חדשה מסומנת רק כשבוחרים בה.
+ */
+export function pickDefaultRecipeVersion(versions = []) {
+  const flagged = versions.filter((v) => v.isDefault);
+  if (flagged.length <= 1) return flagged[0] || null;
+  const stamp = (v) => Date.parse(v.defaultSetAt || v.createdAt || '') || 0;
+  return [...flagged].sort((a, b) => stamp(b) - stamp(a) || (b.sortOrder ?? 0) - (a.sortOrder ?? 0) || b.id - a.id)[0];
+}
+
 export async function listRecipeVersions(recipeId) {
   const rid = Number(recipeId);
   if (!rid || !db.recipeVersions) return [];
   const rows = await db.recipeVersions.where('recipeId').equals(rid).toArray();
   rows.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
-  return rows;
+  const picked = pickDefaultRecipeVersion(rows);
+  return picked ? rows.map((v) => ({ ...v, isDefault: v.id === picked.id })) : rows;
 }
 
 export async function ensureDefaultRecipeVersion(recipeId) {
@@ -1769,7 +1781,8 @@ export async function setDefaultRecipeVersion(recipeId, versionId) {
   const prevDefault = versions.find((v) => v.isDefault) || versions[0] || null;
   await db.transaction('rw', db.recipeVersions, async () => {
     for (const v of versions) {
-      await db.recipeVersions.update(v.id, { isDefault: Number(v.id) === vid });
+      const on = Number(v.id) === vid;
+      await db.recipeVersions.update(v.id, on ? { isDefault: true, defaultSetAt: new Date().toISOString() } : { isDefault: false });
     }
   });
   if (prevDefault && Number(prevDefault.id) !== vid) {

@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=700';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=700';
-import { todayISO, localDateTimeISO } from './utils.js?v=700';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=701';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=701';
+import { todayISO, localDateTimeISO } from './utils.js?v=701';
 import {
   getRecipe,
   getRecipes,
@@ -14,7 +14,7 @@ import {
   getProductionMachineFields,
   getMachineSettingsForRecipe,
   machineValueForStep,
-} from './kitchen-db.js?v=700';
+} from './kitchen-db.js?v=701';
 import {
   addDaysToISO,
   expiryStatus,
@@ -49,7 +49,7 @@ import {
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=700';
+} from './process-materials-math.js?v=701';
 
 export {
   expiryStatus,
@@ -105,7 +105,8 @@ function cleanMaterial(row) {
 export async function materialsFromRecipe(recipeId) {
   const recipe = recipeId ? await getRecipe(Number(recipeId)) : null;
   if (!recipe) return [];
-  return (recipe.ingredients || []).map((ingredient) => cleanMaterial({
+  // כולל תוספות לאחר הכנה (למשל מרגרינה לקיפול) — הן כבר נספרות במשקל ובעלות
+  return (await getRecipeCostingIngredients(recipe)).map((ingredient) => cleanMaterial({
     kind: 'recipe',
     name: ingredient.name,
     recipeIngredientId: ingredient.id,
@@ -473,6 +474,27 @@ export async function addProcessMaterial(flowId, material) {
   const row = cleanMaterial(material);
   if (!row) throw new ValidationError('שם החומר לא תקין');
   return saveMaterials(flow, [...(flow.materials || []), row]);
+}
+
+/** חומרים שיש במתכון (או בתוספת שלו) ועוד אין בתזרים. לפי שם. */
+export async function missingRecipeMaterials(flow) {
+  if (!flow?.recipeId) return [];
+  const recipe = await resolveRecipe(flow);
+  const have = new Set((flow.materials || []).map((row) => looseName(row.name)));
+  return (await materialsFromRecipe(recipe?.id)).filter((row) => {
+    const name = looseName(row.name);
+    if (!name || have.has(name)) return false;
+    have.add(name);
+    return true;
+  });
+}
+
+/** מוסיף לתזרים רק את מה שחסר. מה שכבר רשום, כולל מספרי המנה באצוות, לא משתנה. */
+export async function addMissingRecipeMaterials(flowId) {
+  const flow = await requireProcessFlow(flowId);
+  const missing = await missingRecipeMaterials(flow);
+  if (missing.length) await saveMaterials(flow, [...(flow.materials || []), ...missing]);
+  return missing.map((row) => row.name);
 }
 
 export async function removeProcessMaterial(flowId, materialId) {
