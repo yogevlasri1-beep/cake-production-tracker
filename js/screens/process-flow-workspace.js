@@ -1,7 +1,7 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=694';
-import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=694';
-import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=694';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=694';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=695';
+import { getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=695';
+import { getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch } from '../kitchen-db.js?v=695';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=695';
 import {
   addProcessMaterial,
   addProcessStep,
@@ -14,10 +14,10 @@ import {
   setProcessMaterialPull,
   repairProcessMaterialLinks,
   updateProcessStep,
-} from '../process-materials.js?v=694';
+} from '../process-materials.js?v=695';
 import {
   PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, isProcessFlow, formatStepParams, processStepLabel,
-} from '../process-materials-math.js?v=694';
+} from '../process-materials-math.js?v=695';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -354,7 +354,10 @@ function flowCard(flow, { steps, productFlows, recipes, categories, groups, othe
               ${step.detail ? `<div class="pm-step-detail">${escapeHtml(step.detail)}</div>` : ''}</li>`).join('')}</ol>`
             : '<p class="form-hint">⚠️ במתכון עוד אין שלבי הכנה — מוסיפים אותם במתכון (📝 דרך הכנה).</p>'}
         ` : `
-        ${flow.pushToRecipePrep && flow.recipeId ? `<p class="form-hint">📤 כל שינוי בשלבים כאן נכתב לדרך ההכנה של המתכון «${escapeHtml(flow.recipeName || '')}».</p>` : ''}
+        ${flow.recipeId && (flow.pushToRecipePrep || !recipes.find((r) => Number(r.id) === Number(flow.recipeId))?.prepSteps?.length)
+          ? `<p class="form-hint">📤 השלבים כאן הם דרך ההכנה של המתכון «${escapeHtml(flow.recipeName || '')}» — במסך, במצב מטבח ובספר המתכונים.</p>`
+          : flow.recipeId ? '<p class="form-hint">⚠️ למתכון יש שלבי הכנה משלו, והם לא מתעדכנים מכאן. לחיבור — מסמנים למעלה אחד משני הכיוונים.</p>'
+            : '<p class="form-hint">⚠️ בלי מתכון — השלבים לא יופיעו בספר המתכונים. בוחרים מתכון למעלה.</p>'}
         <p class="form-hint">בישול ואפייה מבקשים משקל אחרי העיבוד. מיקסר וטחינה שומרים את אותה כמות. זמן / טמפ׳ / לחות — רשות.</p>
         ${steps.map((step) => `
           <div class="pm-step-row" data-step-id="${step.id}" data-step-type="${escapeHtml(step.processType || (step.tracksYield ? 'cook' : 'plain'))}">
@@ -546,7 +549,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=694');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=695');
     const flowId = Number(host.dataset.flowId);
     host.innerHTML = await flowChecklistsManageHTML(flowId);
     bindFlowChecklistsManage(host, flowId);

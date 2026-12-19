@@ -1,6 +1,6 @@
 /** חישובים טהורים לחומר גלם בתהליך. בלי גישה למסד. */
 
-import { flowNameKey } from './sync/collections.js?v=694';
+import { flowNameKey } from './sync/collections.js?v=695';
 
 export function roundQty(n, digits = 3) {
   const x = Number(n);
@@ -362,6 +362,43 @@ export function buildStepsFromRecipePrep(recipe) {
 
 /* ───── הכיוון ההפוך: «דרך הכנה» של המתכון מתוך שלבי התזרים ───── */
 
+/** הטקסט של שלב: הפירוט, ולפניו שם השלב כשהפירוט לא כולל אותו */
+function stepInstructionText(step) {
+  const clean = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  const name = clean(step?.name);
+  const detail = clean(step?.detail);
+  if (!detail || !name) return detail || name;
+  return detail.startsWith(name.replace(/…$/, '')) ? detail : `${name}: ${detail}`;
+}
+
+/** הפרמטרים של המתכון שתזרים חומר יודע למלא */
+const FLOW_PARAM_KEYS = ['mixMinutes', 'mixSlowMinutes', 'mixFastMinutes', 'doughTempC', 'restMinutes', 'proofMinutes', 'proofTempC', 'proofHumidity'];
+
+/**
+ * דרך ההכנה להצגה: כשתזרים חומר הוא המקור — השלבים נלקחים ממנו ישר, בלי עותק שמתיישן.
+ * לא כותב כלום. הערכים של המתכון עצמו נשמרים ב-prepFromFlow.own.
+ * מקור: תזרים שמסומן «המתכון לפי התזרים», או תזרים של המתכון כשבמתכון עצמו אין שלבים.
+ */
+export function overlayRecipePrep(recipe, flow, steps) {
+  if (!recipe) return recipe;
+  const own = recipe.prepFromFlow?.own || { prepSteps: recipe.prepSteps ?? null, processParams: recipe.processParams ?? null };
+  const base = { ...recipe, ...own };
+  delete base.prepFromFlow;
+  const hasOwn = (own.prepSteps || []).some((t) => String(t || '').trim());
+  if (!flow || flow.followRecipePrep || (!flow.pushToRecipePrep && hasOwn)) return base;
+  const { prepSteps, params } = buildRecipePrepFromSteps(steps);
+  if (!prepSteps.length) return base;
+  const kept = { ...(own.processParams || {}) };
+  if (flow.pushToRecipePrep) for (const k of FLOW_PARAM_KEYS) delete kept[k];
+  const processParams = { ...kept, ...params };
+  return {
+    ...base,
+    prepSteps,
+    processParams: Object.values(processParams).some((v) => v != null) ? processParams : null,
+    prepFromFlow: { id: flow.id, name: flow.name, always: !!flow.pushToRecipePrep, paramKeys: Object.keys(params), own },
+  };
+}
+
 /**
  * שלבי תזרים → שלבי הכנה (טקסט) + פרמטרים למתכון.
  * זמן/טמפ׳ של שלב הלישה, המנוחה וההתפחה הולכים לפרמטרים של המתכון; כל השאר נכתב בסוגריים בטקסט.
@@ -371,8 +408,10 @@ export function buildRecipePrepFromSteps(steps) {
   const params = {};
   const used = list.map(() => new Set());
   const text = (s) => `${s.name || ''} ${s.detail || ''}`;
-  const mixIdx = list.findIndex((s) => (s.processType || inferProcessStepType(text(s))) === 'mix');
-  if (mixIdx >= 0) {
+  const isMix = (s) => (s.processType || inferProcessStepType(text(s))) === 'mix';
+  const mixIdx = list.findIndex(isMix);
+  // כמה שלבי מיקסר (לאט ואז מהר) — הזמן נשאר ליד כל שלב, אחרת לא ברור לאיזה מהם הוא שייך
+  if (mixIdx >= 0 && list.filter(isMix).length === 1) {
     const p = sanitizeStepParams(list[mixIdx]);
     if (p.minutes != null && p.minutes <= 120) { params.mixMinutes = p.minutes; used[mixIdx].add('minutes'); }
     if (p.tempC != null && p.tempC <= 60) { params.doughTempC = p.tempC; used[mixIdx].add('tempC'); }
@@ -392,7 +431,7 @@ export function buildRecipePrepFromSteps(steps) {
     if (p.humidityPct != null) { params.proofHumidity = p.humidityPct; used[proofIdx].add('humidityPct'); }
   }
   const prepSteps = list.map((s, i) => {
-    const base = String(s.detail || s.name || '').replace(/\s+/g, ' ').trim();
+    const base = stepInstructionText(s);
     const rest = { ...sanitizeStepParams(s) };
     for (const k of used[i]) rest[k] = null;
     const extra = formatStepParams(rest).replace(/[⏱🌡💧🐢⚡]\s?/gu, '').replace(/([\d.]+)%/, 'לחות $1%');
