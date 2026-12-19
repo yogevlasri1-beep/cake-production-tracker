@@ -16520,33 +16520,30 @@ button.home-stat .home-stat-num, button.home-stat .home-stat-label { color: var(
 .baking-oven-section .baking-recipe-path { display: inline; margin-inline-start: 4px; }
 
 /* עגלות בתזרים מוצר */
-.trolley-panel { border: 1px solid #bfdbfe; border-radius: 12px; padding: 10px; margin-bottom: 10px; background: #fff; }
-.trolley-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 6px; }
-.trolley-title { font-weight: 700; }
-.trolley-total { font-weight: 700; white-space: nowrap; }
-.trolley-single { font-weight: 600; margin-bottom: 6px; }
-select.trolley-product { width: 100%; margin-bottom: 6px; min-height: 42px; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font: inherit; font-weight: 600; color: inherit; }
-.trolley-buttons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
-.trolley-buttons .btn { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; white-space: nowrap; padding: 4px 6px; font-size: 0.9rem; line-height: 1.25; }
-.trolley-buttons .btn strong { font-size: 1.1rem; }
-.trolley-summary { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.trolley-stage { font-size: 0.8rem; padding: 2px 8px; border-radius: 8px; white-space: nowrap; background: #eef2f7; color: #334155; }
+.trolley-panel { border: 1px solid #bfdbfe; border-radius: 12px; padding: 8px; margin-bottom: 8px; background: #fff; }
+.trolley-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 4px; font-size: 0.9rem; font-weight: 700; }
+.trolley-total { white-space: nowrap; }
+.trolley-single { font-weight: 600; font-size: 0.9rem; margin-bottom: 4px; }
+select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding: 2px 8px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; font: inherit; font-size: 0.9rem; font-weight: 600; color: inherit; }
+.trolley-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.trolley-buttons .btn { flex: 1 1 auto; width: auto; min-height: 38px; white-space: nowrap; padding: 4px 6px; font-size: 0.85rem; border-radius: 8px; }
+.trolley-summary { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+.trolley-stage { font-size: 0.75rem; padding: 1px 6px; border-radius: 6px; white-space: nowrap; background: #eef2f7; color: #334155; }
 .trolley-stage--baking { background: #ffe8d6; color: #8a3a06; }
 .trolley-stage--freezer { background: #dbeafe; color: #1e40af; }
 .trolley-stage--fridge { background: #d9f5f0; color: #0f5f55; }
 .trolley-stage--packed { background: #dcfce7; color: #166534; }
-.trolley-list { list-style: none; margin: 8px 0 0; padding: 0; }
-.trolley-row { border-top: 1px solid #e2e8f0; padding: 6px 0; }
-.trolley-row-top, .trolley-row-bottom { display: flex; align-items: center; gap: 6px; }
-.trolley-row-bottom { flex-wrap: wrap; }
-.trolley-name { flex: 1; min-width: 0; font-weight: 600; }
-.trolley-units { white-space: nowrap; }
-.trolley-menu { border: 0; background: none; font-size: 1.2rem; min-width: 36px; min-height: 36px; cursor: pointer; color: inherit; }
-.trolley-meta { font-size: 0.85rem; color: #475569; white-space: nowrap; }
+.trolley-name { font-weight: 700; font-size: 0.85rem; margin-top: 6px; }
+.trolley-list { list-style: none; margin: 0; padding: 0; }
+.trolley-row { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; border-top: 1px solid #e2e8f0; padding: 2px 0; font-size: 0.85rem; }
+.trolley-meta { white-space: nowrap; min-width: 50px; color: #475569; }
+.trolley-units { white-space: nowrap; min-width: 28px; }
 .trolley-next { display: flex; gap: 4px; margin-inline-start: auto; }
-.trolley-next .btn { white-space: nowrap; min-height: 38px; padding: 4px 10px; }
-.trolley-packed { margin-top: 8px; }
-.trolley-packed summary, .flow-production-manual > summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
+.trolley-next .btn { width: auto; white-space: nowrap; min-height: 34px; padding: 2px 7px; font-size: 0.8rem; border-radius: 8px; }
+.trolley-menu { border: 0; background: none; font-size: 1.1rem; width: 28px; min-height: 34px; padding: 0; cursor: pointer; color: inherit; }
+.trolley-packed { margin-top: 4px; font-size: 0.85rem; }
+.trolley-packed summary { cursor: pointer; padding: 4px 0; font-weight: 600; }
+.flow-production-manual > summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
 .trolley-kinds { display: flex; gap: 14px; margin-bottom: 10px; }
 .trolley-form-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
 .trolley-form-row .form-group { flex: 1; min-width: 130px; }

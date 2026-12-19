@@ -11,12 +11,10 @@ import { canManageProductCatalog } from '../permissions.js?v=696';
 
 const num = (n) => Number(n || 0).toLocaleString('he-IL');
 
-function timeLabel(iso, date) {
+/** היום — שעה; יום אחר — תאריך (השעה המלאה ב-⋮) */
+function timeLabel(iso) {
   const text = String(iso || '');
-  const day = text.slice(0, 10);
-  const time = text.slice(11, 16);
-  if (!time) return '';
-  return day && day !== (date || todayISO()) ? `${day.slice(8, 10)}/${day.slice(5, 7)} ${time}` : time;
+  return text.slice(0, 10) === todayISO() ? text.slice(11, 16) : `${text.slice(8, 10)}/${text.slice(5, 7)}`;
 }
 
 /** מוצרים שאפשר לרשום להם עגלה (לפי יחידה); קודם אלה שהוגדרה להם עגלה */
@@ -29,28 +27,36 @@ export function trolleyProducts(products) {
 function addButtonsHTML(product) {
   const kinds = productTrolleyKinds(product);
   return `${kinds.map((k) => `
-    <button type="button" class="btn btn-primary trolley-add" data-kind="${k.id}" data-units="${k.units}"><span>+ ${escapeHtml(k.label)}</span> <strong>${num(k.units)}</strong></button>`).join('')}
+    <button type="button" class="btn btn-primary trolley-add" data-kind="${k.id}" data-units="${k.units}" aria-label="${escapeHtml(k.label)} ${num(k.units)}">+ ${escapeHtml(k.short)} <strong>${num(k.units)}</strong></button>`).join('')}
     <button type="button" class="btn btn-secondary trolley-other">${kinds.length ? 'כמות אחרת' : '+ עגלה'}</button>`;
 }
 
+/** שורה אחת לעגלה; הצבע והסמל = איפה היא, והשעה = ממתי */
 function rowHTML(trolley, number) {
   const kind = TROLLEY_KINDS.find((k) => k.id === trolley.kind);
-  const next = nextTrolleyStages(trolley);
+  const stage = TROLLEY_STAGES[trolley.stage];
   const since = timeLabel(trolley.log?.[trolley.log.length - 1]?.at);
-  const day = trolley.date !== todayISO() ? `${formatDate(trolley.date)} · ` : '';
   return `
     <li class="trolley-row" data-trolley-id="${escapeHtml(trolley.id)}" data-stage="${escapeHtml(trolley.stage)}">
-      <div class="trolley-row-top">
-        <span class="trolley-name">${escapeHtml(trolley.productName)}</span>
-        <strong class="trolley-units">${num(trolley.units)} יח׳</strong>
-        <button type="button" class="trolley-menu" aria-label="אפשרויות לעגלה">⋮</button>
-      </div>
-      <div class="trolley-row-bottom">
-        <span class="trolley-meta">${day}עגלה ${number} · ${escapeHtml(kind?.short || '')}</span>
-        <span class="trolley-stage trolley-stage--${escapeHtml(trolley.stage)}">${escapeHtml(TROLLEY_STAGES[trolley.stage]?.label || '')} ${since}</span>
-        <span class="trolley-next">${next.map((s) => `<button type="button" class="btn btn-secondary btn-sm trolley-move" data-to="${s}">${TROLLEY_STAGES[s].action}</button>`).join('')}</span>
-      </div>
+      <span class="trolley-meta">${number} · ${escapeHtml(kind?.short || '')}</span>
+      <strong class="trolley-units">${num(trolley.units)}</strong>
+      <span class="trolley-stage trolley-stage--${escapeHtml(trolley.stage)}" title="${escapeHtml(stage?.label || '')}" aria-label="${escapeHtml(stage?.label || '')} ${since}">${stage?.icon || ''} ${since}</span>
+      <span class="trolley-next">${nextTrolleyStages(trolley).map((s) => `<button type="button" class="btn btn-secondary trolley-move" data-to="${s}">${TROLLEY_STAGES[s].action}</button>`).join('')}</span>
+      <button type="button" class="trolley-menu" aria-label="אפשרויות לעגלה">⋮</button>
     </li>`;
+}
+
+/** שם המוצר (והיום, אם לא היום) פעם אחת — מעל העגלות שלו */
+function listHTML(list, numbers) {
+  const groups = new Map();
+  for (const t of list) {
+    const key = `${t.productName}|${t.date}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+  return [...groups.values()].map((rows) => `
+    <div class="trolley-name">${escapeHtml(rows[0].productName)}${rows[0].date !== todayISO() ? ` · ${formatDate(rows[0].date)}` : ''}</div>
+    <ul class="trolley-list">${rows.map((t) => rowHTML(t, numbers.get(t.id))).join('')}</ul>`).join('');
 }
 
 export function trolleyPanelHTML(run, { products = [], selectedId = '', canAdd = true } = {}) {
@@ -59,8 +65,8 @@ export function trolleyPanelHTML(run, { products = [], selectedId = '', canAdd =
   if (!list.length && !all.length) return '';
   const product = list.find((p) => String(p.id) === String(selectedId)) || list[0];
   const numbers = trolleyNumbers(run);
-  const order = Object.keys(TROLLEY_STAGES);
-  const byTime = (a, b) => order.indexOf(a.stage) - order.indexOf(b.stage) || String(b.at).localeCompare(String(a.at));
+  // סדר קבוע לפי הרישום — עגלה לא קופצת ברשימה כשהיא עוברת שלב
+  const byTime = (a, b) => String(a.at).localeCompare(String(b.at)) || numbers.get(a.id) - numbers.get(b.id);
   const open = openTrolleys(run).slice().sort(byTime);
   const packed = all.filter((t) => t.stage === 'packed').sort(byTime);
   const summary = trolleyStageSummary(run);
@@ -74,9 +80,9 @@ export function trolleyPanelHTML(run, { products = [], selectedId = '', canAdd =
         ${list.length > 1 ? `<select class="trolley-product" aria-label="מוצר">${list.map((p) => `<option value="${p.id}"${p === product ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}</select>`
     : `<input type="hidden" class="trolley-product" value="${product.id}"><div class="trolley-single">${escapeHtml(product.name)}</div>`}
         <div class="trolley-buttons">${addButtonsHTML(product)}</div>` : ''}
-      ${summary.length ? `<div class="trolley-summary">${summary.map((s) => `<span class="trolley-stage trolley-stage--${s.stage}">${s.label} ${s.count} · ${num(s.units)}</span>`).join('')}</div>` : ''}
-      ${open.length ? `<ul class="trolley-list">${open.map((t) => rowHTML(t, numbers.get(t.id))).join('')}</ul>` : ''}
-      ${packed.length ? `<details class="trolley-packed"><summary>נארזו (${packed.length})</summary><ul class="trolley-list">${packed.map((t) => rowHTML(t, numbers.get(t.id))).join('')}</ul></details>` : ''}
+      ${summary.length ? `<div class="trolley-summary">${summary.map((s) => `<span class="trolley-stage trolley-stage--${s.stage}">${TROLLEY_STAGES[s.stage].icon} ${s.label} ${s.count} · ${num(s.units)}</span>`).join('')}</div>` : ''}
+      ${listHTML(open, numbers)}
+      ${packed.length ? `<details class="trolley-packed"><summary>נארזו (${packed.length})</summary>${listHTML(packed, numbers)}</details>` : ''}
     </div>`;
 }
 

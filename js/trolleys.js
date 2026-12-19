@@ -19,11 +19,11 @@ export const TROLLEY_KINDS = [
 ];
 
 export const TROLLEY_STAGES = {
-  made: { label: 'ממתינה', action: 'ממתינה' },
-  baking: { label: 'באפייה', action: '🔥 לאפייה' },
-  freezer: { label: 'בהקפאה', action: '❄️ להקפאה' },
-  fridge: { label: 'במקרר', action: '🧊 למקרר' },
-  packed: { label: 'נארזה', action: '📦 נארזה' },
+  made: { label: 'ממתינה', icon: '⏳', action: 'ממתינה' },
+  baking: { label: 'באפייה', icon: '🔥', action: 'לאפייה' },
+  freezer: { label: 'בהקפאה', icon: '❄️', action: 'להקפאה' },
+  fridge: { label: 'במקרר', icon: '🧊', action: 'למקרר' },
+  packed: { label: 'נארזה', icon: '📦', action: 'נארזה' },
 };
 
 /** אפייה ← הקפאה או מקרר ← אריזה. קפוא ← הקפאה ← אריזה. */
