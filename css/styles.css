@@ -16488,3 +16488,33 @@ button.home-stat .home-stat-num, button.home-stat .home-stat-label { color: var(
 .home-no-production { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin-bottom: 10px; color: var(--text-muted); }
 .home-no-production .btn { width: auto; white-space: nowrap; }
 .home-finish-qty { font-size: 1.1rem; margin: 0 0 4px; }
+
+/* ===== אפיות — תצוגה צפופה (גרסה 693) ===== */
+.baking-profiles-card { padding: 8px 12px; margin-bottom: 8px; }
+.baking-profiles-header { margin-bottom: 4px; }
+.baking-profiles-header-actions { flex-wrap: nowrap; gap: 6px; }
+.baking-profiles-header-actions .btn { width: auto; flex: 0 0 auto; white-space: nowrap; }
+.baking-profile-list { gap: 0; }
+.baking-profile-row { flex-direction: row; align-items: center; gap: 8px; padding: 4px 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; }
+.baking-profile-row-main { flex: 1 1 auto; gap: 0; line-height: 1.35; }
+.baking-profile-title .baking-profile-count { margin-inline-start: 4px; }
+.baking-profile-ovens { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.baking-profile-ovens .baking-profile-meta { white-space: nowrap; }
+.baking-profile-notes { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.baking-profile-menu-btn { width: 40px; min-width: 40px; min-height: 40px; padding: 0; flex: 0 0 auto; font-size: 1.15rem; }
+.baking-menu { display: flex; flex-direction: column; gap: 8px; }
+.baking-menu .btn { width: 100%; min-height: 46px; justify-content: flex-start; text-align: start; }
+.baking-menu-note { margin: 0 0 10px; white-space: pre-line; font-size: 0.85rem; color: var(--text-muted); }
+.baking-recipes-header { margin: 2px 0 6px; gap: 4px 10px; }
+.baking-view-tab { white-space: nowrap; min-height: 40px; padding: 6px 12px; }
+.baking-oven-section { margin: 0 0 8px; padding: 0; overflow: hidden; }
+.baking-oven-section-header { margin: 0; padding: 5px 12px; border: 0; border-radius: 0; }
+.baking-oven-section-title { font-size: 0.95rem; }
+.baking-oven-section-empty { margin: 0; padding: 6px 12px; }
+.baking-oven-section .baking-table th, .baking-oven-section .baking-table td { padding: 4px 6px; vertical-align: middle; }
+.baking-oven-section .baking-table th:first-child, .baking-oven-section .baking-table td:first-child { padding-inline-start: 12px; }
+.baking-oven-section .baking-table tr:last-child td { border-bottom: 0; }
+.baking-table .baking-col-param { width: 1%; }
+.baking-table .baking-group-row th { background: var(--surface-alt, #f8fafc); color: #c2410c; font-size: 0.8rem; text-align: right; }
+.baking-oven-section .baking-recipe-name { display: inline; margin: 0; }
+.baking-oven-section .baking-recipe-path { display: inline; margin-inline-start: 4px; }
