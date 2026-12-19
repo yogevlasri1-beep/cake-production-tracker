@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=703';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=703';
-import { todayISO, localDateTimeISO } from './utils.js?v=703';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=704';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=704';
+import { todayISO, localDateTimeISO } from './utils.js?v=704';
 import {
   getRecipe,
   getRecipes,
@@ -14,7 +14,7 @@ import {
   getProductionMachineFields,
   getMachineSettingsForRecipe,
   machineValueForStep,
-} from './kitchen-db.js?v=703';
+} from './kitchen-db.js?v=704';
 import {
   addDaysToISO,
   expiryStatus,
@@ -49,7 +49,7 @@ import {
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=703';
+} from './process-materials-math.js?v=704';
 
 export {
   expiryStatus,
@@ -837,6 +837,44 @@ function ingredientKg(quantity, unit) {
   const q = Number(quantity);
   if (!(q > 0)) return 0;
   return /גרם|גר׳|גר'|^גר$|gr|^g$/i.test(String(unit || '').trim()) ? q / 1000 : q;
+}
+
+/**
+ * כמה מכל חומר גלם נכנס לאצווה — להורדה מהמלאי (process-stock.js).
+ * בלי חומר שמגיע מתזרים אחר: הוא ירד מהמלאי באצווה שלו.
+ */
+export async function processStockNeeds(run) {
+  const flow = run?.flowId ? await db.flows.get(Number(run.flowId)) : null;
+  if (!flow || run.openingStock || (run.mixedFrom || []).length) return [];
+  const rows = flow.materials || [];
+  const lotsByName = new Map();
+  for (const row of rows) {
+    const lots = ((run.materialLots || []).find((g) => String(g.materialId) === String(row.id))?.lots || []).filter((l) => l.code);
+    if (lots.length) lotsByName.set(looseName(row.name), [...(lotsByName.get(looseName(row.name)) || []), ...lots]);
+  }
+  const fromFlows = new Set(rows.filter((r) => r.kind === 'process').flatMap((r) => [looseName(r.name), looseName(r.sourceFlowName)]));
+  const pulled = pulledRecipeRows(flow);
+  const recipe = await resolveRecipe(flow);
+  const multiplier = sanitizeRecipeMultiplier(run.recipeMultiplier);
+  const needs = new Map();
+  for (const ing of recipe ? await getRecipeCostingIngredients(recipe) : []) {
+    const key = looseName(ing.name);
+    if (!key || fromFlows.has(key) || isPulledIngredient(ing, pulled)) continue;
+    const anchor = run.recipeScaleAnchor;
+    const qty = anchor?.name === ing.name && Number(anchor.quantity) > 0 ? Number(anchor.quantity) : (Number(ing.quantity) || 0) * multiplier;
+    const id = `${key}|${ing.unit || ''}`;
+    const prev = needs.get(id);
+    if (prev) prev.qty = roundQty(prev.qty + qty);
+    else needs.set(id, { ...ing, qty: roundQty(qty), unit: ing.unit || '', lots: lotsByName.get(key) || [] });
+  }
+  const inRecipe = new Set([...needs.values()].map((n) => looseName(n.name)));
+  for (const row of rows.filter((r) => r.kind === 'supplier' && !inRecipe.has(looseName(r.name)))) {
+    const lots = lotsByName.get(looseName(row.name)) || [];
+    const kg = Number((run.materialUses || []).find((u) => String(u.materialId) === String(row.id))?.kg) || sumKg(lots) || 0;
+    const raw = await resolveSupplierRawMaterial(row);
+    needs.set(`row:${row.id}`, { name: row.name, rawMaterialId: raw?.id || null, priceSource: raw ? 'supplier' : 'max', qty: roundQty(kg), unit: 'ק"ג', lots });
+  }
+  return [...needs.values()];
 }
 
 function pullsForRow(run, row) {
