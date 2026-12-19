@@ -1,6 +1,6 @@
 /** עגלות במסך האצווה: רישום עגלה, מעבר לשלב הבא, ביטול. הלוגיקה ב-js/trolleys.js */
 import {
-  TROLLEY_KINDS, TROLLEY_STAGES, nextTrolleyStages, liveTrolleys, openTrolleys, trolleyStageSummary,
+  TROLLEY_KINDS, TROLLEY_STAGES, trolleyHistory, liveTrolleys, openTrolleys, trolleyStageSummary,
   trolleyNumbers, productTrolleyKinds, addTrolley, moveTrolley, undoTrolleyStage, setTrolleyUnits, cancelTrolley,
 } from '../trolleys.js?v=696';
 import { escapeHtml, showToast, formatDate, todayISO, productRecordUsesKg } from '../utils.js?v=696';
@@ -31,7 +31,7 @@ function addButtonsHTML(product) {
     <button type="button" class="btn btn-secondary trolley-other">${kinds.length ? 'כמות אחרת' : '+ עגלה'}</button>`;
 }
 
-/** שורה אחת לעגלה; הצבע והסמל = איפה היא, והשעה = ממתי */
+/** שורה אחת לעגלה; לחיצה על המקום הצבעוני פותחת תפריט לשינוי */
 function rowHTML(trolley, number) {
   const kind = TROLLEY_KINDS.find((k) => k.id === trolley.kind);
   const stage = TROLLEY_STAGES[trolley.stage];
@@ -40,9 +40,7 @@ function rowHTML(trolley, number) {
     <li class="trolley-row" data-trolley-id="${escapeHtml(trolley.id)}" data-stage="${escapeHtml(trolley.stage)}">
       <span class="trolley-meta">${number} · ${escapeHtml(kind?.short || '')}</span>
       <strong class="trolley-units">${num(trolley.units)}</strong>
-      <span class="trolley-stage trolley-stage--${escapeHtml(trolley.stage)}" title="${escapeHtml(stage?.label || '')}" aria-label="${escapeHtml(stage?.label || '')} ${since}">${stage?.icon || ''} ${since}</span>
-      <span class="trolley-next">${nextTrolleyStages(trolley).map((s) => `<button type="button" class="btn btn-secondary trolley-move" data-to="${s}">${TROLLEY_STAGES[s].action}</button>`).join('')}</span>
-      <button type="button" class="trolley-menu" aria-label="אפשרויות לעגלה">⋮</button>
+      <button type="button" class="trolley-stage trolley-stage--${escapeHtml(trolley.stage)} trolley-place" aria-haspopup="dialog" aria-label="עגלה ${number}, ${escapeHtml(stage?.label || '')} ${since} — שינוי מקום">${stage?.icon || ''} ${escapeHtml(stage?.label || '')} ${since} ▾</button>
     </li>`;
 }
 
@@ -128,29 +126,43 @@ function openOtherTrolley(run, product, entries, done) {
   });
 }
 
-function openTrolleyMenu(run, trolley, done) {
-  const canBack = (trolley.log || []).length > 1;
+function durationLabel(minutes) {
+  if (minutes == null) return '';
+  if (minutes < 60) return `${minutes} דק׳`;
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')} שע׳`;
+}
+
+function openTrolleyMenu(run, trolley, number, done) {
+  const kind = TROLLEY_KINDS.find((k) => k.id === trolley.kind);
+  const history = trolleyHistory(trolley);
   openModal({
-    title: `${trolley.productName} · ${num(trolley.units)} יח׳`,
+    title: `${trolley.productName} · עגלה ${number} · ${num(trolley.units)} יח׳`,
     bodyHTML: `
-      <ul class="trolley-log">${(trolley.log || []).map((l) => `<li>${escapeHtml(TROLLEY_STAGES[l.stage]?.label || '')} <span>${formatDate(String(l.at).slice(0, 10))} ${String(l.at).slice(11, 16)}</span></li>`).join('')}</ul>
-      <div class="trolley-form-row">
-        <div class="form-group"><label for="trolley-edit-units">כמה יח׳ בעגלה</label>
-          <input type="number" id="trolley-edit-units" inputmode="numeric" min="1" step="1" value="${Number(trolley.units)}"></div>
-        <button type="button" class="btn btn-primary" id="trolley-edit-save">שמור כמות</button>
+      <div class="trolley-places" role="group" aria-label="איפה העגלה עכשיו">
+        ${Object.entries(TROLLEY_STAGES).map(([id, s]) => `<button type="button" class="trolley-stage trolley-stage--${id} trolley-pick" data-to="${id}"${id === trolley.stage ? ' disabled aria-current="true"' : ''}>${s.icon} ${s.label}${id === trolley.stage ? ' ✓' : ''}</button>`).join('')}
       </div>
-      <div class="trolley-menu-actions">
-        ${canBack ? '<button type="button" class="btn btn-secondary" id="trolley-back">↩ חזרה שלב אחד</button>' : ''}
-        <button type="button" class="btn btn-danger" id="trolley-cancel">ביטול העגלה</button>
-      </div>`,
+      <table class="trolley-log">
+        <caption>תיעוד · אצווה ${escapeHtml(run.batchNumber || '')} · ${escapeHtml(kind?.label || '')}</caption>
+        <tbody>${history.map((h) => `<tr><td>${TROLLEY_STAGES[h.stage]?.icon || ''} ${escapeHtml(TROLLEY_STAGES[h.stage]?.label || '')}</td><td>${h.at.slice(8, 10)}/${h.at.slice(5, 7)} ${h.at.slice(11, 16)}</td><td>${durationLabel(h.minutes)}${h.current && h.minutes != null ? ' עד עכשיו' : ''}</td></tr>`).join('')}</tbody>
+      </table>
+      <details class="trolley-fix"><summary>תיקון כמות / ביטול</summary>
+        <div class="trolley-form-row">
+          <div class="form-group"><label for="trolley-edit-units">כמה יח׳ בעגלה</label>
+            <input type="number" id="trolley-edit-units" inputmode="numeric" min="1" step="1" value="${Number(trolley.units)}"></div>
+          <button type="button" class="btn btn-primary" id="trolley-edit-save">שמור כמות</button>
+        </div>
+        <div class="trolley-menu-actions">
+          ${history.length > 1 ? '<button type="button" class="btn btn-secondary" id="trolley-back">↩ טעות — מחק מעבר אחרון</button>' : ''}
+          <button type="button" class="btn btn-danger" id="trolley-cancel">ביטול העגלה</button>
+        </div>
+      </details>`,
     footerHTML: '<button type="button" class="btn btn-secondary modal-cancel">סגור</button>',
   });
   document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
-  const run1 = (id, work, message) => document.getElementById(id)?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
+  const onClick = (btn, work) => btn?.addEventListener('click', async () => {
     btn.disabled = true;
     try {
-      await work();
+      const message = await work();
       closeModal();
       done(message);
     } catch (err) {
@@ -158,9 +170,22 @@ function openTrolleyMenu(run, trolley, done) {
       showToast(err.message || 'שגיאה');
     }
   });
-  run1('trolley-edit-save', () => setTrolleyUnits(run.id, trolley.id, document.getElementById('trolley-edit-units').value), 'הכמות עודכנה ✓');
-  run1('trolley-back', () => undoTrolleyStage(run.id, trolley.id), 'העגלה חזרה שלב');
-  run1('trolley-cancel', () => cancelTrolley(run.id, trolley.id), 'העגלה בוטלה והכמות ירדה מהייצור');
+  const picks = [...document.querySelectorAll('.trolley-pick:not([disabled])')];
+  picks.forEach((btn) => onClick(btn, async () => {
+    picks.forEach((b) => { b.disabled = true; });
+    try {
+      const { icon, label } = TROLLEY_STAGES[btn.dataset.to];
+      return await moveTrolley(run.id, trolley.id, trolley.stage, btn.dataset.to)
+        ? `עגלה ${number}: ${icon} ${label} ✓` : 'העגלה כבר הועברה במכשיר אחר';
+    } catch (err) {
+      picks.forEach((b) => { b.disabled = false; });
+      throw err;
+    }
+  }));
+  const byId = (id) => document.getElementById(id);
+  onClick(byId('trolley-edit-save'), async () => { await setTrolleyUnits(run.id, trolley.id, byId('trolley-edit-units').value); return 'הכמות עודכנה ✓'; });
+  onClick(byId('trolley-back'), async () => { await undoTrolleyStage(run.id, trolley.id); return 'המעבר האחרון נמחק'; });
+  onClick(byId('trolley-cancel'), async () => { await cancelTrolley(run.id, trolley.id); return 'העגלה בוטלה והכמות ירדה מהייצור'; });
 }
 
 /** כבר נרשמה היום כמות כוללת ביד — שואלים פעם אחת, כדי שהעגלות לא ייספרו פעמיים */
@@ -202,14 +227,10 @@ export function bindTrolleyPanel(container, run, { products = [], entries = [], 
     panel.querySelector('.trolley-buttons').innerHTML = addButtonsHTML(byId(select.value));
     bindAdd();
   });
+  const numbers = trolleyNumbers(run);
   panel.querySelectorAll('.trolley-row').forEach((row) => {
     const trolley = (run.trolleys || []).find((t) => t.id === row.dataset.trolleyId);
     if (!trolley) return;
-    const moves = [...row.querySelectorAll('.trolley-move')];
-    moves.forEach((btn) => btn.addEventListener('click', () => guarded(moves, async () => {
-      const moved = await moveTrolley(run.id, trolley.id, trolley.stage, btn.dataset.to);
-      done(moved ? `${TROLLEY_STAGES[btn.dataset.to].label} ✓` : 'העגלה כבר עברה שלב');
-    })));
-    row.querySelector('.trolley-menu')?.addEventListener('click', () => openTrolleyMenu(run, trolley, done));
+    row.querySelector('.trolley-place')?.addEventListener('click', () => openTrolleyMenu(run, trolley, numbers.get(trolley.id), done));
   });
 }

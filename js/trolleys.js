@@ -19,22 +19,21 @@ export const TROLLEY_KINDS = [
 ];
 
 export const TROLLEY_STAGES = {
-  made: { label: 'ממתינה', icon: '⏳', action: 'ממתינה' },
-  baking: { label: 'באפייה', icon: '🔥', action: 'לאפייה' },
-  freezer: { label: 'בהקפאה', icon: '❄️', action: 'להקפאה' },
-  fridge: { label: 'במקרר', icon: '🧊', action: 'למקרר' },
-  packed: { label: 'נארזה', icon: '📦', action: 'נארזה' },
+  made: { label: 'ממתינה', icon: '⏳' },
+  baking: { label: 'באפייה', icon: '🔥' },
+  freezer: { label: 'בהקפאה', icon: '❄️' },
+  fridge: { label: 'במקרר', icon: '🧊' },
+  packed: { label: 'נארזה', icon: '📦' },
 };
 
-/** אפייה ← הקפאה או מקרר ← אריזה. קפוא ← הקפאה ← אריזה. */
-export function nextTrolleyStages(trolley) {
-  switch (trolley?.stage) {
-    case 'made': return trolley.kind === 'bake' ? ['baking'] : ['freezer'];
-    case 'baking': return ['freezer', 'fridge'];
-    case 'freezer':
-    case 'fridge': return ['packed'];
-    default: return [];
-  }
+/** איפה העגלה הייתה, מתי נכנסה לכל מקום וכמה זמן. במקום האחרון (חוץ מארוזה) — עד עכשיו */
+export function trolleyHistory(trolley, now = localDateTimeISO()) {
+  const log = trolley?.log || [];
+  return log.map((entry, i) => {
+    const end = log[i + 1]?.at || (entry.stage === 'packed' ? null : now);
+    const minutes = end ? Math.max(0, Math.round((new Date(end) - new Date(entry.at)) / 60000)) : null;
+    return { stage: entry.stage, at: entry.at, minutes, current: i === log.length - 1 };
+  });
 }
 
 export const liveTrolleys = (run) => (run?.trolleys || []).filter((t) => t && !t.deleted);
@@ -69,7 +68,8 @@ export function trolleysForStepName(run, stepName) {
 export function trolleyNumbers(run) {
   const counters = new Map();
   const out = new Map();
-  const sorted = liveTrolleys(run).slice()
+  // כולל עגלות שבוטלו — ביטול לא משנה את המספר של האחרות
+  const sorted = (run?.trolleys || []).slice()
     .sort((a, b) => String(a.at).localeCompare(String(b.at)) || String(a.id).localeCompare(String(b.id)));
   for (const t of sorted) {
     const key = `${t.date}|${t.productSid || t.productName}`;
@@ -154,7 +154,7 @@ export function moveTrolley(runId, trolleyId, from, to) {
     let moved = false;
     await changeOne(runId, trolleyId, (t) => {
       if (t.stage !== from) return false;
-      if (!nextTrolleyStages(t).includes(to)) throw new ValidationError('המעבר הזה לא אפשרי');
+      if (!TROLLEY_STAGES[to] || to === from) return false;
       t.stage = to;
       t.log = [...(t.log || []), { stage: to, at: localDateTimeISO() }];
       moved = true;

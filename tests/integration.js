@@ -2843,15 +2843,20 @@ await testAsync('עגלות — שתי עגלות זהות, מעבר שלבים,
     // אפייה ← מקרר ← נארז, לחיצה כפולה לא קופצת שלב
     assertEqual(await T.moveTrolley(runId, c.id, 'made', 'baking'), true);
     assertEqual(await T.moveTrolley(runId, c.id, 'made', 'baking'), false);
-    let refused = '';
-    await T.moveTrolley(runId, c.id, 'baking', 'packed').catch((e) => { refused = e.message; });
-    assertOk(refused, 'אי אפשר לארוז ישר מהתנור');
+    assertEqual(await T.moveTrolley(runId, c.id, 'baking', 'nowhere'), false);
     await T.moveTrolley(runId, c.id, 'baking', 'fridge');
     await T.moveTrolley(runId, c.id, 'fridge', 'packed');
     assertEqual(T.openTrolleys(await run()).length, 2, 'עגלה שנארזה יורדת מהרשימה');
     await T.undoTrolleyStage(runId, c.id);
     assertEqual((await run()).trolleys.find((t) => t.id === c.id).stage, 'fridge');
     await T.moveTrolley(runId, a.id, 'made', 'freezer');
+    // תיעוד: כל מקום נשמר עם שעה ומשך
+    const history = T.trolleyHistory({ log: [
+      { stage: 'made', at: '2026-12-19T08:00:00' }, { stage: 'baking', at: '2026-12-19T08:10:00' },
+      { stage: 'freezer', at: '2026-12-19T09:00:00' }, { stage: 'packed', at: '2026-12-20T09:00:00' },
+    ] });
+    assertEqual(history.map((h) => `${h.stage}:${h.minutes}`).join(), 'made:10,baking:50,freezer:1440,packed:null');
+    assertEqual((await run()).trolleys.find((t) => t.id === a.id).log.map((l) => l.stage).join(), 'made,freezer');
     assertEqual(JSON.stringify(T.trolleysForStepName(await run(), 'הקפאה')), '{"count":1,"units":250,"packed":false}');
 
     // רישום ידני נוסף נשמר; תיקון וביטול עגלה משנים רק את חלק העגלות
@@ -2880,7 +2885,10 @@ await testAsync('עגלות — שתי עגלות זהות, מעבר שלבים,
     assertEqual(await total(), '900');
     await db.productionEntries.update(now.id, { trolleyIds: now.trolleyIds, quantity: 650, trolleyUnits: now.trolleyUnits });
 
-    for (const id of [a.id, b.id, c.id, 'tother']) await T.cancelTrolley(runId, id);
+    const numberBefore = T.trolleyNumbers(await run()).get('tother');
+    for (const id of [a.id, b.id, c.id]) await T.cancelTrolley(runId, id);
+    assertEqual(T.trolleyNumbers(await run()).get('tother'), numberBefore, 'ביטול לא משנה מספר של עגלה אחרת');
+    await T.cancelTrolley(runId, 'tother');
     assertEqual(await total(), '30', 'אחרי ביטול הכל נשאר רק מה שנרשם ביד');
     let kgError = '';
     await T.addTrolley(runId, { productId: kg, kind: 'bake', units: 5 }).catch((e) => { kgError = e.message; });
