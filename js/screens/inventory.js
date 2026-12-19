@@ -1,243 +1,273 @@
-import { materialLabelButtonHTML, openMaterialLabel } from '../material-label.js?v=701';
-import { escapeHtml, escapeAttr, showToast, formatDateTime, weekStartISO, todayISO } from '../utils.js?v=701';
-import { openModal, closeModal } from '../modal.js?v=701';
-import { requestAutoBackupNow } from '../backup-service.js?v=701';
+import { openMaterialLabel } from '../material-label.js?v=702';
+import { escapeHtml, escapeAttr, showToast, formatDateTime, formatDecimal, weekStartISO, todayISO } from '../utils.js?v=702';
+import { openModal, closeModal } from '../modal.js?v=702';
+import { requestAutoBackupNow } from '../backup-service.js?v=702';
 import {
   getInventoryStockRows,
   getInventoryMovements,
-  adjustInventoryStock,
+  receiveInventoryLot,
+  setInventoryMinQty,
+  findExpiringStockLots,
   addInventoryItemToShortages,
-  inventoryLowCount,
   inventoryMovementKindLabel,
   computeWeeklyInventoryGaps,
   formatWhatsAppGapOrderText,
   listActiveLots,
   applyStockCount,
-} from '../inventory-db.js?v=701';
-import { getSupplierCategories, findRawMaterialsByBarcode } from '../kitchen-db.js?v=701';
-import { getCurrentUserRole } from '../auth.js?v=701';
-import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=701';
-import { openBarcodeScanner } from '../barcode-scan.js?v=701';
+} from '../inventory-db.js?v=702';
+import { findRawMaterialsByBarcode } from '../kitchen-db.js?v=702';
+import { getCurrentUserRole } from '../auth.js?v=702';
+import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=702';
+import { openBarcodeScanner } from '../barcode-scan.js?v=702';
 
-const TAB_SUBTITLES = {
-  stock: 'יתרות חומרי גלם והתאמות מלאי',
-  movements: 'יומן תנועות מלאי',
-  gap: 'פער מול תחזית רכש שבועית',
-};
+const TABS = [
+  ['stock', 'מלאי', 'מה יש במחסן'],
+  ['count', 'ספירה', 'ספירת מלאי'],
+  ['gap', 'להזמין', 'מה חסר לתוכנית השבועית'],
+  ['movements', 'יומן', 'כל מה שנכנס ויצא'],
+];
 
 export function inventoryMeta() {
   const tab = sessionStorage.getItem('yitzurInventoryTab') || 'stock';
-  return {
-    title: 'מלאי',
-    subtitle: TAB_SUBTITLES[tab] || TAB_SUBTITLES.stock,
-  };
-}
-
-function stockBadge(row) {
-  if (row.isLow) {
-    return `<span class="accounts-status accounts-status--danger">מתחת למינימום</span>`;
-  }
-  if (!row.balance) {
-    return `<span class="accounts-status accounts-status--warn">לא הוגדר</span>`;
-  }
-  return `<span class="accounts-status accounts-status--ok">תקין</span>`;
+  return { title: 'מלאי', subtitle: (TABS.find(([id]) => id === tab) || TABS[0])[2] };
 }
 
 function formatQty(n, unit) {
   const q = Number(n);
-  const s = Number.isFinite(q) ? String(q) : '0';
+  const s = Number.isFinite(q) ? formatDecimal(q) : '0';
   return unit ? `${s} ${escapeHtml(unit)}` : s;
 }
 
 function formatDelta(delta, unit) {
   const d = Number(delta) || 0;
-  const sign = d > 0 ? '+' : '';
-  return `${sign}${formatQty(d, unit)}`;
+  return `<bdi dir="ltr">${d > 0 ? '+' : ''}${formatDecimal(d)}</bdi>${unit ? ` ${escapeHtml(unit)}` : ''}`;
 }
+
+const shortDate = (iso) => {
+  const m = String(iso || '').match(/^\d{2}(\d{2})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
+};
+const low = (v) => String(v ?? '').toLocaleLowerCase('he').trim();
 
 function tabsHtml(active) {
   return `
-    <div class="inventory-tabs" role="tablist">
-      <button type="button" class="login-gate-tab ${active === 'stock' ? 'active' : ''}" data-inv-tab="stock">יתרות</button>
-      <button type="button" class="login-gate-tab ${active === 'gap' ? 'active' : ''}" data-inv-tab="gap">פער הזמנה</button>
-      <button type="button" class="login-gate-tab ${active === 'movements' ? 'active' : ''}" data-inv-tab="movements">יומן תנועות</button>
-      <button type="button" class="login-gate-tab ${active === 'count' ? 'active' : ''}" data-inv-tab="count">ספירה</button>
+    <div class="stock-tabs" role="tablist">
+      ${TABS.map(([id, label]) => `
+        <button type="button" role="tab" class="stock-tab${active === id ? ' active' : ''}" aria-selected="${active === id}" data-inv-tab="${id}">${label}</button>`).join('')}
     </div>`;
 }
 
-function stockLotsHtml(lots) {
-  if (!lots?.length) return '';
-  return `<ul class="stock-lots">${lots.map((l) => `
-    <li><span class="stock-lot-text"><bdi class="stock-lot-part">${escapeHtml(l.packagingBatchNumber || (l.invoiceNumber ? `חשבונית ${l.invoiceNumber}` : 'בלי מספר מנה'))}</bdi>${l.expiresAt ? ` <span class="stock-lot-part">תוקף ${escapeHtml(l.expiresAt.split('-').reverse().join('.'))}</span>` : ''} <span class="stock-lot-part">${formatQty(l.qtyOnHand, l.unit)}</span></span>
-      ${materialLabelButtonHTML(l.id)}</li>`).join('')}</ul>`;
-}
+const STOCK_FILTERS = [['have', 'במלאי'], ['soon', 'תוקף קרוב'], ['low', 'חסר'], ['all', 'הכול']];
 
-function stockCard(row, { allowAdjust = true } = {}) {
+/** מכין שורה לטבלה: מנות פתוחות, תוקף קרוב ומה מחפשים בה */
+export function prepareStockRow(row, lots = [], today = '') {
   const m = row.material;
+  const open = lots.filter((l) => Number(l.rawMaterialId) === Number(m.id));
+  const nearest = open.find((l) => l.expiresAt)?.expiresAt || '';
+  const soon = findExpiringStockLots(open, today);
+  return {
+    ...row,
+    lots: open,
+    nearest,
+    expiry: soon[0]?.status || '',
+    have: row.qtyOnHand > 0 || open.length > 0,
+    haystack: [m.name, m.sku, m.barcode, ...(Array.isArray(m.synonyms) ? m.synonyms : [m.synonyms]), row.supplierName, row.categoryName,
+      ...open.flatMap((l) => [l.packagingBatchNumber, l.invoiceNumber])].map(low).filter(Boolean).join(' | '),
+  };
+}
+
+/** חיפוש מחפש בכל החומרים, גם מה שלא במלאי. התוקף הקרוב ראשון. */
+export function filterStockRows(rows, { filter = 'have', search = '' } = {}) {
+  const words = low(search).split(/\s+/).filter(Boolean);
+  const keep = words.length
+    ? (r) => words.every((w) => r.haystack.includes(w))
+    : { have: (r) => r.have, soon: (r) => !!r.expiry, low: (r) => r.isLow, all: () => true }[filter] || (() => true);
+  return rows.filter(keep).sort((a, b) => (b.have - a.have)
+    || (a.nearest || '9999').localeCompare(b.nearest || '9999')
+    || String(a.material.name || '').localeCompare(String(b.material.name || ''), 'he'));
+}
+
+function expiryHtml(iso, status) {
+  if (!iso) return '<span class="stock-muted">—</span>';
+  return `<span class="stock-exp${status ? ` is-${status}` : ''}">${shortDate(iso)}</span>`;
+}
+
+function stockRowHtml(r, openId) {
+  const m = r.material;
+  const sub = [m.sku ? `מק״ט ${m.sku}` : '', r.supplierName, r.lots.length > 1 ? `${r.lots.length} מנות` : ''].filter(Boolean);
+  const isOpen = Number(openId) === Number(m.id);
   return `
-    <div class="card inventory-card" data-material-id="${m.id}">
-      <div class="accounts-card-head">
-        <div>
-          <div class="card-title" style="margin-bottom:4px">${escapeHtml(m.name)}</div>
-          <p class="form-hint" style="margin:0">${escapeHtml(row.categoryName)}</p>
-          <p class="form-hint" style="margin:4px 0 0">
-            במלאי: <strong>${formatQty(row.qtyOnHand, row.unit)}</strong>
-            ${row.minQty != null ? ` · מינימום: ${formatQty(row.minQty, row.unit)}` : ''}
-          </p>
-          ${row.lastAdjustedAt ? `<p class="form-hint" style="margin:4px 0 0">עודכן: ${escapeHtml(formatDateTime(row.lastAdjustedAt))}${row.lastAdjustmentReason ? ` · ${escapeHtml(row.lastAdjustmentReason)}` : ''}</p>` : ''}
-        </div>
-        ${stockBadge(row)}
-      </div>
-      ${stockLotsHtml(row.lots)}
-      <div class="accounts-actions">
-        ${allowAdjust ? `<button type="button" class="btn btn-primary inventory-adjust" data-material-id="${m.id}">התאם מלאי</button>` : ''}
-        <button type="button" class="btn btn-secondary inventory-to-shortage" data-material-id="${m.id}">הוסף לחוסרים</button>
-        <button type="button" class="btn btn-secondary inventory-show-moves" data-material-id="${m.id}" data-material-name="${escapeHtml(m.name)}">יומן</button>
-      </div>
+    <tr class="stock-row${isOpen ? ' is-open' : ''}${r.isLow ? ' is-low' : ''}" data-material-id="${m.id}" tabindex="0" role="button" aria-expanded="${isOpen}">
+      <td><span class="stock-name">${escapeHtml(m.name)}</span>${sub.length ? `<span class="stock-sub">${sub.map((x) => `<bdi>${escapeHtml(x)}</bdi>`).join(' · ')}</span>` : ''}</td>
+      <td class="stock-num">${r.have || r.balance ? formatQty(r.qtyOnHand, r.unit) : '<span class="stock-muted">—</span>'}${r.isLow ? '<span class="stock-lowtag">חסר</span>' : ''}</td>
+      <td class="stock-num">${expiryHtml(r.nearest, r.expiry)}</td>
+    </tr>${isOpen ? `<tr class="stock-detail"><td colspan="3">${stockDetailHtml(r)}</td></tr>` : ''}`;
+}
+
+function stockDetailHtml(r) {
+  const allowAdjust = canAdjustInventory(getCurrentUserRole());
+  const m = r.material;
+  const inLots = r.lots.reduce((sum, l) => sum + (Number(l.qtyOnHand) || 0), 0);
+  const loose = Math.round((r.qtyOnHand - inLots) * 1000) / 1000;
+  return `
+    <p class="stock-sub">מינימום: ${r.minQty != null ? formatQty(r.minQty, r.unit) : 'לא הוגדר'}${r.lastAdjustedAt ? ` · עודכן ${escapeHtml(formatDateTime(r.lastAdjustedAt))}` : ''}</p>
+    ${r.lots.length ? `<ul class="stock-lot-list">${r.lots.map((l) => `
+      <li>
+        <span class="stock-lot-info"><bdi class="stock-lot-code">${escapeHtml(l.packagingBatchNumber || (l.invoiceNumber ? `חשבונית ${l.invoiceNumber}` : 'בלי מספר מנה'))}</bdi>
+          <span class="stock-sub">${formatQty(l.qtyOnHand, l.unit)}${l.expiresAt ? ` · תוקף ${shortDate(l.expiresAt)}` : ''}</span></span>
+        <button type="button" class="btn btn-secondary btn-sm material-label-btn" data-lot-id="${l.id}" title="הדפס מדבקה" aria-label="הדפס מדבקה">🏷</button>
+        ${allowAdjust ? `<button type="button" class="btn btn-secondary btn-sm stock-finish" data-lot-id="${l.id}">נגמר</button>` : ''}
+      </li>`).join('')}</ul>` : ''}
+    ${loose > 0 ? `<p class="stock-sub">${formatQty(loose, r.unit)} בלי מספר מנה</p>` : ''}
+    <div class="stock-actions" data-material-id="${m.id}">
+      ${allowAdjust ? `
+      <button type="button" class="btn btn-primary btn-sm" data-act="receive">＋ קליטה</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-act="fix">תיקון כמות</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-act="min">מינימום</button>` : ''}
+      <button type="button" class="btn btn-secondary btn-sm" data-act="order">להזמין</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-act="log">יומן</button>
     </div>`;
 }
 
-const INV_SUPPLIER_COLLAPSE_KEY = 'yitzurInventorySupplierCollapsed';
-
-function getCollapsedSupplierIds() {
-  try {
-    const raw = sessionStorage.getItem(INV_SUPPLIER_COLLAPSE_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(arr) ? arr.map(String) : []);
-  } catch {
-    return new Set();
-  }
+function stockTableHtml(rows, openId) {
+  if (!rows.length) return '<p class="form-hint stock-empty">לא נמצא חומר.</p>';
+  return `
+    <table class="stock-table">
+      <thead><tr><th>חומר</th><th>כמות</th><th>תוקף</th></tr></thead>
+      <tbody>${rows.map((r) => stockRowHtml(r, openId)).join('')}</tbody>
+    </table>`;
 }
 
-function saveCollapsedSupplierIds(set) {
-  try {
-    sessionStorage.setItem(INV_SUPPLIER_COLLAPSE_KEY, JSON.stringify([...set]));
-  } catch { /* ignore */ }
+function movementRow(m) {
+  const reason = String(m.reason || '');
+  const bits = [inventoryMovementKindLabel(m.kind), m.packagingBatchNumber && !reason.includes(m.packagingBatchNumber) && `מנה ${m.packagingBatchNumber}`,
+    m.runBatchNumber && !reason.includes(m.runBatchNumber) && `אצווה ${m.runBatchNumber}`, m.userName].filter(Boolean);
+  const d = Number(m.delta) || 0;
+  return `
+    <tr>
+      <td><span class="stock-name">${escapeHtml(m.materialName || `חומר #${m.rawMaterialId}`)}</span>
+        <span class="stock-sub">${bits.map((x) => `<bdi>${escapeHtml(x)}</bdi>`).join(' · ')}</span>
+        ${reason ? `<span class="stock-sub">${escapeHtml(reason)}</span>` : ''}</td>
+      <td class="stock-num"><strong class="${d > 0 ? 'stock-in' : 'stock-out'}">${formatDelta(d, m.unit)}</strong>
+        <span class="stock-sub">נשאר ${formatQty(m.qtyAfter)}</span></td>
+      <td class="stock-num">${shortDate(m.at)}<span class="stock-sub">${escapeHtml(String(m.at || '').slice(11, 16))}</span></td>
+    </tr>`;
 }
 
-function groupStockRowsBySupplier(rows) {
-  const map = new Map();
-  for (const row of rows) {
-    const key = row.supplierId != null ? String(row.supplierId) : 'none';
-    if (!map.has(key)) {
-      map.set(key, {
-        key,
-        supplierId: row.supplierId,
-        supplierName: row.supplierName || 'ללא ספק',
-        raw: [],
-        packaging: [],
-        cleaning: [],
-      });
-    }
-    const g = map.get(key);
-    if (row.isPackaging) g.packaging.push(row);
-    else if (row.isCleaning) g.cleaning.push(row);
-    else g.raw.push(row);
-  }
+function showModalError(err) {
+  const el = document.querySelector('.stock-modal-error');
+  if (!el) { showToast(err.message || 'שגיאה'); return; }
+  el.textContent = err.message || 'שגיאה';
+  el.hidden = false;
+}
 
-  const sortByName = (a, b) => String(a.material.name || '').localeCompare(String(b.material.name || ''), 'he');
-  const groups = [...map.values()];
-  for (const g of groups) {
-    g.raw.sort(sortByName);
-    g.packaging.sort(sortByName);
-    g.cleaning.sort(sortByName);
-    g.lowCount = [...g.raw, ...g.packaging, ...g.cleaning].filter((r) => r.isLow).length;
-    g.totalCount = g.raw.length + g.packaging.length + g.cleaning.length;
-  }
-  groups.sort((a, b) => {
-    if (a.key === 'none') return 1;
-    if (b.key === 'none') return -1;
-    return a.supplierName.localeCompare(b.supplierName, 'he');
+/** חלון קטן ששומר פעם אחת: לחיצה כפולה לא רושמת פעמיים */
+function openStockModal({ title, bodyHTML, saveLabel, onSave, onDone }) {
+  openModal({
+    title,
+    bodyHTML: `${bodyHTML}<p class="form-hint stock-modal-error" style="color:var(--danger)" hidden></p>`,
+    footerHTML: `
+      <button type="button" class="btn btn-secondary" id="stock-cancel">ביטול</button>
+      <button type="button" class="btn btn-primary" id="stock-save">${saveLabel}</button>`,
   });
-  return groups;
+  document.getElementById('stock-cancel')?.addEventListener('click', () => closeModal());
+  const save = document.getElementById('stock-save');
+  save?.addEventListener('click', async () => {
+    if (save.disabled) return;
+    save.disabled = true;
+    try {
+      const message = await onSave();
+      closeModal();
+      showToast(message);
+      requestAutoBackupNow();
+      onDone?.();
+    } catch (err) {
+      save.disabled = false;
+      showModalError(err);
+    }
+  });
 }
 
-function stockSectionHtml(title, sectionRows, { allowAdjust }) {
-  if (!sectionRows.length) return '';
-  return `
-    <div class="inventory-kind-section">
-      <h4 class="inventory-kind-title">${escapeHtml(title)}
-        <span class="inventory-kind-count">(${sectionRows.length})</span>
-      </h4>
-      <div class="inventory-kind-list">
-        ${sectionRows.map((r) => stockCard(r, { allowAdjust })).join('')}
-      </div>
-    </div>`;
-}
-
-function stockSupplierGroupHtml(group, { allowAdjust, collapsed }) {
-  const meta = [];
-  if (group.raw.length) meta.push(`${group.raw.length} חומרי גלם`);
-  if (group.packaging.length) meta.push(`${group.packaging.length} אריזות`);
-  if (group.cleaning.length) meta.push(`${group.cleaning.length} ניקיון`);
-  if (group.lowCount) meta.push(`${group.lowCount} מתחת למינימום`);
-
-  return `
-    <section class="inventory-supplier-group${collapsed ? ' is-collapsed' : ''}" data-supplier-key="${escapeHtml(group.key)}">
-      <button type="button" class="inventory-supplier-toggle" aria-expanded="${collapsed ? 'false' : 'true'}">
-        <span class="inventory-supplier-chevron" aria-hidden="true"></span>
-        <span class="inventory-supplier-heading">
-          <span class="inventory-supplier-name">${escapeHtml(group.supplierName)}</span>
-          <span class="inventory-supplier-meta">${escapeHtml(meta.join(' · '))}</span>
-        </span>
-      </button>
-      <div class="inventory-supplier-body">
-        ${stockSectionHtml('חומרי גלם', group.raw, { allowAdjust })}
-        ${stockSectionHtml('אריזות', group.packaging, { allowAdjust })}
-        ${stockSectionHtml('חומרי ניקיון', group.cleaning, { allowAdjust })}
-      </div>
-    </section>`;
-}
-
-function movementCard(m) {
-  const deltaClass = Number(m.delta) > 0 ? 'lots-hit' : (Number(m.delta) < 0 ? '' : '');
-  const lotBits = [];
-  if (m.packagingBatchNumber) lotBits.push(`מנה <span dir="ltr">${escapeHtml(m.packagingBatchNumber)}</span>`);
-  if (m.runBatchNumber) lotBits.push(`אצווה <span dir="ltr">${escapeHtml(m.runBatchNumber)}</span>`);
-  return `
-    <div class="card inventory-card">
-      <div class="accounts-card-head">
-        <div>
-          <div class="card-title" style="margin-bottom:4px">${escapeHtml(m.materialName || `חומר #${m.rawMaterialId}`)}</div>
-          <p class="form-hint" style="margin:0">${escapeHtml(formatDateTime(m.at))} · ${escapeHtml(inventoryMovementKindLabel(m.kind))}</p>
-          <p class="form-hint" style="margin:4px 0 0">
-            <span class="${deltaClass}"><strong>${formatDelta(m.delta, m.unit)}</strong></span>
-            · לפני: ${formatQty(m.qtyBefore, m.unit)} → אחרי: ${formatQty(m.qtyAfter, m.unit)}
-          </p>
-          ${lotBits.length ? `<p class="form-hint" style="margin:4px 0 0">${lotBits.join(' · ')}</p>` : ''}
-          ${m.reason ? `<p class="form-hint" style="margin:4px 0 0">${escapeHtml(m.reason)}</p>` : ''}
-          ${m.userEmail ? `<p class="form-hint" style="margin:4px 0 0">${escapeHtml(m.userName || m.userEmail)}</p>` : ''}
+/** קליטה: חומר, כמות, מנה ותוקף — במסך אחד. בלי חומר (הקלדה) — בוחרים אותו כאן. */
+async function openReceiveModal({ material = null, unit = '', scannedBarcode = '', rows = [] }, onDone) {
+  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=702');
+  let picked = material;
+  let pickedUnit = unit || material?.unit || '';
+  openStockModal({
+    title: material ? `קליטה — ${material.name}` : 'קליטה למחסן',
+    saveLabel: 'קלוט',
+    onDone,
+    bodyHTML: `
+      ${scannedBarcode ? `<p class="form-hint">ברקוד <bdi dir="ltr">${escapeHtml(scannedBarcode)}</bdi></p>` : ''}
+      ${material ? '' : `
+      <div class="form-group">
+        <label for="rcv-material">חומר</label>
+        <input type="search" id="rcv-material" autocomplete="off" placeholder="שם, מק״ט או ספק">
+        <div class="stock-pick" id="rcv-results"></div>
+      </div>`}
+      <div class="stock-modal-grid">
+        <div class="form-group">
+          <label for="rcv-qty">כמות <span id="rcv-unit">${pickedUnit ? `(${escapeHtml(pickedUnit)})` : ''}</span></label>
+          <input type="number" id="rcv-qty" min="0" step="any" inputmode="decimal" dir="ltr">
+        </div>
+        <div class="form-group">
+          <label for="rcv-expiry">תוקף</label>
+          <input type="date" id="rcv-expiry">
         </div>
       </div>
-    </div>`;
+      <div class="form-group">
+        <label for="rcv-lot">מספר מנה</label>
+        ${renderLotPickerFieldHTML({ inputHtml: '<input type="text" id="rcv-lot" maxlength="80" autocomplete="off" placeholder="המספר שעל האריזה">' })}
+      </div>`,
+    onSave: async () => {
+      if (!picked) throw new Error('בחר חומר מהרשימה');
+      const qty = Number(document.getElementById('rcv-qty')?.value);
+      if (!(qty > 0)) throw new Error('הזן כמות');
+      await receiveInventoryLot({
+        rawMaterialId: picked.id,
+        qty,
+        unit: pickedUnit,
+        packagingBatchNumber: document.getElementById('rcv-lot')?.value || '',
+        expiresAt: document.getElementById('rcv-expiry')?.value || null,
+        supplierId: picked.supplierId || null,
+        supplierName: rows.find((r) => Number(r.material.id) === Number(picked.id))?.supplierName || '',
+        reason: scannedBarcode ? 'קליטה מסריקת ברקוד' : 'קליטה ידנית',
+      });
+      return `${picked.name}: נקלטו ${formatDecimal(qty)} ${pickedUnit} ✓`;
+    },
+  });
+  bindLotPickerFields(document.getElementById('modal-body'));
+  if (material) return;
+  const input = document.getElementById('rcv-material');
+  const results = document.getElementById('rcv-results');
+  input?.addEventListener('input', () => {
+    picked = null;
+    const found = input.value.trim() ? filterStockRows(rows, { search: input.value }).slice(0, 6) : [];
+    results.innerHTML = found.map((r) => `
+      <button type="button" data-id="${r.material.id}"><span class="stock-name">${escapeHtml(r.material.name)}</span>
+        <span class="stock-sub">${[r.material.sku ? `מק״ט ${r.material.sku}` : '', r.supplierName].filter(Boolean).map(escapeHtml).join(' · ')}</span></button>`).join('');
+  });
+  results?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-id]');
+    const row = btn && rows.find((r) => String(r.material.id) === btn.dataset.id);
+    if (!row) return;
+    picked = row.material;
+    pickedUnit = row.unit || '';
+    input.value = picked.name;
+    results.innerHTML = '';
+    document.getElementById('rcv-unit').textContent = pickedUnit ? `(${pickedUnit})` : '';
+    document.getElementById('rcv-qty')?.focus();
+  });
 }
 
-async function openReceiveByBarcodeModal(onDone) {
-  if (!canAdjustInventory(getCurrentUserRole())) {
-    showToast(PERMISSION_DENIED_MESSAGE);
-    return;
-  }
+function scanBarcodeToReceive(rows, onDone) {
   openBarcodeScanner({
     onDecode: async (text) => {
       try {
-        const matches = await findRawMaterialsByBarcode(text);
-        if (!matches.length) {
-          showToast('לא נמצא חומר עם הברקוד הזה');
-          return;
-        }
-        const mat = matches[0];
-        const rows = await getInventoryStockRows({ search: mat.name });
-        const row = rows.find((r) => Number(r.material?.id) === Number(mat.id))
-          || {
-            material: mat,
-            qtyOnHand: 0,
-            unit: mat.unit || '',
-            minQty: null,
-            balance: null,
-            isLow: false,
-          };
-        // פותח התאמה עם רמז לקבלה
-        await openAdjustModal(row, onDone, { receiveHint: true, scannedBarcode: text });
+        const [mat] = await findRawMaterialsByBarcode(text);
+        if (!mat) { showToast('לא נמצא חומר עם הברקוד הזה'); return; }
+        const row = rows.find((r) => Number(r.material.id) === Number(mat.id));
+        await openReceiveModal({ material: mat, unit: row?.unit, scannedBarcode: text, rows }, onDone);
       } catch (err) {
         showToast(err.message || 'שגיאה בסריקה');
       }
@@ -245,166 +275,157 @@ async function openReceiveByBarcodeModal(onDone) {
   });
 }
 
-async function openAdjustModal(row, onDone, { receiveHint = false, scannedBarcode = '' } = {}) {
+function openFixQtyModal(row, onDone) {
   const m = row.material;
-  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=701');
-  openModal({
-    title: receiveHint ? `קבלה בסריקה — ${m.name}` : `התאמת מלאי — ${m.name}`,
+  openStockModal({
+    title: `תיקון כמות — ${m.name}`,
+    saveLabel: 'שמור',
+    onDone,
     bodyHTML: `
-      <p class="form-hint">נוכחי: <strong>${formatQty(row.qtyOnHand, row.unit)}</strong>
-        ${scannedBarcode ? ` · ברקוד <span dir="ltr">${escapeHtml(scannedBarcode)}</span>` : ''}
-      </p>
-      ${receiveHint ? '<p class="form-hint">הזן כמות חיובית לקבלה (או השתמש ב«הגדר כמות סופית»).</p>' : ''}
+      <p class="form-hint">רשום עכשיו: <strong>${formatQty(row.qtyOnHand, row.unit)}</strong></p>
       <div class="form-group">
-        <label for="inv-delta">שינוי (+/−)</label>
-        <input type="number" id="inv-delta" step="any" placeholder="לדוגמה 5 או -2" dir="ltr" value="${receiveHint ? '' : ''}">
+        <label for="fix-qty">כמה יש בפועל${row.unit ? ` (${escapeHtml(row.unit)})` : ''}</label>
+        <input type="number" id="fix-qty" min="0" step="any" inputmode="decimal" dir="ltr">
       </div>
       <div class="form-group">
-        <label for="inv-set">או הגדר כמות סופית</label>
-        <input type="number" id="inv-set" step="any" min="0" placeholder="אופציונלי" dir="ltr" value="">
+        <label for="fix-reason">סיבה (לא חובה)</label>
+        <input type="text" id="fix-reason" maxlength="150">
       </div>
-      <div class="form-group">
-        <label for="inv-lot">מספר מנה (בקבלה בלבד — אופציונלי)</label>
-        ${renderLotPickerFieldHTML({
-    inputHtml: '<input type="text" id="inv-lot" placeholder="מספר על האריזה">',
-  })}
-      </div>
-      <div class="form-group">
-        <label for="inv-min">כמות מינימום (התראה)</label>
-        <input type="number" id="inv-min" step="any" min="0" dir="ltr" value="${row.minQty != null ? escapeHtml(String(row.minQty)) : ''}">
-      </div>
-      <div class="form-group">
-        <label for="inv-reason">סיבה</label>
-        <input type="text" id="inv-reason" maxlength="200" placeholder="ספירה / קבלה / תיקון" value="${receiveHint ? 'קבלה בסריקת ברקוד' : ''}">
-      </div>
-      <p class="form-hint inv-adjust-error" style="display:none;color:var(--danger)"></p>
-    `,
-    footerHTML: `
-      <button type="button" class="btn btn-secondary" id="inv-cancel">ביטול</button>
-      <button type="button" class="btn btn-primary" id="inv-save">${receiveHint ? 'קבל למלאי' : 'שמור'}</button>
-    `,
-  });
-
-  bindLotPickerFields(document.getElementById('modal-body'));
-  document.getElementById('inv-cancel')?.addEventListener('click', () => closeModal());
-  document.getElementById('inv-save')?.addEventListener('click', async () => {
-    const errEl = document.querySelector('.inv-adjust-error');
-    const deltaVal = document.getElementById('inv-delta')?.value;
-    const setVal = document.getElementById('inv-set')?.value;
-    const minVal = document.getElementById('inv-min')?.value;
-    const reason = document.getElementById('inv-reason')?.value || '';
-    const packagingBatchNumber = document.getElementById('inv-lot')?.value?.trim();
-    try {
-      const hasSet = setVal !== '' && setVal != null;
-      const hasDelta = deltaVal !== '' && deltaVal != null;
-      if (!hasSet && !hasDelta) {
-        throw new Error('הזן שינוי או כמות סופית');
-      }
-      const unit = row.unit || m.unit || '';
-      if (!hasSet && packagingBatchNumber && Number(deltaVal) > 0) {
-        const { receiveInventoryLot } = await import('../inventory-db.js?v=701');
-        await receiveInventoryLot({
-          rawMaterialId: m.id, qty: deltaVal, unit, packagingBatchNumber, reason,
-        });
-      } else {
-        await adjustInventoryStock({
-          rawMaterialId: m.id,
-          delta: hasSet ? undefined : deltaVal,
-          setQty: hasSet ? setVal : null,
-          minQty: minVal,
-          reason,
-          unit,
-        });
-      }
-      closeModal();
-      showToast('המלאי עודכן');
-      requestAutoBackupNow();
-      onDone();
-    } catch (err) {
-      if (errEl) {
-        errEl.textContent = err.message || 'שגיאה';
-        errEl.style.display = 'block';
-      } else {
-        showToast(err.message || 'שגיאה');
-      }
-    }
+      <p class="form-hint">אם הכמות קטנה יותר, ההפרש יורד מהמנה עם התוקף הקרוב.</p>`,
+    onSave: async () => {
+      const val = document.getElementById('fix-qty')?.value ?? '';
+      if (val === '') throw new Error('הזן כמות');
+      const note = document.getElementById('fix-reason')?.value.trim();
+      await applyStockCount({ rawMaterialId: m.id, countedQty: val, unit: row.unit, reason: note ? `תיקון כמות · ${note}` : 'תיקון כמות' });
+      return 'הכמות עודכנה ✓';
+    },
   });
 }
 
-async function renderStockTab(container) {
-  const search = container.dataset.invSearch || '';
-  const categoryId = container.dataset.invCategory || '';
-  const lowOnly = container.dataset.invLowOnly === '1';
+function openMinModal(row, onDone) {
+  openStockModal({
+    title: `מינימום — ${row.material.name}`,
+    saveLabel: 'שמור',
+    onDone,
+    bodyHTML: `
+      <div class="form-group">
+        <label for="min-qty">התראה כשנשאר פחות מ־${row.unit ? ` (${escapeHtml(row.unit)})` : ''}</label>
+        <input type="number" id="min-qty" min="0" step="any" inputmode="decimal" dir="ltr" value="${row.minQty != null ? escapeAttr(String(row.minQty)) : ''}">
+      </div>
+      <p class="form-hint">ריק = בלי התראה. הכמות במלאי לא משתנה.</p>`,
+    onSave: async () => {
+      await setInventoryMinQty(row.material.id, document.getElementById('min-qty')?.value ?? '');
+      return 'המינימום נשמר ✓';
+    },
+  });
+}
+
+async function renderStockTab() {
+  const [base, lots] = await Promise.all([getInventoryStockRows(), listActiveLots()]);
+  const rows = base.map((r) => prepareStockRow(r, lots, todayISO()));
   const allowAdjust = canAdjustInventory(getCurrentUserRole());
-
-  let cats = [];
-  let rows = [];
-  try {
-    let lots = [];
-    [cats, rows, lots] = await Promise.all([
-      getSupplierCategories(),
-      getInventoryStockRows({ search, categoryId: categoryId || null, lowOnly }),
-      listActiveLots(),
-    ]);
-    for (const row of rows) row.lots = lots.filter((l) => Number(l.rawMaterialId) === Number(row.material.id));
-  } catch (err) {
-    return `
-      <div class="card" style="border:2px solid var(--danger)">
-        <div class="card-title">שגיאה בטעינת מלאי</div>
-        <p>${escapeHtml(err.message || err)}</p>
-      </div>`;
-  }
-
-  const lowCount = inventoryLowCount(rows);
-  const collapsed = getCollapsedSupplierIds();
-  const groups = groupStockRowsBySupplier(rows);
-  const catOptions = [
-    `<option value="">כל הקטגוריות</option>`,
-    ...cats.map((c) => `<option value="${c.id}" ${String(c.id) === String(categoryId) ? 'selected' : ''}>${escapeHtml(c.name)}</option>`),
-  ].join('');
-
-  const groupsHtml = groups.length
-    ? groups.map((g) => stockSupplierGroupHtml(g, {
-      allowAdjust,
-      collapsed: collapsed.has(g.key),
-    })).join('')
-    : '<div class="card"><p class="form-hint">אין חומרי גלם להצגה. הוסף במחסן שבעמדת ספקים.</p></div>';
-
   return {
-    html: `
-      <div class="card">
-        <div class="card-title">יתרות לפי ספקים</div>
-        <p class="form-hint">מקובץ לפי ספק · בכל ספק: חומרי גלם ואז אריזות. אפשר למזער ספק בלחיצה על הכותרת.</p>
-        <p class="form-hint" style="margin:0">מוצגים: <strong>${rows.length}</strong> · ספקים: <strong>${groups.length}</strong>${lowCount ? ` · מתחת למינימום: <strong style="color:var(--danger)">${lowCount}</strong>` : ''}</p>
-        ${allowAdjust ? `
-        <button type="button" class="btn btn-primary btn-sm" id="inv-label-burst" style="margin-top:10px;width:100%">
-          📷 סריקת מדבקות (כמה ברצף) — lot ותוקף
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm" id="inv-scan-receive" style="margin-top:8px;width:100%">
-          סרוק ברקוד לקבלה למלאי
-        </button>` : ''}
-        <form id="inv-filter-form" class="lots-search-form" style="margin-top:12px">
-          <div class="form-group">
-            <label for="inv-search">חיפוש</label>
-            <input type="search" id="inv-search" value="${escapeAttr(search)}" placeholder="שם חומר">
-          </div>
-          <div class="form-group">
-            <label for="inv-category">קטגוריית ספק</label>
-            <select id="inv-category">${catOptions}</select>
-          </div>
-          <label class="form-hint" style="display:flex;gap:8px;align-items:center;margin:8px 0">
-            <input type="checkbox" id="inv-low-only" ${lowOnly ? 'checked' : ''}>
-            הצג רק מתחת למינימום
-          </label>
-          <button type="submit" class="btn btn-primary">סנן</button>
-        </form>
-      </div>
-      <div class="inventory-supplier-groups">
-        ${groupsHtml}
-      </div>
-    `,
     rows,
+    html: `
+      <div class="card stock-card">
+        <div class="stock-bar">
+          <input type="search" id="stock-search" autocomplete="off" placeholder="שם, מק״ט, מנה או ספק">
+          ${allowAdjust ? '<button type="button" class="btn btn-primary" id="stock-receive" aria-expanded="false">＋ קליטה</button>' : ''}
+        </div>
+        ${allowAdjust ? `
+        <div class="stock-menu" id="stock-menu" hidden>
+          <button type="button" data-receive="labels">📷 סריקת מדבקות, כמה ברצף</button>
+          <button type="button" data-receive="barcode">▥ סריקת ברקוד</button>
+          <button type="button" data-receive="manual">✏️ הקלדה: חומר, כמות, מנה, תוקף</button>
+        </div>` : ''}
+        <div class="stock-chips">
+          ${STOCK_FILTERS.map(([id, label]) => `<button type="button" class="stock-chip" data-filter="${id}">${label} <b>${filterStockRows(rows, { filter: id }).length}</b></button>`).join('')}
+        </div>
+        <div id="stock-list"></div>
+      </div>`,
   };
+}
+
+function bindStockTab(container, rows) {
+  const reload = () => renderInventory(container);
+  const list = container.querySelector('#stock-list');
+  const input = container.querySelector('#stock-search');
+  input.value = container.dataset.invSearch || '';
+  if (!container.dataset.invFilter) container.dataset.invFilter = rows.some((r) => r.have) ? 'have' : 'all';
+
+  const draw = () => {
+    const search = container.dataset.invSearch || '';
+    const filter = container.dataset.invFilter;
+    container.querySelectorAll('.stock-chip').forEach((c) => c.classList.toggle('active', !search.trim() && c.dataset.filter === filter));
+    list.innerHTML = stockTableHtml(filterStockRows(rows, { filter, search }), container.dataset.invOpen);
+  };
+  draw();
+
+  input.addEventListener('input', () => { container.dataset.invSearch = input.value; draw(); });
+  container.querySelectorAll('.stock-chip').forEach((c) => c.addEventListener('click', () => {
+    container.dataset.invFilter = c.dataset.filter;
+    container.dataset.invSearch = '';
+    input.value = '';
+    draw();
+  }));
+
+  const menu = container.querySelector('#stock-menu');
+  const menuBtn = container.querySelector('#stock-receive');
+  const toggleMenu = (open) => { menu.hidden = !open; menuBtn.setAttribute('aria-expanded', String(open)); };
+  menuBtn?.addEventListener('click', () => toggleMenu(menu.hidden));
+  menu?.addEventListener('click', async (e) => {
+    const kind = e.target.closest('[data-receive]')?.dataset.receive;
+    if (!kind) return;
+    toggleMenu(false);
+    if (kind === 'labels') {
+      const { openLabelBurstScanner } = await import('./label-burst.js?v=702');
+      openLabelBurstScanner({ onDone: reload });
+    } else if (kind === 'barcode') scanBarcodeToReceive(rows, reload);
+    else openReceiveModal({ rows }, reload).catch((err) => showToast(err.message || 'שגיאה'));
+  });
+
+  const toggleRow = (tr) => {
+    const id = tr.dataset.materialId;
+    container.dataset.invOpen = container.dataset.invOpen === id ? '' : id;
+    draw();
+    list.querySelector(`.stock-row[data-material-id="${id}"]`)?.focus({ preventScroll: true });
+  };
+  list.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.stock-row')) { e.preventDefault(); toggleRow(e.target); }
+  });
+  list.addEventListener('click', async (e) => {
+    const label = e.target.closest('.material-label-btn');
+    const finish = e.target.closest('.stock-finish');
+    const act = e.target.closest('[data-act]');
+    try {
+      if (label) await openMaterialLabel({ lotId: label.dataset.lotId });
+      else if (finish) {
+        const { openFinishLotDialog } = await import('./home-cards.js?v=702');
+        await openFinishLotDialog(finish.dataset.lotId, { onDone: reload });
+      } else if (act) {
+        const id = act.closest('.stock-actions').dataset.materialId;
+        const row = rows.find((r) => String(r.material.id) === id);
+        if (act.dataset.act === 'receive') await openReceiveModal({ material: row.material, unit: row.unit, rows }, reload);
+        else if (act.dataset.act === 'fix') openFixQtyModal(row, reload);
+        else if (act.dataset.act === 'min') openMinModal(row, reload);
+        else if (act.dataset.act === 'log') {
+          container.dataset.invMoveMaterial = id;
+          container.dataset.invTab = 'movements';
+          reload();
+        } else {
+          act.disabled = true;
+          await addInventoryItemToShortages(Number(id));
+          showToast('נוסף לרשימת החוסרים ✓');
+          requestAutoBackupNow();
+        }
+      } else {
+        const tr = e.target.closest('.stock-row');
+        if (tr) toggleRow(tr);
+      }
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
+  });
 }
 
 async function renderMovementsTab(container) {
@@ -427,23 +448,19 @@ async function renderMovementsTab(container) {
     };
   }
 
+  const only = materialId ? (moves[0]?.materialName || 'חומר אחד') : '';
   return {
     html: `
-      <div class="card">
-        <div class="card-title">יומן תנועות מלאי</div>
-        <p class="form-hint">כל התאמה (+/− / הגדרה) נרשמת כאן עם כמות לפני/אחרי, סיבה ומשתמש.</p>
-        <form id="inv-move-filter" class="lots-search-form" style="margin-top:12px">
-          <div class="form-group">
-            <label for="inv-move-search">חיפוש</label>
-            <input type="search" id="inv-move-search" value="${escapeAttr(search)}" placeholder="חומר / סיבה / משתמש / מספר מנה">
-          </div>
-          ${materialId ? `<p class="form-hint">מסונן לפי חומר #${escapeHtml(materialId)} · <button type="button" class="btn btn-secondary" id="inv-clear-mat-filter">הצג הכל</button></p>` : ''}
-          <button type="submit" class="btn btn-primary">סנן</button>
+      <div class="card stock-card">
+        <form id="inv-move-filter" class="stock-bar">
+          <input type="search" id="inv-move-search" value="${escapeAttr(search)}" placeholder="חומר, מנה, סיבה או עובד">
+          <button type="submit" class="btn btn-secondary">חפש</button>
         </form>
-        <p class="form-hint" style="margin:8px 0 0">מוצגות ${moves.length} תנועות אחרונות</p>
-      </div>
-      ${moves.length ? moves.map(movementCard).join('') : '<div class="card"><p class="form-hint">עדיין אין תנועות. בצע התאמת מלאי בטאב «יתרות».</p></div>'}
-    `,
+        ${materialId ? `<div class="stock-chips"><button type="button" class="stock-chip active" id="inv-clear-mat-filter">${escapeHtml(only)} ✕</button></div>` : ''}
+        ${moves.length ? `<table class="stock-table">
+          <thead><tr><th>חומר</th><th>שינוי</th><th>מתי</th></tr></thead>
+          <tbody>${moves.map(movementRow).join('')}</tbody></table>` : '<p class="form-hint stock-empty">אין תנועות להצגה.</p>'}
+      </div>`,
   };
 }
 
@@ -474,73 +491,50 @@ async function renderGapTab(container) {
     rows,
     waText,
     html: `
-      <div class="card">
-        <div class="card-title">פער מלאי מול תוכנית שבועית</div>
-        <p class="form-hint">מחשב צורך מתוכנן (תוכנית ייצור בספקים → הזמנה) פחות יתרה במלאי. פער חיובי = להזמין.</p>
-        <form id="inv-gap-filter" class="lots-search-form" style="margin-top:12px">
-          <div class="form-group">
-            <label for="inv-gap-week">תחילת שבוע</label>
-            <input type="date" id="inv-gap-week" value="${escapeHtml(weekStart)}">
-          </div>
-          <label class="form-hint" style="display:flex;gap:8px;align-items:center;margin:8px 0">
-            <input type="checkbox" id="inv-gap-show-all" ${showAll ? 'checked' : ''}>
-            הצג גם חומרים שמכוסים במלאי
-          </label>
-          <button type="submit" class="btn btn-primary">חשב</button>
+      <div class="card stock-card">
+        <form id="inv-gap-filter" class="stock-bar">
+          <label class="stock-bar-label" for="inv-gap-week">שבוע מ־</label>
+          <input type="date" id="inv-gap-week" value="${escapeHtml(weekStart)}">
+          <label class="stock-check"><input type="checkbox" id="inv-gap-show-all" ${showAll ? 'checked' : ''}> גם מה שמספיק</label>
         </form>
-        <p class="form-hint" style="margin:10px 0 0">
-          חסרים: <strong style="color:var(--danger)">${result.shortageCount}</strong>
-          · פריטים מוצגים: <strong>${rows.length}</strong>
-        </p>
-        <div class="accounts-actions" style="margin-top:10px">
-          <button type="button" class="btn btn-secondary" id="inv-gap-copy" ${result.shortageCount ? '' : 'disabled'}>העתק הזמנת פער (WhatsApp)</button>
-          <button type="button" class="btn btn-primary" id="inv-gap-add-all" ${result.shortageCount ? '' : 'disabled'}>הוסף את כל הפערים לחוסרים</button>
-        </div>
+        ${result.shortageCount ? `
+        <div class="stock-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="inv-gap-add-all">הוסף ${result.shortageCount} לחוסרים</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="inv-gap-copy">העתק לוואטסאפ</button>
+        </div>` : ''}
+        ${rows.length ? `<table class="stock-table stock-table--gap">
+          <thead><tr><th>חומר</th><th>צריך</th><th>יש</th><th>חסר</th></tr></thead>
+          <tbody>${rows.map(gapRow).join('')}</tbody></table>`
+    : `<p class="form-hint stock-empty">${result.allRows.length ? 'המלאי מספיק לתוכנית.' : 'אין תוכנית לשבוע הזה. התוכנית נרשמת בעמדת ספקים, תחת «הזמנה».'}</p>`}
       </div>
-      ${rows.length ? rows.map(gapCard).join('') : `<div class="card"><p class="form-hint">${result.allRows.length ? 'אין פערים — המלאי מכסה את התוכנית.' : 'אין צרכים מתוכננים. הגדר תחזית רכש שבועית בעמדת ספקים ← הזמנה, עם מתכונים מקושרים.'}</p></div>`}
       <textarea id="inv-gap-wa-text" class="hidden" aria-hidden="true">${escapeHtml(waText)}</textarea>
     `,
   };
 }
 
-function gapCard(row) {
+function gapRow(row) {
   const missing = row.gap > 0;
+  const canAdd = missing && row.rawMaterialId && row.supplierId;
+  const sub = [row.unit, row.products?.map((p) => p.name).join(', '), missing && row.rawMaterialId && !row.supplierId ? 'אין ספק' : ''].filter(Boolean);
   return `
-    <div class="card inventory-card" data-material-id="${row.rawMaterialId || ''}">
-      <div class="accounts-card-head">
-        <div>
-          <div class="card-title" style="margin-bottom:4px">${escapeHtml(row.name)}</div>
-          <p class="form-hint" style="margin:0">${escapeHtml(row.supplierCategoryName)}</p>
-          <p class="form-hint" style="margin:4px 0 0">
-            צורך: <strong>${formatQty(row.needed, row.unit)}</strong>
-            · במלאי: <strong>${formatQty(row.qtyOnHand, row.unit)}</strong>
-            · פער: <strong style="color:${missing ? 'var(--danger)' : 'var(--success, #059669)'}">${missing ? formatQty(row.gap, row.unit) : 'מכוסה'}</strong>
-          </p>
-          ${!row.hasBalance ? '<p class="form-hint" style="margin:4px 0 0">לא הוגדרה יתרה — נספר כ־0</p>' : ''}
-          ${row.products?.length ? `<p class="form-hint" style="margin:4px 0 0">מוצרים: ${escapeHtml(row.products.map((p) => p.name).join(', '))}</p>` : ''}
-        </div>
-        <span class="accounts-status accounts-status--${missing ? 'danger' : 'ok'}">${missing ? 'להזמין' : 'מספיק'}</span>
-      </div>
-      ${missing && row.rawMaterialId && row.supplierId ? `
-        <div class="accounts-actions">
-          <button type="button" class="btn btn-secondary inventory-gap-to-shortage"
-            data-material-id="${row.rawMaterialId}" data-order-qty="${row.orderQty}">
-            הוסף לחוסרים (${formatQty(row.orderQty, row.unit)})
-          </button>
-        </div>` : ''}
-      ${missing && row.rawMaterialId && !row.supplierId ? '<p class="form-hint">אין ספק משויך — שייך בספקים כדי להוסיף לחוסרים</p>' : ''}
-    </div>`;
+    <tr>
+      <td><span class="stock-name">${escapeHtml(row.name)}</span><span class="stock-sub">${escapeHtml(sub.join(' · '))}</span></td>
+      <td class="stock-num">${formatQty(row.needed)}</td>
+      <td class="stock-num">${row.hasBalance ? formatQty(row.qtyOnHand) : '0'}</td>
+      <td class="stock-num">${missing ? `<strong class="stock-out">${formatQty(row.gap)}</strong>` : '<span class="stock-in">✓</span>'}
+        ${canAdd ? `<button type="button" class="btn btn-secondary btn-sm inventory-gap-to-shortage" data-material-id="${row.rawMaterialId}" data-order-qty="${row.orderQty}" aria-label="הוסף ${escapeAttr(row.name)} לחוסרים">＋</button>` : ''}</td>
+    </tr>`;
 }
 
 function countRowHtml(row, lots) {
   const m = row.material;
   const last = row.balance?.lastCountedAt;
   return `
-    <div class="count-row" data-material-id="${m.id}" data-name="${escapeAttr(String(m.name || '').toLocaleLowerCase('he'))}">
+    <div class="count-row" data-material-id="${m.id}" data-name="${escapeAttr(low(`${m.name} ${m.sku || ''}`))}">
       <div class="count-row-head">
         <div>
           <strong>${escapeHtml(m.name)}</strong>
-          <p class="form-hint" style="margin:2px 0 0">${escapeHtml(row.supplierName || row.categoryName)} · במערכת: ${formatQty(row.qtyOnHand, row.unit)}${last ? ` · נספר ${escapeHtml(formatDateTime(last))}` : ''}</p>
+          <p class="form-hint" style="margin:2px 0 0">${m.sku ? `מק״ט ${escapeHtml(m.sku)} · ` : ''}${escapeHtml(row.supplierName || row.categoryName)} · רשום: ${formatQty(row.qtyOnHand, row.unit)}${last ? ` · נספר ${shortDate(last)}` : ''}</p>
         </div>
         <div class="count-input-wrap">
           <input type="number" class="count-qty" data-material-id="${m.id}" data-unit="${escapeAttr(row.unit)}" min="0" step="0.001" inputmode="decimal" placeholder="בפועל">
@@ -552,7 +546,7 @@ function countRowHtml(row, lots) {
         ${lots.map((l) => `
           <label class="form-hint count-lot">
             <input type="checkbox" class="count-lot-close" data-material-id="${m.id}" value="${l.id}">
-            נגמר: lot <span dir="ltr">${escapeHtml(l.packagingBatchNumber || '—')}</span>${l.expiresAt ? ` · תוקף ${escapeHtml(l.expiresAt.split('-').reverse().join('.'))}` : ''} · נותרו ${formatQty(l.qtyOnHand, l.unit)}
+            <span>נגמר: <bdi>${escapeHtml(l.packagingBatchNumber || (l.invoiceNumber ? `חשבונית ${l.invoiceNumber}` : 'בלי מספר מנה'))}</bdi> · ${formatQty(l.qtyOnHand, l.unit)}${l.expiresAt ? ` · תוקף ${shortDate(l.expiresAt)}` : ''}</span>
           </label>`).join('')}
       </div>` : ''}
     </div>`;
@@ -571,12 +565,11 @@ async function renderCountTab(container) {
   return {
     html: `
       <div class="card">
-        <div class="card-title">ספירת מלאי</div>
-        <p class="form-hint">רושמים כמה יש בפועל. רק שורות שמילאת יעודכנו. ירידה במלאי יורדת קודם מה-lot עם התוקף הקרוב; lot שנגמר — סמן «נגמר».</p>
-        <div class="lots-search-form" style="margin-top:10px">
-          <input type="search" id="count-search" placeholder="חיפוש חומר">
-          <label class="form-hint"><input type="checkbox" id="count-show-all" ${showAll ? 'checked' : ''}> הצג את כל החומרים (גם בלי מלאי)</label>
+        <div class="stock-bar">
+          <input type="search" id="count-search" placeholder="חיפוש חומר או מק״ט">
+          <label class="stock-check"><input type="checkbox" id="count-show-all" ${showAll ? 'checked' : ''}> כל החומרים</label>
         </div>
+        <p class="stock-sub">רושמים כמה יש בפועל. מתעדכן רק מה שמילאת. מנה שנגמרה — מסמנים «נגמר».</p>
         <div class="count-list">
           ${shown.length ? shown.map((r) => countRowHtml(r, lotsByMat.get(Number(r.material.id)) || [])).join('')
     : '<p class="form-hint">אין עדיין חומרים עם מלאי. סמן «הצג את כל החומרים» כדי לספור מאפס.</p>'}
@@ -626,7 +619,7 @@ function bindCountTab(container) {
       for (const en of entries) {
         if (en.raw === '') {
           // סומן «נגמר» בלי כמות — מה שנשאר ב-lot יורד מהמלאי
-          const { finishStockLot } = await import('../inventory-db.js?v=701');
+          const { finishStockLot } = await import('../inventory-db.js?v=702');
           for (const id of en.closeLotIds) await finishStockLot(id, { note: 'ספירת מלאי' });
         } else {
           await applyStockCount({
@@ -667,7 +660,7 @@ export async function renderInventory(container) {
     body = res.html;
     gapRows = res.rows || [];
   } else {
-    const res = await renderStockTab(container);
+    const res = await renderStockTab();
     body = res.html;
     stockRows = res.rows || [];
   }
@@ -676,10 +669,7 @@ export async function renderInventory(container) {
   if (titleEl) titleEl.textContent = inventoryMeta().subtitle;
 
   container.innerHTML = `
-    <div class="card">
-      <div class="card-title">מלאי</div>
-      ${tabsHtml(tab)}
-    </div>
+    ${tabsHtml(tab)}
     ${body}
   `;
 
@@ -692,29 +682,7 @@ export async function renderInventory(container) {
   });
 
   if (tab === 'count') bindCountTab(container);
-
-  container.querySelector('#inv-filter-form')?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    container.dataset.invSearch = container.querySelector('#inv-search')?.value || '';
-    container.dataset.invCategory = container.querySelector('#inv-category')?.value || '';
-    container.dataset.invLowOnly = container.querySelector('#inv-low-only')?.checked ? '1' : '0';
-    renderInventory(container);
-  });
-
-  container.querySelectorAll('.inventory-supplier-toggle').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const group = btn.closest('.inventory-supplier-group');
-      if (!group) return;
-      const key = group.dataset.supplierKey || '';
-      group.classList.toggle('is-collapsed');
-      const isCollapsed = group.classList.contains('is-collapsed');
-      btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
-      const set = getCollapsedSupplierIds();
-      if (isCollapsed) set.add(key);
-      else set.delete(key);
-      saveCollapsedSupplierIds(set);
-    });
-  });
+  if (tab === 'stock') bindStockTab(container, stockRows);
 
   container.querySelector('#inv-move-filter')?.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -727,8 +695,8 @@ export async function renderInventory(container) {
     renderInventory(container);
   });
 
-  container.querySelector('#inv-gap-filter')?.addEventListener('submit', (e) => {
-    e.preventDefault();
+  container.querySelector('#inv-gap-filter')?.addEventListener('submit', (e) => e.preventDefault());
+  container.querySelector('#inv-gap-filter')?.addEventListener('change', () => {
     const raw = container.querySelector('#inv-gap-week')?.value || todayISO();
     container.dataset.invGapWeek = weekStartISO(raw);
     container.dataset.invGapShowAll = container.querySelector('#inv-gap-show-all')?.checked ? '1' : '0';
@@ -772,53 +740,6 @@ export async function renderInventory(container) {
       } catch (err) {
         showToast(err.message || 'שגיאה');
       }
-    });
-  });
-
-  container.querySelectorAll('.material-label-btn').forEach((btn) => btn.addEventListener('click', () => {
-    openMaterialLabel({ lotId: btn.dataset.lotId }).catch((err) => showToast(err.message || 'פתיחת המדבקה נכשלה'));
-  }));
-
-  container.querySelector('#inv-label-burst')?.addEventListener('click', async () => {
-    const { openLabelBurstScanner } = await import('./label-burst.js?v=701');
-    openLabelBurstScanner({ onDone: () => renderInventory(container) });
-  });
-
-  container.querySelector('#inv-scan-receive')?.addEventListener('click', () => {
-    openReceiveByBarcodeModal(() => renderInventory(container));
-  });
-
-  container.querySelectorAll('.inventory-adjust').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (!canAdjustInventory(getCurrentUserRole())) {
-        showToast(PERMISSION_DENIED_MESSAGE);
-        return;
-      }
-      const id = Number(btn.dataset.materialId);
-      const row = stockRows.find((r) => r.material.id === id);
-      if (!row) return;
-      openAdjustModal(row, () => renderInventory(container));
-    });
-  });
-
-  container.querySelectorAll('.inventory-to-shortage').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      try {
-        await addInventoryItemToShortages(Number(btn.dataset.materialId));
-        showToast('נוסף לחוסרים');
-        requestAutoBackupNow();
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
-
-  container.querySelectorAll('.inventory-show-moves').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      container.dataset.invTab = 'movements';
-      container.dataset.invMoveMaterial = btn.dataset.materialId || '';
-      sessionStorage.setItem('yitzurInventoryTab', 'movements');
-      renderInventory(container);
     });
   });
 }
