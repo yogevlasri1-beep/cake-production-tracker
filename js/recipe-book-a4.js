@@ -7,7 +7,7 @@ import {
   formatRecipeQuantity, formatRecipeIngredientsTotal, getRecipeProductYieldInfo, formatSubdivisionWeight,
   resolveRecipeBaking, formatOvenBakeParamsLine, getRecipeOvenLabel,
   computeBakerPercents, bakerPercentFor, formatBakerPercent, formatProcessParams,
-} from './kitchen-db.js?v=707';
+} from './kitchen-db.js?v=708';
 
 function esc(str) {
   return String(str ?? '')

@@ -4,7 +4,7 @@
  * המספרים זהים למסך הבית: שווי = כל הייצור לפי מחיר ללקוח; עלות = מה שמוגדר במוצר;
  * מוצר בלי עלות נספר בשווי אבל לא בעלות — ולכן מסומן באזהרה.
  */
-import { computeProductProfitability, mapGetById } from './calc.js?v=707';
+import { computeProductProfitability, mapGetById } from './calc.js?v=708';
 
 const HE_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 

@@ -18,9 +18,9 @@ import {
   setFlowCleaningTaskOrder,
   setRunPreparationChecked,
   setRunCleaningChecked,
-} from '../db.js?v=707';
-import { escapeHtml, showToast } from '../utils.js?v=707';
-import { requestAutoBackupNow } from '../backup-service.js?v=707';
+} from '../db.js?v=708';
+import { escapeHtml, showToast } from '../utils.js?v=708';
+import { requestAutoBackupNow } from '../backup-service.js?v=708';
 
 const KINDS = {
   prep: { icon: '✅', title: 'צ׳קליסט הכנות', placeholder: 'למשל: להוציא חמאה מהמקרר', empty: 'אין עדיין הכנות ברשימה' },
@@ -187,13 +187,13 @@ function timeLabel(iso) {
 }
 
 /** רשימת סימון לאצווה. kind = prep | clean */
-export function runChecklistHTML(kind, checks = [], { flowLabel = '' } = {}) {
+export function runChecklistHTML(kind, checks = [], { flowLabel = '', open = null, collapseKey = '' } = {}) {
   const k = KINDS[kind];
   const done = checks.filter((c) => c.checked).length;
   const total = checks.length;
   const complete = total > 0 && done === total;
   return `
-    <details class="card run-checklist run-checklist--${kind}${complete ? ' is-complete' : ''}" id="run-checklist-${kind}" data-kind="${kind}"${complete ? '' : ' open'}>
+    <details class="card run-checklist run-checklist--${kind}${complete ? ' is-complete' : ''}" id="run-checklist-${kind}" data-kind="${kind}"${collapseKey ? ` data-run-collapse="${collapseKey}"` : ''}${(open ?? !complete) ? ' open' : ''}>
       <summary class="run-checklist-head">
         <span class="run-checklist-title">${k.icon} ${k.title}</span>
         <span class="run-checklist-count">${total ? `${done}/${total}` : '—'}</span>
