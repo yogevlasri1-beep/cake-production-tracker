@@ -17,22 +17,22 @@ import {
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=691';
+} from '../db.js?v=692';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
   weekStartISO, weekDayLabels, addDaysISO, progressBar, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=691';
-import { openModal, closeModal } from '../modal.js?v=691';
-import { renderTargets } from './targets.js?v=691';
-import { renderPurchasingInManager } from './purchasing.js?v=691';
-import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=691';
-import { forceAppUpdate } from '../sw-register.js?v=691';
-import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=691';
-import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=691';
+} from '../utils.js?v=692';
+import { openModal, closeModal } from '../modal.js?v=692';
+import { renderTargets } from './targets.js?v=692';
+import { renderPurchasingInManager } from './purchasing.js?v=692';
+import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=692';
+import { forceAppUpdate } from '../sw-register.js?v=692';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=692';
+import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=692';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=691';
+} from '../daily-plan-export.js?v=692';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();

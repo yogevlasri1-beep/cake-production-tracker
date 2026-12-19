@@ -3,223 +3,89 @@ import {
   getProductionTotals, getTarget, getEntriesInRange, getProcessLogsForDate,
   getProcessLogsForMonth, getEntriesForCategory, getCategoryGroups,
   getActiveProductionRuns, deleteProductionEntryFully, getSetting,
-} from '../db.js?v=691';
+} from '../db.js?v=692';
 import {
   pct, formatMoney, currentMonth, monthLabel,
   todayISO, formatDateHebrew, escapeHtml, formatDate, showToast, formatProductQuantity,
   todayDateButtonHTML, bindTodayDateButtons,
   formatPortionCount, formatDecimal,
-} from '../utils.js?v=691';
-import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=691';
+} from '../utils.js?v=692';
+import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=692';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, mapGetById,
   compareReportProducts, productProductionCost,
-} from '../calc.js?v=691';
-import { requestAutoBackupNow } from '../backup-service.js?v=691';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=691';
-import { findStaleOpenRuns, STALE_PRODUCT_RUN_DAYS, STALE_PROCESS_RUN_DAYS } from '../calc.js?v=691';
-import { listExpiryNotices } from '../process-materials.js?v=691';
-import { bindExpiryBanner, expiryBannerHTML } from './process-materials-ui.js?v=691';
+} from '../calc.js?v=692';
+import { requestAutoBackupNow } from '../backup-service.js?v=692';
+import { isProcessRun } from '../process-materials-math.js?v=692';
+import { listExpiryNotices } from '../process-materials.js?v=692';
+import {
+  expiryCardHTML, groupOpenRuns, homeFold, openBatchesCardHTML, openFinishLotDialog, runCode,
+} from './home-cards.js?v=692';
+import { getCurrentUserRole } from '../auth.js?v=692';
+import { canAdjustInventory } from '../permissions.js?v=692';
 import {
   computeHomeMaterialUsage,
   formatMaterialUsageQty,
-} from '../kitchen-db.js?v=691';
+} from '../kitchen-db.js?v=692';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
   dismissOrderReminderForCurrentWeek,
-} from '../order-reminder.js?v=691';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=691';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=691';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=691';
+} from '../order-reminder.js?v=692';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=692';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=692';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=692';
 
-function homeRunTitleParts(run, catMap, productMap, groupMap) {
-  let targetName = 'תהליך';
-  if (run.productId && productMap.get(run.productId)) {
-    targetName = productMap.get(run.productId).name;
-  } else if (run.scopeMode === 'group' && run.categoryGroupId) {
-    targetName = groupMap.get(run.categoryGroupId) || 'קבוצה';
-  } else {
+/** שם לשורה: שם התזרים, ובמוצר גם המוצר / הקטגוריה אם הם לא כבר בשם. */
+function homeRunTitle(run, catMap, productMap, groupMap) {
+  const flow = String(run.flowName || '').trim();
+  if (isProcessRun(run)) return flow || 'חומר בתהליך';
+  let target = '';
+  if (run.productId && productMap.get(run.productId)) target = productMap.get(run.productId).name;
+  else if (run.scopeMode === 'group' && run.categoryGroupId) target = groupMap.get(run.categoryGroupId) || '';
+  else {
     const ids = run.categoryIds?.length ? run.categoryIds : (run.categoryId ? [run.categoryId] : []);
     const names = ids.map((id) => catMap.get(id)).filter(Boolean);
-    if (names.length > 1) targetName = `${names[0]} +${names.length - 1}`;
-    else targetName = catMap.get(run.categoryId) || names[0] || 'תהליך';
+    target = names.length > 1 ? `${names[0]} +${names.length - 1}` : (names[0] || '');
   }
+  if (!flow || !target || flow.includes(target)) return flow || target || 'תזרים';
+  return target.includes(flow) ? target : `${flow} · ${target}`;
+}
+
+/** חומרי גלם במחסן שהתוקף שלהם עבר או מתקרב + שמות ומק״טים */
+async function loadStockExpiry(today) {
+  const { findExpiringStockLots } = await import('../inventory-db.js?v=692');
+  const { db } = await import('../db.js?v=692');
+  if (!db.activeLots) return { stock: [], materialsById: new Map() };
+  const [lots, materials] = await Promise.all([db.activeLots.toArray(), db.rawMaterials.toArray()]);
   return {
-    targetName: escapeHtml(targetName),
-    flowName: run.flowName ? escapeHtml(run.flowName) : '',
+    stock: findExpiringStockLots(lots, today),
+    materialsById: new Map(materials.map((m) => [Number(m.id), m])),
   };
 }
 
-function runDateParts(run) {
-  const iso = run.startedAt || run.date;
-  if (!iso) return { date: '—', time: '' };
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) {
-    return { date: formatDate(String(iso).slice(0, 10)), time: '' };
+/** יום הייצור האחרון לפני התאריך שמוצג (ליום בלי ייצור). */
+async function lastProductionDayBefore(iso) {
+  const { db } = await import('../db.js?v=692');
+  const row = await db.productionEntries.where('date').below(iso).reverse()
+    .filter((e) => !e.isWaste && Number(e.quantity) > 0).first();
+  return row?.date || '';
+}
+
+/** מספרי האצוות של כל מוצר ברישומי התקופה. */
+async function batchCodesByProduct(entries) {
+  const { db } = await import('../db.js?v=692');
+  const ids = [...new Set((entries || []).map((e) => Number(e.runId)).filter(Boolean))];
+  const runs = new Map((await db.productionRuns.bulkGet(ids)).filter(Boolean).map((r) => [Number(r.id), runCode(r)]));
+  const out = new Map();
+  for (const e of entries || []) {
+    const code = runs.get(Number(e.runId));
+    if (!code) continue;
+    const pid = Number(e.productId);
+    if (!out.has(pid)) out.set(pid, new Set());
+    out.get(pid).add(code);
   }
-  return {
-    date: d.toLocaleDateString('he-IL', { day: 'numeric', month: 'short', year: 'numeric' }),
-    time: d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }),
-  };
-}
-
-function homeTimelineSlot(step, role, emptyLabel) {
-  const labels = { done: 'הושלם', active: 'פעיל', next: 'הבא' };
-  return `
-    <div class="home-flow-slot home-flow-slot--${role}${step ? '' : ' home-flow-slot--empty'}">
-      <span class="home-flow-slot-role">${labels[role]}</span>
-      <span class="home-flow-slot-name">${step ? escapeHtml(step.stepName) : escapeHtml(emptyLabel)}</span>
-    </div>`;
-}
-
-function buildHomeFlowTimeline(run) {
-  const steps = run.steps || [];
-  const activeIdx = steps.findIndex((s) => s.status === 'active');
-  const idx = activeIdx >= 0
-    ? activeIdx
-    : Math.min(Math.max(0, run.currentStepIndex ?? 0), Math.max(0, steps.length - 1));
-  const done = steps.slice(0, idx).reverse().find((s) => s.status === 'completed')
-    || (idx > 0 ? steps[idx - 1] : null);
-  const active = steps[idx] || null;
-  const next = steps.slice(idx + 1).find((s) => s.status !== 'completed')
-    || (idx < steps.length - 1 ? steps[idx + 1] : null);
-
-  return `
-    <div class="home-flow-timeline-track">
-      ${homeTimelineSlot(done, 'done', 'תחילה')}
-      ${homeTimelineSlot(active, 'active', '—')}
-      ${homeTimelineSlot(next, 'next', '—')}
-    </div>`;
-}
-
-function staleRunItemHTML({ run, isProcess, days }) {
-  return `
-          <li>
-            <span><strong>${escapeHtml(String(run.processBatchCode || run.batchNumber || ''))}</strong> · ${escapeHtml(run.flowName || (isProcess ? 'חומר בתהליך' : 'תזרים'))}
-              · <span class="home-stale-days">${days} ימים</span>${isProcess ? ' · חסר משקל אחרי עיבוד' : ''}</span>
-            <span class="home-stale-actions">
-              ${isProcess ? '' : `<button type="button" class="btn btn-secondary btn-sm home-stale-finish" data-run-id="${run.id}">✓ סיים</button>`}
-              <button type="button" class="btn btn-primary btn-sm home-flow-open" data-run-id="${run.id}" data-run-date="${run.date}">פתח</button>
-            </span>
-          </li>`;
-}
-
-/** חומרי גלם במחסן שהתוקף שלהם עבר או מתקרב */
-async function buildStockExpiryBanner(today) {
-  const { findExpiringStockLots, STOCK_EXPIRY_WARN_DAYS } = await import('../inventory-db.js?v=691');
-  const { db } = await import('../db.js?v=691');
-  if (!db.activeLots) return '';
-  const hits = findExpiringStockLots(await db.activeLots.toArray(), today);
-  if (!hits.length) return '';
-  const names = new Map((await db.rawMaterials.toArray()).map((m) => [Number(m.id), m.name]));
-  const expired = hits.filter((h) => h.status === 'expired').length;
-  const when = (h) => (h.daysLeft < 0 ? `פג לפני ${-h.daysLeft} ימים` : (h.daysLeft === 0 ? 'פג היום' : `עוד ${h.daysLeft} ימים`));
-  return `
-    <div class="card home-stock-expiry ${expired ? 'has-expired' : ''}">
-      <div class="card-title">🗓 תוקף חומרי גלם במחסן (${hits.length})</div>
-      <p class="form-hint" style="margin-top:0">פג תוקף, או יפוג בתוך ${STOCK_EXPIRY_WARN_DAYS} ימים. להשתמש קודם, או להוציא מהמחסן ולסמן «נגמר» בספירה.</p>
-      <ul class="home-stale-runs-list">${hits.slice(0, 6).map((h) => `
-        <li><strong>${escapeHtml(names.get(Number(h.lot.rawMaterialId)) || 'חומר')}</strong>
-          ${h.lot.packagingBatchNumber ? ` · lot <span dir="ltr">${escapeHtml(h.lot.packagingBatchNumber)}</span>` : ''}
-          · <span class="${h.status === 'expired' ? 'home-expired' : ''}">${when(h)}</span>
-          · ${escapeHtml(String(h.lot.qtyOnHand))} ${escapeHtml(h.lot.unit || '')}</li>`).join('')}
-      </ul>
-      ${hits.length > 6 ? `<p class="form-hint">ועוד ${hits.length - 6}…</p>` : ''}
-    </div>`;
-}
-
-function buildStaleRunsBanner(activeRuns, days = { productDays: STALE_PRODUCT_RUN_DAYS, processDays: STALE_PROCESS_RUN_DAYS }) {
-  const stale = findStaleOpenRuns(activeRuns, Date.now(), days.productDays, days.processDays);
-  if (!stale.length) return '';
-  const products = stale.filter((x) => !x.isProcess);
-  const materials = stale.filter((x) => x.isProcess);
-  const group = (title, list) => (list.length ? `
-      <div class="home-stale-runs-group">${title} (${list.length})</div>
-      <ul class="home-stale-runs-list">${list.map(staleRunItemHTML).join('')}</ul>` : '');
-  return `
-    <div class="card home-stale-runs">
-      <div class="card-title">⏳ אצוות שנשארו פתוחות (${stale.length})</div>
-      <p class="form-hint" style="margin:0 0 4px">מוצר — יותר מ-${days.productDays} ימים · חומר בתהליך — יותר מ-${days.processDays} ימים
-        <button type="button" class="btn btn-secondary btn-sm" id="home-stale-days-edit" style="margin-inline-start:6px">⚙️ שנה</button></p>
-      <p class="form-hint" style="margin-top:0">אצווה פתוחה מקלקלת את זמני העבודה בדוחות. פותחים ולוחצים «✓ סיימתי את האצווה».</p>
-      ${group('⚡ תזרימי מוצר', products)}
-      ${group('🥣 חומרים בתהליך', materials)}
-    </div>`;
-}
-
-/** חומרים בתהליך שעדיין פתוחים: בעבודה, או מוכנים עם יתרה. */
-function buildActiveMaterialsSection(activeRuns) {
-  const list = (activeRuns || []).filter((run) => {
-    if (!isProcessRun(run) || run.closedManually) return false;
-    const remaining = processRemainingKg(run);
-    return remaining == null || remaining > 0;
-  });
-  if (!list.length) return '';
-  return `
-    <details class="card home-active-flows-collapse home-active-materials">
-      <summary class="home-active-flows-summary">
-        <span class="home-active-flows-summary-title">🥣 חומרים בתהליך פתוחים (${list.length})</span>
-      </summary>
-      <div class="home-active-flows-body">
-        <ul class="home-stale-runs-list">
-          ${list.map((run) => {
-            const remaining = processRemainingKg(run);
-            const state = remaining == null ? 'בעבודה' : `מוכן · נשאר ${formatDecimal(remaining)} ק״ג`;
-            return `
-          <li>
-            <span><strong>${escapeHtml(String(run.processBatchCode || run.batchNumber || ''))}</strong> · ${escapeHtml(run.flowName || 'חומר בתהליך')} · ${state}</span>
-            <button type="button" class="btn btn-secondary btn-sm home-flow-open" data-run-id="${run.id}" data-run-date="${run.date}">פתח</button>
-          </li>`;
-          }).join('')}
-        </ul>
-      </div>
-    </details>`;
-}
-
-function buildActiveFlowsSection(activeRuns, catMap, productMap, groupMap) {
-  if (!activeRuns.length) return '';
-
-  return `
-    <details class="card home-active-flows-collapse">
-      <summary class="home-active-flows-summary">
-        <span class="home-active-flows-summary-title">⚡ תזרימי מוצר פעילים (${activeRuns.length})</span>
-      </summary>
-      <div class="home-active-flows-body">
-        ${activeRuns.map((run) => {
-          const { date, time } = runDateParts(run);
-          const { targetName, flowName } = homeRunTitleParts(run, catMap, productMap, groupMap);
-          return `
-          <div class="card home-flow-card home-flow-card--clickable" data-run-id="${run.id}" data-run-date="${run.date}" role="button" tabindex="0" aria-label="פתח תזרים">
-            <div class="home-flow-card-header">
-              <div class="home-flow-card-info">
-                <div class="home-flow-card-title">
-                  <span class="home-flow-card-target">${targetName}</span>
-                  ${flowName ? `<span class="home-flow-card-flow">${flowName}</span>` : ''}
-                </div>
-                ${run.batchNumber ? `<div class="home-flow-card-batch">אצווה ${escapeHtml(String(run.batchNumber))}</div>` : ''}
-                <div class="home-flow-card-date-row">
-                  <span class="home-flow-card-date">${escapeHtml(date)}</span>${time ? `<span class="home-flow-card-time-sep">·</span><span class="home-flow-card-time">${escapeHtml(time)}</span>` : ''}
-                </div>
-                <div class="home-flow-card-meta">שלב ${idxDisplay(run)}</div>
-              </div>
-              <button type="button" class="btn btn-primary btn-sm home-flow-open" data-run-id="${run.id}" data-run-date="${run.date}">פתח</button>
-            </div>
-            ${buildHomeFlowTimeline(run)}
-          </div>`;
-        }).join('')}
-      </div>
-    </details>`;
-}
-
-function idxDisplay(run) {
-  const total = run.steps?.length || 0;
-  if (!total) return '—';
-  const completed = run.steps.filter((s) => s.status === 'completed').length;
-  if (completed >= total) return `${total}/${total}`;
-  const activeIdx = run.steps.findIndex((s) => s.status === 'active');
-  const idx = activeIdx >= 0 ? activeIdx : Math.min(run.currentStepIndex ?? 0, total - 1);
-  return `${idx + 1}/${total}`;
+  return out;
 }
 
 function categoryChipStyle(color, id) {
@@ -366,7 +232,7 @@ function productsForHomeCards(allProducts, byProduct) {
 
 async function pullProductionHistoryForHome() {
   try {
-    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=691');
+    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=692');
     await ensureProductionHistoryPull();
     return await pullRecentProductionHistory({ notify: true, force: false });
   } catch (err) {
@@ -497,12 +363,17 @@ function formatHomeProductQty(product, qty) {
   return formatProductQuantity(product, qty);
 }
 
-function renderHomeQtyValueProductRow(product, qty, value) {
+function renderHomeQtyValueProductRow(product, qty, value, codes) {
+  const list = [...(codes || [])];
+  const shown = list.slice(-3).map((c) => `<bdi dir="ltr">${escapeHtml(c)}</bdi>`).join(', ');
   return `
-    <div class="report-qty-value-row report-qty-value-row--product home-cat-product-row" role="row">
-      <span class="report-qty-value-name">${escapeHtml(product.name)}</span>
-      <span class="report-qty-value-num">${formatHomeProductQty(product, qty)}</span>
-      <span class="report-qty-value-num">${formatMoney(value)}</span>
+    <div class="home-prod-row">
+      <span class="home-row-main">
+        <span class="home-row-name">${escapeHtml(product.name)}</span>
+        ${shown ? `<span class="home-row-sub">אצווה ${shown}${list.length > 3 ? ` ועוד ${list.length - 3}` : ''}</span>` : ''}
+      </span>
+      <span class="home-prod-num">${formatHomeProductQty(product, qty)}</span>
+      <span class="home-prod-num">${formatMoney(value)}</span>
     </div>`;
 }
 
@@ -552,41 +423,28 @@ function shiftMonth(monthIso, n) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-async function buildCategorySections(categories, allProducts, activeProducts, totals, targetPeriod, periodLabel, isDay) {
+async function buildCategorySections(categories, activeProducts, totals, targetPeriod, batchCodes, openKeys) {
   let html = '';
   for (const cat of categories) {
     const { qty, value: catValue } = sumCategoryTotals(cat.id, activeProducts, totals.byProduct);
     if (qty === 0) continue;
     const catTarget = await getTarget('category', cat.id, targetPeriod);
-    const targetLabel = targetPeriod === 'daily' ? 'יעד יומי' : 'יעד חודשי';
-
     const productLines = activeProducts
       .filter((p) => p.categoryId === cat.id)
       .map((p) => {
         const { qty: pQty, value: pVal } = productProductionValue(p, totals.byProduct);
-        if (pQty === 0) return '';
-        return renderHomeQtyValueProductRow(p, pQty, pVal);
+        return pQty === 0 ? '' : renderHomeQtyValueProductRow(p, pQty, pVal, batchCodes.get(Number(p.id)));
       })
-      .filter(Boolean)
       .join('');
-
-    const productTable = productLines ? `
-      <div class="report-qty-value-block home-cat-product-list">
+    const targetText = catTarget > 0 ? ` <span class="home-cat-target${qty >= catTarget ? ' is-done' : ''}">${pct(qty, catTarget)}% מהיעד</span>` : '';
+    html += homeFold(`cat-${cat.id}`, openKeys, `
+        <span class="home-cat-name"><span class="category-chip" style="${categoryChipStyle(cat.color, cat.id)}">${escapeHtml(cat.name)}</span>${targetText}</span>
+        <span class="home-cat-totals">${formatPortionCount(qty)} יח' · <strong>${formatMoney(catValue)}</strong></span>`, `
+        ${catTarget > 0 ? homeTargetBar(qty, catTarget, targetPeriod === 'daily' ? 'יעד יומי' : 'יעד חודשי', { compact: true }) : ''}
         ${productLines}
-      </div>` : '';
-
-    html += `
-      <div class="card home-cat-card" data-cat-id="${cat.id}" role="button" tabindex="0" aria-label="היסטוריית ייצור — ${escapeHtml(cat.name)}">
-        <div class="home-cat-header">
-          <span class="category-chip" style="${categoryChipStyle(cat.color, cat.id)}">${escapeHtml(cat.name)}</span>
-          <span class="home-cat-totals">${formatPortionCount(qty)} יח' · <strong>${formatMoney(catValue)}</strong></span>
-          <span class="home-cat-open-hint" aria-hidden="true">›</span>
-        </div>
-        ${catTarget > 0 ? homeTargetBar(qty, catTarget, targetLabel, { compact: true }) : ''}
-        ${productTable || `<p class="home-cat-empty">${periodLabel}</p>`}
-      </div>`;
+        <button type="button" class="btn btn-secondary btn-sm home-cat-history" data-cat-id="${cat.id}">📋 רישומים ומחיקה</button>`, 'home-cat-fold');
   }
-  return html;
+  return html ? `<div class="card home-cats-card">${html}</div>` : '';
 }
 
 function buildProcessSection(processLogs, catMap, viewMode, periodLabel) {
@@ -637,75 +495,52 @@ function monthDateRange(selectedMonth) {
   return { from, to };
 }
 
-function buildMaterialsUsageSection(usage, { isDay, periodLabel }) {
-  const title = isDay ? 'חומרי גלם בשימוש · יומי' : 'חומרי גלם בשימוש · חודשי';
-  const qtyHint = isDay
-    ? 'לפי המנות שתועדו ביום זה × כמויות המתכון'
-    : 'לפי המנות שתועדו בחודש זה × כמויות המתכון';
+function buildMaterialsUsageSection(usage, { materialsById, openKeys }) {
   const items = usage?.items || [];
   const categories = usage?.categories || [];
   const skipped = usage?.skippedPortions || usage?.skippedProducts || [];
-
-  if (!items.length) {
-    if (!skipped.length) return '';
-    const skipHint = `יש מנות בלי מתכון מקושר (${skipped.slice(0, 3).map((p) => escapeHtml(p.name)).join(', ')}${skipped.length > 3 ? '…' : ''})`;
+  if (!items.length && !skipped.length) return '';
+  const row = (item) => {
+    const sku = materialsById.get(Number(item.rawMaterialId))?.sku;
     return `
-      <div class="section-header home-section-header">
-        <h2>${title}</h2>
-      </div>
-      <p class="home-section-subtitle">${qtyHint}</p>
-      <div class="card home-materials-card">
-        <p class="home-cat-empty">${skipHint}</p>
-      </div>`;
-  }
-
-  const grouped = categories.length > 1;
-  const body = grouped
-    ? categories.map((cat) => `
-        <div class="home-materials-cat">${escapeHtml(cat.categoryName)}</div>
-        <ul class="home-materials-list">
-          ${cat.items.map((item) => `
-            <li class="home-materials-item">
-              <span class="home-materials-name">${escapeHtml(item.name)}</span>
-              <span class="home-materials-qty">${escapeHtml(formatMaterialUsageQty(item.totalQty, item.unitKind))}</span>
-            </li>`).join('')}
-        </ul>`).join('')
-    : `<ul class="home-materials-list">
-        ${items.map((item) => `
           <li class="home-materials-item">
-            <span class="home-materials-name">${escapeHtml(item.name)}</span>
+            <span class="home-materials-name">${escapeHtml(item.name)}${sku ? ` <span class="home-row-sub">מק״ט <bdi dir="ltr">${escapeHtml(sku)}</bdi></span>` : ''}</span>
             <span class="home-materials-qty">${escapeHtml(formatMaterialUsageQty(item.totalQty, item.unitKind))}</span>
-          </li>`).join('')}
-      </ul>`;
-
+          </li>`;
+  };
+  const list = (rows) => `<ul class="home-materials-list">${rows.map(row).join('')}</ul>`;
+  const body = categories.length > 1
+    ? categories.map((cat) => `<div class="home-materials-cat">${escapeHtml(cat.categoryName)}</div>${list(cat.items)}`).join('')
+    : (items.length ? list(items) : '');
   const skipNote = skipped.length
-    ? `<p class="home-materials-hint">לא נכללו ${skipped.length} מנות בלי מתכון מקושר</p>`
+    ? `<p class="home-materials-hint">${skipped.length} מנות בלי מתכון מקושר לא נספרו (${skipped.slice(0, 3).map((p) => escapeHtml(p.name)).join(', ')}${skipped.length > 3 ? '…' : ''})</p>`
     : '';
-
   return `
-    <div class="section-header home-section-header">
-      <h2>${title}</h2>
-    </div>
-    <p class="home-section-subtitle">${qtyHint}</p>
     <div class="card home-materials-card">
-      ${body}
-      <p class="home-materials-hint">סה"כ ${items.length} חומרי גלם</p>
-      ${skipNote}
+      ${homeFold('materials', openKeys, `📦 חומרי גלם בשימוש (${items.length})`, `${body}${skipNote}`)}
     </div>`;
 }
 
-function bindCategoryCardClicks(container) {
-  container.querySelectorAll('.home-cat-card').forEach((card) => {
-    const open = () => {
-      container.dataset.homeCategoryHistory = card.dataset.catId;
+function bindCategoryHistory(container) {
+  container.querySelectorAll('.home-cat-history').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      container.dataset.homeCategoryHistory = btn.dataset.catId;
       renderHome(container);
-    };
-    card.addEventListener('click', open);
-    card.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        open();
-      }
+    });
+  });
+}
+
+/** מה פתוח במסך — נשמר כדי שרענון מהענן לא יסגור מה שפתחת. */
+function homeOpenFolds(container) {
+  return new Set(String(container.dataset.homeFolds || '').split(',').filter(Boolean));
+}
+
+function bindFolds(container) {
+  container.querySelectorAll('details[data-fold]').forEach((el) => {
+    el.addEventListener('toggle', () => {
+      const keys = homeOpenFolds(container);
+      if (el.open) keys.add(el.dataset.fold); else keys.delete(el.dataset.fold);
+      container.dataset.homeFolds = [...keys].join(',');
     });
   });
 }
@@ -769,48 +604,48 @@ export async function renderHome(container) {
   const profit = computeHomeProfit(allProducts, totals.byProduct);
   const profitValue = Math.round((Number(totals.totalValue) || 0) - profit.cost);
   const targetTitle = isDay ? 'יעד יומי' : 'יעד חודשי';
-  const qtyLabel = isDay ? 'ייצור יומי (יח\')' : 'ייצור החודש (יח\')';
-  const valueLabel = isDay ? 'ערך יומי' : 'ערך החודש';
-  const profitLabel = isDay ? 'רווח גולמי היום' : 'רווח גולמי החודש';
   const missingCostNote = profit.missing.length
-    ? `<p class="home-profit-warn">⚠️ ל-${profit.missing.length} ${profit.missing.length === 1 ? 'מוצר' : 'מוצרים'} אין עלות (${profit.missing.slice(0, 3).map(escapeHtml).join(', ')}${profit.missing.length > 3 ? '…' : ''}) — הרווח בפועל נמוך יותר</p>`
+    ? ` · ⚠️ ל-${profit.missing.length} ${profit.missing.length === 1 ? 'מוצר' : 'מוצרים'} אין עלות (${profit.missing.slice(0, 3).map(escapeHtml).join(', ')}${profit.missing.length > 3 ? '…' : ''}) — הרווח בפועל נמוך יותר`
     : '';
 
-  const categorySectionTitle = isDay ? 'ייצור יומי לפי קטגוריה' : 'ייצור חודשי לפי קטגוריה';
-  const noProductionHint = isDay ? 'אין ייצור ביום זה' : 'אין ייצור בחודש זה';
-
+  const openKeys = homeOpenFolds(container);
   const categorySections = await buildCategorySections(
-    categories, allProducts, activeProducts, totals, targetPeriod, periodLabel, isDay
+    categories, activeProducts, totals, targetPeriod, await batchCodesByProduct(linkedEntries), openKeys,
   );
+  const lastDay = !categorySections && isDay ? await lastProductionDayBefore(selectedDay) : '';
 
   const processSection = buildProcessSection(processLogs, catMap, viewMode, periodLabel);
-  const activeFlowsSection = buildActiveFlowsSection(
-    activeRuns.filter((run) => !isProcessRun(run)),
-    catMap,
-    productMap,
-    groupMap,
-  );
   let staleDays;
   try {
-    staleDays = await (await import('../db.js?v=691')).getStaleAlertDays();
+    staleDays = await (await import('../db.js?v=692')).getStaleAlertDays();
   } catch {
     staleDays = undefined;
   }
-  const staleRunsBanner = buildStaleRunsBanner(activeRuns, staleDays);
-  const activeMaterialsSection = buildActiveMaterialsSection(activeRuns);
-  let expiryBanner = '';
+  const openBatchesCard = openBatchesCardHTML(groupOpenRuns(activeRuns, staleDays), {
+    titleOf: (run) => homeRunTitle(run, catMap, productMap, groupMap),
+    openKeys,
+  });
+  let processNotices = [];
   try {
-    expiryBanner = expiryBannerHTML(await listExpiryNotices(today));
+    processNotices = await listExpiryNotices(today);
   } catch (err) {
     console.warn('process expiry', err);
   }
-  let stockExpiryBanner = '';
+  let stockExpiry = { stock: [], materialsById: new Map() };
   try {
-    stockExpiryBanner = await buildStockExpiryBanner(todayISO());
+    stockExpiry = await loadStockExpiry(today);
   } catch (err) {
     console.warn('stock expiry', err);
   }
-  const materialsSection = buildMaterialsUsageSection(materialUsage, { isDay, periodLabel });
+  const expiryCard = expiryCardHTML({
+    stock: stockExpiry.stock,
+    process: processNotices,
+    materialsById: stockExpiry.materialsById,
+    today,
+    canFinish: canAdjustInventory(getCurrentUserRole()),
+    openKeys,
+  });
+  const materialsSection = buildMaterialsUsageSection(materialUsage, { materialsById: stockExpiry.materialsById, openKeys });
   const orderReminder = await getOrderReminderInfo();
   let duplicateWarning = null;
   try {
@@ -842,50 +677,43 @@ export async function renderHome(container) {
       </div>
     </div>
 
-    ${expiryBanner}
-    ${stockExpiryBanner}
-    ${renderOrderReminderBannerHTML(orderReminder)}
     ${restoreModeWarning ? `<div class="card" style="border-color:var(--danger)"><p class="form-hint" style="color:var(--danger);margin:0;line-height:1.5"><strong>מצב שחזור.</strong> ${escapeHtml(restoreModeWarning)}</p></div>` : ''}
     ${duplicateWarning ? `<div class="card" style="border-color:var(--danger)"><p class="form-hint" style="color:var(--danger);margin:0;line-height:1.5"><strong>התראת תקלה.</strong> ${escapeHtml(duplicateWarning)}</p></div>` : ''}
 
-    <div class="stat-grid home-stat-grid">
-      <div class="stat-box stat-box-clickable ${isDay ? 'stat-box-day' : ''}" id="home-open-prod-list" role="button" tabindex="0" title="לחץ לרשימת ייצור">
-        <div class="stat-value">${formatDecimal(totals.total)}</div>
-        <div class="stat-label">${qtyLabel}</div>
-        <span class="stat-open-hint">לחץ לרשימה ›</span>
+    <div class="home-stats">
+      <button type="button" class="home-stat" id="home-open-prod-list" title="לרשימת הייצור">
+        <span class="home-stat-num">${formatDecimal(totals.total)}</span>
+        <span class="home-stat-label">יח' ${isDay ? 'ביום' : 'בחודש'} ›</span>
+      </button>
+      <div class="home-stat">
+        <span class="home-stat-num">${formatMoney(Math.round(Number(totals.totalValue) || 0))}</span>
+        <span class="home-stat-label">ערך ללקוח</span>
       </div>
-      <div class="stat-box ${isDay ? 'stat-box-day' : ''}">
-        <div class="stat-value">${formatMoney(totals.totalValue)}</div>
-        <div class="stat-label">${valueLabel}</div>
+      <div class="home-stat${profitValue < 0 ? ' is-loss' : ''}">
+        <span class="home-stat-num">${formatMoney(profitValue)}</span>
+        <span class="home-stat-label">רווח גולמי</span>
       </div>
-      <div class="stat-box home-profit-box ${profitValue < 0 ? 'is-loss' : ''}">
-        <div class="home-profit-main">
-          <div class="stat-value">${formatMoney(profitValue)}</div>
-          <div class="stat-label">${profitLabel}</div>
-        </div>
-        <div class="home-profit-calc">ערך ${formatMoney(Math.round(Number(totals.totalValue) || 0))} − עלות ${formatMoney(profit.cost)}</div>
-        ${missingCostNote}
-      </div>
+      ${totals.total > 0 ? `<p class="home-stats-note">עלות ${formatMoney(profit.cost)}${missingCostNote}</p>` : ''}
     </div>
-
-    ${staleRunsBanner}
 
     ${totalTarget > 0 ? `
     <div class="card home-target-card">
       ${homeTargetBar(totals.total, totalTarget, targetTitle)}
     </div>` : ''}
 
-    <div class="section-header home-section-header">
-      <h2>${categorySectionTitle}</h2>
-    </div>
+    ${openBatchesCard}
+    ${expiryCard}
+    ${renderOrderReminderBannerHTML(orderReminder)}
+
     ${categories.length === 0
       ? '<div class="empty-state"><p>הוסף קטגוריות במסך מוצרים</p></div>'
-      : (categorySections || `<div class="empty-state"><p>${noProductionHint}</p></div>`)}
+      : (categorySections || `
+    <div class="card home-no-production">
+      <span>${isDay ? 'אין ייצור ביום זה' : 'אין ייצור בחודש זה'}</span>
+      ${lastDay ? `<button type="button" class="btn btn-primary btn-sm" id="home-last-day" data-day="${lastDay}">ליום האחרון · ${lastDay.slice(8)}.${lastDay.slice(5, 7)}</button>` : ''}
+    </div>`)}
 
     ${materialsSection}
-
-    ${activeFlowsSection}
-    ${activeMaterialsSection}
 
     ${processSection}
 
@@ -917,11 +745,24 @@ export async function renderHome(container) {
       </div>
     </details>`;
 
-  bindCategoryCardClicks(container);
+  bindCategoryHistory(container);
+  bindFolds(container);
+  document.getElementById('home-last-day')?.addEventListener('click', (e) => {
+    const day = e.currentTarget.dataset.day;
+    container.dataset.homeDay = day;
+    container.dataset.homeMonth = monthFromDay(day);
+    renderHome(container);
+  });
+  container.querySelectorAll('.home-lot-finish').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      openFinishLotDialog(btn.dataset.lotId, { onDone: () => renderHome(container) })
+        .catch((err) => showToast(err.message || 'שגיאה'));
+    });
+  });
 
   container.querySelector('[data-order-reminder-go]')?.addEventListener('click', async () => {
     sessionStorage.setItem('yitzurSupplierTab', 'order');
-    const { navigateToWorkspace } = await import('../app.js?v=691');
+    const { navigateToWorkspace } = await import('../app.js?v=692');
     navigateToWorkspace('suppliers', 'suppliers');
   });
   container.querySelector('[data-order-reminder-dismiss]')?.addEventListener('click', () => {
@@ -934,13 +775,6 @@ export async function renderHome(container) {
     renderHome(container);
   };
   document.getElementById('home-open-prod-list')?.addEventListener('click', openProdList);
-  document.getElementById('home-open-prod-list')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      openProdList();
-    }
-  });
-
   const openHomeRun = async (btnOrCard) => {
     const main = document.getElementById('main-content');
     const runId = btnOrCard.dataset.runId;
@@ -948,7 +782,7 @@ export async function renderHome(container) {
     if (btnOrCard.dataset.runDate) main.dataset.selectedDate = btnOrCard.dataset.runDate;
     main.dataset.view = 'run';
     main.dataset.runId = runId;
-    const { navigate } = await import('../app.js?v=691');
+    const { navigate } = await import('../app.js?v=692');
     navigate('process');
   };
 
@@ -958,7 +792,7 @@ export async function renderHome(container) {
       if (btn.disabled) return;
       btn.disabled = true;
       try {
-        const { openFinishBatchForRun } = await import('./process.js?v=691');
+        const { openFinishBatchForRun } = await import('./process.js?v=692');
         await openFinishBatchForRun(Number(btn.dataset.runId), () => renderHome(container));
       } catch (err) {
         showToast(err.message || 'שגיאה');
@@ -968,23 +802,15 @@ export async function renderHome(container) {
     });
   });
 
-  container.querySelectorAll('.home-flow-open').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      await openHomeRun(btn);
+  container.querySelectorAll('.home-run-row').forEach((row) => {
+    row.addEventListener('click', async (e) => {
+      if (e.target.closest('button')) return;
+      await openHomeRun(row);
     });
-  });
-
-  container.querySelectorAll('.home-flow-card--clickable').forEach((card) => {
-    card.addEventListener('click', async (e) => {
-      if (e.target.closest('button, a, input, select, textarea, label')) return;
-      await openHomeRun(card);
-    });
-    card.addEventListener('keydown', async (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        await openHomeRun(card);
-      }
+    row.addEventListener('keydown', async (e) => {
+      if (e.target !== row || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      await openHomeRun(row);
     });
   });
 
@@ -1002,9 +828,8 @@ export async function renderHome(container) {
   });
 
   bindTodayDateButtons(container);
-  bindExpiryBanner();
   container.querySelector('#home-stale-days-edit')?.addEventListener('click', async () => {
-    (await import('./stale-days-ui.js?v=691')).openStaleDaysEditor({ onSaved: () => renderHome(container) });
+    (await import('./stale-days-ui.js?v=692')).openStaleDaysEditor({ onSaved: () => renderHome(container) });
   });
   container.querySelectorAll('.home-date-step').forEach((btn) => {
     btn.addEventListener('click', () => {
