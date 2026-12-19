@@ -1,6 +1,6 @@
-import { escapeHtml, escapeAttr, showToast, formatDateTime, weekStartISO, todayISO } from '../utils.js?v=695';
-import { openModal, closeModal } from '../modal.js?v=695';
-import { requestAutoBackupNow } from '../backup-service.js?v=695';
+import { escapeHtml, escapeAttr, showToast, formatDateTime, weekStartISO, todayISO } from '../utils.js?v=696';
+import { openModal, closeModal } from '../modal.js?v=696';
+import { requestAutoBackupNow } from '../backup-service.js?v=696';
 import {
   getInventoryStockRows,
   getInventoryMovements,
@@ -12,11 +12,11 @@ import {
   formatWhatsAppGapOrderText,
   listActiveLots,
   applyStockCount,
-} from '../inventory-db.js?v=695';
-import { getSupplierCategories, findRawMaterialsByBarcode } from '../kitchen-db.js?v=695';
-import { getCurrentUserRole } from '../auth.js?v=695';
-import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=695';
-import { openBarcodeScanner } from '../barcode-scan.js?v=695';
+} from '../inventory-db.js?v=696';
+import { getSupplierCategories, findRawMaterialsByBarcode } from '../kitchen-db.js?v=696';
+import { getCurrentUserRole } from '../auth.js?v=696';
+import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=696';
+import { openBarcodeScanner } from '../barcode-scan.js?v=696';
 
 const TAB_SUBTITLES = {
   stock: 'יתרות חומרי גלם והתאמות מלאי',
@@ -238,7 +238,7 @@ async function openReceiveByBarcodeModal(onDone) {
 
 async function openAdjustModal(row, onDone, { receiveHint = false, scannedBarcode = '' } = {}) {
   const m = row.material;
-  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=695');
+  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=696');
   openModal({
     title: receiveHint ? `קבלה בסריקה — ${m.name}` : `התאמת מלאי — ${m.name}`,
     bodyHTML: `
@@ -293,7 +293,7 @@ async function openAdjustModal(row, onDone, { receiveHint = false, scannedBarcod
       }
       const unit = row.unit || m.unit || '';
       if (!hasSet && packagingBatchNumber && Number(deltaVal) > 0) {
-        const { receiveInventoryLot } = await import('../inventory-db.js?v=695');
+        const { receiveInventoryLot } = await import('../inventory-db.js?v=696');
         await receiveInventoryLot({
           rawMaterialId: m.id, qty: deltaVal, unit, packagingBatchNumber, reason,
         });
@@ -614,7 +614,7 @@ function bindCountTab(container) {
       for (const en of entries) {
         if (en.raw === '') {
           // סומן «נגמר» בלי כמות — מה שנשאר ב-lot יורד מהמלאי
-          const { finishStockLot } = await import('../inventory-db.js?v=695');
+          const { finishStockLot } = await import('../inventory-db.js?v=696');
           for (const id of en.closeLotIds) await finishStockLot(id, { note: 'ספירת מלאי' });
         } else {
           await applyStockCount({
@@ -764,7 +764,7 @@ export async function renderInventory(container) {
   });
 
   container.querySelector('#inv-label-burst')?.addEventListener('click', async () => {
-    const { openLabelBurstScanner } = await import('./label-burst.js?v=695');
+    const { openLabelBurstScanner } = await import('./label-burst.js?v=696');
     openLabelBurstScanner({ onDone: () => renderInventory(container) });
   });
 
