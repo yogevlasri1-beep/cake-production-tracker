@@ -1,4 +1,4 @@
-import { db, ValidationError } from './db.js?v=691';
+import { db, ValidationError } from './db.js?v=692';
 import {
   getRawMaterials,
   getSupplierCategories,
@@ -11,9 +11,9 @@ import {
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=691';
-import { localDateTimeISO, roundDecimal } from './utils.js?v=691';
-import { logAuditEvent } from './audit.js?v=691';
+} from './kitchen-db.js?v=692';
+import { localDateTimeISO, roundDecimal } from './utils.js?v=692';
+import { logAuditEvent } from './audit.js?v=692';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -25,7 +25,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=691');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=692');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
@@ -368,10 +368,56 @@ export async function listActiveLots({ rawMaterialId = null, includeClosed = fal
   return rows.sort(compareLotsByExpiry);
 }
 
-export async function closeActiveLot(id) {
-  const row = await db.activeLots.get(Number(id));
-  if (!row) throw new ValidationError('מנה לא נמצאה');
-  await db.activeLots.update(row.id, { status: 'closed', closedAt: localDateTimeISO() });
+/**
+ * «סיימתי» מנה של חומר גלם: סוגר את ה-lot וגם מוריד מהמלאי את מה שנשאר ממנו — ביחד, או בכלל לא.
+ * (סגירה בלי הורדה השאירה במלאי כמות שכבר לא קיימת.) לחיצה כפולה לא מורידה פעמיים.
+ * @param {{ outcome?: 'used'|'waste', note?: string }} opts
+ * @returns {Promise<{ qty: number, already: boolean }>}
+ */
+export async function finishStockLot(id, { outcome = 'used', note = '' } = {}) {
+  const lotId = Number(id);
+  const user = await currentUserStamp();
+  const now = localDateTimeISO();
+  const stamp = new Date().toISOString();
+  const result = { qty: 0, already: false };
+  let movement = null;
+  let movementId = null;
+  await db.transaction('rw', db.inventoryBalances, db.inventoryMovements, db.activeLots, db.rawMaterials, async () => {
+    const lot = await db.activeLots.get(lotId);
+    if (!lot) throw new ValidationError('מנה לא נמצאה');
+    if (lot.status === 'closed') { result.already = true; return; }
+    const mid = Number(lot.rawMaterialId);
+    const mat = await db.rawMaterials.get(mid);
+    const bal = await db.inventoryBalances.where('rawMaterialId').equals(mid).first();
+    const before = Math.max(0, Number(bal?.qtyOnHand) || 0);
+    const qty = Math.round(Math.min(before, Math.max(0, Number(lot.qtyOnHand) || 0)) * 1000) / 1000;
+    const after = Math.round((before - qty) * 1000) / 1000;
+    const pkg = String(lot.packagingBatchNumber || '').trim();
+    const ref = pkg ? `lot ${pkg}` : (lot.invoiceNumber ? `חשבונית ${lot.invoiceNumber}` : '');
+    const reason = [outcome === 'waste' ? 'נזרק' : 'נגמר — השתמשנו', ref, note].filter(Boolean).join(' · ').slice(0, 200);
+    if (qty > 0) {
+      await db.inventoryBalances.update(bal.id, {
+        qtyOnHand: after, lastAdjustedAt: now, lastAdjustmentDelta: -qty, lastAdjustmentReason: reason, updatedAt: stamp,
+      });
+      movement = {
+        rawMaterialId: mid, materialName: mat?.name || '', at: now, kind: 'issue', delta: -qty,
+        qtyBefore: before, qtyAfter: after, unit: lot.unit || bal.unit || '', reason,
+        lotOutcome: outcome === 'waste' ? 'waste' : 'used',
+        userEmail: user.userEmail, userName: user.userName,
+        ...(pkg ? { packagingBatchNumber: pkg } : {}),
+      };
+      movementId = await db.inventoryMovements.add(movement);
+    }
+    await db.activeLots.update(lotId, {
+      status: 'closed', closedAt: now, qtyOnHand: 0, closedOutcome: outcome === 'waste' ? 'waste' : 'used',
+      closedQty: qty, updatedAt: stamp,
+    });
+    result.qty = qty;
+  });
+  if (movement) {
+    logAuditEvent({ entityTable: 'inventoryMovements', entityId: movementId, action: 'create', snapshot: movement });
+  }
+  return result;
 }
 
 export async function reopenActiveLot(id) {
