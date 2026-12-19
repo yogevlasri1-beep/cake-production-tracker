@@ -1,4 +1,4 @@
-import { compareRecipesByCatalog } from '../catalog-order.js?v=693';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=694';
 import {
   getProductsCatalogLayout, getCategories, getCategoryGroups, addCategory, updateCategory, deleteCategory,
   addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, setCategoriesInGroup,
@@ -8,7 +8,7 @@ import {
   getProductsWithEntryStats, mergeSelectedProducts,
   getLinkedFlowsForProduct, getCandidateFlowsForProduct, setProductFlowLinks,
   getPortionPresetsForProduct,
-} from '../db.js?v=693';
+} from '../db.js?v=694';
 import {
   getProductDetail,
   buildProductProfileCompleteness,
@@ -34,16 +34,16 @@ import {
   getPackagingMaterials, syncProductPackagingToMaterial, computePackagingCostPerProduct,
   getPackagingKindLabel, getSuppliers,
   portionMaterialDefaultWeightGrams,
-} from '../kitchen-db.js?v=693';
-import { formatMoney, showToast, escapeHtml, productUnitLabel, productPriceUnitLabel, formatDecimal } from '../utils.js?v=693';
-import { openModal, closeModal } from '../modal.js?v=693';
+} from '../kitchen-db.js?v=694';
+import { formatMoney, showToast, escapeHtml, productUnitLabel, productPriceUnitLabel, formatDecimal } from '../utils.js?v=694';
+import { openModal, closeModal } from '../modal.js?v=694';
 import {
   sanitizePackagingItems, computeProductPackaging, packagingUnitCost,
   setProductsPackagingItems, listProductsByCategoryForPackaging,
-} from '../product-packaging.js?v=693';
-import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=693';
-import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=693';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=693';
+} from '../product-packaging.js?v=694';
+import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=694';
+import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=694';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=694';
 
 const EXPANDED_CATS_KEY = 'yitzurExpandedCategories';
 const EXPANDED_GROUPS_KEY = 'yitzurExpandedCategoryGroups';
@@ -148,7 +148,7 @@ function toggleCategoryCard(card) {
 }
 
 async function toastAfterMerge(result) {
-  const { runProductionAudit } = await import('../integrity.js?v=693');
+  const { runProductionAudit } = await import('../integrity.js?v=694');
   const audit = await runProductionAudit();
   const qty = result.qtyBefore ?? audit.totals.total;
   if (audit.ok) {
@@ -625,7 +625,7 @@ export async function renderProducts(container) {
   });
 
   document.getElementById('open-backup-screen')?.addEventListener('click', async () => {
-    const { navigate } = await import('../app.js?v=693');
+    const { navigate } = await import('../app.js?v=694');
     navigate('backup');
   });
 
@@ -655,7 +655,7 @@ export async function renderProducts(container) {
     if (!file) return;
     e.target.value = '';
     try {
-      const { parseImportFile, importParsedRows, previewText } = await import('../import.js?v=693');
+      const { parseImportFile, importParsedRows, previewText } = await import('../import.js?v=694');
       const parsed = await parseImportFile(file);
       const { sample, total, categories } = previewText(parsed);
       openModal({
@@ -702,7 +702,7 @@ export async function renderProducts(container) {
   });
 
   document.getElementById('template-btn')?.addEventListener('click', async () => {
-    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=693');
+    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=694');
     const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1717,7 +1717,7 @@ function readProductProfilePatch(body) {
   return {
     priceUnit,
     unitPrice: val('prod-price') || 0,
-    unitWeightKg: (priceUnit === 'kg_units' || priceUnit === 'kg_with_units') ? val('prod-unit-weight') : null,
+    unitWeightKg: priceUnit === 'kg' ? null : val('prod-unit-weight'),
     unitsPerCarton: val('product-detail-units-carton') || null,
     shelfLife,
     shelfLifeValue: shelfLife ? Number(shelfLifeValue) : null,
@@ -2001,8 +2001,8 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     const id = Number(recipeId);
     if (!id) return;
     try {
-      const { requestOpenRecipe } = await import('./recipes.js?v=693');
-      const { navigateToWorkspace } = await import('../app.js?v=693');
+      const { requestOpenRecipe } = await import('./recipes.js?v=694');
+      const { navigateToWorkspace } = await import('../app.js?v=694');
       requestOpenRecipe(id);
       closeModal();
       await navigateToWorkspace('recipes', 'recipes');
@@ -2021,7 +2021,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-share-baking')?.addEventListener('click', async () => {
     try {
-      const { shareBakingForProduct } = await import('./recipes.js?v=693');
+      const { shareBakingForProduct } = await import('./recipes.js?v=694');
       const method = await shareBakingForProduct(productId);
       if (method === 'cancelled') return;
       if (method === 'share') showToast('נפתח Share — אפשר לשלוח או להדפיס');
@@ -2043,7 +2043,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-allergens-recompute')?.addEventListener('click', async () => {
     try {
-      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=693');
+      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=694');
       const computed = await computeProductAllergensFromComposition(productId);
       const ids = new Set(sanitizeProductAllergenIds(computed.allergenIds));
       document.querySelectorAll('.product-allergen-cb').forEach((cb) => {
@@ -2063,7 +2063,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     let allergens = [...document.querySelectorAll('.product-allergen-cb:checked')].map((cb) => cb.value);
     try {
       if (mode === 'auto') {
-        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=693');
+        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=694');
         const computed = await computeProductAllergensFromComposition(productId);
         allergens = sanitizeProductAllergenIds(computed.allergenIds);
       } else {
@@ -2546,7 +2546,7 @@ function productPriceUnitFieldsHTML(opts = {}) {
   const isKg = mode === 'kg';
   const isKgUnits = mode === 'kg_units';
   const isKgWithUnits = mode === 'kg_with_units';
-  const showWeightField = isKgUnits || isKgWithUnits;
+  const showWeightField = !isKg;
   const priceSuffix = isUnit ? '₪/יח\'' : '₪/ק"ג';
   return `
       <div class="form-group">
@@ -2580,7 +2580,7 @@ function productPriceUnitFieldsHTML(opts = {}) {
         <input type="number" id="prod-unit-weight" min="0.001" step="0.001" value="${opts.unitWeightKg != null && opts.unitWeightKg !== '' ? opts.unitWeightKg : ''}" placeholder="לדוגמה: 0.8">
         <p class="form-hint" id="prod-unit-weight-hint">${isKgWithUnits
     ? 'יוצג גם כמות יחידות (משקל ÷ משקל ליחידה)'
-    : 'לחישוב ערך: יחידות × משקל ממוצע × מחיר לק"ג'}</p>
+    : isKgUnits ? 'לחישוב ערך: יחידות × משקל ממוצע × מחיר לק"ג' : 'מודפס במדבקה. 900 גרם = 0.9'}</p>
       </div>
       <div class="form-group">
         <label for="prod-price" id="prod-price-label">מחיר ללקוח (${priceSuffix})</label>
@@ -2609,7 +2609,7 @@ function bindProductPriceUnitFields() {
     const isUnit = mode === 'unit';
     const isKgUnits = mode === 'kg_units';
     const isKgWithUnits = mode === 'kg_with_units';
-    const showWeight = isKgUnits || isKgWithUnits;
+    const showWeight = mode !== 'kg';
     optionGroup?.querySelectorAll('.price-unit-option').forEach((el) => {
       el.classList.toggle('is-selected', el.querySelector('input')?.checked);
     });
@@ -2618,7 +2618,7 @@ function bindProductPriceUnitFields() {
     if (weightHint) {
       weightHint.textContent = isKgWithUnits
         ? 'יוצג גם כמות יחידות (משקל ÷ משקל ליחידה)'
-        : 'לחישוב ערך: יחידות × משקל ממוצע × מחיר לק"ג';
+        : isKgUnits ? 'לחישוב ערך: יחידות × משקל ממוצע × מחיר לק"ג' : 'מודפס במדבקה. 900 גרם = 0.9';
     }
     if (priceHint) {
       priceHint.textContent = isKgWithUnits

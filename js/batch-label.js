@@ -1,5 +1,6 @@
 /**
- * מדבקת אצווה 100×80 מ״מ: שם, תאריך ייצור / תפוגה, מספר אצווה, ברקוד QR לדף האצווה.
+ * מדבקת אצווה 100×80 מ״מ: שם ומשקל יחידה, ייצור / תוקף / הדפסה, אחסון, אלרגנים,
+ * חומרים בתהליך משויכים, מספר אצווה וברקוד QR לדף האצווה.
  * יצוא: תמונה (PNG, עובד בכל מדפסת) + קובץ ezpx לתוכנת GoLabel (GoDEX).
  */
 
@@ -29,16 +30,54 @@ export function labelExpiryISO(prodISO, shelf) {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
+/** משקל יחידה לתצוגה: 0.9 → «900 גרם», 1.2 → «1.2 ק״ג» */
+export function labelUnitWeight(kg) {
+  const n = Number(kg);
+  if (!(n > 0)) return '';
+  return n < 1 ? `${Math.round(n * 10000) / 10} גרם` : `${Math.round(n * 1000) / 1000} ק״ג`;
+}
+
+/** שעה מקומית YYYY-MM-DDTHH:MM:SS (כמו שאר הזמנים באצווה) */
+export function localStamp(d = new Date()) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+function labelDateTime(stamp) {
+  const time = String(stamp || '').match(/T(\d{2}:\d{2})/);
+  return [labelDate(stamp), time?.[1]].filter(Boolean).join(' ');
+}
+
+/**
+ * אצוות חומר בתהליך שנכנסו לאצווה (בלי כפילויות, לפי סדר השיוך).
+ * @param {(sourceRunId:number) => object|undefined} findRun להשלמת תאריך הייצור של החומר
+ */
+export function linkedMaterialRuns(run, findRun = () => undefined) {
+  const seen = new Map();
+  for (const item of [...(run?.processUseCopies || []), ...(run?.processPulls || [])]) {
+    const code = String(item.sourceCode || '').trim();
+    if (!code || seen.has(code)) continue;
+    const source = findRun(item.sourceRunId);
+    const sameRun = source && String(source.processBatchCode || source.batchNumber || '') === code;
+    seen.set(code, {
+      code,
+      name: String(item.flowName || item.sourceFlowName || (sameRun && source.flowName) || 'חומר בתהליך').trim(),
+      date: sameRun ? labelDate(source.date || source.startedAt) : '',
+    });
+  }
+  return [...seen.values()];
+}
+
 /**
  * פרטי המדבקות לאצווה: מדבקה לכל מוצר שנבחר, או אחת לחומר בתהליך / בלי מוצר.
  * @param {object} run
- * @param {{ products?: Array<{name:string, shelf?:{value:number,unit:string}, allergens?: string}>, url?: string, isProcess?: boolean }} opts
+ * @param {{ products?: Array<{name:string, shelf?:{value:number,unit:string}, unitWeightKg?: number, storage?: string, allergens?: string, mayContain?: string}>,
+ *   url?: string, isProcess?: boolean, linked?: Array<{name:string,code:string,date:string}>, printedAt?: string }} opts
  */
-export function buildBatchLabels(run, { products = [], url = '', isProcess = false } = {}) {
+export function buildBatchLabels(run, { products = [], url = '', isProcess = false, linked = [], printedAt = '' } = {}) {
   const flowName = String(run?.flowName || (isProcess ? 'חומר בתהליך' : 'תזרים')).trim();
   const batch = String(run?.processBatchCode || run?.batchNumber || '').trim();
   const prodISO = String(run?.date || run?.startedAt || '').slice(0, 10);
-  const base = { flowName, batch, prodDate: labelDate(prodISO), url };
+  const base = { flowName, batch, prodDate: labelDate(prodISO), url, linked, printed: labelDateTime(printedAt) };
   if (isProcess || !products.length) {
     return [{ ...base, title: flowName, subtitle: '', expiry: labelDate(String(run?.expiresAt || '').slice(0, 10)) }];
   }
@@ -46,6 +85,8 @@ export function buildBatchLabels(run, { products = [], url = '', isProcess = fal
     ...base,
     title: String(p.name || '').trim() || flowName,
     subtitle: flowName,
+    unitWeight: labelUnitWeight(p.unitWeightKg),
+    storage: String(p.storage || '').trim(),
     expiry: labelDate(labelExpiryISO(prodISO, p.shelf)),
     allergens: String(p.allergens || '').trim(),
     mayContain: String(p.mayContain || '').trim(),
@@ -63,26 +104,12 @@ function xmlEsc(value) {
     .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
-/** שורת האלרגנים בתמונה/ezpx: עד 2 שורות קצרות כדי שלא תחרוג מהרוחב */
-export function allergenEzpxLines(text, y0 = 37) {
-  const t = String(text || '').trim();
-  if (!t) return [];
-  if (t.length <= 30) return [{ y: y0 + 1.5, size: 3, bold: true, text: t }];
-  const words = t.split(/\s+/);
-  let first = '';
-  while (words.length && `${first} ${words[0]}`.trim().length <= 30) first = `${first} ${words.shift()}`.trim();
-  return [
-    { y: y0, size: 2.6, bold: true, text: first },
-    { y: y0 + 3.3, size: 2.6, bold: true, text: words.join(' ') },
-  ];
-}
-
 /*
  * ezpx אמיתי של GoLabel (QLabelSDK) — לפי קובץ שנשמר בתוכנה אצל יוגב (מדפסת GoDEX ZX420i, 203dpi).
  * מבנה: <PrintJob><Label>…<qlabel> צורות GraphicShape </qlabel>…</Label><Setup …/>…</PrintJob>.
  * מיקומים ביחידות נקודה (8 לכל מ״מ). גופן David בעברית, כמו בתבנית שלו.
  * ברקוד QR (כתובת דף האצווה) — לפי קובץ דוגמה עם QR ששמר יוגב ב-GoLabel (15.12): צורה QRCode,
- * Multiple=5 → 185 נקודות. ממוקם משמאל, ברווח הריק שבין הטקסטים לשורת האצווה, כדי שלא יעלה על טקסט.
+ * Multiple=5 → 185 נקודות. ממוקם משמאל; הטקסטים שלידו בתיבות צרות יותר, כדי שלא יעלה על טקסט.
  */
 const CRLF = '\r\n';
 
@@ -235,61 +262,118 @@ function ezpxQrShape({ id, x, y, size, data }) {
   ].join(CRLF);
 }
 
-/** גובה תיבת טקסט בנקודות (כמו ב-ezpxTextShape) */
-function ezpxTextHeight(t) {
-  return lineHeightDots(t.pt) * (t.lines || 1) + 4;
+const QR_SIZE = 185;
+const MAX_LINKED_ROWS = 3;
+
+/** כמה שורות הטקסט יתפוס (הערכה: רוחב אות ≈ חצי גובה הגופן) */
+function estimateLines(text, width, pt) {
+  const perLine = Math.max(1, Math.floor(width / (lineHeightDots(pt) * 0.5)));
+  let lines = 1;
+  let used = 0;
+  for (const word of String(text).split(/\s+/)) {
+    if (used && used + 1 + word.length > perLine) {
+      lines += 1;
+      used = word.length;
+    } else used += (used ? 1 : 0) + word.length;
+  }
+  return lines;
+}
+
+/** הגופן הגדול ביותר שנכנס בתיבה. הטקסט עצמו לעולם לא נחתך (אלרגנים!). */
+function fitText(text, width, maxHeight, sizes) {
+  for (const pt of sizes) {
+    const lines = estimateLines(text, width, pt);
+    if (lineHeightDots(pt) * lines + 4 <= maxHeight) return { pt, lines };
+  }
+  const pt = sizes[sizes.length - 1];
+  return { pt, lines: estimateLines(text, width, pt) };
 }
 
 /**
- * מיקום ה-QR ב-ezpx (נקודות): משמאל, באמצע הרווח שבין הטקסט האחרון לשורת האצווה.
- * גם במדבקה הכי מלאה (תפוגה + 2 שורות אלרגנים + 2 שורות «עלול להכיל») נשאר רווח של ~198 נקודות.
- * בלי כתובת (האצווה עוד לא בענן) — אין QR.
+ * פריסת המדבקה בנקודות (800×640) — מקור אחד גם לתמונה וגם ל-ezpx.
+ * @returns {{ texts: Array<{key:string,x:number,y:number,width:number,height:number,pt:number,bold:boolean,text:string,lines:number,align?:string}>,
+ *   frames: Array<{x:number,y:number,width:number,height:number}>, qr: null|{x:number,y:number,size:number,data:string} }}
  */
-export function ezpxQrLayout(label) {
-  if (!String(label?.url || '').trim()) return null;
-  const size = 185;
-  const items = ezpxTextLayout(label);
-  const batch = items[items.length - 1];
-  const rest = items.slice(0, -1);
-  const top = rest.length ? Math.max(...rest.map((t) => t.y + ezpxTextHeight(t))) : 22;
-  const y = top + Math.max(4, Math.floor((batch.y - top - size) / 2));
-  return { x: 32, y, size, data: String(label.url).trim() };
-}
-
-/** רשימת הטקסטים במדבקה (משותף ל-ezpx ולבדיקות) — y ו-pt ביחידות GoLabel */
-export function ezpxTextLayout(label) {
+export function labelLayout(label) {
   const W = LABEL_WIDTH_MM * DOTS_PER_MM;
   const H = LABEL_HEIGHT_MM * DOTS_PER_MM;
-  const x = 24;
-  const width = W - 48;
-  const items = [];
-  let y = 22;
-  const push = (pt, bold, text, lines = 1, gap = 8) => {
-    if (!String(text || '').trim()) return;
-    items.push({ x, y, width, pt, bold, text: String(text).trim(), lines });
-    y += lineHeightDots(pt) * lines + gap;
+  const left = 24;
+  const right = W - 24;
+  const texts = [];
+  const frames = [];
+  const add = (key, x, y, width, fit, bold, text, align) => {
+    const height = lineHeightDots(fit.pt) * fit.lines + 4;
+    texts.push({ key, x, y, width, height, pt: fit.pt, lines: fit.lines, bold, text, align });
+    return y + height;
   };
-  push(20, true, label.title, 1, 6);
-  push(11, false, label.subtitle, 1, 14);
-  push(12, false, `תאריך ייצור: ${label.prodDate || '—'}`);
-  push(12, true, label.expiry ? `תאריך תפוגה: ${label.expiry}` : '', 1, 14);
-  push(10, true, label.allergens, String(label.allergens || '').length > 70 ? 2 : 1, 4);
-  push(10, true, label.mayContain, String(label.mayContain || '').length > 70 ? 2 : 1, 4);
-  const batchPt = 22;
-  items.push({ x, y: Math.max(y + 10, H - 40 - lineHeightDots(batchPt)), width, pt: batchPt, bold: true, text: `אצווה ${label.batch || '—'}`, lines: 1 });
-  return items;
+
+  const weight = String(label.unitWeight || '').trim();
+  const titleX = weight ? left + 170 : left;
+  add('title', titleX, 18, right - titleX, fitText(label.title, right - titleX, 62, [20, 17, 15, 13, 11]), true, String(label.title || ''));
+  if (weight) add('weight', left, 30, 160, { pt: 14, lines: 1 }, true, weight, 'left');
+
+  const batchTop = H - 92;
+  frames.push({ x: left, y: batchTop, width: right - left, height: 72 });
+  add('batch', left + 8, batchTop + 3, right - left - 16, { pt: 22, lines: 1 }, true, `אצווה ${label.batch || '—'}`, 'center');
+
+  let columnBottom = batchTop - 8;
+  const linked = label.linked || [];
+  if (linked.length) {
+    const rows = linked.length > MAX_LINKED_ROWS ? linked.slice(0, MAX_LINKED_ROWS - 1) : linked;
+    const more = linked.length - rows.length;
+    const rowHeight = 32;
+    const height = rowHeight * (rows.length + 1 + (more ? 1 : 0)) + 6;
+    const top = batchTop - 8 - height;
+    frames.push({ x: left, y: top, width: right - left, height });
+    const small = { pt: 10, lines: 1 };
+    let y = top + 3;
+    add('linked-head', left + 8, y, right - left - 16, small, true, 'חומרים בתהליך');
+    for (const row of rows) {
+      y += rowHeight;
+      add('linked-name', 400, y, right - 8 - 400, fitText(row.name, right - 8 - 400, rowHeight, [10, 9, 8]), false, row.name);
+      add('linked-code', 196, y, 196, small, true, row.code);
+      if (row.date) add('linked-date', left + 8, y, 156, small, false, row.date, 'left');
+    }
+    if (more) add('linked-more', left + 8, y + rowHeight, right - left - 16, small, false, `ועוד ${more} — בסריקת הברקוד`);
+    columnBottom = top - 6;
+  }
+
+  const url = String(label.url || '').trim();
+  const qr = url ? { x: left + 4, y: 92, size: QR_SIZE, data: url } : null;
+  const colX = qr ? qr.x + QR_SIZE + 16 : left;
+  const colWidth = right - colX;
+  let y = 88;
+  const line = (key, pt, bold, text) => {
+    if (text) y = add(key, colX, y, colWidth, { pt, lines: 1 }, bold, text) + 2;
+  };
+  line('prod', 12, false, `ייצור: ${label.prodDate || '—'}`);
+  line('expiry', 17, true, label.expiry ? `תוקף: ${label.expiry}` : '');
+  line('printed', 12, false, label.printed ? `הודפס: ${label.printed}` : '');
+  line('storage', 12, true, label.storage ? `אחסון: ${label.storage}` : '');
+  const sizes = [13, 12, 11, 10, 9, 8, 7, 6];
+  const free = columnBottom - y;
+  if (label.allergens) {
+    const share = label.mayContain ? Math.floor(free * 0.58) : free;
+    y = add('allergens', colX, y, colWidth, fitText(label.allergens, colWidth, share, sizes), true, label.allergens);
+  }
+  if (label.mayContain) {
+    add('may-contain', colX, y, colWidth, fitText(label.mayContain, colWidth, columnBottom - y, sizes.slice(1)), false, label.mayContain);
+  }
+  return { texts, frames, qr };
 }
 
 /** קובץ ezpx למדבקה אחת — 100×80 מ״מ, נפתח ב-GoLabel. */
 export function buildEzpx(label) {
   const W = LABEL_WIDTH_MM * DOTS_PER_MM;
   const H = LABEL_HEIGHT_MM * DOTS_PER_MM;
+  const { texts, frames, qr } = labelLayout(label);
+  let id = 0;
   const shapes = [
-    ezpxRectShape({ id: 1, x: 8, y: 8, width: W - 16, height: H - 16, stroke: 4 }),
-    ...ezpxTextLayout(label).map((t, i) => ezpxTextShape({ id: i + 2, ...t })),
+    ezpxRectShape({ id: ++id, x: 8, y: 8, width: W - 16, height: H - 16, stroke: 4 }),
+    ...frames.map((f) => ezpxRectShape({ id: ++id, ...f, stroke: 2 })),
+    ...texts.map((t) => ezpxTextShape({ id: ++id, ...t })),
   ];
-  const qr = ezpxQrLayout(label);
-  if (qr) shapes.push(ezpxQrShape({ id: shapes.length + 1, ...qr }));
+  if (qr) shapes.push(ezpxQrShape({ id: ++id, ...qr }));
   return [
     '<?xml version="1.0" encoding="utf-8"?>',
     '<PrintJob xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">',
@@ -340,19 +424,11 @@ export function buildEzpx(label) {
   ].join(CRLF);
 }
 
-function fitFont(ctx, text, maxWidth, size, weight) {
-  let s = size;
-  ctx.font = `${weight} ${s}px Arial, "Segoe UI", sans-serif`;
-  while (s > 14 && ctx.measureText(text).width > maxWidth) {
-    s -= 2;
-    ctx.font = `${weight} ${s}px Arial, "Segoe UI", sans-serif`;
-  }
-  return s;
-}
+const CANVAS_FONT = 'Arial, "Segoe UI", sans-serif';
 
 /** פיצול טקסט לשורות לפי רוחב */
 function wrapText(ctx, text, maxWidth, size, weight) {
-  ctx.font = `${weight} ${size}px Arial, "Segoe UI", sans-serif`;
+  ctx.font = `${weight} ${size}px ${CANVAS_FONT}`;
   const words = String(text || '').split(/\s+/).filter(Boolean);
   const lines = [];
   let cur = '';
@@ -376,7 +452,7 @@ function loadImage(src) {
   });
 }
 
-/** ציור המדבקה על canvas ב-203dpi (800×560 פיקסלים). */
+/** ציור המדבקה על canvas ב-203dpi (800×640 פיקסלים), לפי אותה פריסה של ה-ezpx. */
 export async function renderLabelCanvas(label, qrDataUrl = '') {
   const W = LABEL_WIDTH_MM * DOTS_PER_MM;
   const H = LABEL_HEIGHT_MM * DOTS_PER_MM;
@@ -387,58 +463,34 @@ export async function renderLabelCanvas(label, qrDataUrl = '') {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = '#000';
-  ctx.direction = 'rtl';
-  ctx.textAlign = 'right';
-  ctx.textBaseline = 'top';
-
-  const right = W - 28;
-  const textWidth = qrDataUrl ? W - 28 - 360 : W - 56;
-  let y = 30;
-  const titleSize = fitFont(ctx, label.title, textWidth, 52, 'bold');
-  ctx.fillText(label.title, right, y, textWidth);
-  y += titleSize + 12;
-  if (label.subtitle) {
-    fitFont(ctx, label.subtitle, textWidth, 26, 'normal');
-    ctx.fillText(label.subtitle, right, y, textWidth);
-    y += 40;
-  }
-  y += 8;
-  fitFont(ctx, `תאריך ייצור: ${label.prodDate || '—'}`, textWidth, 32, 'normal');
-  ctx.fillText(`תאריך ייצור: ${label.prodDate || '—'}`, right, y, textWidth);
-  y += 46;
-  if (label.expiry) {
-    fitFont(ctx, `תאריך תפוגה: ${label.expiry}`, textWidth, 32, 'bold');
-    ctx.fillText(`תאריך תפוגה: ${label.expiry}`, right, y, textWidth);
-    y += 46;
-  }
-  if (label.allergens) {
-    y += 4;
-    for (const line of wrapText(ctx, label.allergens, textWidth, 32, 'bold').slice(0, 2)) {
-      ctx.fillText(line, right, y, textWidth);
-      y += 40;
-    }
-  }
-  if (label.mayContain) {
-    y += 2;
-    for (const line of wrapText(ctx, label.mayContain, textWidth, 28, 'bold').slice(0, 2)) {
-      ctx.fillText(line, right, y, textWidth);
-      y += 36;
-    }
-  }
-  const batchText = `אצווה ${label.batch || '—'}`;
-  fitFont(ctx, batchText, textWidth, 60, 'bold');
-  ctx.fillText(batchText, right, H - 100, textWidth);
-
-  if (qrDataUrl) {
-    const img = await loadImage(qrDataUrl);
-    const size = 312;
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, 28, 40, size, size);
-    ctx.textAlign = 'center';
-    ctx.font = 'normal 22px Arial, sans-serif';
-    ctx.fillText('סרקו לפרטי האצווה', 28 + size / 2, 40 + size + 12);
-  }
   ctx.strokeStyle = '#000';
+  ctx.direction = 'rtl';
+  ctx.textBaseline = 'middle';
+  const { texts, frames, qr } = labelLayout({ ...label, url: qrDataUrl ? label.url || 'qr' : '' });
+
+  for (const t of texts) {
+    const weight = t.bold ? 'bold' : 'normal';
+    // מקטינים עד שכל הטקסט בתוך התיבה — לא חותכים שורות
+    let size = Math.round(lineHeightDots(t.pt) * 0.92);
+    let lines = wrapText(ctx, t.text, t.width, size, weight);
+    while (size > 10 && (lines.length * size * 1.08 > t.height || lines.some((l) => ctx.measureText(l).width > t.width))) {
+      size -= 1;
+      lines = wrapText(ctx, t.text, t.width, size, weight);
+    }
+    const step = t.height / Math.max(lines.length, t.lines);
+    const x = { left: t.x, center: t.x + t.width / 2 }[t.align] ?? t.x + t.width;
+    ctx.textAlign = t.align || 'right';
+    lines.forEach((l, i) => ctx.fillText(l, x, t.y + step * (i + 0.5), t.width));
+  }
+  if (qrDataUrl && qr) {
+    const img = await loadImage(qrDataUrl);
+    // בגודל הטבעי כל ריבוע הוא מספר שלם של נקודות — סריקה אמינה
+    const size = img.naturalWidth <= 200 ? img.naturalWidth : qr.size;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, qr.x, qr.y, size, size);
+  }
+  ctx.lineWidth = 2;
+  for (const f of frames) ctx.strokeRect(f.x, f.y, f.width, f.height);
   ctx.lineWidth = 3;
   ctx.strokeRect(6, 6, W - 12, H - 12);
   return canvas;
@@ -472,7 +524,7 @@ export async function shareOrDownloadFiles(files, { title = 'מדבקות אצו
   return 'downloaded';
 }
 
-/** הדפסה ישירה בגודל 100×70 מ״מ (מדפסת מדבקות דרך מנהל ההתקן). */
+/** הדפסה ישירה בגודל 100×80 מ״מ (מדפסת מדבקות דרך מנהל ההתקן). */
 export function printLabelImages(dataUrls) {
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;width:0;height:0;border:0;left:-9999px';
