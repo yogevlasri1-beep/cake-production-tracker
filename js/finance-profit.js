@@ -8,12 +8,12 @@
  * פונקציות טהורות — בלי גישה למסד (לבדיקות). הטעינה ב-loadMonthlyProfitability.
  */
 import {
-  mapGetById, productLineValue, entryQuantityForProduct, isWasteProductionRecord,
-} from './calc.js?v=710';
-import { roundMoney } from './validators.js?v=710';
+  mapGetById, productLineValue, entryQuantityForProduct, isWasteProductionRecord, productCountsForProfit, productHasCost, productUnitCost,
+} from './calc.js?v=711';
+import { roundMoney } from './validators.js?v=711';
 import {
   FINANCE_CATEGORIES, FINANCE_CATEGORY_LABELS, isIncomeCategory, isExpenseCategory, isIgnoredCategory,
-} from './finance-db.js?v=710';
+} from './finance-db.js?v=711';
 
 /** קטגוריות הוצאה לפי סדר התצוגה בלוח */
 export const PROFIT_EXPENSE_ORDER = [
@@ -41,6 +41,8 @@ const blankProduction = () => ({
   materials: 0,
   packaging: 0,
   additional: 0,
+  countedValue: 0,
+  countedCost: 0,
   missingPrice: new Set(),
   missingCost: new Set(),
 });
@@ -62,17 +64,23 @@ export function computeMonthlyProduction(entries, productMap) {
     m.materials += qty * (Number(product.rawMaterialsCost) || 0);
     m.packaging += qty * (Number(product.packagingCost) || 0);
     m.additional += qty * (Number(product.additionalCosts) || 0);
-    if (!(Number(product.rawMaterialsCost) || 0)) m.missingCost.add(product.name || `#${product.id}`);
+    const counted = productCountsForProfit(product);
+    if (counted) m.countedCost += qty * productUnitCost(product);
+    if (!productHasCost(product)) m.missingCost.add(product.name || `#${product.id}`);
     if (isWasteProductionRecord(e, product)) {
       m.wasteUnits += qty;
       continue;
     }
     if (!(Number(product.unitPrice) || 0)) m.missingPrice.add(product.name || `#${product.id}`);
     m.units += qty;
-    m.value += productLineValue(product, qty);
+    const value = productLineValue(product, qty);
+    m.value += value;
+    if (counted) m.countedValue += value;
   }
   for (const m of Object.values(out)) {
     m.value = roundMoney(m.value);
+    m.countedValue = roundMoney(m.countedValue);
+    m.countedCost = roundMoney(m.countedCost);
     m.materials = roundMoney(m.materials);
     m.packaging = roundMoney(m.packaging);
     m.additional = roundMoney(m.additional);
@@ -162,6 +170,8 @@ export function buildMonthlyProfitability(production = {}, finance = {}, payroll
   return months.map((month) => {
     const p = production[month] || { ...blankProduction(), theoreticalCost: 0, missingPrice: [], missingCost: [] };
     const pay = payroll[month] || null;
+    const countedValue = p.countedValue ?? p.value;
+    const countedCost = p.countedCost ?? p.theoreticalCost;
     let f = finance[month] || null;
     // אין שכר במאזן הבוחן של החודש — משתמשים בדוח המעסיק (בלי לספור פעמיים)
     let payrollFromReport = false;
@@ -176,8 +186,10 @@ export function buildMonthlyProfitability(production = {}, finance = {}, payroll
       productionValue: p.value,
       theoreticalMaterials: roundMoney(p.materials + p.packaging),
       theoreticalCost: p.theoreticalCost,
-      theoreticalProfit: roundMoney(p.value - p.theoreticalCost),
-      theoreticalMarginPct: pct(p.value - p.theoreticalCost, p.value),
+      // רווח רק ממוצרים שיש להם מחיר ועלות; uncountedValue = השווי שנשאר בחוץ
+      theoreticalProfit: roundMoney(countedValue - countedCost),
+      theoreticalMarginPct: pct(countedValue - countedCost, countedValue),
+      uncountedValue: roundMoney(p.value - countedValue),
       missingPrice: p.missingPrice,
       missingCost: p.missingCost,
       hasFinance: !!f,
@@ -190,9 +202,9 @@ export function buildMonthlyProfitability(production = {}, finance = {}, payroll
         laborCostPerHour: pay.costPerHour,
         laborPctOfValue: pct(pay.employerCost, p.value),
         laborPerUnit: p.units > 0 ? roundMoney(pay.employerCost / p.units) : null,
-        profitAfterLabor: roundMoney(p.value - p.theoreticalCost - pay.employerCost),
+        profitAfterLabor: roundMoney(countedValue - countedCost - pay.employerCost),
       });
-      row.profitAfterLaborPct = pct(row.profitAfterLabor, p.value);
+      row.profitAfterLaborPct = pct(row.profitAfterLabor, countedValue);
     }
     if (!f) return row;
     row.payrollFromReport = payrollFromReport;
@@ -226,7 +238,7 @@ export function expenseCategoryLabel(category) {
 
 /** טוען הכול מהמכשיר ומחזיר שורות חודשיות */
 export async function loadMonthlyProfitability() {
-  const { db } = await import('./db.js?v=710');
+  const { db } = await import('./db.js?v=711');
   const [entries, products, imports, lines, accounts] = await Promise.all([
     db.productionEntries.toArray(),
     db.products.toArray(),

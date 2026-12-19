@@ -1,9 +1,9 @@
 /** כספים → «📄 מאזן בוחן מחשבשבת» מ-PDF / צילום (מגרסה 673) */
 import {
   parseTrialBalanceFile, validateTrialBalance, classifyTrialBalanceAccounts, saveTrialBalanceImport,
-} from '../trial-balance-import.js?v=710';
-import { FINANCE_CATEGORY_LABELS } from '../finance-db.js?v=710';
-import { escapeHtml, showToast } from '../utils.js?v=710';
+} from '../trial-balance-import.js?v=711';
+import { FINANCE_CATEGORY_LABELS } from '../finance-db.js?v=711';
+import { escapeHtml, showToast } from '../utils.js?v=711';
 
 const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 const monthLabel = (iso) => {
@@ -88,8 +88,7 @@ function draftHTML() {
 
 export function renderTrialBalanceCard(host, { onSaved } = {}) {
   host.innerHTML = `
-    <div class="card tb-card">
-      <div class="card-title">📄 מאזן בוחן מחשבשבת</div>
+    <div class="tb-card">
       <p class="form-hint">מעלים את מאזן הבוחן החודשי כ-PDF או צילום. נקרא רק חלק ההכנסות וההוצאות, ונבדק מול שורות «סה״כ לקבוצה».</p>
       ${state.saved ? `<p class="payroll-ok">✅ ${escapeHtml(state.saved)}</p>` : ''}
       <div class="payroll-upload">
@@ -169,7 +168,7 @@ export function renderTrialBalanceCard(host, { onSaved } = {}) {
       showToast('מאזן הבוחן נשמר ✓');
       state.draft = null;
       rerender();
-      if (typeof onSaved === 'function') await onSaved();
+      if (typeof onSaved === 'function') await onSaved(String(state.periodStart).slice(0, 7));
     } catch (err) {
       btn.disabled = false;
       showToast(err.message || 'שגיאה בשמירה');

@@ -2,9 +2,9 @@
  * דוחות — שלב א׳ (מגרסה 652): תמונת מצב, רווחיות מוצרים ומגמה.
  * חישובים בלבד, בלי מסך ובלי כתיבה לדאטה.
  * המספרים זהים למסך הבית: שווי = כל הייצור לפי מחיר ללקוח; עלות = מה שמוגדר במוצר;
- * מוצר בלי עלות נספר בשווי אבל לא בעלות — ולכן מסומן באזהרה.
+ * רווח ואחוז נספרים רק ממוצרים שיש להם מחיר ועלות (מגרסה 711). השווי של השאר הוא uncounted.
  */
-import { computeProductProfitability, mapGetById } from './calc.js?v=710';
+import { computeProductProfitability, mapGetById } from './calc.js?v=711';
 
 const HE_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
@@ -12,7 +12,6 @@ export const OVERVIEW_PERIODS = [
   { key: 'day', label: 'היום' },
   { key: 'week', label: 'השבוע' },
   { key: 'month', label: 'החודש' },
-  { key: 'prev-month', label: 'חודש קודם' },
   { key: 'range', label: 'טווח' },
 ];
 
@@ -89,6 +88,16 @@ export function overviewPeriodRange(key, today, { from = '', to = '' } = {}) {
       prevFrom: iso(pp.y, pp.m, 1), prevTo: iso(pp.y, pp.m, daysInMonth(pp.y, pp.m)), prevLabel: monthLabel(iso(pp.y, pp.m, 1)),
     };
   }
+  // חודש מסוים (YYYY-MM) — החודש הנוכחי ממשיך למטה, עד היום
+  if (/^\d{4}-\d{2}$/.test(key) && key < today.slice(0, 7)) {
+    const { y, m } = parseISO(`${key}-01`);
+    const p = shiftMonth(y, m, -1);
+    const prevFrom = iso(p.y, p.m, 1);
+    return {
+      key, from: `${key}-01`, to: iso(y, m, daysInMonth(y, m)), label: monthLabel(key),
+      prevFrom, prevTo: iso(p.y, p.m, daysInMonth(p.y, p.m)), prevLabel: monthLabel(prevFrom),
+    };
+  }
   if (key === 'range' && from && to && from <= to) {
     const len = dayCount(from, to);
     const prevTo = addDays(from, -1);
@@ -124,14 +133,12 @@ function round(n, digits = 0) {
 export function summarizePeriod(entries, productMap) {
   const result = computeProductProfitability(entries, productMap);
   let value = 0;
-  let cost = 0;
   let qty = 0;
   for (const row of result.rows) {
     value += row.value;
-    cost += row.cost;
     qty += row.qty;
   }
-  const profit = value - cost;
+  const { value: counted, cost, profit } = result.totals;
   const byValue = [...result.rows].filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
   const top5 = byValue.slice(0, 5);
   const top5Value = top5.reduce((s, r) => s + r.value, 0);
@@ -139,7 +146,8 @@ export function summarizePeriod(entries, productMap) {
     value: round(value),
     cost: round(cost),
     profit: round(profit),
-    marginPct: value > 0 ? round((profit / value) * 100, 1) : null,
+    uncounted: round(value - counted),
+    marginPct: counted > 0 ? round((profit / counted) * 100, 1) : null,
     qty: round(qty, 1),
     rows: result.rows,
     missingCost: result.rows.filter((r) => r.status === 'missing-cost'),
@@ -194,6 +202,7 @@ export function monthlyTrend(entries, productMap, months, { categoryId = null } 
       value: s.value,
       cost: s.cost,
       profit: s.profit,
+      uncounted: s.uncounted,
       marginPct: s.marginPct,
       qty: s.qty,
       missingCost: s.missingCost.length,

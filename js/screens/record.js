@@ -2,23 +2,23 @@ import {
   getProducts, getCategories, getEntriesForDate,
   addProductionEntry, updateProductionEntry, deleteProductionEntry,
   ensureProductWasteCategory, isProductWasteCategory, isWasteProductionEntry,
-} from '../db.js?v=710';
-import { todayISO, formatDate, showToast, escapeHtml, productUnitLabel, formatProductQuantity, productRecordUsesKg, formatDecimal, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=710';
-import { openModal, closeModal } from '../modal.js?v=710';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=710';
-import { getRecipeForProduct, recipeScaleRatioForProductCount } from '../kitchen-db.js?v=710';
+} from '../db.js?v=711';
+import { todayISO, formatDate, showToast, escapeHtml, productUnitLabel, formatProductQuantity, productRecordUsesKg, formatDecimal, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=711';
+import { openModal, closeModal } from '../modal.js?v=711';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=711';
+import { getRecipeForProduct, recipeScaleRatioForProductCount } from '../kitchen-db.js?v=711';
 
 async function offerInventoryIssueForRecord({ productId, quantity, productName }) {
   try {
     const recipe = await getRecipeForProduct(productId);
     if (!recipe?.id) return;
-    if (await (await import('../process-stock.js?v=710')).recipeIssuedInFlow(recipe.id)) return; // יורד בתזרים החומר
+    if (await (await import('../process-stock.js?v=711')).recipeIssuedInFlow(recipe.id)) return; // יורד בתזרים החומר
 
     const {
       previewProductionStockIssue,
       issueStockFromProduction,
       formatProductionIssueConfirm,
-    } = await import('../inventory-db.js?v=710');
+    } = await import('../inventory-db.js?v=711');
 
     const qty = Number(quantity);
     if (!Number.isFinite(qty) || qty <= 0) return;
@@ -198,7 +198,7 @@ export async function renderRecord(container) {
   });
 
   document.getElementById('record-template-btn')?.addEventListener('click', async () => {
-    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=710');
+    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=711');
     const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -256,7 +256,7 @@ export async function renderRecord(container) {
 }
 
 async function handleRecordImport(file, container) {
-  const { handleProductionImportFile } = await import('../import-flow.js?v=710');
+  const { handleProductionImportFile } = await import('../import-flow.js?v=711');
   await handleProductionImportFile(file, {
     onComplete: async () => renderRecord(container),
   });

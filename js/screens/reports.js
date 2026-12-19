@@ -1,4 +1,4 @@
-import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=710';
+import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=711';
 import {
   getCategories, getProducts, getEntriesForDate, getEntriesForMonth,
   getEntriesInRange, getProductionTotals, getProcessLogsInRange,
@@ -12,35 +12,36 @@ import {
   getManagerShiftNotes, getManagerEmployees, getManagerResponsibilityAreas,
   getDepartmentCleaningLists, getDepartmentCleaningTasks, getTargets,
   getFlowAliasLookup, canonicalFlowIdForRun,
-} from '../db.js?v=710';
+} from '../db.js?v=711';
 import {
   todayISO, formatDate, formatDateHebrew, formatMoney, currentMonth,
   showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatDecimal, formatDuration, runDurationMs, stepDurationMs, formatDateTime, formatProductQuantity,
   addDaysISO,
-} from '../utils.js?v=710';
+} from '../utils.js?v=711';
 import {
   exportProductionExcel, exportProcessExcel, exportCombinedExcel,
   summarizeProcessLogs, monthRange, weekRange,
-} from '../export.js?v=710';
-import { openModal, closeModal } from '../modal.js?v=710';
+} from '../export.js?v=711';
+import { openModal, closeModal } from '../modal.js?v=711';
 import {
   renderSheetsStatusHTML, bindSheetsStatusEvents, exportReportToSheets,
   openSheetsSetupModal,
-} from '../sheets-flow.js?v=710';
-import { isSheetsConfigured } from '../google-sheets.js?v=710';
+} from '../sheets-flow.js?v=711';
+import { isSheetsConfigured } from '../google-sheets.js?v=711';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, productProductionCost,
   mapGetById, sortProductsForReport, compareReportProducts,
-  productUnitCost, productLineValue, entryQuantityForProduct,
+  productUnitCost, productLineValue, entryQuantityForProduct, productCountsForProfit, productHasCost,
   metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT, shownSteps,
-} from '../calc.js?v=710';
-import { defaultColorForIndex } from '../chart.js?v=710';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=710';
-import { renderReportsOverviewHTML, bindReportsOverview } from './reports-overview.js?v=710';
-import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=710';
+} from '../calc.js?v=711';
+import { defaultColorForIndex } from '../chart.js?v=711';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=711';
+import { bindSetupParts, setupPartHTML } from './flow-setup.js?v=711';
+import { renderReportsOverviewHTML, bindReportsOverview } from './reports-overview.js?v=711';
+import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=711';
 import {
   getPurchaseCategories, getPurchaseItems, PURCHASE_STATUS_LABELS,
-} from '../purchasing-db.js?v=710';
+} from '../purchasing-db.js?v=711';
 
 const MANAGER_PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const MANAGER_TASK_STATUS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
@@ -79,56 +80,22 @@ export function normalizeReportType(type) {
   return type || 'day';
 }
 
-function reportSectionForType(type) {
-  const t = normalizeReportType(type);
-  if (isFlowsReportType(t)) return 'flows';
-  if (isProductsReportType(t)) return 'products';
-  if (isPortionsReportType(t)) return 'portions';
-  if (isManagerReportType(t)) return 'manager';
-  if (isPnlReportType(t)) return 'pnl';
-  return 'production';
-}
+/** כל הדוחות המפורטים — נבחרים מרשימה אחת */
+const REPORT_CHOICES = [
+  ['ייצור', [['day', 'יומי'], ['week', 'שבועי מפורט'], ['month', 'חודשי'], ['range', 'טווח תאריכים'], ['category', 'לפי קטגוריה'], ['product', 'לפי מוצר'], ['production-history', 'היסטוריית ייצור']]],
+  ['תזרימים', [['flows-detail', 'תזרימים מפורט'], ['flows-summary', 'סיכום תזרימים'], ['flows-forecast-summary', 'חיזוי מסוכם'], ['flows-forecast-detail', 'חיזוי מפורט']]],
+  ['מוצרים', [['products-general', 'כל המוצרים'], ['products-product', 'מוצר אחד'], ['products-category', 'קטגוריה'], ['products-group', 'קטגוריה כללית'], ['products-period', 'מוצרים לפי תקופה']]],
+  ['מנות', [['portions', 'כל המנות'], ['portions-type', 'לפי סוג מנה'], ['portions-batches', 'מספרי מנה וחומרי גלם']]],
+  ['רווח והפסד', [['pnl', 'רווח והפסד מפורט'], ['pnl-ranking', 'רווחיות מוצרים והשלמת עלות'], ['pnl-product', 'רווח של מוצר אחד'], ['pnl-daily', 'רווח לפי יום'], ['pnl-monthly', 'רווח לפי חודש'], ['pnl-period', 'רווח לפי תקופה']]],
+  ['מנהל', [['manager', 'דוח מנהל מפורט']]],
+];
 
-const REPORT_COLLAPSE_STORAGE = 'yitzur-reports-collapse-v1';
-const LEGACY_OPEN_KEY = 'yitzur-reports-legacy-open';
-
-function getReportCollapseState() {
-  try {
-    return JSON.parse(sessionStorage.getItem(REPORT_COLLAPSE_STORAGE) || '{}');
-  } catch {
-    return {};
-  }
-}
-
-function isReportSectionOpen(key, defaultOpen = false) {
-  const state = getReportCollapseState();
-  if (state[key] == null) return defaultOpen;
-  return !!state[key];
-}
-
-function setReportSectionOpen(key, open) {
-  const state = getReportCollapseState();
-  state[key] = !!open;
-  try {
-    sessionStorage.setItem(REPORT_COLLAPSE_STORAGE, JSON.stringify(state));
-  } catch { /* ignore */ }
-}
-
-function renderCollapsibleReportSection(key, titleHtml, bodyHtml, {
-  defaultOpen = false,
-  forceOpen = false,
-  className = '',
-} = {}) {
-  const open = forceOpen || isReportSectionOpen(key, defaultOpen);
-  return `
-    <details class="card report-section-collapse ${className}" data-report-collapse="${escapeHtml(key)}" ${open ? 'open' : ''}>
-      <summary class="card-title report-section-collapse-summary">
-        <span class="report-section-collapse-label">${titleHtml}</span>
-        <span class="report-section-collapse-chevron" aria-hidden="true"></span>
-      </summary>
-      <div class="report-section-collapse-body">${bodyHtml}</div>
-    </details>`;
-}
+/** פעולות ב-⋯ של עמדת דוחות (חוץ מהדפסה) */
+const REPORT_TOOLS = [
+  ['import', '📥 ייבוא ייצור מקובץ Excel'],
+  ['sheets', '📊 Google Sheets'],
+  ['audit', '🔍 בדיקת תקינות חישובים'],
+];
 
 function renderReportSectionActionsHTML({ canExport, hints = [] } = {}) {
   return `
@@ -136,10 +103,10 @@ function renderReportSectionActionsHTML({ canExport, hints = [] } = {}) {
       ${hints.map((h) => `<p class="report-hint">${escapeHtml(h)}</p>`).join('')}
       <div class="report-section-actions-row">
         <button type="button" class="btn btn-primary report-section-view-btn" ${canExport ? '' : 'disabled'}>
-          👁 צפה בדוח
+          👁 מסך מלא
         </button>
         <button type="button" class="btn btn-secondary report-section-download-btn" ${canExport ? '' : 'disabled'}>
-          💾 הורד כקובץ
+          💾 הורדה
         </button>
       </div>
     </div>`;
@@ -292,15 +259,6 @@ function buildReportDisplayCardHTML({
     </div>`;
 }
 
-function bindReportCollapse(container) {
-  container.querySelectorAll('details[data-report-collapse]').forEach((el) => {
-    el.addEventListener('toggle', () => {
-      setReportSectionOpen(el.dataset.reportCollapse, el.open);
-    });
-  });
-}
-
-/** סוגי דוח מוצרים → לוגיקת נתונים קיימת */
 function productsReportDataAlias(type) {
   if (type === 'products-general' || type === 'products-period') return 'range';
   if (type === 'products-product') return 'product';
@@ -1997,14 +1955,21 @@ function renderIngredientBatchesReportHTML(productionRuns, {
 function buildPnlProductRows(rows) {
   return rows.map((r) => ({
     ...r,
-    margin: (Number(r.value) || 0) - (Number(r.cost) || 0),
+    margin: productCountsForProfit(r.product) ? (Number(r.value) || 0) - (Number(r.cost) || 0) : null,
   }));
+}
+
+/** רווח כולל — בלי מוצרים שחסר להם מחיר או עלות */
+function pnlMargin(rows, totals) {
+  const uncounted = rows.filter((r) => !productCountsForProfit(r.product))
+    .reduce((sum, r) => sum + (Number(r.value) || 0) - (Number(r.cost) || 0), 0);
+  return (Number(totals.totalValue) || 0) - (Number(totals.totalCost) || 0) - uncounted;
 }
 
 function renderPnlTableHTML(rows, totals) {
   if (!rows.length) return '<p class="report-empty">אין נתונים לתקופה זו</p>';
   const withMargin = buildPnlProductRows(rows);
-  const totalMargin = (Number(totals.totalValue) || 0) - (Number(totals.totalCost) || 0);
+  const totalMargin = pnlMargin(rows, totals);
   return `
     <div class="report-table-wrap">
     <table class="report-table report-cost-table">
@@ -2018,7 +1983,7 @@ function renderPnlTableHTML(rows, totals) {
             <td class="report-cell-num">${formatDecimal(r.qty)}</td>
             <td class="report-cell-num">${r.cost > 0 ? formatMoney(r.cost) : '—'}</td>
             <td class="report-cell-num">${formatMoney(r.value)}</td>
-            <td class="report-cell-num ${r.margin >= 0 ? 'report-pnl-positive' : 'report-pnl-negative'}">${formatMoney(r.margin)}</td>
+            ${r.margin == null ? '<td class="report-cell-num">—</td>' : `<td class="report-cell-num ${r.margin >= 0 ? 'report-pnl-positive' : 'report-pnl-negative'}">${formatMoney(r.margin)}</td>`}
           </tr>`).join('')}
       </tbody>
       <tfoot><tr>
@@ -2042,6 +2007,7 @@ export function buildPnlDailyRows(entries, productMap) {
     let qty = 0;
     let cost = 0;
     let value = 0;
+    let margin = 0;
     for (const e of byDate.get(date)) {
       const p = mapGetById(productMap, e.productId);
       if (!p) continue;
@@ -2055,8 +2021,9 @@ export function buildPnlDailyRows(entries, productMap) {
       qty += q;
       cost += productUnitCost(p) * q;
       value += productLineValue(p, q);
+      if (productCountsForProfit(p)) margin += productLineValue(p, q) - productUnitCost(p) * q;
     }
-    return { date, qty, cost, value, margin: value - cost };
+    return { date, qty, cost, value, margin };
   });
 }
 
@@ -2073,6 +2040,7 @@ function buildPnlMonthlyRows(entries, productMap) {
     let qty = 0;
     let cost = 0;
     let value = 0;
+    let margin = 0;
     for (const e of byMonth.get(month)) {
       const p = mapGetById(productMap, e.productId);
       if (!p) continue;
@@ -2081,8 +2049,9 @@ function buildPnlMonthlyRows(entries, productMap) {
       qty += q;
       cost += productUnitCost(p) * q;
       value += productLineValue(p, q);
+      if (productCountsForProfit(p)) margin += productLineValue(p, q) - productUnitCost(p) * q;
     }
-    return { month, qty, cost, value, margin: value - cost };
+    return { month, qty, cost, value, margin };
   });
 }
 
@@ -2216,8 +2185,8 @@ async function bindProfitCostFix(container) {
   const ids = String(host.dataset.ids || '').split(',').map(Number).filter(Boolean);
   if (!ids.length) return;
   try {
-    const { db } = await import('../db.js?v=710');
-    const kd = await import('../kitchen-db.js?v=710');
+    const { db } = await import('../db.js?v=711');
+    const kd = await import('../kitchen-db.js?v=711');
     const [rc, pc] = await Promise.all([
       db.productRecipeComponents ? db.productRecipeComponents.toArray() : [],
       db.productPortionComponents ? db.productPortionComponents.toArray() : [],
@@ -2232,14 +2201,14 @@ async function bindProfitCostFix(container) {
       if (!p) continue;
       const stored = Number(p.rawMaterialsCost) || 0;
       if (!hasComp(id)) {
-        if (productUnitCost(p) <= 0) noRecipe.push(p);
+        if (!productHasCost(p)) noRecipe.push(p);
         continue;
       }
       if (p.rawMaterialsCostSource === 'recipes' && stored > 0) continue;
       const { recommendedCost } = await kd.computeProductCompositionCostTotals(id);
       const live = Number(recommendedCost) || 0;
       if (!(live > 0)) {
-        if (productUnitCost(p) <= 0) zeroRecipe.push(p);
+        if (!productHasCost(p)) zeroRecipe.push(p);
         continue;
       }
       if (stored <= 0) missing.push({ p, live });
@@ -2284,10 +2253,10 @@ function missingCostWarningHTML(entries, productMap) {
   for (const e of entries || []) {
     const p = mapGetById(productMap, e.productId);
     if (!p || seen.has(p.id)) continue;
-    if (productUnitCost(p) <= 0) seen.set(p.id, p.name);
+    if (!productHasCost(p)) seen.set(p.id, p.name);
   }
   if (!seen.size) return '';
-  return `<div class="report-profit-alert report-profit-alert--missing">⚠️ ${seen.size} מוצרים בתקופה בלי עלות — הרווח שלהם מוצג כאילו לא עלו כלום, ולכן הרווח כאן גבוה מהאמת. ראה "🏆 רווחיות מוצרים" לפירוט.</div>`;
+  return `<div class="report-profit-alert report-profit-alert--missing">⚠️ ${seen.size} מוצרים בתקופה בלי עלות — הם נספרים בערך ללקוח, אבל לא ברווח.</div>`;
 }
 
 function buildPnlPreviewHTML(ctx, totals, rows, entries, productMap) {
@@ -2298,7 +2267,7 @@ function buildPnlPreviewHTML(ctx, totals, rows, entries, productMap) {
       ${renderProfitRankingHTML(computeProductProfitability(entries, productMap))}
     </div>`;
   }
-  const margin = (Number(totals.totalValue) || 0) - (Number(totals.totalCost) || 0);
+  const margin = pnlMargin(rows, totals);
   let body = '';
   if (ctx.reportType === 'pnl-daily') {
     body = renderPnlPeriodBreakdownHTML(buildPnlDailyRows(entries, productMap), { mode: 'daily' });
@@ -3235,138 +3204,28 @@ function renderReportFiltersCards(ctx, categories, products, today, defaultMonth
   portionNames = [],
   activeSectionBlock = '',
 } = {}) {
-  const activeSection = reportSectionForType(ctx.reportType);
-  const tab = (type, label, activeTypes) => {
-    const active = activeTypes.includes(ctx.reportType);
-    return `<button type="button" class="tab ${active ? 'active' : ''}" data-type="${type}">${label}</button>`;
-  };
-  const withActiveReport = (sectionKey, body) => (
-    activeSection === sectionKey && activeSectionBlock
-      ? `${body}${activeSectionBlock}`
-      : body
-  );
-
-  const productionBody = withActiveReport('production', `
-    <div class="tabs tabs-wrap report-type-tabs report-production-tabs">
-      ${tab('day', 'יומי', ['day'])}
-      ${tab('week', 'שבועי מפורט', ['week'])}
-      ${tab('month', 'חודשי', ['month'])}
-      ${tab('range', 'טווח תאריכים', ['range'])}
-      ${tab('category', 'לפי קטגוריה', ['category'])}
-      ${tab('product', 'לפי מוצר', ['product'])}
-      ${tab('production-history', 'היסטוריית ייצור', ['production-history'])}
-    </div>
-    ${activeSection === 'production' && !isFlowsReportType(ctx.reportType) && ctx.reportType !== 'production-history'
-    ? `<div class="report-dynamic-filters">${renderFiltersHTML({ ...ctx, defaultMonth }, categories, products, today, defaultMonth)}</div>`
-    : ''}
-    ${ctx.reportType === 'production-history'
-    ? `<div class="report-dynamic-filters report-history-dynamic-filters">${renderProductionHistoryFiltersHTML(ctx, catalog)}</div>`
-    : ''}`);
-
-  const flowsBody = withActiveReport('flows', `
-    <div class="tabs tabs-wrap report-type-tabs report-flows-tabs">
-      ${tab('flows-detail', 'תזרימים מפורט', ['flows-detail'])}
-      ${tab('flows-summary', 'סיכום תזרימים', ['flows-summary'])}
-      ${tab('flows-forecast-summary', 'חיזוי · מסוכם', ['flows-forecast-summary'])}
-      ${tab('flows-forecast-detail', 'חיזוי · מפורט', ['flows-forecast-detail'])}
-    </div>
-    ${isFlowsReportType(ctx.reportType)
-    ? `<div class="report-dynamic-filters report-flows-dynamic-filters">${renderFlowsFiltersHTML(ctx, flowsOverview)}</div>`
-    : '<p class="form-hint">בחר סוג דוח תזרימים כדי לסנן לפי תאריך, סוג תזרים, אצווה ותקופה</p>'}`);
-
-  const productsBody = withActiveReport('products', `
-    <div class="tabs tabs-wrap report-type-tabs report-products-tabs">
-      ${tab('products-general', 'דוח כללי', ['products-general'])}
-      ${tab('products-product', 'לפי סוג', ['products-product'])}
-      ${tab('products-category', 'קטגוריה', ['products-category'])}
-      ${tab('products-group', 'קטגוריה כללית', ['products-group'])}
-      ${tab('products-period', 'תקופה', ['products-period'])}
-    </div>
-    ${isProductsReportType(ctx.reportType)
-    ? `<div class="report-dynamic-filters">${renderProductsFiltersHTML(ctx, categories, products, groups, today, defaultMonth)}</div>`
-    : '<p class="form-hint">בחר סוג דוח מוצרים</p>'}`);
-
-  const portionsBody = withActiveReport('portions', `
-    <div class="tabs tabs-wrap report-type-tabs report-portions-tabs">
-      ${tab('portions', 'דוח כללי', ['portions'])}
-      ${tab('portions-type', 'לפי סוג', ['portions-type'])}
-      ${tab('portions-batches', 'מספרי מנה · חומרי גלם', ['portions-batches'])}
-    </div>
-    ${isPortionsReportType(ctx.reportType)
-    ? `<div class="report-dynamic-filters">${renderPortionsFiltersHTML(ctx, portionNames)}</div>`
-    : '<p class="form-hint">בחר דוח מנות · סנן לפי תקופה או סוג מנה</p>'}`);
-
-  const managerBody = withActiveReport('manager', `
-    <div class="tabs tabs-wrap report-type-tabs report-manager-tabs">
-      ${tab('manager', 'דוח מנהל מפורט', ['manager'])}
-    </div>
-    ${isManagerReportType(ctx.reportType)
-    ? `<div class="report-dynamic-filters report-manager-dynamic-filters">${renderManagerFiltersHTML(ctx)}</div>`
-    : '<p class="form-hint">לחץ כדי לפתוח דוח מנהל מפורט</p>'}`);
-
-  const pnlBody = withActiveReport('pnl', `
-    <div class="tabs tabs-wrap report-type-tabs report-pnl-tabs">
-      ${tab('pnl', 'כללי מפורט', ['pnl'])}
-      ${tab('pnl-ranking', '🏆 רווחיות מוצרים', ['pnl-ranking'])}
-      ${tab('pnl-product', 'מוצר', ['pnl-product'])}
-      ${tab('pnl-daily', 'יומי', ['pnl-daily'])}
-      ${tab('pnl-monthly', 'חודשי', ['pnl-monthly'])}
-      ${tab('pnl-period', 'תקופה', ['pnl-period'])}
-    </div>
-    ${isPnlReportType(ctx.reportType)
-    ? `<div class="report-dynamic-filters">${renderPnlFiltersHTML(ctx, products, categories, defaultMonth)}</div>`
-    : '<p class="form-hint">בחר סוג דוח רווח והפסד</p>'}`);
-
+  const type = ctx.reportType;
+  let filters;
+  if (type === 'production-history') filters = renderProductionHistoryFiltersHTML(ctx, catalog);
+  else if (isFlowsReportType(type)) filters = renderFlowsFiltersHTML(ctx, flowsOverview);
+  else if (isProductsReportType(type)) filters = renderProductsFiltersHTML(ctx, categories, products, groups, today, defaultMonth);
+  else if (isPortionsReportType(type)) filters = renderPortionsFiltersHTML(ctx, portionNames);
+  else if (isManagerReportType(type)) filters = renderManagerFiltersHTML(ctx);
+  else if (isPnlReportType(type)) filters = renderPnlFiltersHTML(ctx, products, categories, defaultMonth);
+  else filters = renderFiltersHTML({ ...ctx, defaultMonth }, categories, products, today, defaultMonth);
   return `
-    ${renderCollapsibleReportSection('production', '1 · דוח ייצור', productionBody, {
-    defaultOpen: activeSection === 'production',
-    forceOpen: activeSection === 'production',
-    className: 'report-filters-card',
-  })}
-    ${renderCollapsibleReportSection('flows', '2 · דוח תזרימים', flowsBody, {
-    defaultOpen: activeSection === 'flows',
-    forceOpen: activeSection === 'flows',
-    className: 'report-flows-filters-card',
-  })}
-    ${renderCollapsibleReportSection('products', '3 · דוח מוצרים', productsBody, {
-    defaultOpen: activeSection === 'products',
-    forceOpen: activeSection === 'products',
-    className: 'report-products-filters-card',
-  })}
-    ${renderCollapsibleReportSection('portions', '4 · דוח מנות', portionsBody, {
-    defaultOpen: activeSection === 'portions',
-    forceOpen: activeSection === 'portions',
-    className: 'report-portions-filters-card',
-  })}
-    ${renderCollapsibleReportSection('manager', '5 · דוח מנהל מפורט', managerBody, {
-    defaultOpen: activeSection === 'manager',
-    forceOpen: activeSection === 'manager',
-    className: 'report-manager-filters-card',
-  })}
-    ${renderCollapsibleReportSection('pnl', '6 · דוח רווח והפסד', pnlBody, {
-    defaultOpen: activeSection === 'pnl',
-    forceOpen: activeSection === 'pnl',
-    className: 'report-pnl-filters-card',
-  })}`;
+    <select id="report-type" class="report-type-select" aria-label="איזה דוח">
+      ${REPORT_CHOICES.map(([label, items]) => `<optgroup label="${label}">${items.map(([id, name]) => `<option value="${id}"${id === type ? ' selected' : ''}>${name}</option>`).join('')}</optgroup>`).join('')}
+    </select>
+    <div class="report-dynamic-filters">${filters}</div>
+    ${activeSectionBlock}`;
 }
 
 function bindFilterEvents(container) {
-  const bindTypeTabs = (selector) => {
-    container.querySelectorAll(selector).forEach((tab) => {
-      tab.addEventListener('click', () => {
-        container.dataset.reportType = tab.dataset.type;
-        const section = reportSectionForType(tab.dataset.type);
-        setReportSectionOpen(section, true);
-        renderReports(container);
-      });
-    });
-  };
-  bindTypeTabs('.report-production-tabs .tab');
-  bindTypeTabs('.report-flows-tabs .tab');
-  bindTypeTabs('.report-products-tabs .tab');
-  bindTypeTabs('.report-portions-tabs .tab');
-  bindTypeTabs('.report-manager-tabs .tab');
-  bindTypeTabs('.report-pnl-tabs .tab');
+  container.querySelector('#report-type')?.addEventListener('change', (e) => {
+    container.dataset.reportType = e.target.value;
+    renderReports(container);
+  });
 
   container.querySelectorAll('.report-products-period-tabs .tab').forEach((tab) => {
     tab.addEventListener('click', () => {
@@ -3765,85 +3624,57 @@ export async function renderReports(container) {
       </div>`;
 
     bindFilterEvents(container);
-    bindReportCollapse(container);
     bindReportPageToolbar(container, { fullTitle, ctx, safeLabel, previewHtml });
     bindProfitCostFix(container);
     bindFlowValueDetailClicks(container);
     return;
   }
 
-  const toolsBody = `
-      <div class="card sheets-primary-card" style="margin:0 0 12px;box-shadow:none">
-        <div class="card-title">📊 Google Sheets</div>
-        <div id="sheets-status">${sheetsHTML}</div>
-      </div>
-      <div class="card report-actions-card" style="margin:0 0 12px;box-shadow:none">
-        <div class="card-title">ייצוא נוסף</div>
-        ${viewHints.map((h) => `<p class="report-hint">${escapeHtml(h)}</p>`).join('')}
-        <button type="button" class="btn btn-primary" id="open-report-page" style="width:100%;margin-bottom:8px" ${canExport ? '' : 'disabled'}>
-          📄 דוח מעוצב — מסך מלא
-        </button>
-        <button type="button" class="btn btn-primary" id="export-sheets-report" style="width:100%;margin-bottom:8px" ${canExport && sheetsReady ? '' : 'disabled'}>
-          📊 שלח דוח ל-Google Sheets
-        </button>
-        ${!sheetsReady ? `<button type="button" class="btn btn-secondary" id="export-sheets-setup" style="width:100%;margin-bottom:8px">🔗 חבר Google Sheets לייצוא</button>` : ''}
-        <button type="button" class="btn btn-secondary" id="preview-report" style="width:100%;margin-bottom:8px" ${canExport ? '' : 'disabled'}>
-          👁 צפייה מקדימה (חלון)
-        </button>
-        <button type="button" class="btn btn-secondary" id="tools-download-report" style="width:100%;margin-bottom:8px" ${canExport ? '' : 'disabled'}>
-          💾 הורד כקובץ
-        </button>
-        <details class="excel-export-details">
-          <summary class="excel-export-summary">ייצוא Excel (גיבוי)</summary>
-          <button type="button" class="btn btn-secondary btn-sm" id="export-excel" style="width:100%;margin:8px 0" ${canExport ? '' : 'disabled'}>
-            📊 הורד Excel — ייצור
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="export-process" style="width:100%;margin-bottom:8px" ${canExport ? '' : 'disabled'}>
-            📝 הורד Excel — תיעוד
-          </button>
-          <button type="button" class="btn btn-secondary btn-sm" id="export-combined" style="width:100%" ${canExport ? '' : 'disabled'}>
-            📋 הורד Excel — משולב
-          </button>
-        </details>
-      </div>
-      <div class="card report-import-card" style="margin:0 0 12px;box-shadow:none">
-        <div class="card-title">ייבוא נתונים</div>
-        <p class="report-hint">מומלץ: ייבוא מ-Google Sheets · או מקובץ Excel</p>
-        <input type="file" id="reports-import-file" accept=".csv,.xlsx,.xls,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
-        <button type="button" class="btn btn-secondary" id="reports-import-btn" style="width:100%;margin-bottom:8px">
-          📥 ייבא קובץ Excel
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm" id="reports-template-btn" style="width:100%">
-          הורד קובץ דוגמה
-        </button>
-      </div>
-      <div class="card report-audit-card" style="margin:0;box-shadow:none">
-        <div class="card-title">🔍 בדיקת תקינות חישובים</div>
-        <p class="report-hint">בודק שאין רישומים יתומים, כפילויות, או פערים אחרי איחוד מוצרים</p>
-        <button type="button" class="btn btn-secondary" id="run-audit" style="width:100%;margin-bottom:8px">
-          הרץ בדיקת תקינות
-        </button>
-        <div id="audit-results"></div>
-      </div>`;
+  const exportsHTML = `
+      <details class="excel-export-details">
+        <summary class="excel-export-summary">עוד דרכים להוציא את הדוח</summary>
+        <div class="report-export-grid">
+          <button type="button" class="btn btn-secondary btn-sm" id="preview-report" ${canExport ? '' : 'disabled'}>👁 חלון</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="export-excel" ${canExport ? '' : 'disabled'}>Excel ייצור</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="export-process" ${canExport ? '' : 'disabled'}>Excel תיעוד</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="export-combined" ${canExport ? '' : 'disabled'}>Excel משולב</button>
+          ${sheetsReady
+    ? `<button type="button" class="btn btn-secondary btn-sm" id="export-sheets-report" ${canExport ? '' : 'disabled'}>Google Sheets</button>`
+    : '<button type="button" class="btn btn-secondary btn-sm" id="export-sheets-setup">חבר Google Sheets</button>'}
+        </div>
+      </details>`;
+  const tool = container.dataset.reportTool || '';
 
-  const legacyOpen = (() => {
-    try { return sessionStorage.getItem(LEGACY_OPEN_KEY) === '1'; } catch { return false; }
-  })();
   container.innerHTML = `
     <div id="reports-overview-slot"><p class="form-hint">טוען דוחות…</p></div>
-    <details class="reports-legacy" id="reports-legacy"${legacyOpen ? ' open' : ''}>
-      <summary class="reports-legacy-summary">📂 דוחות מפורטים (העמדה הישנה)</summary>
-      ${filtersCard}
+    <input type="file" id="reports-import-file" accept=".csv,.xlsx,.xls,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" hidden>
+    <div class="card report-tool" id="report-tool-import"${tool === 'import' ? '' : ' hidden'}>
+      <div class="card-title">ייבוא ייצור מקובץ Excel</div>
+      <div class="report-export-grid">
+        <button type="button" class="btn btn-primary btn-sm" id="reports-import-btn">בחר קובץ</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="reports-template-btn">קובץ דוגמה</button>
+      </div>
+    </div>
+    <div class="card report-tool" id="report-tool-sheets"${tool === 'sheets' ? '' : ' hidden'}>
+      <div class="card-title">Google Sheets</div>
+      <div id="sheets-status">${sheetsHTML}</div>
+    </div>
+    <div class="card report-tool" id="report-tool-audit"${tool === 'audit' ? '' : ' hidden'}>
+      <div class="card-title">בדיקת תקינות חישובים</div>
+      <button type="button" class="btn btn-secondary btn-sm" id="run-audit">הרץ בדיקת תקינות</button>
+      <div id="audit-results"></div>
+    </div>
+    <div class="run-secs report-detail-secs">
+      ${setupPartHTML('report-detail', 'דוח מפורט', REPORT_CHOICES.flatMap(([, items]) => items).find(([id]) => id === ctx.reportType)?.[1] || '', filtersCard + exportsHTML)}
+    </div>`;
+  bindSetupParts(container.querySelector('.report-detail-secs'));
 
-      ${renderCollapsibleReportSection('tools', 'הפקת דוחות, יבוא ובדיקה', toolsBody, {
-    defaultOpen: false,
-    className: 'report-tools-section',
-  })}
-    </details>`;
-
-  container.querySelector('#reports-legacy')?.addEventListener('toggle', (e) => {
-    try { sessionStorage.setItem(LEGACY_OPEN_KEY, e.target.open ? '1' : '0'); } catch { /* */ }
-  });
+  const openTool = (name) => {
+    container.dataset.reportTool = name;
+    container.querySelectorAll('.report-tool').forEach((el) => { el.hidden = el.id !== `report-tool-${name}`; });
+    container.querySelector(`#report-tool-${name}`)?.scrollIntoView({ block: 'center' });
+    if (name === 'audit') container.querySelector('#run-audit')?.click();
+  };
   const fillOverview = async () => {
     const slot = container.querySelector('#reports-overview-slot');
     if (!slot) return;
@@ -3851,7 +3682,7 @@ export async function renderReports(container) {
       const html = await renderReportsOverviewHTML(container);
       if (!slot.isConnected) return;
       slot.innerHTML = html;
-      bindReportsOverview(container, fillOverview);
+      bindReportsOverview(container, fillOverview, { tools: REPORT_TOOLS, onTool: openTool });
     } catch (err) {
       console.warn('reports overview', err);
       slot.innerHTML = `<p class="report-empty">הדוח לא נטען: ${escapeHtml(err.message || '')}</p>`;
@@ -3860,7 +3691,6 @@ export async function renderReports(container) {
   fillOverview();
 
   bindFilterEvents(container);
-  bindReportCollapse(container);
   bindFlowValueDetailClicks(container);
   bindProfitCostFix(container);
 
@@ -3878,7 +3708,6 @@ export async function renderReports(container) {
   container.querySelectorAll('.report-section-download-btn').forEach((btn) => {
     btn.addEventListener('click', downloadReportFile);
   });
-  document.getElementById('tools-download-report')?.addEventListener('click', downloadReportFile);
 
   bindSheetsStatusEvents(container, {
 
@@ -3923,7 +3752,6 @@ export async function renderReports(container) {
     catMap,
   };
 
-  document.getElementById('open-report-page')?.addEventListener('click', openFullReportPage);
 
   document.getElementById('preview-report')?.addEventListener('click', () => {
     openModal({
@@ -4008,8 +3836,8 @@ export async function renderReports(container) {
   });
 
   document.getElementById('reports-template-btn')?.addEventListener('click', async () => {
-    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=710');
-    const { downloadBlob } = await import('../download.js?v=710');
+    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=711');
+    const { downloadBlob } = await import('../download.js?v=711');
     const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
     await downloadBlob(blob, 'dugma-yitzur.csv');
     showToast('קובץ דוגמה — שמור או שתף');
@@ -4019,7 +3847,7 @@ export async function renderReports(container) {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
-    const { handleProductionImportFile } = await import('../import-flow.js?v=710');
+    const { handleProductionImportFile } = await import('../import-flow.js?v=711');
     await handleProductionImportFile(file, {
       onComplete: async () => renderReports(container),
     });
@@ -4031,7 +3859,7 @@ export async function renderReports(container) {
     btn.disabled = true;
     btn.textContent = 'בודק...';
     try {
-      const { runProductionAudit, formatAuditIssue } = await import('../integrity.js?v=710');
+      const { runProductionAudit, formatAuditIssue } = await import('../integrity.js?v=711');
       const audit = await runProductionAudit();
       if (audit.ok) {
         resultsEl.innerHTML = `
@@ -4063,5 +3891,5 @@ export async function renderReports(container) {
 }
 
 export function reportsMeta() {
-  return { title: 'דוחות', subtitle: 'תמונת מצב · רווחיות · מגמה · מחירים · תזרימים · שבוע' };
+  return { title: 'דוחות', subtitle: 'ייצור, רווחיות, מחירים וזמנים' };
 }
