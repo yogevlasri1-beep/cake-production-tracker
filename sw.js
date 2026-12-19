@@ -1,5 +1,5 @@
 /* Service Worker — offline: מטמון קודם ל-shell, רשת ברקע לעדכונים */
-const VERSION = '698';
+const VERSION = '699';
 const CACHE = `yitzur-v${VERSION}`;
 
 function v(path) {
@@ -46,6 +46,7 @@ const PRECACHE = [
   v('./js/modal.js'),
   v('./js/ios-install.js'),
   v('./js/sw-register.js'),
+  v('./js/update-quiet.js'),
   v('./js/workspaces.js'),
   v('./js/kitchen-db.js'),
   v('./js/screens/home.js'),
@@ -64,11 +65,105 @@ const PRECACHE = [
   './icons/apple-touch-icon.png',
 ];
 
+/** שאר המסכים — יורדים ברקע אחרי שהאפליקציה עלתה */
+const SCREENS = [
+  v('./js/accounts-api.js'),
+  v('./js/app-qr.js'),
+  v('./js/audit.js'),
+  v('./js/backup-folder-bridge.js'),
+  v('./js/backup-folder-web.js'),
+  v('./js/backup.js'),
+  v('./js/baking-a4.js'),
+  v('./js/baking-print.js'),
+  v('./js/barcode-scan.js'),
+  v('./js/batch-label.js'),
+  v('./js/daily-plan-export.js'),
+  v('./js/data-tables-export.js'),
+  v('./js/docx-loader.js'),
+  v('./js/download.js'),
+  v('./js/export.js'),
+  v('./js/finance-db.js'),
+  v('./js/finance-import.js'),
+  v('./js/finance-profit.js'),
+  v('./js/google-sheets.js'),
+  v('./js/haccp-db.js'),
+  v('./js/haccp-print.js'),
+  v('./js/import-flow.js'),
+  v('./js/import.js'),
+  v('./js/integrity.js'),
+  v('./js/inventory-db.js'),
+  v('./js/invoice-ai.js'),
+  v('./js/invoice-match.js'),
+  v('./js/invoice-scan-audit.js'),
+  v('./js/invoice-scan-db.js'),
+  v('./js/label-scan.js'),
+  v('./js/lot-picker.js'),
+  v('./js/lot-trace.js'),
+  v('./js/material-groups.js'),
+  v('./js/mock-recall.js'),
+  v('./js/payroll-import.js'),
+  v('./js/pending-accounts.js'),
+  v('./js/plant-db.js'),
+  v('./js/portion-ingredients.js'),
+  v('./js/product-catalog-export.js'),
+  v('./js/product-catalog.js'),
+  v('./js/product-drag.js'),
+  v('./js/product-packaging.js'),
+  v('./js/pull-to-refresh.js'),
+  v('./js/purchasing-db.js'),
+  v('./js/ratio-print.js'),
+  v('./js/recipe-book-a4.js'),
+  v('./js/recipe-import.js'),
+  v('./js/recipes-machines.js'),
+  v('./js/recipes-portions.js'),
+  v('./js/repair-supplier-links.js'),
+  v('./js/report-overview.js'),
+  v('./js/report-page-export.js'),
+  v('./js/screens/accounts.js'),
+  v('./js/screens/backup.js'),
+  v('./js/screens/finance.js'),
+  v('./js/screens/flow-checklists.js'),
+  v('./js/screens/haccp.js'),
+  v('./js/screens/inventory.js'),
+  v('./js/screens/invoice-scan.js'),
+  v('./js/screens/label-burst.js'),
+  v('./js/screens/lots.js'),
+  v('./js/screens/manager.js'),
+  v('./js/screens/material-allergens-ui.js'),
+  v('./js/screens/mock-recall-ui.js'),
+  v('./js/screens/payroll-ui.js'),
+  v('./js/screens/plant.js'),
+  v('./js/screens/process-flow-workspace.js'),
+  v('./js/screens/process.js'),
+  v('./js/screens/product-catalog.js'),
+  v('./js/screens/products.js'),
+  v('./js/screens/purchasing.js'),
+  v('./js/screens/recipe-kitchen.js'),
+  v('./js/screens/recipes.js'),
+  v('./js/screens/record.js'),
+  v('./js/screens/reports-overview.js'),
+  v('./js/screens/reports.js'),
+  v('./js/screens/stale-days-ui.js'),
+  v('./js/screens/suppliers.js'),
+  v('./js/screens/targets.js'),
+  v('./js/screens/trace-report.js'),
+  v('./js/screens/trial-balance-ui.js'),
+  v('./js/screens/trolleys-ui.js'),
+  v('./js/screens/work-procedures-ui.js'),
+  v('./js/sheets-flow.js'),
+  v('./js/supplier-import.js'),
+  v('./js/sync/cloud-first.js'),
+  v('./js/sync/leftovers.js'),
+  v('./js/sync/viewer-mode.js'),
+  v('./js/trial-balance-import.js'),
+  v('./js/work-procedures.js'),
+  v('./js/xlsx-loader.js'),
+];
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
       .then((cache) => cache.addAll(PRECACHE))
-      .then(() => self.skipWaiting())
       .catch((err) => console.warn('SW precache partial fail', err))
   );
 });
@@ -83,7 +178,29 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data?.type === 'SAVE_SCREENS') event.waitUntil(saveScreens());
 });
+
+async function saveScreens() {
+  const cache = await caches.open(CACHE);
+  for (const path of SCREENS) {
+    if (await cache.match(path)) continue;
+    try {
+      const request = new Request(path);
+      await putInCache(request, await fetch(request));
+    } catch {
+      return; // אין רשת — בפעם הבאה
+    }
+  }
+}
+
+/** אחרי פרסום השרת מחזיר קובץ חדש גם לכתובת הישנה. לא שומרים אותו בשם הגרסה הישנה. */
+async function isOtherVersion(url, response) {
+  const asked = url.searchParams.get('v');
+  if (!asked || !url.pathname.endsWith('.js') || url.pathname.includes('/vendor/')) return false;
+  const inside = (await response.clone().text()).match(/\.js\?v=(\d+)/);
+  return !!inside && inside[1] !== asked;
+}
 
 function cacheKey(url) {
   const u = new URL(url);
@@ -108,6 +225,7 @@ async function putInCache(request, response) {
   const path = url.pathname;
   if (request.mode === 'navigate') return;
   if (path.endsWith('index.html') || path.endsWith('version.js') || path.endsWith('sw.js')) return;
+  if (await isOtherVersion(url, response)) return;
   const cache = await caches.open(CACHE);
   await cache.put(cacheKey(request.url), response.clone());
 }
