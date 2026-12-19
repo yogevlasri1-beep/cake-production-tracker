@@ -6,9 +6,9 @@
  * קבוצה שייכת לתפקיד (raw / packaging / cleaning). שיוך לקבוצה של תפקיד אחר
  * מעביר את החומר גם לקטגוריית התפקיד (למשל נייר אפייה → אריזות).
  */
-import { db, getSetting, setSetting, ValidationError } from './db.js?v=702';
-import { clusterMaterialRows, ensureRoleSupplierCategories } from './kitchen-db.js?v=702';
-import { localDateTimeISO } from './utils.js?v=702';
+import { db, getSetting, setSetting, ValidationError } from './db.js?v=703';
+import { clusterMaterialRows, ensureRoleSupplierCategories } from './kitchen-db.js?v=703';
+import { localDateTimeISO } from './utils.js?v=703';
 
 /** חותמת זמן חדשה — בלעדיה הסנכרון שולח לענן את הזמן הישן של השורה, ומכשירים אחרים לא רואים את השינוי. */
 const stamp = () => ({ updatedAt: localDateTimeISO() });
@@ -214,6 +214,40 @@ export async function assignMaterialGroup(materialId, groupId) {
     await db.rawMaterials.update(row.id, { groupId: group ? group.id : null, ...categoryPatch(row, group, roleCats), ...stamp() });
   }
   return rows.length;
+}
+
+/**
+ * מעביר כמה חומרים יחד: לקבוצה (groupId) או לקטגוריית תפקיד (role).
+ * groupRole נשמר על החומר, אחרת התיקון האוטומטי אחרי סנכרון מחזיר אותו לקטגוריה הקודמת.
+ * @returns {Promise<number>} כמה שורות עודכנו
+ */
+export async function moveMaterials(materialIds, { groupId = null, role = null } = {}) {
+  const ids = new Set((materialIds || []).map((id) => String(id)));
+  if (!ids.size) return 0;
+  const group = groupId ? (await ensureMaterialGroups()).find((g) => g.id === String(groupId)) : null;
+  if (groupId && !group) throw new ValidationError('הקבוצה לא נמצאה');
+  const toRole = group?.role || role;
+  if (!GROUP_ROLES.includes(toRole)) throw new ValidationError('בחר לאן להעביר');
+  const roleCats = await roleCategoryIds();
+  const all = await db.rawMaterials.toArray();
+  const rows = new Map();
+  for (const { members } of clusterMaterialRows(all)) {
+    if (members.some((m) => ids.has(String(m.id)))) for (const m of members) rows.set(m.id, m);
+  }
+  for (const m of all) if (ids.has(String(m.id))) rows.set(m.id, m);
+  await db.transaction('rw', db.rawMaterials, async () => {
+    for (const row of rows.values()) {
+      const patch = { ...categoryPatch(row, { role: toRole }, roleCats), ...stamp() };
+      if (group) patch.groupId = group.id;
+      else {
+        if (roleCats[toRole]) patch.supplierCategoryId = roleCats[toRole];
+        // קבוצה של תפקיד אחר («שומנים») לא מתאימה לקטגוריה החדשה
+        if (row.groupId && row.groupRole !== toRole) patch.groupId = null;
+      }
+      await db.rawMaterials.update(row.id, patch);
+    }
+  });
+  return rows.size;
 }
 
 /**

@@ -1,17 +1,17 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=702';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=702';
+import { resolvePortionRefs } from './portion-resolve.js?v=703';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=703';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=702';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=702';
-import { logAuditEvent } from './audit.js?v=702';
-import { markMetaDeleted } from './sync/id-map.js?v=702';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=702';
+} from './validators.js?v=703';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=703';
+import { logAuditEvent } from './audit.js?v=703';
+import { markMetaDeleted } from './sync/id-map.js?v=703';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=703';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=702';
+} from './sync/recipe-catalog-repair.js?v=703';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4983,7 +4983,10 @@ export async function updateSupplier(id, patch) {
     const mats = (await db.rawMaterials.toArray())
       .filter((m) => sameNumericId(m.supplierId, sid));
     for (const m of mats) {
-      const patch = { supplierCategoryId: data.categoryId };
+      // groupRole = הבחירה של המשתמש. בלעדיו התיקון אחרי סנכרון החזיר את החומרים והספק לקטגוריה הקודמת
+      const groupRole = isClean ? 'cleaning' : (isPack ? 'packaging' : 'raw');
+      const patch = { supplierCategoryId: data.categoryId, groupRole, updatedAt: localDateTimeISO() };
+      if (m.groupId && m.groupRole !== groupRole) patch.groupId = null;
       if (!isPack) {
         patch.packagingKind = null;
         patch.packUnitsCount = null;

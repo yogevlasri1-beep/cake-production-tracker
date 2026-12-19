@@ -2522,9 +2522,6 @@ body {
   font-weight: normal;
 }
 
-.supplier-cat-chip-row {
-  align-items: center;
-}
 
 .supplier-cat-chip-wrap {
   display: inline-flex;
@@ -11166,73 +11163,6 @@ body.supplier-drag-active {
   content: '▸';
 }
 
-.supplier-edit-cat {
-  margin-bottom: 10px;
-  padding-bottom: 4px;
-  border-bottom: 1px solid var(--border);
-}
-
-.supplier-edit-cat:last-child {
-  border-bottom: none;
-  margin-bottom: 0;
-}
-
-.supplier-edit-cat-summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  list-style: none;
-  padding: 8px 0;
-  touch-action: manipulation;
-}
-
-.supplier-edit-cat-summary::-webkit-details-marker {
-  display: none;
-}
-
-.supplier-edit-cat-summary::after {
-  content: '▾';
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  margin-inline-start: auto;
-  flex-shrink: 0;
-}
-
-.supplier-edit-cat:not([open]) .supplier-edit-cat-summary::after {
-  content: '▸';
-}
-
-.supplier-edit-cat-summary-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-}
-
-.supplier-edit-cat-body {
-  padding: 4px 0 8px;
-}
-
-.supplier-edit-cat-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.sup-quick-cat {
-  max-width: 110px;
-  font-size: 0.8rem;
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text);
-}
-
 .supplier-list-item {
   flex-wrap: wrap;
   gap: 6px;
@@ -12283,14 +12213,6 @@ html[lang="he"] .mat-active-toggle.is-on .mat-active-switch::after {
 }
 
 .catalog-mat-pack,
-.list-item-pack-meta {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  margin-top: 2px;
-}
 
 .list-item-meta {
   overflow-wrap: anywhere;
@@ -16541,3 +16463,26 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .count-input-wrap input { min-height: 40px; padding: 4px 8px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; font: inherit; }
 .count-lot > span { min-width: 0; }
 .count-lot bdi { overflow-wrap: anywhere; font-weight: 600; }
+
+/* ═════ ספקים: עריכה — טבלה צפופה (גרסה 703) ═════ */
+.edit-tabs { grid-template-columns: 1fr 1fr .7fr; }
+.edit-tools-menu { margin: 0 0 8px; }
+.edit-table th:nth-child(n) { width: auto; }
+.edit-table th.edit-col-price.edit-col-price { width: 20%; }
+.edit-table th.edit-col-more.edit-col-more, .edit-table td.edit-col-more { width: 46px; }
+.edit-table th.edit-col-check.edit-col-check { width: 34px; }
+.edit-table .edit-row { cursor: pointer; }
+.edit-table td { padding: 4px; }
+.edit-table .edit-check { width: 20px; height: 20px; margin: 0; vertical-align: middle; pointer-events: none; }
+.edit-open { display: block; width: 100%; min-height: 40px; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.3; text-align: right; cursor: pointer; }
+.edit-more { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: #f1f5f9; color: inherit; font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.edit-move-bar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; margin-top: 8px; padding: 8px; border: 1px solid var(--border, #cbd5e1); border-radius: 12px; background: #fff; }
+.edit-move-bar .btn { width: auto; min-height: 44px; white-space: nowrap; }
+.edit-move-bar .btn-primary { flex: 1; }
+.edit-move-title { margin: 10px 0 2px; font-weight: 700; }
+.edit-actions { margin-top: 0; }
+.edit-actions button.stock-out { color: #b91c1c; }
+#modal-body .stock-chip { min-height: 40px; }
+.edit-order-bar { justify-content: space-between; margin: 6px 0; }
+#edit-view > .stock-chips { gap: 5px; }
+#edit-view > .stock-chips .stock-chip { padding: 4px 6px; font-size: .8rem; }

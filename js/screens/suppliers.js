@@ -9,7 +9,7 @@ import {
   listSupplierWhatsAppContacts, buildWhatsAppSendUrl,
   setSupplierOrder, setRawMaterialOrder,
   getSuppliersBrowseLayout, getPriceHistory, setRawMaterialPrice, getMaterialsWithSameName,
-  materialLastUpdatedAt, stampMaterialsLastUpdated,
+  materialLastUpdatedAt,
   importSupplierExcelEntries,
   getSupplierImportUndo, undoSupplierImport,
   getMasterMaterialsList, getCombinedPriceHistory, assignMaterialToSupplier,
@@ -47,30 +47,30 @@ import {
   findRawMaterialsByAlias,
   normalizeMaterialKey,
   deletePriceHistoryEntry,
-} from '../kitchen-db.js?v=702';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=702';
-import { sanitizeProductId } from '../validators.js?v=702';
+} from '../kitchen-db.js?v=703';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=703';
+import { sanitizeProductId } from '../validators.js?v=703';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=702';
+} from '../supplier-import.js?v=703';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=702';
-import { openModal, closeModal } from '../modal.js?v=702';
-import { findDuplicateSupplierPairs, suggestSupplierMatches } from '../invoice-match.js?v=702';
-import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=702';
-import { requestAutoBackupNow } from '../backup-service.js?v=702';
+} from '../utils.js?v=703';
+import { openModal, closeModal } from '../modal.js?v=703';
+import { findDuplicateSupplierPairs, suggestSupplierMatches } from '../invoice-match.js?v=703';
+import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=703';
+import { requestAutoBackupNow } from '../backup-service.js?v=703';
 import {
-  getMaterialGroups, ensureMaterialGroups, saveMaterialGroups, isImportCategory, moveImportedMaterials, assignMaterialGroup, autoAssignMaterialGroups,
+  getMaterialGroups, ensureMaterialGroups, saveMaterialGroups, isImportCategory, moveImportedMaterials, moveMaterials, assignMaterialGroup, autoAssignMaterialGroups,
   splitByMaterialGroups, materialGroupOf, orderMaterialGroups, GROUP_ROLES, GROUP_ROLE_LABELS,
-} from '../material-groups.js?v=702';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=702';
-import { openBarcodeScanner } from '../barcode-scan.js?v=702';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=702';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=702';
+} from '../material-groups.js?v=703';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=703';
+import { openBarcodeScanner } from '../barcode-scan.js?v=703';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=703';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=703';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -78,7 +78,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=702';
+} from '../order-reminder.js?v=703';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 /** רשימת קבוצות המחסן (נטענת בכל רינדור של המסך). null = עוד לא התחילו לחלק לקבוצות. */
@@ -170,7 +170,7 @@ export function initSuppliersSubNav() {
   });
   document.querySelectorAll('.suppliers-nav-btn[data-supplier-sheet]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openSupplierSheet } = await import('./supplier-sheet.js?v=702');
+      const { openSupplierSheet } = await import('./supplier-sheet.js?v=703');
       openSupplierSheet();
     });
   });
@@ -252,7 +252,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=702');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=703');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -3544,34 +3544,14 @@ async function openMaterialDetailModal(container, materialId) {
 
 /* ── עריכה ── */
 
-async function renderEditTab(body, container, categories, selectedMatCat, selectedSupCat) {
+async function renderEditTab(body, container, categories, selectedMatCat) {
   const importUndo = await getSupplierImportUndo();
   body.innerHTML = `
     ${importUndo ? renderImportUndoBanner(importUndo) : ''}
-    <div class="card">
-      <div class="filter-row" style="margin-bottom:8px">
-        <div class="card-title" style="margin:0;flex:1">עריכת ספקים וחומרי גלם</div>
-        <button type="button" class="btn btn-secondary btn-sm" id="material-allergens-btn">⚠️ אלרגנים</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="supplier-import-btn">📊 Excel</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="add-sup-cat-edit">+ קטגוריה</button>
-      </div>
-      <p class="form-hint" style="margin:0">ייבוא Excel: גיליון לכל ספק — עם כותרות (מוצר | כמות | מחיר) או בלי (שם + מחיר לק"ג)</p>
-    </div>
-    <div class="supplier-edit-sections" id="supplier-edit-sections">טוען...</div>
+    <div id="supplier-edit-sections">טוען...</div>
     <input type="file" id="supplier-excel-file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden>`;
 
   bindImportUndoButton(body, container);
-
-  document.getElementById('material-allergens-btn')?.addEventListener('click', async () => {
-    try {
-      (await import('./material-allergens-ui.js?v=702')).openMaterialAllergenReview();
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-  document.getElementById('supplier-import-btn')?.addEventListener('click', () => {
-    document.getElementById('supplier-excel-file')?.click();
-  });
 
   document.getElementById('supplier-excel-file')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
@@ -3579,55 +3559,73 @@ async function renderEditTab(body, container, categories, selectedMatCat, select
     if (!file) return;
     try {
       const parsed = await parseSupplierFile(file);
-      openImportPreview(container, parsed, categories, selectedMatCat, file.name);
+      openImportPreview(container, parsed, categories, container.dataset.matCat || selectedMatCat, file.name);
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
   });
 
-  document.getElementById('add-sup-cat-edit')?.addEventListener('click', () => {
-    openSupplierCategoryForm(container, null);
-  });
-
   await renderEditSections(document.getElementById('supplier-edit-sections'), container, categories, selectedMatCat);
+  // אחרי שמירה חוזרים לאותו מקום ברשימה ולא לראש המסך
+  const y = Number(container.dataset.editScroll) || 0;
+  delete container.dataset.editScroll;
+  if (y) container.scrollTop = y;
+}
+
+/** מחיר קצר לטבלה: לק״ג, ובאריזות וניקיון — ליחידה. */
+export function editMaterialPriceLabel(m, { perUnit = false } = {}) {
+  if (m?.isFree) return 'חינם';
+  const unit = Number(m?.unitPrice) || 0;
+  if (perUnit || m?.packagingKind) return unit > 0 ? formatMoney(unit) : '';
+  const ppk = getMaterialPurchasePricePerKg(m);
+  if (ppk == null) return unit > 0 ? formatMoney(unit) : '';
+  const literKg = sanitizeKgPerLiter(m?.kgPerLiter);
+  const perKg = literKg != null ? pricePerKgFromPerLiter(ppk, literKg) : null;
+  return formatMoney(perKg ?? ppk);
+}
+
+/** חיפוש עובר על כל הקטגוריות; בלי חיפוש — רק הקטגוריה שנבחרה. */
+export function filterEditMaterials(materials, { search = '', categoryId = '', supplierName = () => '' } = {}) {
+  const q = String(search || '').trim();
+  if (q) return materials.filter((m) => materialMatchesSearch(m, q, { supplierName: supplierName(m) }));
+  return materials.filter((m) => String(m.supplierCategoryId ?? '') === String(categoryId ?? ''));
 }
 
 async function renderEditSections(host, container, allCategories, selectedMatCat) {
-  const [everyMaterial, allSuppliers] = await Promise.all([getRawMaterials(), getSuppliers()]);
+  if (!host) return;
+  const [materials, suppliers] = await Promise.all([getRawMaterials(), getSuppliers()]);
   const matCount = new Map();
-  for (const m of everyMaterial) {
-    const k = idKey(m.supplierCategoryId);
-    if (k) matCount.set(k, (matCount.get(k) || 0) + 1);
+  const supMatCount = new Map();
+  for (const m of materials) {
+    const c = idKey(m.supplierCategoryId);
+    const s = idKey(m.supplierId);
+    if (c) matCount.set(c, (matCount.get(c) || 0) + 1);
+    if (s) supMatCount.set(s, (supMatCount.get(s) || 0) + 1);
   }
   // «ייבוא ממתכונים» הוא מקום זמני: מציגים אותו רק כשיש בו משהו
-  const supplierCats = new Set(allSuppliers.map((s) => idKey(s.categoryId)));
+  const supplierCats = new Set(suppliers.map((s) => idKey(s.categoryId)));
   const categories = allCategories.filter((c) => !isImportCategory(c) || matCount.get(idKey(c.id)) || supplierCats.has(idKey(c.id)));
   const importCount = categories.filter(isImportCategory).reduce((n, c) => n + (matCount.get(idKey(c.id)) || 0), 0);
   if (selectedMatCat && !categories.some((c) => String(c.id) === String(selectedMatCat))) {
     selectedMatCat = categories[0]?.id;
     container.dataset.matCat = selectedMatCat ?? '';
   }
-  const materials = await getRawMaterials(selectedMatCat);
-  await stampMaterialsLastUpdated(materials);
-  const catMap = indexById(categories);
-  const supMap = indexById(allSuppliers);
-  const suppliersByCat = new Map(categories.map((c) => [idKey(c.id), []]));
-  const uncategorized = [];
-  for (const s of allSuppliers) {
-    const cid = idKey(s.categoryId);
-    if (cid && suppliersByCat.has(cid)) suppliersByCat.get(cid).push(s);
-    else uncategorized.push(s);
-  }
-  const expandedCatIds = new Set(
-    JSON.parse(container.dataset.editExpandedCats || '[]').map(String),
-  );
-  const isCatExpanded = (id) => expandedCatIds.has(String(id));
-
-  const selectedCategory = categories.find((c) => String(c.id) === String(selectedMatCat));
-  const isPackagingCat = isPackagingSupplierCategory(selectedCategory);
-  const isCleaningCat = isCleaningSupplierCategory(selectedCategory);
-  const matSearch = container.dataset.editMatSearch || '';
-  const filteredMaterials = filterEditMaterials(materials, matSearch, supMap);
+  const ctx = {
+    host,
+    container,
+    allCategories,
+    categories,
+    materials,
+    suppliers,
+    matCount,
+    supMatCount,
+    categoryId: selectedMatCat,
+    catMap: indexById(allCategories),
+    supMap: indexById(suppliers),
+    refresh: () => renderEditSections(host, container, allCategories, container.dataset.matCat),
+  };
+  const view = container.dataset.editView === 'suppliers' ? 'suppliers' : 'materials';
+  const tab = (id, label, n) => `<button type="button" class="stock-tab${view === id ? ' active' : ''}" data-edit-view="${id}" aria-pressed="${view === id}">${label} ${n}</button>`;
 
   host.innerHTML = `
     ${importCount ? `
@@ -3635,50 +3633,17 @@ async function renderEditSections(host, container, allCategories, selectedMatCat
       <span>📥 <strong>${importCount}</strong> חומרים מחכים ב«ייבוא ממתכונים»</span>
       <button type="button" class="btn btn-primary btn-sm" id="move-imported">העבר לחומרי גלם</button>
     </div>` : ''}
-    <div class="card">
-      <div class="card-title" style="margin-bottom:10px">ספקים לפי קטגוריה</div>
-      <p class="form-hint" style="margin:0 0 12px">לחץ על קטגוריה לפתיחה · שנה קטגוריה מהרשימה · לחץ על שם לעריכה</p>
-      ${categories.length === 0 && !uncategorized.length
-    ? '<p class="form-hint">אין קטגוריות — הוסף קטגוריה למעלה</p>'
-    : `${categories.map((cat) => renderEditSupplierCategoryBlock(
-      cat,
-      suppliersByCat.get(idKey(cat.id)) || [],
-      isCatExpanded(cat.id),
-      categories,
-      { materialCount: matCount.get(idKey(cat.id)) || 0 },
-    )).join('')}${uncategorized.length ? renderEditSupplierCategoryBlock(
-      { id: 'none', name: 'ללא קטגוריה' },
-      uncategorized,
-      isCatExpanded('none'),
-      categories,
-      { uncategorized: true },
-    ) : ''}`}
+    <div class="stock-tabs edit-tabs">
+      ${tab('materials', 'חומרים', materials.length)}${tab('suppliers', 'ספקים', suppliers.length)}
+      <button type="button" class="stock-tab" id="edit-tools" aria-expanded="false">כלים ▾</button>
     </div>
-    <div class="card">
-      <div class="card-title" style="margin-bottom:10px">חומרי גלם</div>
-      <div class="workspace-chip-row supplier-cat-chip-row" style="margin-bottom:12px">
-        ${categories.map((c) => `
-          <button type="button" class="workspace-chip${String(c.id) === String(selectedMatCat) ? ' active' : ''}"
-            data-mat-cat="${c.id}">${renderSupplierCategoryChipLabel(c)}</button>`).join('')}
-      </div>
-      <div class="form-group" style="margin-bottom:10px">
-        <input type="search" id="edit-mat-search" class="edit-mat-search-input"
-          placeholder="חיפוש לפי שם / מק״ט / ברקוד / ספק..."
-          value="${escapeHtml(matSearch)}" autocomplete="off">
-      </div>
-      <div class="filter-row" style="margin-bottom:12px">
-        <div class="form-hint" style="margin:0;flex:1" id="edit-mat-list-hint">
-          ${escapeHtml(mapGetById(catMap, selectedMatCat) || 'בחר קטגוריה')}
-          ${isCleaningCat ? ' · קטגוריית חומרי ניקיון 🧹' : (isPackagingCat ? ' · קטגוריית אריזות' : '')}
-          <span id="edit-mat-search-count">${matSearch.trim() ? ` · ${filteredMaterials.length} מתוך ${materials.length}` : ''}</span>
-        </div>
-        <button type="button" class="btn btn-secondary btn-sm" id="edit-mat-cat-settings" title="הגדרות קטגוריה">⚙️</button>
-        <button type="button" class="btn btn-primary btn-sm" id="add-material">+ ${isCleaningCat ? 'חומר ניקיון' : (isPackagingCat ? 'אריזה' : 'חומר')}</button>
-      </div>
-      <div id="edit-mat-results">
-        ${renderEditMaterialsListHTML(filteredMaterials, materials, supMap, selectedMatCat)}
-      </div>
-    </div>`;
+    <div class="stock-menu edit-tools-menu" id="edit-tools-menu" hidden>
+      <button type="button" data-edit-tool="excel">📊 ייבוא מ-Excel</button>
+      <button type="button" data-edit-tool="allergens">⚠️ אלרגנים</button>
+      <button type="button" data-edit-tool="categories">🗂 קטגוריות</button>
+      <button type="button" data-edit-tool="order">↕️ שינוי סדר הרשימה</button>
+    </div>
+    <div class="card stock-card" id="edit-view"></div>`;
 
   host.querySelector('#move-imported')?.addEventListener('click', async (e) => {
     e.currentTarget.disabled = true;
@@ -3686,272 +3651,411 @@ async function renderEditSections(host, container, allCategories, selectedMatCat
       const n = await moveImportedMaterials();
       requestAutoBackupNow().catch(() => {});
       showToast(`${n} חומרים עברו ✓`);
-      renderSuppliers(container);
     } catch (err) {
       showToast(err.message || 'ההעברה נכשלה');
-      renderSuppliers(container);
     }
+    renderSuppliers(container);
   });
-
-  host._editMatState = { materials, filteredMaterials, selectedMatCat, supMap };
-
-  host.querySelectorAll('[data-mat-cat]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      container.dataset.matCat = btn.dataset.matCat;
-      renderEditSections(host, container, categories, btn.dataset.matCat);
-    });
+  host.querySelectorAll('[data-edit-view]').forEach((btn) => btn.addEventListener('click', () => {
+    if (btn.dataset.editView !== view) {
+      container.dataset.editView = btn.dataset.editView;
+      container.dataset.editMatSearch = '';
+      stopEditModes(container);
+    }
+    ctx.refresh();
+  }));
+  const menu = host.querySelector('#edit-tools-menu');
+  host.querySelector('#edit-tools').addEventListener('click', (e) => {
+    menu.hidden = !menu.hidden;
+    e.currentTarget.setAttribute('aria-expanded', String(!menu.hidden));
   });
-
-  document.getElementById('edit-mat-search')?.addEventListener('input', (e) => {
-    container.dataset.editMatSearch = e.target.value;
-    updateEditMaterialsResults(host, container);
-  });
-
-  host.querySelectorAll('.supplier-edit-cat').forEach((el) => {
-    el.addEventListener('toggle', () => {
-      const catId = el.dataset.catId;
-      if (!catId) return;
-      if (el.open) expandedCatIds.add(String(catId));
-      else expandedCatIds.delete(String(catId));
-      container.dataset.editExpandedCats = JSON.stringify([...expandedCatIds]);
-    });
-  });
-
-  host.querySelectorAll('.supplier-edit-cat-actions').forEach((el) => {
-    el.addEventListener('click', (e) => e.stopPropagation());
-    el.addEventListener('mousedown', (e) => e.preventDefault());
-  });
-
-  host.querySelectorAll('.edit-sup-cat').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const name = prompt('שם קטגוריה:', btn.dataset.name || '');
-      if (!name?.trim() || name.trim() === btn.dataset.name) return;
-      updateSupplierCategory(readId(btn.dataset.id), { name: name.trim() })
-        .then(() => { showToast('עודכן ✓'); renderSuppliers(container); })
-        .catch((err) => showToast(err.message || 'שגיאה'));
-    });
-  });
-
-  host.querySelectorAll('.del-sup-cat').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (!confirm(`למחוק קטגוריה "${btn.dataset.name}"?`)) return;
-      deleteSupplierCategory(readId(btn.dataset.id))
-        .then(() => { showToast('נמחק'); renderSuppliers(container); })
-        .catch((err) => showToast(err.message || 'שגיאה'));
-    });
-  });
-
-  document.getElementById('edit-mat-cat-settings')?.addEventListener('click', () => {
-    if (selectedCategory) openSupplierCategoryForm(container, selectedCategory);
-  });
-
-  document.getElementById('add-material')?.addEventListener('click', async () => {
-    openAddMaterialModal(container, selectedMatCat, await getSuppliers(), selectedCategory);
-  });
-
-  bindEditMaterialListHandlers(host, container, materials, selectedMatCat);
-
-  host.querySelectorAll('.sup-quick-cat').forEach((sel) => {
-    sel.addEventListener('click', (e) => e.stopPropagation());
-    sel.addEventListener('change', async () => {
+  menu.addEventListener('click', async (e) => {
+    const tool = e.target.closest('[data-edit-tool]')?.dataset.editTool;
+    if (!tool) return;
+    menu.hidden = true;
+    if (tool === 'excel') document.getElementById('supplier-excel-file')?.click();
+    if (tool === 'categories') openCategoriesModal(ctx);
+    if (tool === 'order') {
+      stopEditModes(container);
+      container.dataset.editOrder = '1';
+      container.dataset.editMatSearch = '';
+      ctx.refresh();
+    }
+    if (tool === 'allergens') {
       try {
-        const supId = readId(sel.dataset.supId);
-        const catId = readId(sel.value);
-        await updateSupplier(supId, { categoryId: catId });
-        expandedCatIds.add(String(catId));
-        container.dataset.editExpandedCats = JSON.stringify([...expandedCatIds]);
-        showToast('שויך לקטגוריה ✓');
-        renderSuppliers(container);
-      } catch (e) {
-        showToast(e.message || 'שגיאה');
+        (await import('./material-allergens-ui.js?v=703')).openMaterialAllergenReview();
+      } catch (err) {
+        showToast(err.message || 'שגיאה');
       }
-    });
-  });
-
-  host.querySelectorAll('.add-supplier-cat').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openAddSupplierModal(container, readId(btn.dataset.catId), categories);
-    });
-  });
-
-  host.querySelectorAll('.edit-sup-open').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const s = findById(allSuppliers, btn.dataset.id);
-      if (s) openEditSupplierModal(container, s, categories);
-    });
-  });
-
-  host.querySelectorAll('.del-sup').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('למחוק ספק?')) return;
-      await deleteSupplier(readId(btn.dataset.id));
-      renderSuppliers(container);
-    });
-  });
-
-  for (const cat of categories) {
-    const list = host.querySelector(`.supplier-list[data-cat-id="${cat.id}"]`);
-    const catSuppliers = suppliersByCat.get(idKey(cat.id)) || [];
-    if (list && catSuppliers.length) {
-      bindSupplierDragList(list.closest('.supplier-edit-cat') || host, cat.id, async (orderedIds) => {
-        await setSupplierOrder(cat.id, orderedIds);
-      });
     }
-  }
+  });
+
+  const viewEl = host.querySelector('#edit-view');
+  if (view === 'suppliers') renderEditSuppliersView(viewEl, ctx);
+  else renderEditMaterialsView(viewEl, ctx);
 }
 
-function filterEditMaterials(materials, search, supMap) {
-  const q = String(search || '').trim();
-  if (!q) return materials;
-  return materials.filter((m) => materialMatchesSearch(m, q, {
-    supplierName: m.supplierId ? (mapGetById(supMap, m.supplierId) || '') : '',
+function stopEditModes(container) {
+  delete container.dataset.editOrder;
+  delete container.dataset.editSelect;
+  container._editSelected = new Set();
+}
+
+function editSearchBarHTML(container, placeholder, addId, addLabel) {
+  return `
+    <div class="stock-bar">
+      <input type="search" id="edit-mat-search" placeholder="${placeholder}" aria-label="${placeholder}"
+        value="${escapeHtml(container.dataset.editMatSearch || '')}" autocomplete="off">
+      <button type="button" class="btn btn-primary" id="${addId}">＋ ${addLabel}</button>
+    </div>`;
+}
+
+function editOrderListHTML(rows, kind) {
+  return `
+    <div class="stock-bar edit-order-bar">
+      <span class="stock-sub">גוררים את ☰ למקום הרצוי. נשמר מיד.</span>
+      <button type="button" class="btn btn-primary" id="edit-order-done">סיום</button>
+    </div>
+    <div class="${kind}-list">
+      ${rows.map((r, i) => `
+      <div class="list-item ${kind}-list-item" data-${kind}-id="${r.id}">
+        <button type="button" class="${kind}-drag-handle" aria-label="גרור את ${escapeHtml(r.name)}">☰</button>
+        <span class="${kind}-order-num">${i + 1}</span>
+        <span class="list-item-name">${escapeHtml(r.name)}</span>
+      </div>`).join('')}
+    </div>`;
+}
+
+function editCategoryChipsHTML(ctx, counts) {
+  return ctx.categories.map((c) => `
+    <button type="button" class="stock-chip${String(c.id) === String(ctx.categoryId) ? ' active' : ''}"
+      data-mat-cat="${c.id}">${escapeHtml(c.name)} <b>${counts.get(idKey(c.id)) || 0}</b></button>`).join('');
+}
+
+function bindEditCategoryChips(el, ctx) {
+  el.querySelectorAll('[data-mat-cat]').forEach((btn) => btn.addEventListener('click', () => {
+    ctx.container.dataset.matCat = btn.dataset.matCat;
+    ctx.container.dataset.editMatSearch = '';
+    ctx.refresh();
+  }));
+  el.querySelector('#edit-order-done')?.addEventListener('click', () => {
+    stopEditModes(ctx.container);
+    ctx.refresh();
+  });
+}
+
+/* ── עריכה: טבלת חומרים ── */
+
+function renderEditMaterialsView(el, ctx) {
+  const { container, materials, categories, categoryId, supMap } = ctx;
+  const category = categories.find((c) => String(c.id) === String(categoryId));
+  if (container.dataset.editOrder) {
+    const rows = filterEditMaterials(materials, { categoryId });
+    el.innerHTML = `<div class="stock-chips">${editCategoryChipsHTML(ctx, ctx.matCount)}</div>${editOrderListHTML(rows, 'material')}`;
+    bindEditCategoryChips(el, ctx);
+    if (rows.length) bindMaterialDragList(el, categoryId, (ids) => setRawMaterialOrder(categoryId, ids));
+    return;
+  }
+  const selecting = !!container.dataset.editSelect;
+  const selected = container._editSelected || (container._editSelected = new Set());
+  const addLabel = isCleaningSupplierCategory(category) ? 'חומר ניקיון' : (isPackagingSupplierCategory(category) ? 'אריזה' : 'חומר');
+  el.innerHTML = `
+    ${editSearchBarHTML(container, 'שם, מק״ט, ברקוד או ספק', 'add-material', addLabel)}
+    <div class="stock-chips">
+      ${editCategoryChipsHTML(ctx, ctx.matCount)}
+      <button type="button" class="stock-chip${selecting ? ' active' : ''}" id="edit-select" aria-pressed="${selecting}">☑ בחירה</button>
+    </div>
+    <div id="edit-mat-results"></div>
+    ${selecting ? `
+    <div class="edit-move-bar">
+      <button type="button" class="btn btn-primary" id="edit-move"></button>
+      <button type="button" class="btn btn-secondary" id="edit-select-cancel">ביטול</button>
+    </div>` : ''}`;
+
+  const results = el.querySelector('#edit-mat-results');
+  const supplierName = (m) => (m.supplierId ? (mapGetById(supMap, m.supplierId) || '') : '');
+  const syncMoveBar = () => {
+    const btn = el.querySelector('#edit-move');
+    if (!btn) return;
+    btn.disabled = !selected.size;
+    btn.textContent = !selected.size ? 'סמן חומרים להעברה' : (selected.size === 1 ? 'העבר חומר אחד' : `העבר ${selected.size} חומרים`);
+  };
+  const draw = () => {
+    const search = (container.dataset.editMatSearch || '').trim();
+    const rows = filterEditMaterials(materials, { search, categoryId, supplierName });
+    const perUnitCat = (m) => {
+      const c = findById(categories, m.supplierCategoryId);
+      return isCleaningSupplierCategory(c) || isPackagingSupplierCategory(c);
+    };
+    const head = !search && (isCleaningSupplierCategory(category) || isPackagingSupplierCategory(category)) ? 'מחיר' : 'לק״ג';
+    if (!rows.length) {
+      results.innerHTML = `<p class="stock-sub stock-empty">${search ? 'לא נמצא חומר בחיפוש' : 'אין חומרים בקטגוריה הזאת'}</p>`;
+      return;
+    }
+    results.innerHTML = `
+      ${search ? `<p class="stock-sub">${rows.length} תוצאות מכל הקטגוריות</p>` : ''}
+      <table class="stock-table edit-table">
+        <thead><tr>${selecting ? '<th class="edit-col-check"></th>' : ''}<th>חומר</th><th class="edit-col-price">${head}</th>${selecting ? '' : '<th class="edit-col-more"></th>'}</tr></thead>
+        <tbody>${rows.map((m) => {
+    const price = editMaterialPriceLabel(m, { perUnit: perUnitCat(m) });
+    const sku = sanitizeSku(m.sku);
+    const sub = [
+      sku ? `מק״ט <bdi>${escapeHtml(sku)}</bdi>` : '',
+      escapeHtml(supplierName(m) || 'ללא ספק'),
+      search ? escapeHtml(findById(categories, m.supplierCategoryId)?.name || '') : '',
+      m.active === false ? 'לא פעיל' : '',
+    ].filter(Boolean).join(' · ');
+    const on = selected.has(String(m.id));
+    return `
+          <tr class="edit-row${selecting && on ? ' is-open' : ''}" data-id="${m.id}">
+            ${selecting ? `<td><input type="checkbox" class="edit-check" aria-label="בחר ${escapeHtml(m.name)}"${on ? ' checked' : ''}></td>` : ''}
+            <td><button type="button" class="edit-open" ${selecting ? 'tabindex="-1"' : ''}><span class="stock-name">${escapeHtml(m.name)}${m.isRecipeDefault ? ' <span title="ברירת מחדל למתכונים">★</span>' : ''}</span><span class="stock-sub">${sub}</span></button></td>
+            <td class="stock-num">${price || '<span class="stock-lowtag">אין מחיר</span>'}</td>
+            ${selecting ? '' : `<td><button type="button" class="edit-more" aria-label="עוד פעולות: ${escapeHtml(m.name)}">⋯</button></td>`}
+          </tr>`;
+  }).join('')}</tbody>
+      </table>`;
+  };
+  draw();
+  syncMoveBar();
+  bindEditCategoryChips(el, ctx);
+
+  results.addEventListener('click', (e) => {
+    const row = e.target.closest('.edit-row');
+    const mat = row && findById(materials, row.dataset.id);
+    if (!mat) return;
+    if (selecting) {
+      const key = String(mat.id);
+      if (selected.has(key)) selected.delete(key); else selected.add(key);
+      row.classList.toggle('is-open', selected.has(key));
+      row.querySelector('.edit-check').checked = selected.has(key);
+      syncMoveBar();
+      return;
+    }
+    container.dataset.editScroll = String(container.scrollTop);
+    if (e.target.closest('.edit-more')) openMaterialActionsModal(ctx, mat);
+    else openEditMaterialModal(container, mat);
+  });
+  el.querySelector('#edit-mat-search').addEventListener('input', (e) => {
+    container.dataset.editMatSearch = e.target.value;
+    draw();
+  });
+  el.querySelector('#add-material').addEventListener('click', () => openAddMaterialModal(container, categoryId, ctx.suppliers, category));
+  el.querySelector('#edit-select').addEventListener('click', () => {
+    const on = !selecting;
+    stopEditModes(container);
+    if (on) container.dataset.editSelect = '1';
+    ctx.refresh();
+  });
+  el.querySelector('#edit-select-cancel')?.addEventListener('click', () => {
+    stopEditModes(container);
+    ctx.refresh();
+  });
+  el.querySelector('#edit-move')?.addEventListener('click', () => {
+    openMoveMaterialsModal(ctx, materials.filter((m) => selected.has(String(m.id))));
+  });
+}
+
+function editActionsHTML(actions) {
+  return `<div class="stock-menu edit-actions">${actions.map(([id, label, danger]) => `<button type="button" data-do="${id}"${danger ? ' class="stock-out"' : ''}>${label}</button>`).join('')}</div>`;
+}
+
+function openMaterialActionsModal(ctx, mat) {
+  const { container } = ctx;
+  openModal({
+    title: mat.name,
+    bodyHTML: editActionsHTML([
+      ['move', '⇄ העבר לקטגוריה או לקבוצה'],
+      ['barcode', sanitizeBarcode(mat.barcode) ? '📷 החלף ברקוד' : '📷 סרוק ברקוד'],
+      ['supplier', '🚚 הוסף אצל ספק נוסף'],
+      ['delete', '🗑 מחיקה', true],
+    ]),
+    footerHTML: '<button class="btn btn-secondary modal-cancel">סגור</button>',
+  });
+  document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  document.querySelector('.edit-actions')?.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-do]')?.dataset.do;
+    if (!act) return;
+    if (act === 'move') { openMoveMaterialsModal(ctx, [mat]); return; }
+    if (act === 'supplier') { openDuplicateMaterialModal(container, mat, mat.supplierCategoryId); return; }
+    closeModal();
+    if (act === 'barcode') scanAndAssignMaterialBarcode(mat.id, { onDone: () => renderSuppliers(container) });
+    if (act === 'delete') {
+      const allowed = await guardDeleteMaterial(mat.id, { name: mat.name || '' });
+      if (!allowed) return;
+      await deleteRawMaterial(mat.id);
+      showToast('נמחק');
+      renderSuppliers(container);
+    }
+  });
+}
+
+/** העברה של חומר אחד או כמה: קטגוריה (תפקיד) או קבוצה. קבוצה של אריזות מעבירה גם לאריזות. */
+async function openMoveMaterialsModal(ctx, mats) {
+  if (!mats.length) return;
+  const groups = orderMaterialGroups(await ensureMaterialGroups());
+  openModal({
+    title: mats.length === 1 ? `העברה · ${mats[0].name}` : `העברת ${mats.length} חומרים`,
+    bodyHTML: `
+      <div class="edit-move-title">לקטגוריה</div>
+      <div class="stock-chips">${GROUP_ROLES.map((r) => `<button type="button" class="stock-chip" data-to-role="${r}">${escapeHtml(GROUP_ROLE_LABELS[r])}</button>`).join('')}</div>
+      <div class="edit-move-title">או לקבוצה</div>
+      ${GROUP_ROLES.map((r) => {
+    const list = groups.filter((g) => g.role === r);
+    return list.length ? `<span class="stock-sub">${escapeHtml(GROUP_ROLE_LABELS[r])}</span><div class="stock-chips">${list.map((g) => `<button type="button" class="stock-chip" data-to-group="${escapeHtml(g.id)}">${escapeHtml(g.name)}</button>`).join('')}</div>` : '';
+  }).join('')}
+      <p class="stock-sub">חומר שנקנה מכמה ספקים עובר בכולם יחד. מחירים, מלאי ומתכונים לא משתנים.</p>`,
+    footerHTML: '<button class="btn btn-secondary modal-cancel">ביטול</button>',
+  });
+  document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  const body = document.getElementById('modal-body');
+  const buttons = body.querySelectorAll('[data-to-role], [data-to-group]');
+  buttons.forEach((btn) => btn.addEventListener('click', async () => {
+    if (btn.disabled) return;
+    buttons.forEach((b) => { b.disabled = true; });
+    try {
+      const ids = mats.map((m) => m.id);
+      await moveMaterials(ids, { role: btn.dataset.toRole, groupId: btn.dataset.toGroup });
+      stopEditModes(ctx.container);
+      closeModal();
+      showToast(`${mats.length === 1 ? `«${mats[0].name}» עבר` : `${mats.length} חומרים עברו`} ל«${btn.textContent}» ✓`);
+      requestAutoBackupNow().catch(() => {});
+      renderSuppliers(ctx.container);
+    } catch (err) {
+      showToast(err.message || 'ההעברה נכשלה');
+      buttons.forEach((b) => { b.disabled = false; });
+    }
   }));
 }
 
-function renderEditMaterialsListHTML(filtered, allMaterials, supMap, selectedMatCat) {
-  if (!allMaterials.length) {
-    return '<p class="form-hint">אין חומרים — ייבא מ-Excel או הוסף ידנית</p>';
+/* ── עריכה: טבלת ספקים ── */
+
+function renderEditSuppliersView(el, ctx) {
+  const { container, suppliers, categories, categoryId, supMatCount } = ctx;
+  const catOrder = new Map(categories.map((c, i) => [idKey(c.id), i]));
+  const catName = (s) => findById(categories, s.categoryId)?.name || 'ללא קטגוריה';
+  if (container.dataset.editOrder) {
+    const counts = new Map();
+    for (const s of suppliers) counts.set(idKey(s.categoryId), (counts.get(idKey(s.categoryId)) || 0) + 1);
+    const rows = suppliers.filter((s) => idsEqual(s.categoryId, categoryId));
+    el.innerHTML = `<div class="stock-chips">${editCategoryChipsHTML(ctx, counts)}</div>${editOrderListHTML(rows, 'supplier')}`;
+    bindEditCategoryChips(el, ctx);
+    if (rows.length) bindSupplierDragList(el, categoryId, (ids) => setSupplierOrder(categoryId, ids));
+    return;
   }
-  if (!filtered.length) {
-    return '<p class="form-hint">אין תוצאות לחיפוש</p>';
-  }
-  const searching = filtered.length !== allMaterials.length;
-  return `<div class="material-list" data-cat-id="${selectedMatCat}">
-    ${filtered.map((m, i) => {
-    const orderIdx = allMaterials.findIndex((x) => x.id === m.id);
-    return `
-      <div class="list-item material-list-item" data-material-id="${m.id}">
-        <button type="button" class="material-drag-handle" aria-label="גרור"${searching ? ' disabled title="גרור ללא חיפוש"' : ''}>☰</button>
-        <span class="material-order-num">${(orderIdx >= 0 ? orderIdx : i) + 1}</span>
-        <button type="button" class="list-item-info edit-mat-open" data-id="${m.id}" style="flex:1;border:none;background:none;text-align:right;padding:0;cursor:pointer;min-width:0">
-          <div class="list-item-name">${escapeHtml(m.name)}${m.isRecipeDefault ? ' <span class="recipe-default-badge">★ ברירת מחדל</span>' : ''}</div>
-          ${renderMaterialUpdatedAtHTML(m)}
-          <div class="list-item-meta">
-            ${formatMaterialPriceMeta(m)}
-            ${m.supplierId ? ` · ${escapeHtml(mapGetById(supMap, m.supplierId) || '')}` : ''}
-            ${sanitizeSku(m.sku) ? ` · מק״ט ${escapeHtml(sanitizeSku(m.sku))}` : ''}
-            ${sanitizeBarcode(m.barcode) ? ` · ברקוד ${escapeHtml(sanitizeBarcode(m.barcode))}` : ''}
-          </div>
-          ${m.packagingKind ? `<div class="list-item-pack-meta">${renderPackagingMetaLine(m).replace(/^\s·\s*/, '')}</div>` : ''}
-        </button>
-        <div class="list-item-actions">
-          ${renderBarcodeAssignButton(m.id, { hasBarcode: !!sanitizeBarcode(m.barcode) })}
-          <button type="button" class="btn btn-secondary btn-sm dup-mat-sup" data-id="${m.id}" title="הוסף אצל ספק נוסף">+ספק</button>
-          <button type="button" class="btn btn-danger btn-sm del-mat" data-id="${m.id}">🗑</button>
-        </div>
-      </div>`;
-  }).join('')}
-  </div>`;
+  el.innerHTML = `${editSearchBarHTML(container, 'שם ספק, טלפון או ח.פ.', 'add-supplier', 'ספק')}<div id="edit-mat-results"></div>`;
+  const results = el.querySelector('#edit-mat-results');
+  const rank = (s) => catOrder.get(idKey(s.categoryId)) ?? 99;
+  const ordered = suppliers.map((s, i) => [s, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([s]) => s);
+  const draw = () => {
+    const q = (container.dataset.editMatSearch || '').trim().toLowerCase();
+    const rows = ordered.filter((s) => !q || [s.name, s.whatsapp, s.phone, s.vatId, catName(s), ...(s.synonyms || [])]
+      .some((v) => String(v || '').toLowerCase().includes(q)));
+    results.innerHTML = rows.length ? `
+      <table class="stock-table edit-table">
+        <thead><tr><th>ספק</th><th class="edit-col-price">חומרים</th><th class="edit-col-more"></th></tr></thead>
+        <tbody>${rows.map((s) => `
+          <tr class="edit-row" data-id="${s.id}">
+            <td><button type="button" class="edit-open"><span class="stock-name">${escapeHtml(s.name)}</span><span class="stock-sub">${escapeHtml(catName(s))}${s.whatsapp || s.phone ? ` · <bdi>${escapeHtml(s.whatsapp || s.phone)}</bdi>` : ''}</span></button></td>
+            <td class="stock-num">${supMatCount.get(idKey(s.id)) || 0}</td>
+            <td><button type="button" class="edit-more" aria-label="עוד פעולות: ${escapeHtml(s.name)}">⋯</button></td>
+          </tr>`).join('')}</tbody>
+      </table>` : '<p class="stock-sub stock-empty">לא נמצא ספק</p>';
+  };
+  draw();
+  results.addEventListener('click', (e) => {
+    const row = e.target.closest('.edit-row');
+    const s = row && findById(suppliers, row.dataset.id);
+    if (!s) return;
+    container.dataset.editScroll = String(container.scrollTop);
+    if (e.target.closest('.edit-more')) openSupplierActionsModal(ctx, s);
+    else openEditSupplierModal(container, s, categories);
+  });
+  el.querySelector('#edit-mat-search').addEventListener('input', (e) => {
+    container.dataset.editMatSearch = e.target.value;
+    draw();
+  });
+  el.querySelector('#add-supplier').addEventListener('click', () => openAddSupplierModal(container, readId(categoryId), categories));
 }
 
-function updateEditMaterialsResults(host, container) {
-  const state = host._editMatState;
-  if (!state) return;
-  const search = container.dataset.editMatSearch || '';
-  const filtered = filterEditMaterials(state.materials, search, state.supMap);
-  state.filteredMaterials = filtered;
-  const resultsEl = host.querySelector('#edit-mat-results');
-  if (!resultsEl) return;
-  resultsEl.innerHTML = renderEditMaterialsListHTML(
-    filtered,
-    state.materials,
-    state.supMap,
-    state.selectedMatCat,
-  );
-  const countEl = host.querySelector('#edit-mat-search-count');
-  if (countEl) {
-    countEl.textContent = search.trim()
-      ? ` · ${filtered.length} מתוך ${state.materials.length}`
-      : '';
-  }
-  bindEditMaterialListHandlers(host, container, state.materials, state.selectedMatCat);
-}
-
-function bindEditMaterialListHandlers(host, container, materials, selectedMatCat) {
-  host.querySelectorAll('.edit-mat-open').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const mat = findById(materials, btn.dataset.id);
-      if (mat) openEditMaterialModal(container, mat);
-    });
+function openSupplierActionsModal(ctx, s) {
+  const { container, supMatCount } = ctx;
+  const n = supMatCount.get(idKey(s.id)) || 0;
+  openModal({
+    title: s.name,
+    bodyHTML: `
+      ${editActionsHTML([
+    ...(n ? [['materials', `📦 הצג את ${n} החומרים שלו`]] : []),
+    ['delete', '🗑 מחיקה', true],
+  ])}
+      <div class="edit-move-title">העבר לקטגוריה</div>
+      <div class="stock-chips">${ctx.categories.filter((c) => !isImportCategory(c)).map((c) => `<button type="button" class="stock-chip${idsEqual(c.id, s.categoryId) ? ' active' : ''}" data-to-cat="${c.id}"${idsEqual(c.id, s.categoryId) ? ' disabled' : ''}>${escapeHtml(c.name)}</button>`).join('')}</div>
+      ${n ? `<p class="stock-sub">כל ${n} החומרים של הספק עוברים איתו.</p>` : ''}`,
+    footerHTML: '<button class="btn btn-secondary modal-cancel">סגור</button>',
   });
-
-  bindMaterialBarcodeScanButtons(host, {
-    onAssigned: async () => {
-      await renderSuppliers(container);
-    },
-  });
-
-  host.querySelectorAll('.dup-mat-sup').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const mat = findById(materials, btn.dataset.id);
-      if (mat) openDuplicateMaterialModal(container, mat, selectedMatCat);
-    });
-  });
-
-  host.querySelectorAll('.del-mat').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const mat = findById(materials, btn.dataset.id);
-      const allowed = await guardDeleteMaterial(readId(btn.dataset.id), { name: mat?.name || '' });
-      if (!allowed) return;
-      await deleteRawMaterial(readId(btn.dataset.id));
+  document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  const body = document.getElementById('modal-body');
+  body.querySelectorAll('[data-to-cat]').forEach((btn) => btn.addEventListener('click', async () => {
+    if (btn.disabled) return;
+    body.querySelectorAll('[data-to-cat]').forEach((b) => { b.disabled = true; });
+    try {
+      await updateSupplier(s.id, { categoryId: readId(btn.dataset.toCat) });
+      closeModal();
+      showToast(`«${s.name}» עבר ל«${btn.textContent}» ✓`);
+      requestAutoBackupNow().catch(() => {});
+    } catch (err) {
+      showToast(err.message || 'ההעברה נכשלה');
+    }
+    renderSuppliers(container);
+  }));
+  body.querySelector('.edit-actions').addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-do]')?.dataset.do;
+    if (!act) return;
+    closeModal();
+    if (act === 'materials') {
+      delete container.dataset.editScroll;
+      container.dataset.editView = 'materials';
+      container.dataset.editMatSearch = s.name;
+      ctx.refresh();
+    }
+    if (act === 'delete') {
+      if (!confirm(n ? `למחוק את «${s.name}»? ${n} החומרים שלו יישארו בלי ספק.` : `למחוק את «${s.name}»?`)) return;
+      await deleteSupplier(s.id);
       showToast('נמחק');
       renderSuppliers(container);
-    });
+    }
   });
-
-  const searching = !!(container.dataset.editMatSearch || '').trim();
-  if (materials.length && !searching) {
-    bindMaterialDragList(host, selectedMatCat, async (orderedIds) => {
-      await setRawMaterialOrder(selectedMatCat, orderedIds);
-    });
-  }
 }
 
-function renderEditSupplierCategoryBlock(cat, suppliers, expanded, categories, { uncategorized = false, materialCount = null } = {}) {
-  const catKey = uncategorized ? 'none' : cat.id;
-  return `
-    <details class="supplier-edit-cat" data-cat-id="${catKey}"${expanded ? ' open' : ''}>
-      <summary class="supplier-edit-cat-summary">
-        <span class="supplier-edit-cat-summary-text">
-          <span class="supplier-browse-cat-name">${supplierCategoryIcon(cat)}${escapeHtml(cat.name)}</span>
-          <span class="supplier-browse-cat-meta">${suppliers.length} ספקים${materialCount == null ? '' : ` · ${materialCount} חומרים`}</span>
-        </span>
-        ${uncategorized ? '' : `
-        <span class="supplier-edit-cat-actions">
-          <button type="button" class="btn btn-primary btn-sm add-supplier-cat" data-cat-id="${cat.id}" title="ספק חדש">+</button>
-          <button type="button" class="btn btn-secondary btn-sm btn-icon edit-sup-cat" data-id="${cat.id}" data-name="${escapeHtml(cat.name)}" title="שינוי שם">✏️</button>
-          <button type="button" class="btn btn-danger btn-sm btn-icon del-sup-cat" data-id="${cat.id}" data-name="${escapeHtml(cat.name)}" title="מחיקה">🗑</button>
-        </span>`}
-      </summary>
-      <div class="supplier-edit-cat-body">
-        ${suppliers.length === 0
-    ? '<p class="form-hint">אין ספקים — לחץ + להוספה</p>'
-    : `<div class="supplier-list" data-cat-id="${catKey}">
-        ${suppliers.map((s, i) => renderEditSupplierRow(s, categories, i)).join('')}
-      </div>`}
-      </div>
-    </details>`;
-}
-
-function renderEditSupplierRow(s, categories, index) {
-  const catOptions = categories.map((c) => `
-    <option value="${c.id}"${idsEqual(c.id, s.categoryId) ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
-  return `
-    <div class="list-item supplier-list-item" data-supplier-id="${s.id}">
-      <button type="button" class="supplier-drag-handle" aria-label="גרור">☰</button>
-      <span class="supplier-order-num">${index + 1}</span>
-      <button type="button" class="list-item-info edit-sup-open" data-id="${s.id}" style="flex:1;border:none;background:none;text-align:right;padding:0;cursor:pointer;min-width:0">
-        <div class="list-item-name">${escapeHtml(s.name)}</div>
-        <div class="list-item-meta">${s.whatsapp ? `📱 ${escapeHtml(s.whatsapp)}` : (s.phone ? `📞 ${escapeHtml(s.phone)}` : 'ללא טלפון')}${s.vatId ? ` · ח.פ. ${escapeHtml(s.vatId)}` : ''}</div>
-      </button>
-      <select class="sup-quick-cat" data-sup-id="${s.id}" aria-label="קטגוריה">${catOptions}</select>
-      <div class="list-item-actions">
-        <button type="button" class="btn btn-danger btn-sm del-sup" data-id="${s.id}">🗑</button>
-      </div>
-    </div>`;
+function openCategoriesModal(ctx) {
+  const { container, categories, matCount } = ctx;
+  openModal({
+    title: 'קטגוריות',
+    bodyHTML: `
+      <table class="stock-table edit-table"><tbody>${categories.map((c) => `
+        <tr class="edit-row" data-id="${c.id}">
+          <td><button type="button" class="edit-open"><span class="stock-name">${supplierCategoryIcon(c)}${escapeHtml(c.name)}</span><span class="stock-sub">${matCount.get(idKey(c.id)) || 0} חומרים · לחיצה לעריכה</span></button></td>
+          <td class="edit-col-more"><button type="button" class="edit-more" aria-label="מחק ${escapeHtml(c.name)}">🗑</button></td>
+        </tr>`).join('')}</tbody></table>`,
+    footerHTML: '<button class="btn btn-secondary modal-cancel">סגור</button><button class="btn btn-primary" id="add-sup-cat-edit">＋ קטגוריה</button>',
+  });
+  document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  document.getElementById('add-sup-cat-edit')?.addEventListener('click', () => openSupplierCategoryForm(container, null));
+  document.querySelector('#modal-body .edit-table')?.addEventListener('click', async (e) => {
+    const row = e.target.closest('.edit-row');
+    const cat = row && findById(categories, row.dataset.id);
+    if (!cat) return;
+    if (!e.target.closest('.edit-more')) { openSupplierCategoryForm(container, cat); return; }
+    if (!confirm(`למחוק קטגוריה "${cat.name}"?`)) return;
+    try {
+      await deleteSupplierCategory(cat.id);
+      closeModal();
+      showToast('נמחק');
+      renderSuppliers(container);
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
+  });
 }
 
 function openSupplierCategoryForm(container, category) {
@@ -5396,7 +5500,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=702');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=703');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -5418,7 +5522,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=702');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=703');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -5436,7 +5540,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=702');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=703');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -5687,7 +5791,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=702');
+    const inv = await import('../inventory-db.js?v=703');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];
