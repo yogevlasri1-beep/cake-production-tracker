@@ -1,6 +1,6 @@
 /** חישובים טהורים לחומר גלם בתהליך. בלי גישה למסד. */
 
-import { flowNameKey } from './sync/collections.js?v=697';
+import { flowNameKey } from './sync/collections.js?v=698';
 
 export function roundQty(n, digits = 3) {
   const x = Number(n);
@@ -289,6 +289,25 @@ export function sanitizeStepParams(raw = {}) {
   return out;
 }
 
+/** המכונה של השלב + ההגדרות שלה: שם המכונה ושורות «שם, ערך, טקסט להצגה» (עותק, כדי שאצווה ישנה לא תשתנה) */
+export function sanitizeStepMachine(raw) {
+  const machineName = String(raw?.machineName || '').trim().slice(0, 80) || null;
+  const machineValues = machineName && Array.isArray(raw?.machineValues)
+    ? raw.machineValues
+      .filter((v) => v?.name && v.value != null && v.value !== '')
+      .map((v) => ({ name: String(v.name), value: v.value, text: String(v.text ?? v.value) }))
+    : [];
+  return { machineName, machineValues };
+}
+
+/** «מיקסר גדול: לאט 4 דק׳ · מהר 11 דק׳» */
+export function formatStepMachine(step) {
+  const { machineName, machineValues } = sanitizeStepMachine(step);
+  if (!machineName) return '';
+  const values = machineValues.map((v) => `${v.name} ${v.text}`).join(' · ');
+  return values ? `${machineName}: ${values}` : machineName;
+}
+
 /** «⏱ 8 דק׳ · 🌡 26° · 💧 80%» — לשלב בתזרים ובאצווה */
 export function formatStepParams(step) {
   const p = sanitizeStepParams(step || {});
@@ -298,6 +317,8 @@ export function formatStepParams(step) {
   if (p.humidityPct != null) parts.push(`💧 ${p.humidityPct}%`);
   if (p.slowMinutes != null) parts.push(`🐢 איטי ${p.slowMinutes} דק׳`);
   if (p.fastMinutes != null) parts.push(`⚡ מהיר ${p.fastMinutes} דק׳`);
+  const machine = formatStepMachine(step);
+  if (machine) parts.push(`⚙️ ${machine}`);
   return parts.join(' · ');
 }
 
@@ -432,9 +453,9 @@ export function buildRecipePrepFromSteps(steps) {
   }
   const prepSteps = list.map((s, i) => {
     const base = stepInstructionText(s);
-    const rest = { ...sanitizeStepParams(s) };
+    const rest = { ...sanitizeStepParams(s), ...sanitizeStepMachine(s) };
     for (const k of used[i]) rest[k] = null;
-    const extra = formatStepParams(rest).replace(/[⏱🌡💧🐢⚡]\s?/gu, '').replace(/([\d.]+)%/, 'לחות $1%');
+    const extra = formatStepParams(rest).replace(/(?:[⏱🌡💧🐢⚡]|⚙️)\s?/gu, '').replace(/([\d.]+)%/, 'לחות $1%');
     return extra ? `${base} (${extra})` : base;
   });
   return { prepSteps, params };

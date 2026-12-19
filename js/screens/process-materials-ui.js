@@ -1,6 +1,6 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=697';
-import { getRecipes } from '../kitchen-db.js?v=697';
-import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=697';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=698';
+import { getRecipes } from '../kitchen-db.js?v=698';
+import { escapeHtml, formatDate, formatDecimal, formatDuration, formatMoney, runDurationMs, showToast, todayISO } from '../utils.js?v=698';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -34,10 +34,10 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=697';
-import { addDaysToISO, expiryStatus, frozenExpiry, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=697';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=697';
-import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=697';
+} from '../process-materials.js?v=698';
+import { addDaysToISO, expiryStatus, frozenExpiry, isProcessFlow, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=698';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=698';
+import { bindProcessFlowBuilder, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, workspaceCategoryId } from './process-flow-workspace.js?v=698';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -156,58 +156,58 @@ export function bindMaterialsWorkspace(container, rerender) {
     });
   });
 
+  // פרטי התזרים נשמרים לבד — בלי «שמור פרטים»
+  const saveDetails = (el, patch, { refresh = false } = {}) => saveInCard(el, async () => {
+    await updateProcessFlow(el.closest('[data-pm-flow]').dataset.pmFlow, patch);
+    if (refresh) rerender();
+  });
+  const fieldPatch = {
+    'pm-edit-name': (el) => ({ name: el.value }),
+    'pm-edit-category': (el) => ({ categoryGroupId: el.value }),
+    'pm-edit-days': (el) => ({ shelfLifeDays: el.value }),
+    'pm-edit-frozen-days': (el) => ({ frozenShelfLifeDays: el.value }),
+    'pm-edit-yield': (el) => ({ expectedYieldPct: el.value }),
+  };
+  for (const [cls, patchOf] of Object.entries(fieldPatch)) {
+    container.querySelectorAll(`.${cls}`).forEach((el) => {
+      el.addEventListener('change', () => saveDetails(el, patchOf(el), { refresh: cls === 'pm-edit-name' || cls === 'pm-edit-category' }));
+    });
+  }
+  container.querySelectorAll('.pm-link-flow').forEach((box) => {
+    box.addEventListener('change', () => saveDetails(box, {
+      linkedProductFlowIds: [...box.closest('[data-pm-flow]').querySelectorAll('.pm-link-flow:checked')].map((input) => input.value),
+    }));
+  });
+
   container.querySelectorAll('.pm-edit-recipe').forEach((select) => {
+    const before = select.value;
     select.addEventListener('change', () => {
-      const card = select.closest('[data-pm-flow]');
-      card?.querySelectorAll('.pm-edit-follow-prep, .pm-edit-push-prep').forEach((box) => {
-        box.disabled = !select.value;
-        if (!select.value) box.checked = false;
-      });
-      const push = card?.querySelector('.pm-edit-push-prep');
-      if (push) push.dataset.recipeHasPrep = '';
-      const nameField = card?.querySelector('.pm-edit-name');
-      const picked = select.selectedOptions?.[0];
-      if (!picked?.value || !nameField) return;
-      nameField.value = picked.textContent.trim();
+      if (before && !confirm('להחליף מתכון? החומרים מהמתכון הקודם יוחלפו. חומרים שהוספת מהספק נשארים.')) {
+        select.value = before;
+        return;
+      }
+      saveDetails(select, { recipeId: select.value }, { refresh: true });
     });
   });
 
   // רק כיוון אחד: התזרים לפי המתכון, או המתכון לפי התזרים
   container.querySelectorAll('.pm-edit-follow-prep, .pm-edit-push-prep').forEach((box) => {
-    const wasChecked = box.checked;
     box.addEventListener('change', () => {
       const card = box.closest('[data-pm-flow]');
-      if (box.classList.contains('pm-edit-push-prep') && box.checked && !wasChecked && box.dataset.recipeHasPrep === '1'
-        && !confirm('במתכון כבר יש דרך הכנה. היא תוחלף בשלבים של התזרים הזה. להמשיך?')) {
+      const push = box.classList.contains('pm-edit-push-prep');
+      const warning = !box.checked ? ''
+        : push ? (box.dataset.recipeHasPrep === '1' ? 'במתכון כבר יש דרך הכנה. היא תוחלף בשלבים של התזרים הזה. להמשיך?' : '')
+          : (card.querySelector('.pm-step-row') ? 'השלבים שבתזרים יוחלפו בדרך ההכנה של המתכון. להמשיך?' : '');
+      if (warning && !confirm(warning)) {
         box.checked = false;
         return;
       }
-      if (!box.checked) return;
-      const other = card?.querySelector(box.classList.contains('pm-edit-push-prep') ? '.pm-edit-follow-prep' : '.pm-edit-push-prep');
-      if (other) other.checked = false;
-    });
-  });
-
-  container.querySelectorAll('.pm-save').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const card = btn.closest('[data-pm-flow]');
-      try {
-        await updateProcessFlow(btn.dataset.flowId, {
-          name: card.querySelector('.pm-edit-name')?.value,
-          categoryGroupId: card.querySelector('.pm-edit-category')?.value,
-          recipeId: card.querySelector('.pm-edit-recipe')?.value,
-          followRecipePrep: !!card.querySelector('.pm-edit-follow-prep')?.checked,
-          pushToRecipePrep: !!card.querySelector('.pm-edit-push-prep')?.checked,
-          shelfLifeDays: card.querySelector('.pm-edit-days')?.value,
-          frozenShelfLifeDays: card.querySelector('.pm-edit-frozen-days')?.value,
-          expectedYieldPct: card.querySelector('.pm-edit-yield')?.value,
-          linkedProductFlowIds: [...card.querySelectorAll('.pm-link-flow:checked')].map((input) => input.value),
-        });
-        showToast('נשמר');
-        rerender();
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
+      const other = card.querySelector(push ? '.pm-edit-follow-prep' : '.pm-edit-push-prep');
+      if (box.checked && other) other.checked = false;
+      saveDetails(box, {
+        followRecipePrep: !!card.querySelector('.pm-edit-follow-prep')?.checked,
+        pushToRecipePrep: !!card.querySelector('.pm-edit-push-prep')?.checked,
+      }, { refresh: true });
     });
   });
 
@@ -847,7 +847,7 @@ export function bindProcessSlot(container, run, rerender) {
   });
 
   root.querySelector('.pm-fill-last')?.addEventListener('click', async () => {
-    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=697');
+    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=698');
     const index = await loadRecentLots({ fresh: true });
     let filled = 0;
     let none = 0;
@@ -865,7 +865,7 @@ export function bindProcessSlot(container, run, rerender) {
         ? `מולאו ${filled} חומרים${none ? ` · ל־${none} אין רישום קודם` : ''}`
         : (none ? 'אין רישום קודם לחומרים החסרים' : 'כל החומרים כבר מולאו'));
       if (filled) {
-        const { clearRecentLotsCache } = await import('../recent-lots.js?v=697');
+        const { clearRecentLotsCache } = await import('../recent-lots.js?v=698');
         clearRecentLotsCache();
         rerender();
       }
@@ -876,7 +876,7 @@ export function bindProcessSlot(container, run, rerender) {
 
   root.querySelectorAll('.pm-batch-report').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openBatchReport } = await import('./trace-report.js?v=697');
+      const { openBatchReport } = await import('./trace-report.js?v=698');
       openBatchReport(btn.dataset.runId);
     });
   });
@@ -895,7 +895,7 @@ export function bindProcessSlot(container, run, rerender) {
     }));
     try {
       await saveAllMaterialLots(run.id, groups);
-      (await import('../recent-lots.js?v=697')).clearRecentLotsCache();
+      (await import('../recent-lots.js?v=698')).clearRecentLotsCache();
       const filled = groups.filter((g) => g.lots.some((l) => String(l.code || '').trim())).length;
       showToast(`מספרי המנה נשמרו · ${filled}/${groups.length} חומרים ✓`);
       rerender();

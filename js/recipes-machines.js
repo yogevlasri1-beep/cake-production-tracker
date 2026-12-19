@@ -7,9 +7,9 @@ import {
   MACHINE_TARGET_PRODUCT, MACHINE_TARGET_CATEGORY, MACHINE_TARGET_GROUP, MACHINE_TARGET_RECIPE,
   getMachineMeasureLabel, getMachineUnitLabel, getRecipeForProduct, getRecipes,
   countEffectiveMachineProducts, copyProductionMachineFields,
-} from './kitchen-db.js?v=697';
-import { escapeHtml, showToast } from './utils.js?v=697';
-import { openModal, closeModal } from './modal.js?v=697';
+} from './kitchen-db.js?v=698';
+import { escapeHtml, showToast } from './utils.js?v=698';
+import { openModal, closeModal } from './modal.js?v=698';
 
 function machineUnitOptionsHTML(measureKind, selected) {
   const kind = MACHINE_UNIT_OPTIONS[measureKind] ? measureKind : MACHINE_MEASURE_WEIGHT;
@@ -187,7 +187,13 @@ function renderAssignmentRow(row) {
     </tr>`;
 }
 
-function openMachineForm(container, { machine, onSaved }) {
+/** שלב «מיקסר»: מכונה חדשה מתחילה עם לאט ומהר בדקות */
+export const MIXER_STARTER_FIELDS = [
+  { name: 'לאט', measureKind: 'time', unit: 'min' },
+  { name: 'מהר', measureKind: 'time', unit: 'min' },
+];
+
+export function openMachineForm(container, { machine, onSaved, starterFields = [] }) {
   openModal({
     title: machine ? 'עריכת מכונה' : 'מכונה חדשה',
     bodyHTML: `
@@ -198,7 +204,8 @@ function openMachineForm(container, { machine, onSaved }) {
       <div class="form-group">
         <label for="machine-notes">הערות</label>
         <textarea id="machine-notes" rows="2" placeholder="פרטים כלליים על המכונה...">${escapeHtml(machine?.notes || '')}</textarea>
-      </div>`,
+      </div>
+      ${starterFields.length ? `<p class="form-hint">ייווספו למכונה: ${escapeHtml(starterFields.map((f) => f.name).join(', '))} (דקות). אפשר להוסיף עוד בכפתור «＋ הגדרה».</p>` : ''}`,
     footerHTML: `
       <button class="btn btn-secondary modal-cancel">ביטול</button>
       <button class="btn btn-primary" id="save-machine-form">שמור</button>`,
@@ -207,23 +214,29 @@ function openMachineForm(container, { machine, onSaved }) {
   document.getElementById('save-machine-form')?.addEventListener('click', async () => {
     const name = document.getElementById('machine-name')?.value;
     const notes = document.getElementById('machine-notes')?.value;
+    const saveBtn = document.getElementById('save-machine-form');
+    if (saveBtn.disabled) return;
+    saveBtn.disabled = true;
     try {
-      if (machine?.id) {
-        await updateProductionMachine(machine.id, { name, notes });
+      let id = machine?.id;
+      if (id) {
+        await updateProductionMachine(id, { name, notes });
       } else {
-        const id = await addProductionMachine({ name, notes });
+        id = await addProductionMachine({ name, notes });
+        for (const field of starterFields) await addProductionMachineField(id, field);
         container.dataset.machineDetailId = String(id);
       }
       closeModal();
       showToast('נשמר ✓');
-      onSaved?.();
+      onSaved?.(id);
     } catch (err) {
+      saveBtn.disabled = false;
       showToast(err.message || 'שגיאה');
     }
   });
 }
 
-function openMachineFieldForm({ machineId, field, onSaved }) {
+export function openMachineFieldForm({ machineId, field, onSaved }) {
   const measureKind = field?.measureKind || MACHINE_MEASURE_LENGTH;
   openModal({
     title: field ? 'עריכת פרמטר' : 'פרמטר חדש',
