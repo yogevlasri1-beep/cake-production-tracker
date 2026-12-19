@@ -16371,3 +16371,59 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .product-detail-collapse-summary .profile-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: .86rem; font-weight: 400; color: #64748b; }
 #main-content .products-station .product-order-col { flex-direction: row; align-items: center; width: auto; gap: 4px; }
 #main-content .products-station .product-list-item { align-items: center; padding-block: 5px; }
+
+/* ═════ תזרימי מוצר: רשימת אצוות ומסך אצווה במסך אחד (גרסה 708) ═════ */
+.pf-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 4px; }
+.pf-head h3 { margin: 0; font-size: .95rem; }
+.pf-head .btn { width: auto; flex: none; }
+.pf-search.pf-search { width: 100%; min-height: 40px; padding: 4px 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; font: inherit; font-size: 16px; }
+.runs-table tr { background: #fff; }
+.runs-table td:first-child { padding-inline-start: 8px; }
+.runs-table .recipe-cat-row td { font-size: .82rem; }
+.runs-table col.edit-col-more { width: 44px; }
+.runs-table col.run-col-open { width: 84px; }
+.run-open-chip { display: inline-block; padding: 2px 8px; border-radius: 8px; background: #eef2f6; font-size: .78rem; line-height: 1.25; text-align: center; }
+.run-open-chip > span { display: block; }
+.run-open-chip.is-old { background: #fff4de; color: #6b3a00; }
+.pf-table .pf-col-start { width: 96px; text-align: left; }
+.pf-table .pf-col-start .btn { width: auto; min-height: 38px; padding: 4px 10px; }
+.runs-history-filters { display: flex; gap: 6px; margin: 8px 0; }
+.runs-history-filters select { flex: 1.4; min-width: 0; font-size: 16px; }
+.runs-history-filters input { flex: 1; min-width: 0; font-size: 16px; }
+.runs-history-filters .btn { width: auto; flex: none; }
+
+.run-top { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.run-top-name { flex: 1; min-width: 0; }
+.run-top-name h2 { margin: 0; font-size: 1.05rem; line-height: 1.25; }
+.run-top-name p { margin: 0; font-size: .8rem; color: var(--text-muted, #64748b); }
+.run-done-mark { color: #166534; }
+.run-icon-btn { flex: none; width: 42px; height: 42px; padding: 0; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; background: #fff; color: inherit; font-size: 1.15rem; line-height: 1; cursor: pointer; }
+.run-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: 12px; background: #e1f0fa; }
+.run-num { padding: 8px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: center; cursor: pointer; }
+.run-num span { display: block; font-size: .76rem; color: #475569; }
+.run-num b { display: block; font-size: .95rem; line-height: 1.25; }
+.run-adds { display: flex; gap: 6px; margin: 8px 0; }
+.run-adds button { flex: 1; min-width: 0; min-height: 48px; padding: 4px; border: 1px solid #3781c2; border-radius: 10px; background: #fff; color: #1d5c93; font: inherit; font-weight: 700; cursor: pointer; }
+.run-trolleys { margin-bottom: 8px; }
+.run-secs { border: 1px solid var(--border, #cbd5e1); border-radius: 12px; background: #fff; overflow: hidden; }
+.run-secs > details { margin: 0; padding: 0 10px; border: 0; border-top: 1px solid var(--border, #e2e8f0); border-radius: 0; background: none; box-shadow: none; scroll-margin-top: 8px; }
+.run-secs > details:first-child { border-top: 0; }
+.run-secs > details > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; list-style: none; cursor: pointer; }
+.run-secs > details > summary::-webkit-details-marker { display: none; }
+.run-secs .run-checklist-title, .run-sec-title { flex: none; font-size: .95rem; font-weight: 700; }
+.run-secs .run-checklist-title { flex: 1; }
+.run-sec-value { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-size: .84rem; color: #64748b; }
+.run-sec-value.is-warn { color: #8a4b00; font-weight: 700; }
+.run-step-done { flex: none; width: 44px; height: 36px; border: 0; border-radius: 9px; background: #15803d; color: #fff; font-size: 1.1rem; font-weight: 800; cursor: pointer; }
+.run-sec[open] > summary > .flow-run-collapse-chevron::before { content: '▾'; }
+.run-secs .run-checklist > summary::after { content: '◂'; color: var(--text-muted, #64748b); font-size: .9rem; }
+.run-secs .run-checklist[open] > summary::after { content: '▾'; }
+.run-sec:not([open]) > summary > .flow-run-collapse-chevron::before { content: '◂'; }
+.run-sec-body { padding: 2px 0 12px; }
+#main-content .btn.run-finish-main { width: 100%; margin-top: 10px; background: #15803d; border-color: #15803d; color: #fff; }
+.run-station .flow-production-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.run-station .flow-production-form .form-group { margin: 0; }
+.run-station .flow-production-form > :is(.form-hint, .checkbox-row, .btn) { grid-column: 1 / -1; margin: 0 !important; }
+.run-station .run-processing-subsection > summary { cursor: pointer; }
+.run-station .flow-step-header-actions .btn { width: auto; }
+.run-station .run-portion-log-item .flow-portion-batch-name { flex: 1 0 100%; }

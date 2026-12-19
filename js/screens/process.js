@@ -1,5 +1,5 @@
-import { runChecklistHTML, bindRunChecklists } from './flow-checklists.js?v=707';
-import { compareProductsByCatalog, compareCategoriesByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=707';
+import { runChecklistHTML, bindRunChecklists } from './flow-checklists.js?v=708';
+import { compareProductsByCatalog, compareCategoriesByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=708';
 import {
   getProductsCatalogLayout, getCategoryGroups, getProducts, getCategories, getAllFlowsOverview,
   getFlowsForCategory, getFlowsForGroup, getFlowStepsForFlow, resolveFlows, resolveFlowSteps,
@@ -11,7 +11,7 @@ import {
   getFlowPreparations, addFlowPreparation, deleteFlowPreparation, setFlowPreparationOrder, importFlowPreparationsFromActivityPresets,
   getAvailableChecklistTasksForFlow, linkChecklistTaskToFlow, repairLocalChecklistDuplicates,
   getFlowCleaningTasks, addFlowCleaningTask, deleteFlowCleaningTask, setFlowCleaningTaskOrder,
-  startProductionRun, getProductionRun, getProductionRunsForDate, getActiveProductionRuns,
+  startProductionRun, getProductionRun, getActiveProductionRuns,
   getAllProductionRuns,
   getProductionRunsForFlow, getFlowProductsHistory, getFlow,
   completeRunStep, updateRunStepFields, deleteProductionRun, updateProductionRunDetails, reopenRunStep,
@@ -38,10 +38,10 @@ import {
   idsEqual, mapGetById, findLayoutCategory, findLayoutGroup,
   getSetting,
   db,
-} from '../db.js?v=707';
+} from '../db.js?v=708';
 
 function wirePortionIngredientsButtons(root, { onSaved } = {}) {
-  import('../portion-ingredients.js?v=707').then(({ bindPortionIngredientsButtons }) => {
+  import('../portion-ingredients.js?v=708').then(({ bindPortionIngredientsButtons }) => {
     bindPortionIngredientsButtons(root, { onSaved });
   }).catch((err) => {
     console.warn('portion-ingredients load failed', err);
@@ -84,11 +84,11 @@ async function offerInventoryIssueForPortion(run, entry, {
       previewProductionStockIssue,
       issueStockFromProduction,
       formatProductionIssueConfirm,
-    } = await import('../inventory-db.js?v=707');
-    const { resolvePortionEntry } = await import('../kitchen-db.js?v=707');
+    } = await import('../inventory-db.js?v=708');
+    const { resolvePortionEntry } = await import('../kitchen-db.js?v=708');
     const refs = await resolvePortionEntry(entry);
     // למתכון יש תזרים חומר — החומרים יורדים שם, בסוף התהליך. כאן לא מורידים שוב
-    if (await (await import('../process-stock.js?v=707')).recipeIssuedInFlow(refs.recipeId)) return;
+    if (await (await import('../process-stock.js?v=708')).recipeIssuedInFlow(refs.recipeId)) return;
     const preview = await previewProductionStockIssue({
       portionPresetId: refs.presetId || null,
       recipeId: refs.recipeId || null,
@@ -129,7 +129,7 @@ async function offerInventoryIssueForPortion(run, entry, {
 async function reverseInventoryIssueForPortion(run, entry) {
   if (!entry?.inventoryIssued || !entry.inventoryIssueLines?.length) return;
   try {
-    const { reverseStockIssueLines } = await import('../inventory-db.js?v=707');
+    const { reverseStockIssueLines } = await import('../inventory-db.js?v=708');
     await reverseStockIssueLines(entry.inventoryIssueLines, {
       reasonLabel: `ביטול ניפוק · אצווה ${batchLabelForRun(run)} · ${entry.name || 'מנה'}`,
     });
@@ -155,8 +155,8 @@ async function resyncInventoryIssueForPortion(run, entry, {
     const {
       previewProductionStockIssue,
       issueStockFromProduction,
-    } = await import('../inventory-db.js?v=707');
-    const { resolvePortionEntry } = await import('../kitchen-db.js?v=707');
+    } = await import('../inventory-db.js?v=708');
+    const { resolvePortionEntry } = await import('../kitchen-db.js?v=708');
     const refs = await resolvePortionEntry(entry);
     const preview = await previewProductionStockIssue({
       portionPresetId: refs.presetId || null,
@@ -186,22 +186,21 @@ async function resyncInventoryIssueForPortion(run, entry, {
     showToast(err.message || 'שגיאה בעדכון ניפוק');
   }
 }
-import { todayISO, localDateTimeISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=707';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=707';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=707';
-import { productNameKey } from '../validators.js?v=707';
-import { metricsProductionValueBreakdown } from '../calc.js?v=707';
-import { openModal, closeModal } from '../modal.js?v=707';
-import { requestAutoBackupNow } from '../backup-service.js?v=707';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=707';
-import { bindFlowChecklistDragLists } from '../product-drag.js?v=707';
-import { materialMatchesSearch } from '../kitchen-db.js?v=707';
-import { trolleyPanelHTML, bindTrolleyPanel, trolleyProducts } from './trolleys-ui.js?v=707';
-import { liveTrolleys, openTrolleys, productTrolleyKinds, trolleysForStepName, reconcileTrolleyEntries } from '../trolleys.js?v=707';
-import { getCurrentUserRole } from '../auth.js?v=707';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=707';
-import { isProcessFlow, isProcessRun, formatStepParams } from '../process-materials-math.js?v=707';
-import { suggestRunFinishTime } from '../calc.js?v=707';
+import { todayISO, localDateTimeISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=708';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=708';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=708';
+import { metricsProductionValueBreakdown } from '../calc.js?v=708';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=708';
+import { requestAutoBackupNow } from '../backup-service.js?v=708';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=708';
+import { bindFlowChecklistDragLists } from '../product-drag.js?v=708';
+import { materialMatchesSearch } from '../kitchen-db.js?v=708';
+import { trolleyPanelHTML, bindTrolleyPanel, trolleyProducts } from './trolleys-ui.js?v=708';
+import { liveTrolleys, openTrolleys, productTrolleyKinds, trolleysForStepName, reconcileTrolleyEntries } from '../trolleys.js?v=708';
+import { getCurrentUserRole } from '../auth.js?v=708';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=708';
+import { isProcessFlow, isProcessRun, formatStepParams, daysBetweenISO } from '../process-materials-math.js?v=708';
+import { suggestRunFinishTime } from '../calc.js?v=708';
 import {
   bindMaterialModeTabs,
   bindMaterialsWorkspace,
@@ -217,11 +216,11 @@ import {
   bindProductPortionUse,
   autoWeightIfProcessDone,
   offerProcessStockIssue,
-} from './process-materials-ui.js?v=707';
+} from './process-materials-ui.js?v=708';
 
 const FLOW_STEP_PORTIONS_ICON = `<span class="flow-step-portions-icon" aria-hidden="true"><svg class="flow-step-portions-scale" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h14"/><path d="M7 18l1.5-7h7L17 18"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg><span class="flow-step-portions-plus">+</span></span>`;
 
-const RUN_COLLAPSE_STORAGE = 'yitzur-run-collapse-v2';
+const RUN_COLLAPSE_STORAGE = 'yitzur-run-collapse-v3';
 
 function getRunCollapseMap(runId) {
   try {
@@ -847,6 +846,7 @@ function renderRunTimeSectionHTML(run) {
       </label>` : ''}
       <div class="flow-run-time-actions">
         ${canEdit ? `<button type="button" class="btn btn-secondary btn-sm" id="edit-run-time">ערוך זמנים</button>` : ''}
+        ${isProcessRun(run) ? '' : '<button type="button" class="btn btn-secondary btn-sm" data-metrics-detail="time">פירוט לפי שלב</button>'}
       </div>
     </div>`;
 }
@@ -896,8 +896,8 @@ function portionPresetHasRecipe(p) {
 /** כתובת דף האצווה הציבורי (לפי מזהה הענן), או '' אם האצווה עוד לא סונכרנה. */
 async function runPublicUrl(run) {
   const [{ getMetaByLocal }, { batchPublicUrl }] = await Promise.all([
-    import('../sync/id-map.js?v=707'),
-    import('../app-qr.js?v=707'),
+    import('../sync/id-map.js?v=708'),
+    import('../app-qr.js?v=708'),
   ]);
   const meta = await getMetaByLocal('productionRuns', run.id);
   return meta?.syncId ? batchPublicUrl(meta.syncId) : '';
@@ -911,11 +911,11 @@ async function openRunLabelModal(run, listProducts, runEntries) {
     formatMayContainLine, PRODUCT_ALLERGENS, sanitizeProductAllergenIds,
     resolveProductStorageConditionId, productStorageConditionLabel,
   }] = await Promise.all([
-    import('../batch-label.js?v=707'),
-    import('../app-qr.js?v=707'),
-    import('../kitchen-db.js?v=707'),
+    import('../batch-label.js?v=708'),
+    import('../app-qr.js?v=708'),
+    import('../kitchen-db.js?v=708'),
   ]);
-  const { db, getSetting, setSetting, saveRunLabelInfo } = await import('../db.js?v=707');
+  const { db, getSetting, setSetting, saveRunLabelInfo } = await import('../db.js?v=708');
   const sourceIds = [...(run.processUseCopies || []), ...(run.processPulls || [])].map((x) => Number(x.sourceRunId)).filter(Boolean);
   const sourceRuns = new Map((await db.productionRuns.bulkGet([...new Set(sourceIds)])).filter(Boolean).map((r) => [Number(r.id), r]));
   const linked = labelLib.linkedMaterialRuns(run, (id) => sourceRuns.get(Number(id)));
@@ -1076,8 +1076,8 @@ async function openRunLabelModal(run, listProducts, runEntries) {
 /** ברקוד QR לאצווה → דף ציבורי לתצוגה בלבד, נפתח בכל מכשיר. */
 async function openRunQrModal(run) {
   const [{ getMetaByLocal }, { createQrDataUrl, batchPublicUrl, copyTextToClipboard }] = await Promise.all([
-    import('../sync/id-map.js?v=707'),
-    import('../app-qr.js?v=707'),
+    import('../sync/id-map.js?v=708'),
+    import('../app-qr.js?v=708'),
   ]);
   const meta = await getMetaByLocal('productionRuns', run.id);
   const code = run.processBatchCode || run.batchNumber || '';
@@ -1113,7 +1113,7 @@ async function openRunQrModal(run) {
   });
   document.getElementById('run-qr-open')?.addEventListener('click', () => window.open(url, '_blank', 'noopener'));
   document.getElementById('run-qr-print')?.addEventListener('click', async () => {
-    const { printReportElement } = await import('../report-page-export.js?v=707');
+    const { printReportElement } = await import('../report-page-export.js?v=708');
     printReportElement(document.getElementById('run-qr-label'));
   });
 }
@@ -1121,9 +1121,8 @@ async function openRunQrModal(run) {
 /** כרטיס בולט לסגירת אצווה בלחיצה אחת. */
 function renderFinishBatchCardHTML(run) {
   if (run.status !== 'active') return '';
-  const isProcess = isProcessRun(run);
   const left = (run.steps || []).filter((s) => s.status !== 'completed').length;
-  if (isProcess && !(Number(run.outputKg) > 0)) {
+  if (!(Number(run.outputKg) > 0)) {
     return `
     <div class="card run-finish-card">
       <p class="form-hint" style="margin:0 0 8px">בסוף הבישול / העיבוד: מזינים <strong>משקל אחרי עיבוד</strong>, ואז סוגרים את האצווה.</p>
@@ -1214,8 +1213,8 @@ export async function openFinishBatchForRun(runId, onDone) {
   await openFinishBatchModal(run, runEntries, productMap, onDone);
 }
 
-/** כרטיס בולט: מספרי מנה של חומרי גלם לכל מנה ממתכון בתזרים. */
-function renderRunLotEntryCardHTML(run, presets = []) {
+/** מספרי מנה של חומרי גלם לכל מנה ממתכון: כמה חסרים, והרשימה לרישום */
+function runLotEntries(run, presets = []) {
   const recipePresetIds = new Set(presets.filter(portionPresetHasRecipe).map((p) => Number(p.id)));
   const isRecipe = (b) => b?.presetId && (b.fromRecipe || recipePresetIds.has(Number(b.presetId)));
   const items = [];
@@ -1239,21 +1238,14 @@ function renderRunLotEntryCardHTML(run, presets = []) {
     });
   });
   const missing = items.filter((i) => !i.lots).length;
-  const status = !items.length
-    ? '<p class="form-hint" style="margin:0">עדיין אין מנות ממתכון באצווה. אחרי שרושמים מנה (🍽 מנות) — כאן רושמים את מספרי המנה מהאריזות.</p>'
-    : (missing
-      ? `<p class="pm-lots-warning">⚠ חסרים מספרי מנה ב־${missing} מתוך ${items.length} מנות — בלי זה אין עקיבות בביקורת.</p>`
-      : '<p class="pm-lots-ok">✓ נרשמו מספרי מנה לכל המנות</p>');
-  return `
-    <div class="card run-lot-entry-card">
-      <div class="card-title">📦 מספרי מנה של חומרי גלם</div>
-      ${status}
-      ${items.length ? `<ul class="run-lot-entry-list">${items.map((i) => `
+  const bodyHTML = items.length
+    ? `<ul class="run-lot-entry-list">${items.map((i) => `
         <li>
           <span>${i.lots ? '✓' : '⚠'} <strong>${escapeHtml(i.name)}</strong>${i.count ? ` × ${formatPortionCount(i.count)}` : ''}${i.date ? ` · ${escapeHtml(formatDate(i.date))}` : ''}</span>
-          <button type="button" ${i.attrs.replace('class="btn btn-sm', `class="btn btn-sm ${i.lots ? 'btn-secondary' : 'btn-primary'}`)}>${i.lots ? `✏️ ${i.lots} מספרים` : '+ רשום מספרי מנה'}</button>
-        </li>`).join('')}</ul>` : ''}
-    </div>`;
+          <button type="button" ${i.attrs.replace('class="btn btn-sm', `class="btn btn-sm ${i.lots ? 'btn-secondary' : 'btn-primary'}`)}>${i.lots ? `✏️ ${i.lots} מספרים` : '+ מספרי מנה'}</button>
+        </li>`).join('')}</ul>`
+    : '<p class="form-hint" style="margin:0">אחרי שרושמים מנה ממתכון — כאן רושמים את מספרי המנה מהאריזות.</p>';
+  return { total: items.length, missing, bodyHTML };
 }
 
 function portionPresetIsLinked(p) {
@@ -1646,6 +1638,7 @@ function stepProductionPanelHTML({
   canManageEntries,
   run = null,
   trolleyProductId = '',
+  wasteChecked = false,
 }) {
   const listProducts = mergeRunListProducts(scopedProducts, runEntries, productMap);
   const multiProducts = listProducts.length > 1;
@@ -1667,7 +1660,7 @@ function stepProductionPanelHTML({
     ? mapGetById(productMap, selectedFormProduct || formProducts[0]?.id)
     : singleProduct;
   const qtyIsKg = productRecordUsesKg(formProduct);
-  const wasteDefault = isProductWasteCategory(scopedCategories.find((c) => String(c.id) === String(selectedCategory)))
+  const wasteDefault = wasteChecked || isProductWasteCategory(scopedCategories.find((c) => String(c.id) === String(selectedCategory)))
     || isProductWasteCategory(scopedCategories.find((c) => idsEqual(c.id, formProduct?.categoryId)));
 
   const listFilterHTML = multiProducts ? `
@@ -1686,10 +1679,6 @@ function stepProductionPanelHTML({
   return `
     ${trolleysHTML}
     <div class="flow-production-panel" data-step-production="${stepIndex}">
-      <div class="flow-production-panel-header">
-        <span class="flow-production-panel-title">📦 תיעוד ייצור</span>
-        <span class="flow-production-panel-hint">כל הרישומים בתהליך — כולל תאריכים שונים</span>
-      </div>
       ${canAdd ? `
         <details class="flow-production-manual"${usesTrolleys ? '' : ' open'}><summary>כמות כוללת / פחת (בלי עגלה)</summary>
         <form class="flow-production-form" data-step="${stepIndex}">
@@ -1724,10 +1713,10 @@ function stepProductionPanelHTML({
             <input type="checkbox" class="flow-prod-waste" id="step-${stepIndex}-prod-waste"${wasteDefault ? ' checked' : ''}>
             <span>פחת מוצר — לא למכירה (יורד מהייצור)</span>
           </label>
-          <button type="submit" class="btn btn-primary btn-sm flow-prod-submit" style="width:100%">+ הוסף רישום ייצור</button>
+          <button type="submit" class="btn btn-primary btn-sm flow-prod-submit" style="width:100%">${wasteDefault ? '+ הוסף פחת' : '+ הוסף ייצור'}</button>
         </form></details>` : ''}
       <div class="flow-production-entries">
-        <div class="flow-production-entries-title">כל הרישומים בתהליך (${entries.length})</div>
+        <div class="flow-production-entries-title">מה שנרשם (${entries.length})</div>
         ${listFilterHTML}
         ${entries.length === 0
     ? '<p class="form-hint" style="margin:8px 0 0">אין רישומים עדיין</p>'
@@ -1784,7 +1773,7 @@ function renderTimelineStep(step, stepIndex, currentIndex, totalSteps, portionPr
   let prodPanel = '';
   if (step.tracksProduction && productionCtx) {
     if (useTopProductionPanel && stepIndex === productionStepIdx) {
-      prodPanel = '<p class="flow-production-inline-hint"><a href="#flow-production-anchor">↑ טופס תיעוד ייצור — למעלה</a></p>';
+      prodPanel = '<button type="button" class="btn btn-secondary btn-sm run-open-production">📦 לרישום ייצור</button>';
     } else if (!useTopProductionPanel) {
       prodPanel = stepProductionPanelHTML({
         stepIndex,
@@ -1884,29 +1873,82 @@ function renderTimelineStep(step, stepIndex, currentIndex, totalSteps, portionPr
     </div>`;
 }
 
-function renderRunCard(run, catMap, productMap, groupMap, { listDate } = {}) {
-  const statusLabel = run.status === 'active' ? 'פעיל' : 'הושלם';
-  const statusClass = run.status === 'active' ? 'flow-run-active' : 'flow-run-done';
-  const dateHint = listDate && run.date !== listDate ? ` · ${formatDate(run.date)}` : '';
-  return `
-    <div class="list-item flow-run-item flow-run-item--clickable ${statusClass}" data-run-id="${run.id}" data-run-date="${run.date}" role="button" tabindex="0" aria-label="פתח תזרים">
-      <div class="list-item-info">
-        <div class="list-item-name">
-          ${batchPrefix(run.batchNumber)}${runTitle(run, catMap, productMap, groupMap)}
-        </div>
-        <div class="list-item-meta">
-          <span class="flow-status-badge flow-status-badge--${run.status}">${statusLabel}</span>
-          ${run.status === 'active' ? ` · שלב ${run.currentStepIndex + 1}` : ''}${openTrolleys(run).length ? ` · 🛒 עגלות פתוחות: ${openTrolleys(run).length}` : ''}${dateHint}
-        </div>
-      </div>
-      <div class="list-item-actions">
-        <button type="button" class="btn btn-primary btn-sm open-run" data-id="${run.id}" data-date="${run.date}">פתח</button>
-        <button type="button" class="btn btn-danger btn-sm delete-run" data-id="${run.id}">🗑</button>
-      </div>
-    </div>`;
+/** «590 יח׳ · 12 ק״ג» — מה שיוצר באצווה, בלי פחת */
+function runQuantityLabel(entries, productMap, catMap) {
+  let units = 0;
+  let kg = 0;
+  for (const e of entries || []) {
+    const p = mapGetById(productMap, e.productId);
+    if (isWasteProductionEntry(e, p, p ? { name: catMap?.get(p.categoryId) || '' } : null)) continue;
+    if (productRecordUsesKg(p)) kg += Number(e.quantity) || 0;
+    else units += Number(e.quantity) || 0;
+  }
+  return [units ? `${formatDecimal(units)} יח׳` : '', kg ? `${formatDecimal(kg)} ק״ג` : ''].filter(Boolean).join(' · ');
 }
 
-/** פתיחת תזרים מלחיצה על כרטיס או על כפתור «פתח» */
+export function runOpenDaysLabel(run, today = todayISO()) {
+  const days = daysBetweenISO(run.date || String(run.startedAt || '').slice(0, 10), today);
+  if (!days || days < 1) return 'מהיום';
+  if (days === 1) return 'מאתמול';
+  return days === 2 ? 'יומיים' : `${days} ימים`;
+}
+
+/** שורה לאצווה: תזרים, מספר אצווה, כמה יוצר. פתוחה — כמה זמן היא פתוחה */
+function runRowHTML(run, entries, productMap, catMap) {
+  const active = run.status === 'active';
+  const days = daysBetweenISO(run.date, todayISO()) || 0;
+  const trolleys = openTrolleys(run).length;
+  const sub = [
+    run.batchNumber ? `אצווה <bdi>${escapeHtml(run.batchNumber)}</bdi>` : '',
+    runQuantityLabel(entries, productMap, catMap) || (active ? 'עוד לא נרשם ייצור' : ''),
+    active && trolleys ? `🛒 ${trolleys} פתוחות` : '',
+  ].filter(Boolean).join(' · ');
+  return `
+    <tr class="edit-row flow-run-item--clickable" data-run-id="${run.id}" data-run-date="${run.date || ''}" role="button" tabindex="0">
+      <td><span class="stock-name">${escapeHtml(run.flowName || 'ללא תזרים')}</span><span class="stock-sub">${sub}</span></td>
+      <td class="run-col-open">${active ? `<span class="run-open-chip${days >= 2 ? ' is-old' : ''}"><span>פתוחה</span> ${runOpenDaysLabel(run)}</span>` : ''}</td>
+      <td class="edit-col-more"><button type="button" class="edit-more run-more" data-id="${run.id}" aria-label="פעולות לאצווה ${escapeHtml(run.batchNumber || '')}">⋯</button></td>
+    </tr>`;
+}
+
+function runsTableHTML(rows) {
+  return `<table class="stock-table edit-table runs-table"><colgroup><col><col class="run-col-open"><col class="edit-col-more"></colgroup><tbody>${rows}</tbody></table>`;
+}
+
+/** רישומי הייצור של כמה אצוות, לפי מזהה אצווה */
+async function entriesByRun() {
+  const map = new Map();
+  for (const e of await db.productionEntries.toArray()) {
+    if (!e.runId) continue;
+    const key = Number(e.runId);
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(e);
+  }
+  return map;
+}
+
+function bindRunRows(container, runs) {
+  bindOpenRunListClicks(container);
+  container.querySelectorAll('.run-more').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const run = runs.find((r) => String(r.id) === btn.dataset.id);
+      if (!run) return;
+      openActionsMenu(`${run.flowName || 'אצווה'} · ${run.batchNumber || ''}`, [
+        ['open', '📂 פתיחה'],
+        ...(run.status === 'active' ? [['finish', '✓ סיום האצווה']] : []),
+        ['report', '📄 דוח אצווה ועקיבות'],
+        ['delete', '🗑 מחיקה', true],
+      ], async (act) => {
+        if (act === 'open') btn.closest('tr').click();
+        else if (act === 'finish') await openFinishBatchForRun(run.id, () => renderProcess(container));
+        else if (act === 'report') (await import('./trace-report.js?v=708')).openBatchReport(run.id);
+        else if (act === 'delete') await confirmDeleteRun(container, run);
+      });
+    });
+  });
+}
+
 function bindOpenRunListClicks(container) {
   const openRun = (runId, runDate) => {
     if (!runId) return;
@@ -1937,89 +1979,6 @@ function bindOpenRunListClicks(container) {
   });
 }
 
-function resolveRunCatalogCategoryId(run, productMap, layout) {
-  if (run.productId) {
-    const p = productMap.get(run.productId);
-    if (p?.categoryId) return p.categoryId;
-  }
-  const ids = run.categoryIds?.length
-    ? run.categoryIds.map(Number).filter(Boolean)
-    : (run.categoryId ? [Number(run.categoryId)] : []);
-  if (ids.length) {
-    const ordered = layout.allCategories
-      .filter((c) => ids.includes(c.id))
-      .sort(compareProductCategories);
-    return ordered[0]?.id ?? ids[0];
-  }
-  return null;
-}
-
-function bucketRunsForCatalog(runs, layout, productMap) {
-  const runsByCategory = new Map();
-  const runsByGroup = new Map();
-  const otherRuns = [];
-
-  for (const run of runs) {
-    if (run.scopeMode === 'group' && run.categoryGroupId) {
-      const gid = Number(run.categoryGroupId);
-      if (!runsByGroup.has(gid)) runsByGroup.set(gid, []);
-      runsByGroup.get(gid).push(run);
-      continue;
-    }
-    const cid = resolveRunCatalogCategoryId(run, productMap, layout);
-    if (cid) {
-      if (!runsByCategory.has(cid)) runsByCategory.set(cid, []);
-      runsByCategory.get(cid).push(run);
-    } else if (run.categoryGroupId) {
-      const gid = Number(run.categoryGroupId);
-      if (!runsByGroup.has(gid)) runsByGroup.set(gid, []);
-      runsByGroup.get(gid).push(run);
-    } else {
-      otherRuns.push(run);
-    }
-  }
-
-  return { runsByCategory, runsByGroup, otherRuns };
-}
-
-function renderRunsListGroupedHTML(runs, layout, catMap, productMap, groupMap, { listDate } = {}) {
-  if (!runs.length) return '';
-  const { runsByCategory, runsByGroup, otherRuns } = bucketRunsForCatalog(runs, layout, productMap);
-  const blocks = [];
-
-  for (const group of layout.groups) {
-    for (const cat of group.categories.slice().sort(compareProductCategories)) {
-      const catRuns = runsByCategory.get(cat.id) || [];
-      if (!catRuns.length) continue;
-      blocks.push(`
-        <div class="flow-pick-category-block run-list-category-block">
-          <div class="flow-pick-category-label">${escapeHtml(cat.name)}</div>
-          ${catRuns.map((r) => renderRunCard(r, catMap, productMap, groupMap, { listDate })).join('')}
-        </div>`);
-    }
-    const groupRuns = runsByGroup.get(group.id) || [];
-    if (groupRuns.length) {
-      blocks.push(`
-        <div class="flow-pick-category-block run-list-category-block">
-          <div class="flow-pick-category-label">${escapeHtml(group.name)} · כל הקבוצה</div>
-          ${groupRuns.map((r) => renderRunCard(r, catMap, productMap, groupMap, { listDate })).join('')}
-        </div>`);
-    }
-  }
-
-  if (otherRuns.length) {
-    blocks.push(`
-      <div class="flow-pick-category-block run-list-category-block">
-        <div class="flow-pick-category-label">אחר</div>
-        ${otherRuns.map((r) => renderRunCard(r, catMap, productMap, groupMap, { listDate })).join('')}
-      </div>`);
-  }
-
-  return blocks.length
-    ? `<div class="run-list-grouped">${blocks.join('')}</div>`
-    : runs.map((r) => renderRunCard(r, catMap, productMap, groupMap, { listDate })).join('');
-}
-
 function groupRunsByDate(runs) {
   const groups = [];
   const indexByDate = new Map();
@@ -2035,100 +1994,16 @@ function groupRunsByDate(runs) {
   return groups;
 }
 
-function groupRunsByFlow(runs, flowNameMap = new Map(), lookup = null) {
-  const groups = [];
-  const indexByFlow = new Map();
-  const uniqueIds = new Set((lookup?.unique || []).map((flow) => Number(flow.id)));
-  for (const run of runs) {
-    let canonicalId = lookup
-      ? canonicalFlowIdForRun(run, lookup)
-      : (run.flowId ? Number(run.flowId) : null);
-    const nameKey = productNameKey(run.flowName);
-    if (canonicalId && uniqueIds.size && !uniqueIds.has(Number(canonicalId))) {
-      const named = nameKey ? lookup?.byName?.get(nameKey) : null;
-      if (named?.length === 1) canonicalId = named[0];
-      else {
-        const viaName = canonicalFlowIdForRun({ ...run, flowId: null }, lookup);
-        canonicalId = viaName || null;
-      }
-    }
-    const key = canonicalId
-      ? `id:${canonicalId}`
-      : (nameKey ? `n:${nameKey}` : 'none');
-    if (!indexByFlow.has(key)) {
-      let flowName;
-      if (!canonicalId && !nameKey) {
-        flowName = run.flowName || 'ללא תזרים';
-      } else {
-        const liveName = (canonicalId && flowNameMap.get(Number(canonicalId)))
-          || [...flowNameMap.values()].find((name) => productNameKey(name) === nameKey)
-          || (lookup?.unique || []).find((flow) => productNameKey(flow.name) === nameKey)?.name;
-        flowName = liveName
-          || (canonicalId
-            ? `${run.flowName || `תזרים #${canonicalId}`} (נמחק)`
-            : (run.flowName || 'ללא תזרים'));
-      }
-      indexByFlow.set(key, groups.length);
-      groups.push({
-        flowId: canonicalId,
-        flowName,
-        runs: [],
-      });
-    }
-    groups[indexByFlow.get(key)].runs.push(run);
-  }
-  groups.sort((a, b) => {
-    const da = a.runs[0]?.date || '';
-    const db = b.runs[0]?.date || '';
-    if (da !== db) return db.localeCompare(da);
-    const fa = (lookup?.unique || []).find((f) => String(f.id) === String(a.flowId)) || { name: a.flowName };
-    const fb = (lookup?.unique || []).find((f) => String(f.id) === String(b.flowId)) || { name: b.flowName };
-    return compareFlowsByCatalog(fa, fb);
-  });
-  return groups;
-}
-
 /** אפשרויות סינון — תזרימים קיימים + תזרימים שנמחקו שעדיין יש להם תהליכים (במיוחד שהושלמו) */
 function buildHistoryFlowOptions(runs = [], allFlows = [], lookup = null) {
   return uniqueHistoryFlowOptions(allFlows, runs, lookup);
 }
 
-function renderAllRunsByDateHTML(runs, layout, catMap, productMap, groupMap) {
-  if (!runs.length) {
-    return '<p class="form-hint" style="text-align:center;padding:12px">עדיין לא התחלת תהליכי יצור</p>';
-  }
-  const groups = groupRunsByDate(runs);
-  return groups.map(({ date, runs: dayRuns }) => `
-    <div class="flow-runs-date-group">
-      <div class="flow-runs-date-label">${formatDate(date)}</div>
-      ${dayRuns.map((r) => renderRunCard(r, catMap, productMap, groupMap)).join('')}
-    </div>`).join('');
-}
-
-function renderAllRunsByFlowHTML(runs, layout, catMap, productMap, groupMap, flowNameMap = new Map(), lookup = null) {
-  if (!runs.length) {
-    return '<p class="form-hint" style="text-align:center;padding:12px">עדיין לא התחלת תהליכי יצור</p>';
-  }
-  const flowGroups = groupRunsByFlow(runs, flowNameMap, lookup);
-  return flowGroups.map(({ flowName, runs: flowRuns }) => {
-    const dateGroups = groupRunsByDate(flowRuns);
-    return `
-      <div class="flow-runs-flow-group">
-        <div class="flow-runs-flow-label">🔄 ${escapeHtml(flowName)} <span class="flow-runs-flow-count">(${flowRuns.length})</span></div>
-        ${dateGroups.map(({ date, runs: dayRuns }) => `
-          <div class="flow-runs-date-group flow-runs-date-group--nested">
-            <div class="flow-runs-date-label">${formatDate(date)}</div>
-            ${dayRuns.map((r) => renderRunCard(r, catMap, productMap, groupMap)).join('')}
-          </div>`).join('')}
-      </div>`;
-  }).join('');
-}
-
-const RUNS_HISTORY_MODE_KEY = 'yitzurRunsHistoryMode';
 const RUNS_HISTORY_FLOW_KEY = 'yitzurRunsHistoryFlowId';
 const PROCESS_LIST_MODE_KEY = 'yitzurProcessListMode';
 
-const PROCESS_LIST_MODES = ['active', 'done', 'build'];
+const PROCESS_LIST_MODES = ['active', 'history', 'build'];
+const HISTORY_PAGE = 30;
 
 function getProcessListMode() {
   const saved = sessionStorage.getItem(PROCESS_LIST_MODE_KEY);
@@ -2142,10 +2017,9 @@ function setProcessListMode(mode) {
 /** תפריט עליון של עמדת תזרימי מוצר. */
 function productFlowTabsHTML(listMode) {
   const tabs = [
-    { id: 'active', label: '▶ הפעלה' },
-    { id: 'done', label: '✅ הושלמו' },
-    { id: 'build', label: '🛠 בנייה ועריכה' },
-    { id: 'history', label: '📋 היסטוריה' },
+    { id: 'active', label: 'הפעלה' },
+    { id: 'history', label: 'היסטוריה' },
+    { id: 'build', label: 'הגדרת תזרימים' },
   ];
   return `
     <div class="pm-tabs" role="tablist" aria-label="תצוגת תזרימים">
@@ -2166,73 +2040,32 @@ function flowGroupIdForQuickList(flow, layout) {
   return null;
 }
 
-/** רשימה מצומצמת להפעלה מהירה — שורה לכל תזרים, לפי הקטגוריות הכלליות. */
-function renderProductFlowQuickListHTML(flows, layout, recentRuns = []) {
+/** התחלת אצווה — שורה לכל תזרים, חיפוש וסינון לפי קטגוריה כללית */
+function renderProductFlowQuickListHTML(flows, layout) {
   if (!flows.length) {
-    return '<div class="card"><p class="form-hint" style="margin:0">אין תזרימים מוגדרים — עברו ל«בנייה ועריכה».</p></div>';
+    return '<p class="form-hint">אין תזרימים — מוסיפים ב«הגדרת תזרימים».</p>';
   }
-  const groupOrder = (layout.groups || []).map((g) => g);
-  const buckets = new Map();
-  for (const flow of flows) {
+  const groups = layout.groups || [];
+  const orderOf = (key) => (key === 'none' ? groups.length : groups.findIndex((g) => String(g.id) === key));
+  const rows = flows.map((flow) => {
     const gid = flowGroupIdForQuickList(flow, layout);
-    const group = gid ? groupOrder.find((g) => idsEqual(g.id, gid)) : null;
-    const key = group ? String(group.id) : 'none';
-    if (!buckets.has(key)) {
-      buckets.set(key, {
-        key,
-        label: group ? group.name : 'אחר',
-        order: group ? groupOrder.indexOf(group) : Number.MAX_SAFE_INTEGER,
-        flows: [],
-      });
-    }
-    buckets.get(key).flows.push(flow);
-  }
-  const sorted = [...buckets.values()].sort((a, b) => a.order - b.order);
-  for (const bucket of sorted) {
-    bucket.flows.sort((a, b) => Number(!!b.isDefault) - Number(!!a.isDefault)
-      || compareFlowsByCatalog(a, b));
-  }
-  const flowById = new Map(flows.map((flow) => [String(flow.id), flow]));
-  const recent = [];
-  for (const run of recentRuns) {
-    const flow = flowById.get(String(run.flowId));
-    if (flow && flow.stepCount > 0 && !recent.includes(flow)) recent.push(flow);
-    if (recent.length >= 4) break;
-  }
+    const group = gid ? groups.find((g) => idsEqual(g.id, gid)) : null;
+    return { flow, key: group ? String(group.id) : 'none', label: group ? group.name : 'אחר' };
+  }).sort((a, b) => orderOf(a.key) - orderOf(b.key) || compareFlowsByCatalog(a.flow, b.flow));
+  const used = [...new Map(rows.map((r) => [r.key, r.label]))];
   const searchKey = (...parts) => escapeHtml(parts.filter(Boolean).join(' ').toLowerCase());
   return `
-    <div class="pm-search-wrap">
-      <input type="search" id="pf-quick-search" class="pm-search" placeholder="🔍 חיפוש תזרים…" autocomplete="off" enterkeyhint="search">
-    </div>
-    ${recent.length ? `
-      <div class="pm-recent" data-pf-hide-on-search>
-        <span class="pm-recent-title">לאחרונה:</span>
-        ${recent.map((flow) => `<button type="button" class="pm-chip pm-chip--btn pf-quick-start" data-flow-id="${flow.id}">▶ ${escapeHtml(flow.name)}</button>`).join('')}
-      </div>` : ''}
-    ${sorted.map((bucket) => `
-      <details class="pm-group pf-group" open>
-        <summary class="pm-group-head"><span>${escapeHtml(bucket.label)}</span><span class="pm-group-count">${bucket.flows.length}</span></summary>
-        <ul class="pm-rows">
-          ${bucket.flows.map((flow) => `
-            <li class="pm-row pm-quick-row pf-quick-row" data-search="${searchKey(flow.name, flow.targetLabel, bucket.label)}">
-              <span class="pm-row-main">
-                <span class="pm-row-name">${escapeHtml(flow.name)}${flow.isDefault ? ' ★' : ''}</span>
-                <span class="pm-row-meta">${flow.targetLabel && flow.targetLabel !== bucket.label ? `${escapeHtml(flow.targetLabel)} · ` : ''}${flow.stepCount > 0 ? `${flow.stepCount} שלבים` : '<span class="pm-warn">אין שלבים</span>'}</span>
-              </span>
-              <button type="button" class="btn btn-primary btn-sm pm-start pf-quick-start" data-flow-id="${flow.id}"${flow.stepCount > 0 ? '' : ' disabled'}>▶ התחל</button>
-            </li>`).join('')}
-        </ul>
-      </details>`).join('')}
+    <input type="search" id="pf-quick-search" class="pf-search" placeholder="חיפוש תזרים" aria-label="חיפוש תזרים" autocomplete="off" enterkeyhint="search">
+    ${used.length > 1 ? `<div class="stock-chips pf-chips">
+      <button type="button" class="stock-chip active" data-pf-group="">הכל</button>
+      ${used.map(([key, label]) => `<button type="button" class="stock-chip" data-pf-group="${key}">${escapeHtml(label)}</button>`).join('')}
+    </div>` : ''}
+    <table class="stock-table edit-table runs-table pf-table"><tbody>${rows.map(({ flow, key, label }) => `
+      <tr class="pf-quick-row" data-group="${key}" data-search="${searchKey(flow.name, flow.targetLabel, label)}">
+        <td><span class="stock-name">${escapeHtml(flow.name)}</span>${flow.stepCount > 0 ? '' : '<span class="stock-sub pm-warn">אין שלבים — מוסיפים ב«הגדרת תזרימים»</span>'}</td>
+        <td class="pf-col-start"><button type="button" class="btn btn-primary btn-sm pf-quick-start" data-flow-id="${flow.id}" aria-label="התחל ${escapeHtml(flow.name)}"${flow.stepCount > 0 ? '' : ' disabled'}>▶ התחל</button></td>
+      </tr>`).join('')}</tbody></table>
     <p class="form-hint hidden" id="pf-no-results">אין תזרים שמתאים לחיפוש.</p>`;
-}
-
-function getRunsHistoryMode() {
-  const mode = sessionStorage.getItem(RUNS_HISTORY_MODE_KEY);
-  return mode === 'flow' ? 'flow' : 'date';
-}
-
-function setRunsHistoryMode(mode) {
-  sessionStorage.setItem(RUNS_HISTORY_MODE_KEY, mode === 'flow' ? 'flow' : 'date');
 }
 
 function getRunsHistoryFlowFilter() {
@@ -2342,6 +2175,38 @@ function renderFlowMetricsValueStatHTML(metrics, productMap, { clickable = true 
         ${clickable ? '</button>' : '</div>'}`;
 }
 
+function batchTrackHTML(batchRows) {
+  return `
+      <div class="flow-metrics-batch-track">
+        <div class="flow-metrics-batch-track-title">📦 מעקב מנות חומרי גלם</div>
+        ${batchRows.length ? `
+          <div class="flow-metrics-batch-track-by-portion">
+            ${(() => {
+    const byPortion = new Map();
+    for (const r of batchRows) {
+      const key = r.portionName || 'מנה';
+      if (!byPortion.has(key)) byPortion.set(key, []);
+      byPortion.get(key).push(r);
+    }
+    return [...byPortion.entries()].map(([portionName, items]) => `
+              <section class="flow-metrics-batch-portion-block">
+                <div class="flow-metrics-batch-portion-title">${escapeHtml(portionName)}</div>
+                <ul class="flow-metrics-batch-track-list">
+                  ${items.map((r) => `
+                    <li class="flow-metrics-batch-track-item">
+                      <span class="flow-metrics-batch-track-ing">${escapeHtml(r.ingredientName)}</span>
+                      <span class="flow-metrics-batch-track-num">${escapeHtml(r.packagingBatchNumber)}</span>
+                      <span class="flow-metrics-batch-track-meta">
+                        ${r.supplierName ? escapeHtml(r.supplierName) : ''}
+                      </span>
+                    </li>`).join('')}
+                </ul>
+              </section>`).join('');
+  })()}
+          </div>` : '<p class="form-hint" style="margin:0">עדיין לא תועדו מספרי מנה על אריזות — בסעיף מנות או בשלב · לחץ «📋 רשימה»</p>'}
+      </div>`;
+}
+
 function renderFlowMetricsCard(metrics, productMap, { title = 'סיכום', compact = false, interactive = false } = {}) {
   if (!metrics) return '';
   const productsLine = metrics.productionQty > 0 ? formatDecimal(metrics.productionQty) : '—';
@@ -2411,34 +2276,7 @@ function renderFlowMetricsCard(metrics, productMap, { title = 'סיכום', comp
         ${clickable ? '</button>' : '</div>'}
       </div>
       <p class="form-hint flow-metrics-click-hint">${clickable ? 'לחץ על מוצרים / ערך / מנות / משקל / זמן / פחת לפירוט' : 'לחץ על ערך לפירוט לפי מוצר'}</p>
-      <div class="flow-metrics-batch-track">
-        <div class="flow-metrics-batch-track-title">📦 מעקב מנות חומרי גלם</div>
-        ${batchRows.length ? `
-          <div class="flow-metrics-batch-track-by-portion">
-            ${(() => {
-    const byPortion = new Map();
-    for (const r of batchRows) {
-      const key = r.portionName || 'מנה';
-      if (!byPortion.has(key)) byPortion.set(key, []);
-      byPortion.get(key).push(r);
-    }
-    return [...byPortion.entries()].map(([portionName, items]) => `
-              <section class="flow-metrics-batch-portion-block">
-                <div class="flow-metrics-batch-portion-title">${escapeHtml(portionName)}</div>
-                <ul class="flow-metrics-batch-track-list">
-                  ${items.map((r) => `
-                    <li class="flow-metrics-batch-track-item">
-                      <span class="flow-metrics-batch-track-ing">${escapeHtml(r.ingredientName)}</span>
-                      <span class="flow-metrics-batch-track-num">${escapeHtml(r.packagingBatchNumber)}</span>
-                      <span class="flow-metrics-batch-track-meta">
-                        ${r.supplierName ? escapeHtml(r.supplierName) : ''}
-                      </span>
-                    </li>`).join('')}
-                </ul>
-              </section>`).join('');
-  })()}
-          </div>` : '<p class="form-hint" style="margin:0">עדיין לא תועדו מספרי מנה על אריזות — בסעיף מנות או בשלב · לחץ «📋 רשימה»</p>'}
-      </div>
+      ${batchTrackHTML(batchRows)}
       ${processingRows.length ? `
       <div class="flow-metrics-processing-track">
         <div class="flow-metrics-batch-track-title">⚙️ עיבוד חומר גלם</div>
@@ -2525,7 +2363,7 @@ function collectRunStepTimingRows(run) {
     const timerMs = getStepTimerElapsedMs(step);
     return {
       index: i + 1,
-      name: step.name || `שלב ${i + 1}`,
+      name: step.stepName || step.name || `שלב ${i + 1}`,
       status: step.status,
       wallMs,
       timerMs: timerMs > 0 ? timerMs : null,
@@ -2594,14 +2432,14 @@ async function openRunPortionsWeightModal(run) {
   let portionSections = '<p class="form-hint">אין מנות מתועדות</p>';
 
   try {
-    const { getRecipe } = await import('../kitchen-db.js?v=707');
-    const { db } = await import('../db.js?v=707');
+    const { getRecipe } = await import('../kitchen-db.js?v=708');
+    const { db } = await import('../db.js?v=708');
     const blocks = [];
 
     for (const row of rows) {
       if (!row.count) continue;
 
-      const { resolvePortionEntry } = await import('../kitchen-db.js?v=707');
+      const { resolvePortionEntry } = await import('../kitchen-db.js?v=708');
       const recipeId = (await resolvePortionEntry(row)).recipeId;
 
       let ingredientsHtml = '';
@@ -2744,8 +2582,20 @@ function bindRunMetricsDetailClicks(container, run, { productMap, catMap } = {})
   });
 }
 
+function bindProductFlowTabs(container, listMode) {
+  container.querySelectorAll('.process-list-mode-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.listMode;
+      if (!next || next === listMode) return;
+      setProcessListMode(next);
+      container.dataset.view = 'list';
+      renderProcess(container);
+    });
+  });
+}
+
 async function renderRunsHistoryView(container, ctx) {
-  const { layout, catMap, productMap, groupMap } = ctx;
+  const { productMap, catMap } = ctx;
   const [allRunsRaw, allFlowsRaw, lookup] = await Promise.all([
     getAllProductionRuns(),
     getAllFlowsOverview(),
@@ -2765,10 +2615,8 @@ async function renderRunsHistoryView(container, ctx) {
     }
   }
   const flowOptions = buildHistoryFlowOptions(allRuns, allFlows, lookup);
-  const liveFlowCount = flowOptions.filter((flow) => !flow.deleted).length;
   const optionIds = new Set(flowOptions.map((f) => Number(f.id)));
 
-  let mode = getRunsHistoryMode();
   let flowFilter = getRunsHistoryFlowFilter();
   if (flowFilter && lookup?.byId?.has(Number(flowFilter))) {
     const canonical = lookup.byId.get(Number(flowFilter));
@@ -2782,9 +2630,6 @@ async function renderRunsHistoryView(container, ctx) {
     setRunsHistoryFlowFilter('');
     flowFilter = '';
   }
-  // בחירת תזרים ספציפי — תמיד לפי תאריך
-  if (flowFilter) mode = 'date';
-
   const aliasIds = flowFilter
     ? new Set(flowIdsForCanonical(flowFilter, lookup).map(Number))
     : null;
@@ -2793,91 +2638,52 @@ async function renderRunsHistoryView(container, ctx) {
       || Number(canonicalFlowIdForRun(r, lookup)) === Number(flowFilter))
     : allRuns;
 
-  const selectedOption = flowFilter
-    ? flowOptions.find((f) => Number(f.id) === Number(flowFilter))
-    : null;
-  const selectedFlowName = flowFilter
-    ? (selectedOption?.name
-      || flowNameMap.get(Number(flowFilter))
-      || filteredRuns[0]?.flowName
-      || `תזרים #${flowFilter}`)
-    : '';
-
-  const listHTML = mode === 'flow'
-    ? renderAllRunsByFlowHTML(filteredRuns, layout, catMap, productMap, groupMap, flowNameMap, lookup)
-    : renderAllRunsByDateHTML(filteredRuns, layout, catMap, productMap, groupMap);
-
-  const deletedNote = selectedOption?.deleted
-    ? ' · תזרים שנמחק — מוצגים תהליכים שהושלמו / נשמרו בהיסטוריה'
-    : '';
-  const hint = flowFilter
-    ? `תזרים «${selectedFlowName}» לפי תאריך — מהחדש לישן${deletedNote}`
-    : (mode === 'flow'
-      ? 'מקובץ לפי תזרים (כולל תזרימים שנמחקו עם תהליכים שהושלמו) · בתוך כל תזרים לפי תאריך'
-      : 'כל התהליכים לפי תאריך — כולל תזרימים שהושלמו גם אם התבנית נמחקה');
+  const date = container.dataset.historyDate || '';
+  const shown = date ? filteredRuns.filter((r) => r.date === date) : filteredRuns;
+  const limit = Number(container.dataset.historyLimit) || HISTORY_PAGE;
+  const page = shown.slice(0, limit);
+  const entries = await entriesByRun();
 
   container.innerHTML = `
-    <div class="card">
-      <button type="button" class="btn btn-secondary btn-sm" id="back-from-runs-history">← חזרה</button>
-      <h2 style="font-size:1rem;margin:12px 0 4px">היסטוריית תזרימים</h2>
-      <p class="form-hint" style="margin-bottom:12px">${escapeHtml(hint)}</p>
-      <div class="flow-history-toolbar">
-        <div class="flow-scope-tabs flow-history-mode-tabs" role="tablist" aria-label="אופן תצוגה">
-          <button type="button" class="flow-scope-tab flow-history-mode-tab${mode === 'date' ? ' active' : ''}" data-history-mode="date"${flowFilter ? ' disabled' : ''}>לפי תאריך</button>
-          <button type="button" class="flow-scope-tab flow-history-mode-tab${mode === 'flow' ? ' active' : ''}" data-history-mode="flow"${flowFilter ? ' disabled' : ''}>לפי תזרים</button>
-        </div>
-        <div class="form-group flow-history-flow-filter" style="margin:0">
-          <label for="runs-history-flow-filter">תזרים</label>
-          <select id="runs-history-flow-filter">
-            <option value="">כל התזרימים (${liveFlowCount})</option>
-            ${flowOptions.map((f) => `
-              <option value="${f.id}"${Number(flowFilter) === Number(f.id) ? ' selected' : ''}>${escapeHtml(f.name)}</option>`).join('')}
-          </select>
-        </div>
-      </div>
+    ${productFlowTabsHTML('history')}
+    <div class="runs-history-filters">
+      <select id="runs-history-flow-filter" aria-label="תזרים">
+        <option value="">כל התזרימים (${allRuns.length})</option>
+        ${flowOptions.map((f) => `<option value="${f.id}"${Number(flowFilter) === Number(f.id) ? ' selected' : ''}>${escapeHtml(f.name)}</option>`).join('')}
+      </select>
+      <input type="date" id="runs-history-date" aria-label="תאריך" value="${date}" max="${todayISO()}">
+      ${date || flowFilter ? '<button type="button" class="btn btn-secondary btn-sm" id="runs-history-clear" aria-label="ניקוי הסינון">✕</button>' : ''}
     </div>
+    ${page.length
+    ? runsTableHTML(groupRunsByDate(page).map((g) => `
+        <tr class="recipe-cat-row"><td colspan="3">${g.date ? formatDate(g.date) : 'ללא תאריך'}</td></tr>
+        ${g.runs.map((r) => runRowHTML(r, entries.get(Number(r.id)), productMap, catMap)).join('')}`).join(''))
+    : '<p class="form-hint" style="text-align:center;padding:12px">אין אצוות להצגה</p>'}
+    ${shown.length > page.length ? `<button type="button" class="btn btn-secondary" id="runs-history-more" style="width:100%;margin-top:8px">עוד ${Math.min(100, shown.length - page.length)} אצוות (מתוך ${shown.length})</button>` : ''}`;
 
-    <div class="card flow-all-runs-history">
-      <div class="card-title">${flowFilter
-        ? `${escapeHtml(selectedFlowName)} (${filteredRuns.length} תהליכים)`
-        : `תהליכים (${filteredRuns.length}) · ${liveFlowCount} תזרימים`}</div>
-      ${filteredRuns.length
-    ? listHTML
-    : `<p class="form-hint" style="text-align:center;padding:12px">${flowFilter ? 'אין תהליכים לתזרים זה' : 'עדיין לא התחלת תהליכי יצור'}</p>`}
-    </div>`;
-
-  document.getElementById('back-from-runs-history')?.addEventListener('click', () => {
-    container.dataset.view = 'list';
+  bindProductFlowTabs(container, 'history');
+  const rerender = () => {
+    delete container.dataset.historyLimit;
     renderProcess(container);
-  });
-
-  container.querySelectorAll('.flow-history-mode-tab').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (btn.disabled) return;
-      const next = btn.dataset.historyMode;
-      if (!next || next === mode) return;
-      setRunsHistoryMode(next);
-      renderProcess(container);
-    });
-  });
-
+  };
   document.getElementById('runs-history-flow-filter')?.addEventListener('change', (e) => {
     setRunsHistoryFlowFilter(e.target.value);
+    rerender();
+  });
+  document.getElementById('runs-history-date')?.addEventListener('change', (e) => {
+    container.dataset.historyDate = e.target.value;
+    rerender();
+  });
+  document.getElementById('runs-history-clear')?.addEventListener('click', () => {
+    delete container.dataset.historyDate;
+    setRunsHistoryFlowFilter('');
+    rerender();
+  });
+  document.getElementById('runs-history-more')?.addEventListener('click', () => {
+    container.dataset.historyLimit = String(limit + 100);
     renderProcess(container);
   });
-
-  bindOpenRunListClicks(container);
-
-  container.querySelectorAll('.delete-run').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      if (!confirm('למחוק את התהליך? כל רישומי הייצור שתועדו בו יימחקו.')) return;
-      await deleteProductionRun(Number(btn.dataset.id));
-      requestAutoBackupNow().catch(() => {});
-      showToast('התהליך ורישומי הייצור נמחקו');
-      renderProcess(container);
-    });
-  });
+  bindRunRows(container, page);
 }
 
 async function renderFlowHistoryView(container, ctx) {
@@ -3162,77 +2968,13 @@ function collectRunStepPortionEntries(run) {
         count,
         weight: batch.weight != null ? Number(batch.weight) : null,
         fromRecipe: !!batch.fromRecipe,
-        stepName: step.name || `שלב ${i + 1}`,
+        stepName: step.stepName || step.name || `שלב ${i + 1}`,
         stepIndex: i,
         date: batch.date || '',
       });
     }
   });
   return entries;
-}
-
-function collectRunPortionSummaryRows(run) {
-  const rows = [];
-  (run?.steps || []).forEach((step) => {
-    if (!step.tracksPortions) return;
-    for (const batch of getStepPortionBatches(step)) {
-      const count = Number(batch.count) || 0;
-      if (!count) continue;
-      rows.push({
-        name: String(batch.name || 'מנה').trim() || 'מנה',
-        count: Math.round(count * 100) / 100,
-        fromRecipe: !!batch.fromRecipe,
-        date: batch.date || '',
-      });
-    }
-  });
-  for (const log of getRunPortionLogs(run)) {
-    const count = Number(log.count) || 0;
-    if (!count) continue;
-    rows.push({
-      name: String(log.name || 'מנה').trim() || 'מנה',
-      count: Math.round(count * 100) / 100,
-      fromRecipe: !!log.fromRecipe,
-      date: log.date || '',
-    });
-  }
-  return rows.sort((a, b) => {
-    const d = String(b.date || '').localeCompare(String(a.date || ''));
-    if (d) return d;
-    return a.name.localeCompare(b.name, 'he');
-  });
-}
-
-function renderRunPortionsSummaryTableHTML(run) {
-  const rows = collectRunPortionSummaryRows(run);
-  if (!rows.length) {
-    return '<p class="form-hint run-portions-summary-empty" style="margin:0">עדיין אין מנות מתועדות בתהליך</p>';
-  }
-  const total = rows.reduce((s, r) => s + (Number(r.count) || 0), 0);
-  return `
-    <div class="run-portions-summary">
-      <div class="run-portions-summary-title">רשימת מנות בתהליך</div>
-      <div class="run-portions-summary-table-wrap">
-        <table class="run-portions-summary-table">
-          <thead>
-            <tr>
-              <th>שם מנה</th>
-              <th>כמות</th>
-              <th>תאריך</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows.map((r) => `
-              <tr>
-                <td class="run-portions-summary-name">${r.fromRecipe ? '<span class="flow-preset-recipe-star" title="ממתכון">★</span> ' : ''}${escapeHtml(r.name)}</td>
-                <td class="run-portions-summary-qty">${formatPortionCount(r.count)}</td>
-                <td class="run-portions-summary-date">${r.date ? formatDate(r.date) : '—'}</td>
-              </tr>`).join('')}
-          </tbody>
-        </table>
-      </div>
-      <p class="run-portions-summary-total">סה״כ: <strong>${formatPortionCount(Math.round(total * 100) / 100)}</strong> מנות</p>
-    </div>`;
 }
 
 function renderRunStepPortionsListHTML(run) {
@@ -3271,39 +3013,6 @@ function collectRunWasteRows(entries, productMap, categoryMap) {
   }
   rows.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.id || 0) - (a.id || 0));
   return rows;
-}
-
-function renderRunWasteSectionHTML(entries, productMap, categoryMap) {
-  const rows = collectRunWasteRows(entries, productMap, categoryMap);
-  const total = rows.reduce((s, r) => s + r.quantity, 0);
-  return `
-    <div class="run-waste-section">
-      <p class="form-hint" style="margin-top:0">מוצרים שלא יצאו טוב ולא ניתן למכור — נרשמים בתיעוד ייצור עם סימון «פחת מוצר», ומופיעים כאן באדום כמינוס מהייצור.</p>
-      ${rows.length ? `
-      <div class="run-portions-summary run-waste-summary">
-        <div class="run-portions-summary-title">רשימת פחת בתהליך</div>
-        <div class="run-portions-summary-table-wrap run-waste-table-wrap">
-          <table class="run-portions-summary-table run-waste-table">
-            <thead>
-              <tr>
-                <th>מוצר</th>
-                <th>כמות</th>
-                <th>תאריך</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${rows.map((r) => `
-                <tr class="run-waste-row">
-                  <td class="run-portions-summary-name">${escapeHtml(r.product?.name || `#${r.productId}`)}</td>
-                  <td class="run-portions-summary-qty flow-waste-qty">−${r.product ? formatProductQuantity(r.product, r.quantity) : formatDecimal(r.quantity)}</td>
-                  <td class="run-portions-summary-date">${r.date ? formatDate(r.date) : '—'}</td>
-                </tr>`).join('')}
-            </tbody>
-          </table>
-        </div>
-        <p class="run-waste-summary-total">סה״כ פחת: <strong class="flow-waste-qty">−${formatDecimal(total)}</strong></p>
-      </div>` : '<p class="form-hint run-portions-summary-empty" style="margin:0">אין פחת מתועד בתהליך — סמן «פחת מוצר» בתיעוד ייצור</p>'}
-    </div>`;
 }
 
 function openRunWasteDetailModal(run, entries, productMap, categoryMap) {
@@ -3438,25 +3147,21 @@ function renderRunPortionsSectionHTML(run, presets = [], { canEdit = false, mate
 
   return `
     <div class="run-portions-section">
-      ${renderRunPortionsSummaryTableHTML(run)}
+      ${addFormHTML}
+      ${portionListHTML}
       <div id="run-process-portion-slot"></div>
+      ${stepEntries.length ? `
       <div class="run-portions-subsection">
-        <div class="run-portions-subsection-title">➕ מנות שנוספו כאן${logs.length ? ` (${logs.length})` : ''}</div>
-        <p class="form-hint" style="margin-top:0">תעד מנות מהמתכון כאן — לכל מנה ניתן לפתוח רשימה למספרי מנה על האריזה</p>
-        ${portionListHTML}
-        ${addFormHTML}
-      </div>
-      <div class="run-portions-subsection">
-        <div class="run-portions-subsection-title">📋 מנות מהשלבים${stepEntries.length ? ` (${stepEntries.length})` : ''}</div>
-        <p class="form-hint" style="margin-top:0">מנות שתועדו בתוך שלבי התזרים (לקריאה בלבד כאן — עריכה בשלב עצמו)</p>
+        <div class="run-portions-subsection-title">📋 מנות שנרשמו בשלבים (${stepEntries.length})</div>
         ${renderRunStepPortionsListHTML(run)}
-      </div>
-      <div class="run-processing-subsection">
-        <div class="run-processing-subsection-title">⚙️ עיבוד חומר גלם</div>
-        <p class="form-hint">חומר גלם שעבר תהליך עיבוד — משקל לפני ואחרי (ק״ג), בנפרד ממשקל מנות</p>
+      </div>` : ''}
+      ${logs.length || stepEntries.length ? '<button type="button" class="btn btn-secondary btn-sm" data-metrics-detail="weight">⚖️ פירוט משקל</button>' : ''}
+      <details class="run-processing-subsection"${processing.length ? ' open' : ''}>
+        <summary class="run-processing-subsection-title">⚙️ עיבוד חומר גלם${processing.length ? ` (${processing.length})` : ''}</summary>
+        <p class="form-hint">משקל לפני ואחרי עיבוד (ק״ג), בנפרד ממשקל המנות</p>
         ${processingListHTML}
         ${processingFormHTML}
-      </div>
+      </details>
     </div>`;
 }
 
@@ -3554,13 +3259,6 @@ async function renderRunView(container, runId, ctx) {
     }
   }
   const prepFlowLabel = run.flowName || (run.flowId ? 'תזרים' : null);
-  let linkedProductsLabel = '';
-  if (run.flowId) {
-    const linkedRows = await getLinkedProductsForFlow(run.flowId);
-    const names = linkedRows.map((row) => row.product?.name).filter(Boolean);
-    if (names.length) linkedProductsLabel = names.join(', ');
-  }
-
   const currentIndex = run.status === 'completed' ? run.steps.length : run.currentStepIndex;
   const portionPresets = run.flowId ? await getFlowPortionPresets(run.flowId) : [];
   const editAllMode = container.dataset.runEditAll === '1';
@@ -3572,7 +3270,7 @@ async function renderRunView(container, runId, ctx) {
   let kitchenMaterials = [];
   let kitchenSuppliers = [];
   try {
-    const kitchen = await import('../kitchen-db.js?v=707');
+    const kitchen = await import('../kitchen-db.js?v=708');
     [kitchenMaterials, kitchenSuppliers] = await Promise.all([
       kitchen.getRawMaterials(),
       kitchen.getSuppliers(),
@@ -3657,6 +3355,7 @@ async function renderRunView(container, runId, ctx) {
       canManageEntries: true,
       run,
       trolleyProductId: container.dataset.runTrolleyProduct || '',
+      wasteChecked: container.dataset.runProdWaste === String(run.id),
     })
     : '';
 
@@ -3681,7 +3380,80 @@ async function renderRunView(container, runId, ctx) {
   const processSummaryHTML = isProcessRun(run) ? await renderProcessScaleSummaryHTML(run) : '';
   const processRunSummary = isProcessRun(run) ? await renderProcessRunSummaryHTML(run) : '';
 
-  container.innerHTML = `
+  /** אצוות מוצר — מסך אחד: מספרים, כפתורי רישום, ושורה סגורה לכל נושא */
+  function productRunHTML() {
+    const done = run.steps.filter((x) => x.status === 'completed').length;
+    const total = run.steps.length;
+    const nextIndex = run.steps.findIndex((x) => x.status === 'active');
+    const current = run.steps[nextIndex >= 0 ? nextIndex : run.steps.findIndex((x) => x.status !== 'completed')];
+    const active = run.status === 'active';
+    const canRecord = active || run.status === 'completed';
+    // השלב האחרון נסגר ב«סיימתי את האצווה», ששואל מתי היא הסתיימה
+    const quickDone = active && nextIndex >= 0 && total - done > 1 && !editAllMode;
+    const usesTrolleys = !!trolleyCardHTML;
+    const { totalValue } = metricsProductionValueBreakdown(runMetrics || {}, productMap);
+    const waste = Number(runMetrics?.wasteQty) || 0;
+    const portions = Number(runMetrics?.portionCount) || 0;
+    const fromFlows = (run.processUseCopies || []).length;
+    const lots = runLotEntries(run, portionPresets);
+    const stat = (kind, label, value) => `<button type="button" class="run-num" data-metrics-detail="${kind}"><span>${label}</span><b>${value}</b></button>`;
+    const section = (key, title, value, body, { warn = false, open = false, id = '', extra = '' } = {}) => `
+      <details class="run-sec" data-run-collapse="${key}"${id ? ` id="${id}"` : ''}${isRunSectionOpen(run.id, key, open) ? ' open' : ''}>
+        <summary><span class="run-sec-title">${title}</span><span class="run-sec-value${warn ? ' is-warn' : ''}">${value}</span>${extra}<span class="flow-run-collapse-chevron" aria-hidden="true"></span></summary>
+        <div class="run-sec-body">${body}</div>
+      </details>`;
+    const checklist = (kind, checks) => (checks.length
+      ? runChecklistHTML(kind, checks, { flowLabel: prepFlowLabel, open: isRunSectionOpen(run.id, `check-${kind}`, false), collapseKey: `check-${kind}` })
+      : '');
+    return `
+    <div class="run-station">
+      <div class="run-top">
+        <button type="button" class="run-icon-btn" id="back-to-list" aria-label="חזרה">→</button>
+        <div class="run-top-name">
+          <h2>${escapeHtml(run.flowName || runTitle(run, catMap, productMap, groupMap))}${run.batchNumber ? ` · <bdi>${escapeHtml(run.batchNumber)}</bdi>` : ''}</h2>
+          <p>התחילה ${formatRunTimestamp(run.startedAt, run.date)}${run.status === 'completed' ? ` · <b class="run-done-mark">✓ הסתיימה ${run.completedAt ? formatRunTimestamp(run.completedAt) : ''}</b>` : ''}</p>
+        </div>
+        <button type="button" class="run-icon-btn" id="run-label" aria-label="מדבקה לאצווה">🏷</button>
+        <button type="button" class="run-icon-btn" id="run-menu" aria-label="עוד פעולות">⋯</button>
+      </div>
+      <div class="run-nums">
+        ${stat('products', 'ייצור', runQuantityLabel(runEntries, productMap, catMap) || '0')}
+        ${stat('portions', 'מנות', portions ? formatPortionCount(portions) : '0')}
+        ${stat('waste', 'פחת', waste ? `−${formatDecimal(waste)}` : '0')}
+        ${stat('value', 'ערך', totalValue > 0 ? formatMoney(totalValue) : '—')}
+      </div>
+      ${canRecord ? `<div class="run-adds">
+        ${showTopProduction ? `<button type="button" data-run-add="production">📦 ${usesTrolleys ? 'בלי עגלה' : '+ ייצור'}</button>` : ''}
+        <button type="button" data-run-add="portions">🍽 + מנות</button>
+        ${showTopProduction ? '<button type="button" data-run-add="waste">🔻 + פחת</button>' : ''}
+      </div>` : ''}
+      ${trolleyCardHTML ? `<div class="run-trolleys">${trolleyCardHTML}</div>` : ''}
+      <div id="process-material-slot"></div>
+      <div class="run-secs">
+        ${checklist('prep', prepChecks)}
+        ${total ? section('steps', 'שלבים', current ? `${done}/${total} · ${escapeHtml(current.stepName)}` : `✓ ${done}/${total}`, `
+          ${editAllMode ? '<p class="form-hint">מצב עריכה — אפשר לתקן את כל השלבים שכבר הגעתם אליהם</p>' : ''}
+          <div class="flow-timeline${editAllMode ? ' flow-timeline--edit-all' : ''}">
+            ${run.steps.map((step, i) => renderTimelineStep(step, i, currentIndex, total, portionPresets, run.status, editAllMode, run, productionCtx, productionStepIdx)).join('')}
+          </div>
+          ${editAllMode ? '<button type="button" class="btn btn-primary" id="save-all-steps" style="width:100%">שמור את כל השינויים</button>' : ''}`, {
+    open: editAllMode,
+    extra: quickDone ? `<button type="button" class="run-step-done flow-step-complete-btn" data-step="${nextIndex}" aria-label="סיים את השלב ${escapeHtml(current.stepName)}">✓</button>` : '',
+  }) : ''}
+        ${section('lots', 'מספרי מנה', !lots.total ? 'אין מנות' : (lots.missing ? `חסר ב-${lots.missing} מתוך ${lots.total}` : `✓ ${lots.total}`), `${lots.bodyHTML}${(runMetrics?.ingredientBatchTracking || []).length ? batchTrackHTML(runMetrics.ingredientBatchTracking) : ''}`, { warn: lots.missing > 0 })}
+        ${section('portions', 'מנות', [portions ? formatPortionCount(portions) : '', fromFlows ? `${fromFlows} מתזרים חומרים` : ''].filter(Boolean).join(' · ') || 'לא נרשמו', renderRunPortionsSectionHTML(run, portionPresets, { canEdit: canRecord, materials: kitchenMaterials, suppliers: kitchenSuppliers }))}
+        ${showTopProduction ? section('production', 'רישומי ייצור', runEntries.length ? `${runEntries.length} רישומים` : 'לא נרשמו', topProductionHTML, { id: 'flow-production-anchor' }) : ''}
+        ${section('time', 'זמנים', runDurationLabel, renderRunTimeSectionHTML(run))}
+        ${checklist('clean', cleaningChecks)}
+      </div>
+      ${active ? `<button type="button" class="btn btn-primary run-finish-main" id="run-finish-batch">✓ סיימתי את האצווה</button>` : ''}
+    </div>`;
+  }
+
+  // שמירה באמצע המסך לא מקפיצה למעלה
+  const sameRun = container.dataset.shownRunId === String(run.id) && !!container.querySelector('.run-station');
+  const scrollY = sameRun ? [container.scrollTop, window.scrollY] : [0, 0];
+  container.innerHTML = !isProcessRun(run) ? productRunHTML() : `
     <div class="card flow-run-header-card">
       <div class="flow-run-header-top">
         <button type="button" class="btn btn-secondary btn-sm flow-run-back-btn" id="back-to-list">← חזרה</button>
@@ -3696,13 +3468,12 @@ async function renderRunView(container, runId, ctx) {
             <button type="button" class="btn btn-secondary btn-sm btn-icon flow-run-tool-btn" id="sync-run-flow" title="רענן תהליך" aria-label="רענן תהליך">🔄</button>
             <button type="button" class="btn btn-secondary btn-sm btn-icon flow-run-tool-btn" id="run-label" title="מדבקה לאצווה" aria-label="מדבקה לאצווה">🏷</button>
             <button type="button" class="btn btn-secondary btn-sm btn-icon flow-run-tool-btn" id="run-qr" title="ברקוד לאצווה" aria-label="ברקוד לאצווה">🔳</button>
-            ${isProcessRun(run) ? '' : '<button type="button" class="btn btn-secondary btn-sm btn-icon flow-run-tool-btn" id="run-batch-report" title="דוח אצווה ועקיבות" aria-label="דוח אצווה ועקיבות">📄</button>'}
           </div>
         </div>
       </div>
       <div class="flow-run-header-info">
         <h2 class="flow-run-title">${run.batchNumber ? `אצווה ${escapeHtml(run.batchNumber)}` : runTitle(run, catMap, productMap, groupMap)}</h2>
-        <p class="flow-run-subtitle">${runTitle(run, catMap, productMap, groupMap)}${linkedProductsLabel ? ` · מוצרים משויכים: ${escapeHtml(linkedProductsLabel)}` : ''}</p>
+        <p class="flow-run-subtitle">${runTitle(run, catMap, productMap, groupMap)}</p>
       </div>
       <button type="button" class="flow-run-dates flow-run-dates--clickable" id="edit-run-details" aria-label="פרטי תהליך">
         <div class="flow-run-dates-row">
@@ -3721,14 +3492,9 @@ async function renderRunView(container, runId, ctx) {
       </button>
       ${editAllMode ? '<p class="form-hint" style="margin-top:8px">מצב עריכה — כל השלבים שהגיעו אליהם פתוחים לעריכה</p>' : ''}
       <div class="flow-legend">
-        ${isProcessRun(run) ? `
         <span class="flow-legend-item flow-legend-item--done">ירוק · סיימתי</span>
         <span class="flow-legend-item flow-legend-item--active">צהוב · השלב שלי</span>
-        <span class="flow-legend-item flow-legend-item--next">אדום · לא בוצע</span>` : `
-        <span class="flow-legend-item flow-legend-item--done">✓ בוצע</span>
-        <span class="flow-legend-item flow-legend-item--active">● פעיל</span>
-        <span class="flow-legend-item flow-legend-item--next">○ הבא</span>
-        ${hasProductionSteps ? '<span class="flow-legend-item flow-legend-item--production">📦 ייצור</span>' : ''}`}
+        <span class="flow-legend-item flow-legend-item--next">אדום · לא בוצע</span>
       </div>
     </div>
 
@@ -3745,73 +3511,9 @@ async function renderRunView(container, runId, ctx) {
 
     <div id="process-material-slot"></div>
 
-    ${trolleyCardHTML}
     ${renderFinishBatchCardHTML(run)}
-    ${isProcessRun(run) ? '' : renderRunLotEntryCardHTML(run, portionPresets)}
 
-    ${runMetrics && !isProcessRun(run) ? renderCollapsibleRunCard(
-    run.id,
-    'metrics',
-    '📊 סיכום תהליך',
-    renderFlowMetricsCard(runMetrics, productionCtx?.productMap || productMap, { title: '', interactive: true }),
-    { defaultOpen: true, className: 'flow-run-collapse--metrics' },
-  ) : ''}
-
-    ${showTopProduction ? renderCollapsibleRunCard(
-    run.id,
-    'production',
-    `📦 תיעוד ייצור${run.status === 'active' || run.status === 'completed' ? ' — זמין תמיד' : ''}`,
-    topProductionHTML,
-    {
-      defaultOpen: false,
-      id: 'flow-production-anchor',
-      className: 'flow-production-always-card flow-run-collapse--production',
-      hintHtml: `<p class="flow-production-always-hint">${
-        run.status === 'active'
-          ? 'אפשר לרשום ייצור בכל שלב בתהליך, גם לפני שמגיעים לשלב'
-          : run.status === 'completed'
-            ? 'אפשר להוסיף, לערוך ולמחוק רישומי ייצור גם אחרי סיום התזרים'
-            : 'רשימת כל הרישומים בתהליך זה — ניתן לערוך ולמחוק'
-      }</p>`,
-    },
-  ) : ''}
-
-    ${isProcessRun(run) ? '' : (() => {
-    const portionTypes = collectRunPortionTypeRows(run);
-    const portionBadge = portionTypes.length
-      ? ` (${formatPortionCount(portionTypes.reduce((s, r) => s + (Number(r.count) || 0), 0))})`
-      : '';
-    return renderCollapsibleRunCard(
-      run.id,
-      'portions',
-      `🍽 מנות${portionBadge}`,
-      renderRunPortionsSectionHTML(run, portionPresets, {
-        canEdit: run.status === 'active' || run.status === 'completed',
-        materials: kitchenMaterials,
-        suppliers: kitchenSuppliers,
-      }),
-      {
-        defaultOpen: false,
-        className: 'flow-run-collapse--portions',
-      },
-    );
-  })()}
-
-    ${isProcessRun(run) ? '' : (() => {
-    const wasteRows = collectRunWasteRows(runEntries, productMap, categoryById);
-    const wasteTotal = wasteRows.reduce((s, r) => s + r.quantity, 0);
-    const wasteBadge = wasteTotal > 0 ? ` (−${formatDecimal(wasteTotal)})` : '';
-    return renderCollapsibleRunCard(
-      run.id,
-      'waste',
-      `🔻 פחת מוצר${wasteBadge}`,
-      renderRunWasteSectionHTML(runEntries, productMap, categoryById),
-      {
-        defaultOpen: wasteTotal > 0,
-        className: 'flow-run-collapse--waste',
-      },
-    );
-  })()}
+    ${showTopProduction ? renderCollapsibleRunCard(run.id, 'production', '📦 תיעוד ייצור', topProductionHTML, { defaultOpen: false, id: 'flow-production-anchor' }) : ''}
 
     ${renderCollapsibleRunCard(
     run.id,
@@ -3838,7 +3540,7 @@ async function renderRunView(container, runId, ctx) {
     ${renderCollapsibleRunCard(
     run.id,
     'steps',
-    `${isProcessRun(run) ? '📋 שלבי עבודה' : '📋 שלבי התזרים'} (${run.steps.length}${incompleteCount && run.status === 'active' ? ` · ${incompleteCount} נותרו` : ''})`,
+    `📋 שלבי עבודה (${run.steps.length}${incompleteCount && run.status === 'active' ? ` · ${incompleteCount} נותרו` : ''})`,
     `${showCompleteAll ? `
       <div class="flow-steps-bulk-actions">
         <button type="button" class="btn flow-complete-all-btn" id="complete-all-steps" title="סיים את כל השלבים" aria-label="סיים את כל השלבים">
@@ -3874,6 +3576,12 @@ async function renderRunView(container, runId, ctx) {
       <button type="button" class="btn btn-danger btn-sm" id="delete-run-footer" style="width:100%">🗑 מחק תהליך (כולל רישומי ייצור)</button>
     </div>`;
 
+  container.dataset.shownRunId = String(run.id);
+  if (!isProcessRun(run)) {
+    container.scrollTop = scrollY[0];
+    window.scrollTo(0, scrollY[1]);
+  }
+
   // הצ׳קליסטים פתוחים בדף — הכפתורים למעלה רק קופצים אליהם
   void prepPopoverHTML; void cleanPopoverHTML;
   for (const [prefix, kind] of [['flow-prep', 'prep'], ['flow-clean', 'clean']]) {
@@ -3898,12 +3606,14 @@ async function renderRunView(container, runId, ctx) {
   });
   bindRunCollapse(container, run.id);
 
-  document.getElementById('toggle-edit-all')?.addEventListener('click', () => {
+  const toggleEditAll = () => {
     container.dataset.runEditAll = editAllMode ? '' : '1';
+    if (!editAllMode) setRunSectionOpen(run.id, 'steps', true);
     container.dataset.runId = String(run.id);
     container.dataset.view = 'run';
     renderProcess(container);
-  });
+  };
+  document.getElementById('toggle-edit-all')?.addEventListener('click', toggleEditAll);
 
   document.getElementById('edit-run-details')?.addEventListener('click', () => {
     openRunDetailsModal(container, run, ctx);
@@ -3961,7 +3671,7 @@ async function renderRunView(container, runId, ctx) {
     });
   });
 
-  document.getElementById('sync-run-flow')?.addEventListener('click', async () => {
+  const syncFromFlow = async () => {
     try {
       const res = await syncProductionRunWithFlow(run.id);
       requestAutoBackupNow().catch(() => {});
@@ -3972,7 +3682,8 @@ async function renderRunView(container, runId, ctx) {
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
-  });
+  };
+  document.getElementById('sync-run-flow')?.addEventListener('click', syncFromFlow);
 
   document.getElementById('delete-run-footer')?.addEventListener('click', () => {
     confirmDeleteRun(container, run);
@@ -4023,10 +3734,58 @@ async function renderRunView(container, runId, ctx) {
     input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     input?.focus();
   });
-  document.getElementById('run-batch-report')?.addEventListener('click', async () => {
-    const { openBatchReport } = await import('./trace-report.js?v=707');
-    openBatchReport(run.id);
+  document.getElementById('run-menu')?.addEventListener('click', () => {
+    openActionsMenu(`${run.flowName || 'אצווה'} · ${run.batchNumber || ''}`, [
+      ['report', '📄 דוח אצווה ועקיבות'],
+      ['qr', '🔳 ברקוד לאצווה'],
+      ['details', '📋 פרטי אצווה ושעות'],
+      ['steps', editAllMode ? '✏️ סיום עריכת שלבים' : '✏️ עריכת שלבים'],
+      ['sync', '🔄 רענון מהגדרות התזרים'],
+      ['delete', '🗑 מחיקת האצווה', true],
+    ], async (act) => {
+      if (act === 'report') (await import('./trace-report.js?v=708')).openBatchReport(run.id);
+      else if (act === 'qr') await openRunQrModal(run);
+      else if (act === 'details') openRunDetailsModal(container, run, ctx);
+      else if (act === 'steps') toggleEditAll();
+      else if (act === 'sync') await syncFromFlow();
+      else if (act === 'delete') await confirmDeleteRun(container, run);
+    });
   });
+
+  // כפתורי הרישום פותחים את אותו טופס שבתוך הסעיף — מקום אחד לרשום
+  const openSection = (key) => {
+    const box = container.querySelector(`.run-sec[data-run-collapse="${key}"]`);
+    if (!box) return null;
+    box.open = true;
+    box.scrollIntoView({ block: 'start' });
+    return box;
+  };
+  const openProductionForm = (waste) => {
+    const box = openSection('production');
+    const manual = box?.querySelector('.flow-production-manual');
+    if (manual) manual.open = true;
+    const check = box?.querySelector('.flow-prod-waste');
+    if (check && check.checked !== waste) {
+      check.checked = waste;
+      check.dispatchEvent(new Event('change'));
+    }
+    const product = box?.querySelector('select.flow-prod-product');
+    (product && !product.value ? product : box?.querySelector('.flow-prod-qty'))?.focus({ preventScroll: true });
+  };
+  container.querySelectorAll('[data-run-add]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.runAdd !== 'portions') return openProductionForm(btn.dataset.runAdd === 'waste');
+      openSection('portions');
+      if (document.getElementById('run-portion-add-form')?.classList.contains('hidden')) {
+        document.getElementById('run-portion-add-toggle')?.click();
+      }
+      return undefined;
+    });
+  });
+  container.querySelectorAll('.run-open-production').forEach((btn) => {
+    btn.addEventListener('click', () => openProductionForm(false));
+  });
+
   // כפתור הניווט התחתון לפי סוג האצווה (גם כשנפתחה מהבית / ממעקב אצוות)
   setMaterialMode(isProcessRun(run) ? 'materials' : 'products');
   document.querySelectorAll('.bottom-nav .nav-btn').forEach((btn) => {
@@ -4035,7 +3794,7 @@ async function renderRunView(container, runId, ctx) {
   document.getElementById('back-to-list')?.addEventListener('click', async () => {
     container.dataset.view = 'list';
     delete container.dataset.runId;
-    const { navigate } = await import('../app.js?v=707');
+    const { navigate } = await import('../app.js?v=708');
     navigate(isProcessRun(run) ? 'materials' : 'process');
   });
 
@@ -4164,7 +3923,10 @@ async function renderRunView(container, runId, ctx) {
   });
 
   container.querySelectorAll('.flow-step-complete-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', async (e) => {
+      e.preventDefault(); // הכפתור יושב גם בשורת הכותרת — לא פותח את הסעיף
+      if (btn.disabled) return;
+      btn.disabled = true;
       const stepIndex = Number(btn.dataset.step);
       try {
         await completeRunStep(run.id, stepIndex, readStepInlineFields(stepIndex));
@@ -4176,6 +3938,7 @@ async function renderRunView(container, runId, ctx) {
         renderProcess(container);
         offerProcessStockIssue(run.id, { auto: true, onDone: () => renderProcess(container) });
       } catch (err) {
+        btn.disabled = false;
         showToast(err.message || 'שגיאה');
       }
     });
@@ -4666,9 +4429,16 @@ function bindRunProductionPanels(container, run, productionCtx) {
     input.addEventListener('change', (e) => {
       container.dataset.runProdDate = e.target.value;
       container.dataset.runProdDateRunId = String(run.id);
-      container.dataset.runId = String(run.id);
-      container.dataset.view = 'run';
-      renderProcess(container);
+    });
+  });
+
+  // «פחת» נשאר מסומן גם כשהמסך מתרענן אחרי בחירת קטגוריה — שפחת לא יירשם כייצור
+  container.querySelectorAll('.flow-prod-waste').forEach((input) => {
+    input.addEventListener('change', () => {
+      if (input.checked) container.dataset.runProdWaste = String(run.id);
+      else delete container.dataset.runProdWaste;
+      const submit = input.closest('form')?.querySelector('.flow-prod-submit');
+      if (submit) submit.textContent = input.checked ? '+ הוסף פחת' : '+ הוסף ייצור';
     });
   });
 
@@ -4724,6 +4494,7 @@ function bindRunProductionPanels(container, run, productionCtx) {
         await addRunStepProductionEntry(run.id, stepIndex, { date, productId, quantity, isWaste });
         requestAutoBackupNow().catch(() => {});
         showToast(isWaste ? 'פחת נרשם ✓' : 'ייצור נרשם ✓');
+        delete container.dataset.runProdWaste;
         container.dataset.runProdDate = date;
         container.dataset.runProdDateRunId = String(run.id);
         container.dataset.runId = String(run.id);
@@ -6035,7 +5806,7 @@ async function renderStartView(container, ctx) {
   });
 
   document.getElementById('stale-days-edit')?.addEventListener('click', async () => {
-    (await import('./stale-days-ui.js?v=707')).openStaleDaysEditor({ onSaved: () => renderProcess(container) });
+    (await import('./stale-days-ui.js?v=708')).openStaleDaysEditor({ onSaved: () => renderProcess(container) });
   });
   document.getElementById('auto-batch-enabled')?.addEventListener('change', async (e) => {
     await setRunSettings({ autoBatchEnabled: e.target.checked });
@@ -6178,7 +5949,6 @@ async function renderStartView(container, ctx) {
 
 export async function renderProcess(container) {
   const view = container.dataset.view || 'list';
-  const date = container.dataset.selectedDate || todayISO();
 
   await ensureProductWasteCategory();
   const [layout, groups, products] = await Promise.all([
@@ -6204,10 +5974,6 @@ export async function renderProcess(container) {
   if (view === 'flow-history') {
     return renderFlowHistoryView(container, ctx);
   }
-  if (view === 'runs-history') {
-    return renderRunsHistoryView(container, ctx);
-  }
-
   const listMode = getProcessListMode();
   const isBuildMode = listMode === 'build';
   const materialMode = getMaterialMode() === 'materials';
@@ -6218,15 +5984,12 @@ export async function renderProcess(container) {
     return;
   }
 
-  const isDoneMode = listMode === 'done';
-  const [activeRuns, dateRuns, flowsOverview, sheetsHTML, recentRuns] = await Promise.all([
+  if (listMode === 'history') return renderRunsHistoryView(container, ctx);
+
+  const [activeRuns, flowsOverview, sheetsHTML] = await Promise.all([
     getActiveProductionRuns(),
-    getProductionRunsForDate(date),
     getAllFlowsOverview(),
     isBuildMode ? renderSheetsStatusHTML() : Promise.resolve(''),
-    listMode === 'active'
-      ? db.productionRuns.orderBy('id').reverse().limit(80).toArray().catch(() => [])
-      : Promise.resolve([]),
   ]);
   let duplicateWarning = null;
   try {
@@ -6242,55 +6005,25 @@ export async function renderProcess(container) {
   }
   syncAllActiveProductionRuns().catch(() => {});
   const productActiveRuns = activeRuns.filter((run) => !isProcessRun(run));
-  const productDateRuns = dateRuns.filter((run) => !isProcessRun(run));
   const productFlows = flowsOverview.filter((flow) => !isProcessFlow(flow));
-  const doneRuns = productDateRuns.filter((r) => r.status === 'completed');
 
   const listModeTabs = productFlowTabsHTML(listMode);
   const warningsHTML = `
     ${restoreModeWarning ? `<div class="card" style="border-color:var(--danger)"><p class="form-hint" style="color:var(--danger);margin:0;line-height:1.5"><strong>מצב שחזור.</strong> ${escapeHtml(restoreModeWarning)}</p></div>` : ''}
     ${duplicateWarning ? `<div class="card" style="border-color:var(--danger)"><p class="form-hint" style="color:var(--danger);margin:0;line-height:1.5"><strong>התראת תקלה.</strong> ${escapeHtml(duplicateWarning)}</p></div>` : ''}`;
-  const recentProductRuns = recentRuns
-    .filter((run) => !isProcessRun(run) && run.flowId)
-    .sort((a, b) => String(b.startedAt || b.date || '').localeCompare(String(a.startedAt || a.date || '')));
-
+  const activeEntries = new Map();
+  if (!isBuildMode) {
+    for (const run of productActiveRuns) activeEntries.set(run.id, await getRunProductionEntries(run.id));
+  }
   const activeModeHTML = `
     ${listModeTabs}
     ${warningsHTML}
-
-    <div class="card pf-active-card${productActiveRuns.length ? ' pm-running' : ''}">
-      <div class="pf-card-head">
-        <div class="card-title" style="margin:0">⏳ פעילים עכשיו (${productActiveRuns.length})</div>
-        <button type="button" class="btn btn-secondary btn-sm" id="sync-all-active-runs" title="רענן פעילים">🔄</button>
-      </div>
-      ${productActiveRuns.length
-        ? renderRunsListGroupedHTML(productActiveRuns, layout, catMap, productMap, groupMap, { listDate: date })
-        : '<p class="form-hint" style="margin:6px 0 0">אין תזרים פעיל — בחרו תזרים למטה ולחצו ▶ התחל.</p>'}
-    </div>
-
-    <div class="pf-start-head">
-      <h3>הפעלת תזרים</h3>
-      <button type="button" class="btn btn-secondary btn-sm" id="new-run">טופס מלא</button>
-    </div>
-    ${renderProductFlowQuickListHTML(productFlows, layout, recentProductRuns)}
-    <p class="form-hint" style="margin-top:10px">רישום ייצור מתבצע בתוך התזרים — בשלב <strong>תיעוד ייצור</strong>.</p>`;
-
-  const doneModeHTML = `
-    ${listModeTabs}
-    ${warningsHTML}
-    <div class="card">
-      <div class="form-group" style="margin-bottom:0">
-        <label for="flow-date">תאריך</label>
-        ${wrapDateInputWithToday(`<input type="date" id="flow-date" value="${date}">`)}
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">הושלמו — ${formatDate(date)} (${doneRuns.length})</div>
-      ${doneRuns.length === 0
-        ? '<p class="form-hint" style="text-align:center;padding:8px">אין תהליכים שהושלמו לתאריך זה</p>'
-        : doneRuns.map((r) => renderRunCard(r, catMap, productMap, groupMap, { listDate: date })).join('')}
-    </div>`;
+    <div class="pf-head"><h3>פתוחות עכשיו · ${productActiveRuns.length}</h3></div>
+    ${productActiveRuns.length
+    ? runsTableHTML(productActiveRuns.map((r) => runRowHTML(r, activeEntries.get(r.id), productMap, catMap)).join(''))
+    : '<p class="form-hint" style="margin:0 0 6px">אין אצווה פתוחה.</p>'}
+    <div class="pf-head"><h3>התחלת אצווה</h3><button type="button" class="btn btn-secondary btn-sm" id="new-run">טופס מלא</button></div>
+    ${renderProductFlowQuickListHTML(productFlows, layout)}`;
 
   const buildModeHTML = `
     ${listModeTabs}
@@ -6330,23 +6063,11 @@ export async function renderProcess(container) {
       </button>
     </details>`;
 
-  container.innerHTML = isBuildMode ? buildModeHTML : (isDoneMode ? doneModeHTML : activeModeHTML);
+  container.innerHTML = isBuildMode ? buildModeHTML : activeModeHTML;
 
   bindMaterialModeTabs(container, () => renderProcess(container));
 
-  container.querySelectorAll('.process-list-mode-tab').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const next = btn.dataset.listMode;
-      if (!next || next === listMode) return;
-      if (next === 'history') {
-        container.dataset.view = 'runs-history';
-        renderProcess(container);
-        return;
-      }
-      setProcessListMode(next);
-      renderProcess(container);
-    });
-  });
+  bindProductFlowTabs(container, listMode);
 
   container.querySelectorAll('.pf-quick-start').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -6361,47 +6082,32 @@ export async function renderProcess(container) {
   });
 
   const pfSearch = container.querySelector('#pf-quick-search');
-  pfSearch?.addEventListener('input', () => {
-    const q = pfSearch.value.trim().toLowerCase();
+  let pfGroup = '';
+  const filterFlows = () => {
+    const q = (pfSearch?.value || '').trim().toLowerCase();
     let shown = 0;
-    container.querySelectorAll('.pf-group').forEach((group) => {
-      let groupShown = 0;
-      group.querySelectorAll('.pf-quick-row').forEach((row) => {
-        const hit = !q || String(row.dataset.search || '').includes(q);
-        row.classList.toggle('hidden', !hit);
-        if (hit) groupShown += 1;
-      });
-      group.classList.toggle('hidden', !groupShown);
-      if (q && groupShown) group.open = true;
-      shown += groupShown;
+    container.querySelectorAll('.pf-quick-row').forEach((row) => {
+      // החיפוש עובר על כל הקטגוריות
+      const hit = q ? String(row.dataset.search || '').includes(q) : (!pfGroup || row.dataset.group === pfGroup);
+      row.classList.toggle('hidden', !hit);
+      if (hit) shown += 1;
     });
-    container.querySelectorAll('[data-pf-hide-on-search]').forEach((el) => el.classList.toggle('hidden', !!q));
     container.querySelector('#pf-no-results')?.classList.toggle('hidden', shown > 0);
+  };
+  pfSearch?.addEventListener('input', filterFlows);
+  container.querySelectorAll('[data-pf-group]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      pfGroup = chip.dataset.pfGroup;
+      if (pfSearch) pfSearch.value = '';
+      container.querySelectorAll('[data-pf-group]').forEach((el) => el.classList.toggle('active', el === chip));
+      filterFlows();
+    });
   });
   pfSearch?.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return;
     event.preventDefault();
     const visible = [...container.querySelectorAll('.pf-quick-row:not(.hidden) .pf-quick-start:not([disabled])')];
     if (visible.length === 1) visible[0].click();
-  });
-
-  bindTodayDateButtons(container);
-  document.getElementById('flow-date')?.addEventListener('change', (e) => {
-    container.dataset.selectedDate = e.target.value;
-    renderProcess(container);
-  });
-
-  document.getElementById('sync-all-active-runs')?.addEventListener('click', async () => {
-    try {
-      const res = await syncAllActiveProductionRuns();
-      requestAutoBackupNow().catch(() => {});
-      showToast(res.updated
-        ? `עודכנו ${res.updated} מתוך ${res.total} תזרימים פעילים ✓`
-        : (res.total ? 'כל התזרימים הפעילים מעודכנים' : 'אין תזרימים פעילים'));
-      renderProcess(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
   });
 
   document.getElementById('new-run')?.addEventListener('click', () => {
@@ -6416,11 +6122,6 @@ export async function renderProcess(container) {
     renderProcess(container);
   });
 
-  document.getElementById('open-runs-history')?.addEventListener('click', () => {
-    container.dataset.view = 'runs-history';
-    renderProcess(container);
-  });
-
   container.querySelectorAll('.flows-overview-open').forEach((btn) => {
     btn.addEventListener('click', () => {
       openFlowInManageView(container, {
@@ -6432,18 +6133,7 @@ export async function renderProcess(container) {
     });
   });
 
-  bindOpenRunListClicks(container);
-
-  container.querySelectorAll('.delete-run').forEach((btn) => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      if (!confirm('למחוק את התהליך? כל רישומי הייצור שתועדו בו יימחקו.')) return;
-      await deleteProductionRun(Number(btn.dataset.id));
-      requestAutoBackupNow().catch(() => {});
-      showToast('התהליך ורישומי הייצור נמחקו');
-      renderProcess(container);
-    });
-  });
+  bindRunRows(container, productActiveRuns);
 
   if (isBuildMode) {
     bindSheetsStatusEvents(container, {
@@ -6456,7 +6146,7 @@ export async function renderProcess(container) {
     });
 
     document.getElementById('process-template-btn')?.addEventListener('click', async () => {
-      const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=707');
+      const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=708');
       const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -6469,7 +6159,7 @@ export async function renderProcess(container) {
       const file = e.target.files?.[0];
       if (!file) return;
       e.target.value = '';
-      const { handleProductionImportFile } = await import('../import-flow.js?v=707');
+      const { handleProductionImportFile } = await import('../import-flow.js?v=708');
       await handleProductionImportFile(file, { onComplete: () => renderProcess(container) });
     });
   }

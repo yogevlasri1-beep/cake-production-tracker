@@ -1,3 +1,4 @@
+import { showToast } from './utils.js?v=708';
 let onClose = null;
 let activeModalClass = null;
 
@@ -30,3 +31,27 @@ document.querySelector('.modal-close')?.addEventListener('click', closeModal);
 document.getElementById('modal-overlay')?.addEventListener('click', (e) => {
   if (e.target.id === 'modal-overlay') closeModal();
 });
+
+/** כפתורי תפריט: [מזהה, כיתוב, אדום?] */
+export const menuHTML = (actions) => actions
+  .map(([id, label, danger]) => `<button type="button" data-do="${id}"${danger ? ' class="stock-out"' : ''}>${label}</button>`).join('');
+
+/** תפריט «⋯» — חלון עם כפתור לכל פעולה */
+export function openActionsMenu(title, actions, onAction) {
+  openModal({
+    title,
+    bodyHTML: `<div class="stock-menu edit-actions">${menuHTML(actions)}</div>`,
+    footerHTML: '<button type="button" class="btn btn-secondary modal-cancel">סגור</button>',
+  });
+  document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  document.querySelector('.edit-actions')?.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-do]')?.dataset.do;
+    if (!act) return;
+    closeModal();
+    try {
+      await onAction(act);
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
+  });
+}
