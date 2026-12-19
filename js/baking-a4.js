@@ -2,8 +2,8 @@
  * דף אפיות — שני עמודי A4: עמוד לתנור הגדול ועמוד לתנור הקטן, כל טבלה ברוחב מלא.
  * הכתב בכל עמוד מוקטן אוטומטית רק עד שהטבלה שלו נכנסת; מספרים לא נשברים לשתי שורות.
  */
-import { escapeHtml as esc } from './utils.js?v=692';
-import { RECIPE_OVEN_TYPES } from './kitchen-db.js?v=692';
+import { escapeHtml as esc } from './utils.js?v=693';
+import { RECIPE_OVEN_TYPES } from './kitchen-db.js?v=693';
 
 function param(value) {
   if (value == null || value === '') return '—';
@@ -23,7 +23,33 @@ export function groupBakingRows(items, viewMode = 'category') {
   return [...groups.entries()].map(([label, rows]) => ({ label, rows }));
 }
 
+/** הפרופילים עצמם, בלי שיוך: אותה טבלה, ובמקום עמודת «פרופיל» — ההערות (רק אם יש). */
+function profileTableHTML(label, items) {
+  if (!items.length) {
+    return `<section class="ba-oven"><h2>${esc(label)}</h2><p class="ba-empty">אין פרופילים לתנור הזה</p></section>`;
+  }
+  const hasNotes = items.some((item) => String(item.notes || '').trim());
+  return `
+    <section class="ba-oven ba-oven--profiles${hasNotes ? '' : ' ba-no-notes'}">
+      <h2>${esc(label)} <span class="ba-count">${items.length}</span></h2>
+      <table>
+        <colgroup><col class="c-name">${hasNotes ? '<col class="c-prof">' : ''}<col class="c-num"><col class="c-num"><col class="c-num"><col class="c-num"></colgroup>
+        <thead><tr><th>פרופיל</th>${hasNotes ? '<th>הערות</th>' : ''}<th>טמפ׳<small>°C</small></th><th>זמן<small>דק׳</small></th><th>קיטור<small>שנ׳</small></th><th>יבוש<small>דק׳</small></th></tr></thead>
+        <tbody>${items.map(({ baking: b = {}, notes }) => `
+      <tr>
+        <td class="ba-name">${esc(b.profileName || '—')}</td>
+        ${hasNotes ? `<td class="ba-profile ba-notes">${esc(String(notes || '').trim())}</td>` : ''}
+        <td class="ba-num">${esc(param(b.bakeTempC))}</td>
+        <td class="ba-num">${esc(param(b.bakeTimeMinutes))}</td>
+        <td class="ba-num">${esc(param(b.bakeSteamSeconds))}</td>
+        <td class="ba-num">${esc(param(b.bakeDryMinutes))}</td>
+      </tr>`).join('')}</tbody>
+      </table>
+    </section>`;
+}
+
 function ovenTableHTML(label, items, viewMode) {
+  if (viewMode === 'profiles') return profileTableHTML(label, items);
   const nameHeader = viewMode === 'category' ? 'קטגוריה' : 'מוצר';
   if (!items.length) {
     return `<section class="ba-oven"><h2>${esc(label)}</h2><p class="ba-empty">אין אפיות לתנור הזה</p></section>`;
@@ -85,6 +111,9 @@ tr.ba-override td { background: #fff7ed; }
 tr.ba-override td.ba-name { padding-inline-start: 1.1em; font-weight: 600; }
 td.ba-profile { text-align: right; font-size: 0.85em; color: #333; overflow-wrap: normal; word-break: normal; }
 tr.ba-group th { background: #f4f4f5; text-align: right; font-size: 0.82em; color: #444; padding-top: 0.15em; padding-bottom: 0.15em; }
+.ba-oven--profiles col.c-name { width: 28%; } .ba-oven--profiles col.c-prof { width: 36%; }
+.ba-no-notes col.c-name { width: 64%; }
+td.ba-notes { white-space: pre-line; line-height: 1.25; }
 .ba-empty { font-size: 0.85em; color: #777; border: 1px dashed #bbb; padding: 0.5em; text-align: center; }
 .ba-page.ba-long { height: auto; min-height: 297mm; overflow: visible; }
 .ba-page.ba-long thead { display: table-header-group; }
@@ -106,7 +135,7 @@ const FIT_SCRIPT = `(function(){
 })();`;
 
 export function buildBakingA4Document({ viewMode = 'category', largeItems = [], smallItems = [], printedAt = '' } = {}) {
-  const modeLabel = viewMode === 'category' ? 'לפי קטגוריות' : 'מפורט למוצרים';
+  const modeLabel = { category: 'לפי קטגוריות', profiles: 'פרופילי אפייה' }[viewMode] || 'מפורט למוצרים';
   const meta = `${esc(modeLabel)}${printedAt ? ` · ${esc(printedAt)}` : ''}`;
   // כל תנור בעמוד A4 משלו — טבלה ברוחב מלא, כדי שהמספרים לא יידחסו וישברו
   const pageHTML = (oven, items) => `

@@ -16488,3 +16488,21 @@ button.home-stat .home-stat-num, button.home-stat .home-stat-label { color: var(
 .home-no-production { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin-bottom: 10px; color: var(--text-muted); }
 .home-no-production .btn { width: auto; white-space: nowrap; }
 .home-finish-qty { font-size: 1.1rem; margin: 0 0 4px; }
+
+/* ===== אפיות — תצוגה צפופה (גרסה 693) ===== */
+.baking-profiles-card { padding: 10px 12px; }
+.baking-profiles-header { margin-bottom: 6px; }
+.baking-profiles-header .btn { width: auto; flex: 0 0 auto; }
+.baking-print-actions { display: flex; gap: 6px; margin-bottom: 4px; }
+.baking-print-actions .btn { width: auto; flex: 1 1 auto; white-space: nowrap; padding-inline: 8px; }
+.baking-print-actions .btn-icon { flex: 0 0 auto; }
+.baking-profile-list { gap: 0; }
+.baking-profile-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 8px; padding: 7px 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; }
+.baking-profile-row-main { gap: 0; line-height: 1.35; }
+.baking-profile-row-side { width: auto; gap: 4px; }
+.baking-profile-row-side .btn { width: 38px; min-width: 38px; min-height: 38px; padding: 0; flex: 0 0 auto; }
+.baking-profile-notes { grid-column: 1 / -1; line-height: 1.35; white-space: pre-line; }
+.baking-profile-group-card { padding: 8px 12px; margin-bottom: 8px; }
+.baking-table th, .baking-table td { padding: 6px 5px; }
+.baking-recipes-header { margin: 2px 0 8px; gap: 6px 10px; }
+.baking-view-tab { white-space: nowrap; min-height: 40px; padding: 6px 12px; }
