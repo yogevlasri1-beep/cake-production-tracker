@@ -3646,7 +3646,9 @@ await testAsync('סנכרון — רישום ייצור ידני שעוד לא �
       await record('waste', '5');
       await record('production', '40');
       assertEqual(await entries(), '40|5-פחת');
-      assertEqual([...main.querySelectorAll('.run-num b')].map((b) => b.textContent.replace(/[^\d.−]/g, '')).join('|'), '40|0|−5|400');
+      const nums = () => [...main.querySelectorAll('.run-num b')].map((b) => b.textContent.replace(/[^\d.−]/g, '')).join('|');
+      // הרישום נשמר לפני שהמסך מתרענן — מחכים לרענון
+      await until(() => nums() === '40|0|−5|400', `המספרים מתעדכנים (${nums()})`);
 
       // ✓ בשורת «שלבים»: לחיצה כפולה מסיימת שלב אחד בלבד
       q('.run-sec[data-run-collapse="production"]').open = false;
