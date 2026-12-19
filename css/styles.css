@@ -742,85 +742,6 @@ body {
   }
 }
 
-.machine-station-intro,
-.machine-list-card,
-.machine-detail-card,
-.machine-fields-card,
-.machine-assignments-card {
-  margin-bottom: 10px;
-}
-
-.machine-catalog-row--clickable {
-  cursor: pointer;
-}
-
-.machine-catalog-row--clickable:hover {
-  background: var(--bg-muted, #f8fafc);
-}
-
-.machine-field-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.machine-measure-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.machine-assignment-table-wrap {
-  overflow-x: auto;
-}
-
-.machine-assignment-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9rem;
-}
-
-.machine-assignment-table th,
-.machine-assignment-table td {
-  padding: 8px 6px;
-  border-bottom: 1px solid var(--border);
-  text-align: right;
-  vertical-align: top;
-}
-
-.machine-assignment-table th {
-  background: var(--bg-muted, #f8fafc);
-  font-weight: 600;
-}
-
-.machine-col-unit {
-  font-weight: 400;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
-
-.machine-assignment-product strong {
-  display: block;
-}
-
-.machine-assignment-recipe {
-  font-size: 0.82rem;
-  color: var(--text-muted);
-}
-
-.machine-assignment-val {
-  font-weight: 600;
-}
-
-.machine-assignment-unit {
-  font-size: 0.82rem;
-  color: var(--text-muted);
-}
-
-.machine-assignment-actions {
-  white-space: nowrap;
-}
-
 .portion-link-section {
   margin-bottom: 12px;
 }
@@ -1017,21 +938,6 @@ body {
 }
 
 .portion-empty {
-  margin: 0;
-}
-
-.machine-assignment-scope {
-  display: inline-block;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--primary, #2563eb);
-  background: rgba(37, 99, 235, 0.08);
-  border-radius: 4px;
-  padding: 1px 6px;
-  margin-bottom: 2px;
-}
-
-.machine-empty {
   margin: 0;
 }
 
@@ -15630,9 +15536,6 @@ html.ss-open, html.ss-open body{overflow:hidden}
 /* מכונות — פרופילים בדף מתכון + העתקת פרמטרים */
 .recipe-machine { margin: 6px 0 10px; }
 .recipe-machine-head { margin-bottom: 4px; }
-.machine-copy-row { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; }
-.machine-copy-row select { flex: 1; min-width: 0; }
-.machine-copy-row .btn { width: auto; }
 
 /* כספים — לוח רווחיות חודשי (גרסה 645) */
 .fin-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0 10px; }
@@ -16534,3 +16437,33 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .modal-recipe-edit .recipe-form-name { font-weight: 700; }
 .recipe-add-ing input, .recipe-add-ing select { padding: 6px 10px; }
 .edit-move-bar .recipe-selection-count { display: inline; margin: 0; padding: 0; color: inherit; font: inherit; }
+
+/* ═════ מכונות: רשימה, ערכים וסעיף במתכון ובמוצר (גרסה 706) ═════ */
+.machine-item-head { display: flex; align-items: center; gap: 8px; }
+.machine-item-head > strong { flex: 1; min-width: 0; }
+.machine-item-head > .stock-sub { flex: none; }
+.machine-item-head .btn { flex: none; width: auto; min-height: 40px; padding: 5px 12px; white-space: nowrap; }
+.machine-item { padding: 6px 0; border-top: 1px solid var(--border, #e2e8f0); }
+.machine-item:first-child { border-top: 0; }
+.machine-read { font-size: .9rem; }
+.machine-vals { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 4px; }
+.machine-vals label { display: flex; align-items: center; gap: 5px; margin: 0; font-size: .86rem; font-weight: 400; white-space: nowrap; }
+.machine-val.machine-val { width: 58px; min-width: 0; min-height: 40px; margin: 0; padding: 4px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: inherit; font: inherit; text-align: center; text-align-last: center; }
+.machine-val.is-text { width: 150px; }
+.machine-col .machine-val { width: 100%; }
+.edit-table th.machine-col.machine-col { width: 66px; text-align: center; }
+.edit-table td.machine-col { padding: 4px 3px; }
+.edit-table th.machine-col-count.machine-col-count { width: 66px; }
+.machine-menu-row > td { padding: 0 0 8px; border-top: 0; }
+.machine-menu-row[hidden], .machine-box[hidden], .machine-section [hidden] { display: none; }
+.machine-box { margin: 6px 0; padding: 8px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; background: #f5fafd; }
+.machine-box .machine-box { margin: 6px 0 0; padding: 6px 0 0; border: 0; border-radius: 0; }
+.machine-box .stock-chips { margin: 4px 0 8px; }
+.machine-box .stock-chip { min-height: 40px; }
+.machine-box input, .machine-box select { width: 100%; min-width: 0; min-height: 42px; margin: 0; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: inherit; font: inherit; }
+.machine-box-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.machine-box input + .machine-box-line { margin-top: 6px; }
+.machine-box-line .btn { width: auto; min-height: 42px; }
+.machine-field-line { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.machine-field-line > span { flex: 1; min-width: 0; }
+.machine-section .recipe-add-ing-open { margin-top: 4px; }

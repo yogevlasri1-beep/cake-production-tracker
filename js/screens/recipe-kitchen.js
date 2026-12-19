@@ -2,15 +2,15 @@
  * מתכונים — מצב מטבח (מסך מלא לטאבלט) ודף ליקוט יומי.
  * שום דבר כאן לא נשמר בדאטה: סימונים והכמויות לליקוט נשמרים רק במכשיר.
  */
-import { compareRecipesByCatalog } from '../catalog-order.js?v=705';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=706';
 import {
-  getRecipe, getRecipes, getRecipeSubRecipes, formatRecipeQuantity,
+  getRecipe, getRecipes, getRecipeSubRecipes, getMachineSettingsForRecipe, machineLinesForPrep, formatRecipeQuantity,
   formatProcessParams, scaleFactorFromFlour, recipeScaleRatioForProductCount,
   recipeTotalWeightGrams, weightAfterBakeKg, pickListRecords, computePortionMaterialUsage,
-} from '../kitchen-db.js?v=705';
-import { withFlowPrep } from '../process-materials.js?v=705';
-import { escapeHtml, showToast } from '../utils.js?v=705';
-import { openModal, closeModal } from '../modal.js?v=705';
+} from '../kitchen-db.js?v=706';
+import { withFlowPrep } from '../process-materials.js?v=706';
+import { escapeHtml, showToast } from '../utils.js?v=706';
+import { openModal, closeModal } from '../modal.js?v=706';
 
 const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
@@ -43,6 +43,7 @@ export async function openRecipeKitchenMode(recipeArg) {
   const hasUnits = Number(recipe.portionWeightGrams) > 0;
   const params = formatProcessParams(recipe.processParams);
   const steps = Array.isArray(recipe.prepSteps) ? recipe.prepSteps : [];
+  const machines = machineLinesForPrep(await getMachineSettingsForRecipe(recipe.parentRecipeId || recipe.id).catch(() => []), steps);
   let factor = 1;
 
   document.getElementById('kitchen-mode')?.remove();
@@ -67,6 +68,7 @@ export async function openRecipeKitchenMode(recipeArg) {
     <main class="km-body">
       <section class="km-ings" id="km-ings"></section>
       ${params.length ? `<div class="km-params">${params.map((c) => `<span>${escapeHtml(c.label)} <strong>${escapeHtml(c.value)}</strong></span>`).join('')}</div>` : ''}
+      ${machines.length ? `<div class="km-params km-machines">${machines.map((m) => `<span><strong>${escapeHtml(m.name)}</strong> ${escapeHtml(m.text)}</span>`).join('')}</div>` : ''}
       ${steps.length ? `<section class="km-steps"><h2>שלבי הכנה</h2><ol>${steps.map((t, i) => `<li data-i="${i}">${escapeHtml(t)}</li>`).join('')}</ol></section>` : ''}
       ${recipe.notes ? `<p class="km-notes">${escapeHtml(recipe.notes)}</p>` : ''}
     </main>`;
@@ -228,7 +230,7 @@ export async function openRecipePickList() {
   });
   document.getElementById('pick-print')?.addEventListener('click', async () => {
     if (!last) { showToast('בחרו קודם מתכונים'); return; }
-    const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=705');
+    const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=706');
     printRecipeBookDocument(pickPrintHTML(last.result, last.records));
   });
   recalc();

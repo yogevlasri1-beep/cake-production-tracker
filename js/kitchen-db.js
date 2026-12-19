@@ -1,17 +1,17 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=705';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=705';
+import { resolvePortionRefs } from './portion-resolve.js?v=706';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=706';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=705';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=705';
-import { logAuditEvent } from './audit.js?v=705';
-import { markMetaDeleted } from './sync/id-map.js?v=705';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=705';
+} from './validators.js?v=706';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=706';
+import { logAuditEvent } from './audit.js?v=706';
+import { markMetaDeleted } from './sync/id-map.js?v=706';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=706';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=705';
+} from './sync/recipe-catalog-repair.js?v=706';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -8546,22 +8546,6 @@ export function collectProductsForMachineAssignment(rule, products, productCatal
   return active.filter((p) => catIds.has(p.categoryId));
 }
 
-export async function countEffectiveMachineProducts(machineId, productCatalog) {
-  const mid = Number(machineId);
-  if (!mid) return 0;
-  const [assignments, products] = await Promise.all([
-    db.productionMachineProducts.where('machineId').equals(mid).toArray(),
-    db.products.toArray(),
-  ]);
-  const covered = new Set();
-  for (const rule of assignments) {
-    for (const p of collectProductsForMachineAssignment(rule, products, productCatalog)) {
-      covered.add(p.id);
-    }
-  }
-  return covered.size;
-}
-
 /** ערך של הגדרת מכונה לשמירה בשלב: הערך עצמו + הטקסט להצגה («4 דק׳») */
 export function machineValueForStep(field, raw) {
   const value = sanitizeMachineValue(raw, field);
@@ -8885,10 +8869,11 @@ export async function updateProductionMachineAssignment(id, { target, productId,
     Object.assign(patch, normalized);
   }
 
+  // נקרא לפני הטרנזקציה: טבלת ההגדרות לא חלק ממנה, ולכן קריאה בתוכה נכשלת
+  const fields = values ? await getProductionMachineFields(row.machineId) : [];
   await db.transaction('rw', ...pickDbTables('productionMachineProducts', 'productionMachineProductValues'), async () => {
     if (Object.keys(patch).length) await db.productionMachineProducts.update(aid, patch);
     if (values && typeof values === 'object') {
-      const fields = await getProductionMachineFields(row.machineId);
       for (const field of fields) {
         if (!(field.id in values)) continue;
         const val = sanitizeMachineValue(values[field.id], field);
@@ -8934,60 +8919,98 @@ export async function copyProductionMachineFields(targetMachineId, sourceMachine
   return added;
 }
 
-/**
- * הגדרות המכונות שחלות על מתכון: מתכון ישיר > מוצר שמשויך למתכון > קטגוריה > קטגוריה כללית.
- * @returns {Promise<Array<{ machineId, machineName, scopeLabel, scopeKind, fields: Array<{ name, valueText }> }>>}
- */
-export async function getMachineSettingsForRecipe(recipeId) {
-  const rid = Number(recipeId);
-  if (!rid) return [];
-  const [machines, productLinks, catLinks, groupLinks, products, categories, groups] = await Promise.all([
-    getProductionMachines(),
-    db.recipeProductLinks.where('recipeId').equals(rid).toArray(),
-    db.recipeProductCategoryLinks ? db.recipeProductCategoryLinks.where('recipeId').equals(rid).toArray() : [],
-    db.recipeProductGroupLinks ? db.recipeProductGroupLinks.where('recipeId').equals(rid).toArray() : [],
-    db.products.toArray(),
-    db.categories.toArray(),
-    db.categoryGroups.toArray(),
+/** כל הטבלאות שצריך כדי לדעת אילו מכונות חלות על מתכון או מוצר — קריאה אחת לכל המתכונים */
+export async function loadMachineContext() {
+  const all = (name) => db[name]?.toArray?.() ?? [];
+  const [machines, fields, rows, values, products, categories, groups, recipes, links, catLinks, groupLinks] = await Promise.all([
+    getProductionMachines(), all('productionMachineFields'), all('productionMachineProducts'), all('productionMachineProductValues'),
+    all('products'), all('categories'), all('categoryGroups'), all('recipes'),
+    all('recipeProductLinks'), all('recipeProductCategoryLinks'), all('recipeProductGroupLinks'),
   ]);
-  if (!machines.length) return [];
-  const productIds = new Set(productLinks.map((l) => Number(l.productId)));
-  const productById = new Map(products.map((p) => [p.id, p]));
-  const categoryIds = new Set(catLinks.map((l) => Number(l.categoryId)));
-  for (const pid of productIds) {
-    const cid = Number(productById.get(pid)?.categoryId);
-    if (cid) categoryIds.add(cid);
-  }
-  const groupIds = new Set(groupLinks.map((l) => Number(l.groupId)));
-  for (const c of categories) if (categoryIds.has(c.id) && c.groupId) groupIds.add(Number(c.groupId));
-  const catName = new Map(categories.map((c) => [c.id, c.name]));
-  const groupName = new Map(groups.map((g) => [g.id, g.name]));
+  return { machines, fields, rows, values, products, categories, groups, recipes, links, catLinks, groupLinks };
+}
+
+/**
+ * לכל מכונה — הרישום הכי ספציפי שחל על המתכון או המוצר.
+ * match מחזיר { rank, label } לרישום שחל, אחרת null.
+ */
+function pickMachineSettings(ctx, match) {
   const out = [];
-  for (const machine of machines) {
-    const rows = await db.productionMachineProducts.where('machineId').equals(machine.id).toArray();
-    const ranked = rows.map((r) => {
-      const t = inferMachineTargetType(r);
-      if (t === MACHINE_TARGET_RECIPE && Number(r.recipeId) === rid) return { r, rank: 4, label: 'המתכון הזה' };
-      if (t === MACHINE_TARGET_PRODUCT && productIds.has(Number(r.productId))) return { r, rank: 3, label: productById.get(Number(r.productId))?.name || 'מוצר' };
-      if (t === MACHINE_TARGET_CATEGORY && categoryIds.has(Number(r.categoryId))) return { r, rank: 2, label: `קטגוריה ${catName.get(Number(r.categoryId)) || ''}`.trim() };
-      if (t === MACHINE_TARGET_GROUP && groupIds.has(Number(r.categoryGroupId))) return { r, rank: 1, label: `קטגוריה כללית ${groupName.get(Number(r.categoryGroupId)) || ''}`.trim() };
-      return null;
-    }).filter(Boolean).sort((a, b) => b.rank - a.rank || (a.r.sortOrder ?? 0) - (b.r.sortOrder ?? 0));
-    if (!ranked.length) continue;
-    const best = ranked[0];
-    const fields = await getProductionMachineFields(machine.id);
-    const values = await db.productionMachineProductValues.where('assignmentId').equals(best.r.id).toArray();
-    const vmap = new Map(values.map((v) => [v.fieldId, v.value]));
+  for (const machine of ctx.machines) {
+    const best = ctx.rows
+      .filter((r) => Number(r.machineId) === Number(machine.id))
+      .map((r) => ({ r, ...(match(r, inferMachineTargetType(r)) || { rank: 0 }) }))
+      .filter((x) => x.rank)
+      .sort((a, b) => b.rank - a.rank || (a.r.sortOrder ?? 0) - (b.r.sortOrder ?? 0))[0];
+    if (!best) continue;
+    const vmap = new Map(ctx.values.filter((v) => Number(v.assignmentId) === Number(best.r.id)).map((v) => [Number(v.fieldId), v.value]));
+    const allFields = ctx.fields
+      .filter((f) => Number(f.machineId) === Number(machine.id))
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id)
+      .map((f) => ({ ...f, value: vmap.get(Number(f.id)) ?? null, valueText: formatMachineValue(f, vmap.get(Number(f.id)) ?? null) }));
     out.push({
       machineId: machine.id,
       machineName: machine.name,
+      assignmentId: best.r.id,
       scopeLabel: best.label,
       scopeKind: inferMachineTargetType(best.r),
-      fields: fields.map((f) => ({ name: f.name, value: vmap.get(f.id) ?? null, valueText: formatMachineValue(f, vmap.get(f.id) ?? null) }))
-        .filter((f) => f.valueText !== '—'),
+      allFields,
+      fields: allFields.filter((f) => f.valueText !== '—').map(({ name, value, valueText }) => ({ name, value, valueText })),
     });
   }
   return out;
+}
+
+const machineNameOf = (rows, id, prefix = '') => `${prefix} ${rows.find((x) => Number(x.id) === Number(id))?.name || ''}`.trim();
+
+/**
+ * הגדרות המכונות שחלות על מתכון: מתכון ישיר > מוצר שמשויך למתכון > קטגוריה > קטגוריה כללית.
+ * @returns {Promise<Array<{ machineId, machineName, assignmentId, scopeLabel, scopeKind, allFields, fields: Array<{ name, valueText }> }>>}
+ */
+export async function getMachineSettingsForRecipe(recipeId, ctx = null) {
+  const rid = Number(recipeId);
+  if (!rid) return [];
+  const c = ctx || await loadMachineContext();
+  const mine = (l) => Number(l.recipeId) === rid;
+  const productIds = new Set(c.links.filter(mine).map((l) => Number(l.productId)));
+  const categoryIds = new Set(c.catLinks.filter(mine).map((l) => Number(l.categoryId)));
+  for (const p of c.products) if (productIds.has(p.id) && p.categoryId) categoryIds.add(Number(p.categoryId));
+  const groupIds = new Set(c.groupLinks.filter(mine).map((l) => Number(l.groupId)));
+  for (const cat of c.categories) if (categoryIds.has(cat.id) && cat.groupId) groupIds.add(Number(cat.groupId));
+  return pickMachineSettings(c, (r, t) => {
+    if (t === MACHINE_TARGET_RECIPE) return Number(r.recipeId) === rid ? { rank: 4, label: 'המתכון הזה' } : null;
+    if (t === MACHINE_TARGET_PRODUCT) return productIds.has(Number(r.productId)) ? { rank: 3, label: machineNameOf(c.products, r.productId) || 'מוצר' } : null;
+    if (t === MACHINE_TARGET_CATEGORY) return categoryIds.has(Number(r.categoryId)) ? { rank: 2, label: machineNameOf(c.categories, r.categoryId, 'קטגוריה') } : null;
+    return groupIds.has(Number(r.categoryGroupId)) ? { rank: 1, label: machineNameOf(c.groups, r.categoryGroupId, 'קטגוריה כללית') } : null;
+  });
+}
+
+/** המכונות של מוצר: מה שרשום במתכון שלו קובע, אחריו המוצר עצמו, הקטגוריה והקטגוריה הכללית */
+export async function getMachineSettingsForProduct(productId, ctx = null) {
+  const pid = Number(productId);
+  const c = ctx || await loadMachineContext();
+  const product = c.products.find((p) => p.id === pid);
+  if (!product) return [];
+  const recipe = await getRecipeForProduct(pid);
+  const groupId = c.categories.find((x) => x.id === Number(product.categoryId))?.groupId;
+  return pickMachineSettings(c, (r, t) => {
+    if (t === MACHINE_TARGET_RECIPE) return recipe && Number(r.recipeId) === Number(recipe.id) ? { rank: 4, label: `מתכון ${recipe.name}` } : null;
+    if (t === MACHINE_TARGET_PRODUCT) return Number(r.productId) === pid ? { rank: 3, label: 'המוצר הזה' } : null;
+    if (t === MACHINE_TARGET_CATEGORY) return product.categoryId && Number(r.categoryId) === Number(product.categoryId) ? { rank: 2, label: machineNameOf(c.categories, r.categoryId, 'קטגוריה') } : null;
+    return groupId && Number(r.categoryGroupId) === Number(groupId) ? { rank: 1, label: machineNameOf(c.groups, r.categoryGroupId, 'קטגוריה כללית') } : null;
+  });
+}
+
+/** «עובי 5 מ"מ · חום 180°C» — סימן המעלות נשאר צמוד למספר גם בשורה בעברית */
+export function machineFieldsText(fields) {
+  return fields.map((f) => `${f.name} ${f.valueText.replace(/^(-?[\d.]+) °C$/, '\u200e$1°C\u200e')}`).join(' · ');
+}
+
+/** שורות מכונה לספר המתכונים ולמצב מטבח. מכונה שכבר כתובה עם הערכים בשלבי ההכנה לא חוזרת פעמיים */
+export function machineLinesForPrep(settings, steps = []) {
+  return (settings || [])
+    .filter((m) => !(steps || []).some((t) => String(t).includes(`${m.machineName}: `)))
+    .map((m) => ({ name: m.machineName, text: machineFieldsText(m.fields) }));
 }
 
 export async function exportKitchenTables() {
