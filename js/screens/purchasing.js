@@ -2,10 +2,11 @@ import {
   getPurchaseCategoryByKey, getPurchaseItems,
   addPurchaseItem, updatePurchaseItem, deletePurchaseItem,
   PURCHASE_CATEGORY_KEYS, PURCHASE_STATUS, PURCHASE_STATUS_LABELS, isPurchaseDone,
-} from '../purchasing-db.js?v=713';
-import { escapeHtml, showToast, formatMoney, formatDecimal } from '../utils.js?v=713';
-import { openModal, closeModal } from '../modal.js?v=713';
-import { requestAutoBackupNow } from '../backup-service.js?v=713';
+} from '../purchasing-db.js?v=714';
+import { escapeHtml, showToast, formatMoney, formatDecimal } from '../utils.js?v=714';
+import { deleteWithUndo } from '../undo-delete.js?v=714';
+import { openModal, closeModal } from '../modal.js?v=714';
+import { requestAutoBackupNow } from '../backup-service.js?v=714';
 
 const PURCHASING_TAB_KEY = 'yitzurPurchasingTab';
 
@@ -240,13 +241,15 @@ async function renderCategoryTab(body, rootContainer, tabMeta, refresh) {
   });
 
   body.querySelectorAll('.purchase-del').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('למחוק את הפריט?')) return;
-      await deletePurchaseItem(btn.dataset.id);
-      requestAutoBackupNow().catch(() => {});
-      showToast('נמחק');
-      await refresh();
-    });
+    btn.addEventListener('click', () => deleteWithUndo({
+      text: btn.closest('.purchase-item')?.querySelector('.purchase-item-name')?.textContent || 'פריט',
+      row: `.purchase-item[data-id="${btn.dataset.id}"]`,
+      commit: async () => {
+        await deletePurchaseItem(btn.dataset.id);
+        requestAutoBackupNow().catch(() => {});
+      },
+      refresh,
+    }));
   });
 }
 

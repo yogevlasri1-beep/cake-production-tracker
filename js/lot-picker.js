@@ -1,5 +1,5 @@
-import { escapeHtml, escapeAttr, formatDecimal, showToast } from './utils.js?v=713';
-import { openBarcodeScanner } from './barcode-scan.js?v=713';
+import { escapeHtml, escapeAttr, formatDecimal, showToast } from './utils.js?v=714';
+import { openBarcodeScanner } from './barcode-scan.js?v=714';
 
 let uid = 0;
 
@@ -37,16 +37,16 @@ export async function bindLotPickerFields(root) {
     .map((w) => (w.dataset.rawMaterialId ? Number(w.dataset.rawMaterialId) : null))
     .filter(Boolean);
   if (materialIds.length) {
-    ({ listActiveLots } = await import('./inventory-db.js?v=713'));
+    ({ listActiveLots } = await import('./inventory-db.js?v=714'));
   }
 
   let recentIndex = null;
   try {
-    const { loadRecentLots } = await import('./recent-lots.js?v=713');
+    const { loadRecentLots } = await import('./recent-lots.js?v=714');
     recentIndex = await loadRecentLots();
   } catch { recentIndex = null; }
   let recentLotsFor = null;
-  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=713'));
+  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=714'));
 
   for (const wrap of wrappers) {
     const input = wrap.querySelector('input');
@@ -90,7 +90,7 @@ export async function bindLotPickerFields(root) {
     showLabelBtn();
     labelBtn?.addEventListener('click', async () => {
       try {
-        const { openMaterialLabel } = await import('./material-label.js?v=713');
+        const { openMaterialLabel } = await import('./material-label.js?v=714');
         await openMaterialLabel({
           rawMaterialId: wrap.dataset.rawMaterialId || null, name: labelName, code: input.value.trim(),
         });

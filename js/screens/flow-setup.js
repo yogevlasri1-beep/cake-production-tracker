@@ -8,13 +8,14 @@ import {
   getAllFlowsOverview, getCandidateProductsForFlow, getFlowCleaningTasks, getFlowPreparations, getFlowStepsForFlow,
   getGroupPortionPresets, getLinkedProductsForFlow, idsEqual, moveFlowOrder, repairLocalChecklistDuplicates,
   setFlowProductLinks, setFlowStepOrderForFlow, updateFlow, updateFlowStep, updateGroupPortionPreset,
-} from '../db.js?v=713';
-import { requestAutoBackupNow } from '../backup-service.js?v=713';
-import { closeModal, openActionsMenu, openModal } from '../modal.js?v=713';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=713';
-import { getCurrentUserRole } from '../auth.js?v=713';
-import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=713';
-import { bindFlowChecklistsManage, flowChecklistsManageHTML } from './flow-checklists.js?v=713';
+} from '../db.js?v=714';
+import { requestAutoBackupNow } from '../backup-service.js?v=714';
+import { closeModal, openActionsMenu, openModal } from '../modal.js?v=714';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=714';
+import { getCurrentUserRole } from '../auth.js?v=714';
+import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=714';
+import { deleteWithUndo } from '../undo-delete.js?v=714';
+import { bindFlowChecklistsManage, flowChecklistsManageHTML } from './flow-checklists.js?v=714';
 
 /* ───────── מסגרת משותפת ───────── */
 
@@ -314,12 +315,14 @@ function openPresetForm(groupId, preset, rerender) {
     showToast('המנה נשמרה ✓');
     rerender();
   });
-  document.getElementById('fs-p-delete')?.addEventListener('click', async () => {
-    if (!confirm(`למחוק את המנה «${preset.name}» מהרשימה?`)) return;
-    await deleteGroupPortionPreset(preset.id);
+  document.getElementById('fs-p-delete')?.addEventListener('click', () => {
     closeModal();
-    showToast('המנה נמחקה');
-    rerender();
+    deleteWithUndo({
+      text: preset.name,
+      row: `tr[data-preset="${preset.id}"]`,
+      commit: () => deleteGroupPortionPreset(preset.id),
+      refresh: rerender,
+    });
   });
 }
 

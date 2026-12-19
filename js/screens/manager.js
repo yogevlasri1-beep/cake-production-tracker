@@ -17,24 +17,25 @@ import {
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=713';
+} from '../db.js?v=714';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
   weekStartISO, weekDayLabels, addDaysISO, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=713';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=713';
-import { loadManagerAttention } from '../manager-attention.js?v=713';
-import { loadWorkProcedures } from '../work-procedures.js?v=713';
-import { renderTargets } from './targets.js?v=713';
-import { renderPurchasingInManager } from './purchasing.js?v=713';
-import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=713';
-import { forceAppUpdate } from '../sw-register.js?v=713';
-import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=713';
-import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=713';
+} from '../utils.js?v=714';
+import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=714';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=714';
+import { loadManagerAttention } from '../manager-attention.js?v=714';
+import { loadWorkProcedures } from '../work-procedures.js?v=714';
+import { renderTargets } from './targets.js?v=714';
+import { renderPurchasingInManager } from './purchasing.js?v=714';
+import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=714';
+import { forceAppUpdate } from '../sw-register.js?v=714';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=714';
+import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=714';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=713';
+} from '../daily-plan-export.js?v=714';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();
@@ -137,7 +138,7 @@ async function openRunFromManager(ref) {
   if (ref.date) main.dataset.selectedDate = ref.date;
   main.dataset.view = 'run';
   main.dataset.runId = ref.id;
-  const { navigateToWorkspace } = await import('../app.js?v=713');
+  const { navigateToWorkspace } = await import('../app.js?v=714');
   await navigateToWorkspace('production', 'process');
 }
 
@@ -147,7 +148,7 @@ async function openAttention(container, item) {
     renderManager(container);
   } else if (item.products) {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
-    const { navigateToWorkspace } = await import('../app.js?v=713');
+    const { navigateToWorkspace } = await import('../app.js?v=714');
     await navigateToWorkspace('production', 'products');
   } else if (item.runs.length === 1) {
     await openRunFromManager(item.runs[0]);
@@ -1980,12 +1981,12 @@ function bindTaskList(container, kind) {
     row.querySelector('[data-action="edit"]')?.addEventListener('click', () => {
       openTaskModal(container, kind, id);
     });
-    row.querySelector('[data-action="delete"]')?.addEventListener('click', async () => {
-      if (!confirm('למחוק?')) return;
-      await deleteManagerTask(id);
-      showToast('נמחק');
-      renderManager(container);
-    });
+    row.querySelector('[data-action="delete"]')?.addEventListener('click', () => deleteWithUndo({
+      text: row.querySelector('.manager-task-title')?.textContent.trim() || 'משימה',
+      row: `.manager-task-item[data-id="${id}"]`,
+      commit: () => deleteManagerTask(id),
+      refresh: () => renderManager(container),
+    }));
   });
 }
 
@@ -2182,12 +2183,14 @@ function bindImprovementBoard(container) {
     });
   });
   container.querySelectorAll('.improvement-item [data-action="delete"]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const row = btn.closest('.improvement-item');
-      if (!confirm('למחוק את הרעיון?')) return;
-      await deleteManagerTask(Number(row?.dataset.ideaId));
-      showToast('נמחק');
-      renderManager(container);
+    btn.addEventListener('click', () => {
+      const id = Number(btn.closest('.improvement-item')?.dataset.ideaId);
+      deleteWithUndo({
+        text: 'רעיון',
+        row: `.improvement-item[data-idea-id="${id}"]`,
+        commit: () => deleteManagerTask(id),
+        refresh: () => renderManager(container),
+      });
     });
   });
   container.querySelectorAll('[data-add-improvement-dept]').forEach((btn) => {
@@ -2362,12 +2365,12 @@ async function renderIncidents(container) {
   container.querySelectorAll('.manager-incident-item').forEach((row) => {
     const id = Number(row.dataset.id);
     row.querySelector('[data-action="edit"]')?.addEventListener('click', () => openIncidentModal(container, id));
-    row.querySelector('[data-action="delete"]')?.addEventListener('click', async () => {
-      if (!confirm('למחוק?')) return;
-      await deleteManagerIncident(id);
-      showToast('נמחק');
-      renderManager(container);
-    });
+    row.querySelector('[data-action="delete"]')?.addEventListener('click', () => deleteWithUndo({
+      text: incidents.find((x) => x.id === id)?.title || 'תקלה',
+      row: `.manager-incident-item[data-id="${id}"]`,
+      commit: () => deleteManagerIncident(id),
+      refresh: () => renderManager(container),
+    }));
   });
   document.getElementById('dept-filter')?.addEventListener('change', (e) => {
     container.dataset.deptFilter = e.target.value;
@@ -2441,12 +2444,12 @@ async function renderNotes(container) {
     }
   });
   container.querySelectorAll('.note-del').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('למחוק?')) return;
-      await deleteManagerShiftNote(Number(btn.dataset.id));
-      showToast('נמחק');
-      renderManager(container);
-    });
+    btn.addEventListener('click', () => deleteWithUndo({
+      text: 'הערה',
+      row: `.manager-note-card:has(.note-del[data-id="${btn.dataset.id}"])`,
+      commit: () => deleteManagerShiftNote(Number(btn.dataset.id)),
+      refresh: () => renderManager(container),
+    }));
   });
 }
 
@@ -2595,16 +2598,12 @@ async function renderTeam(container) {
   });
 
   container.querySelectorAll('.area-del').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('למחוק תחום אחריות?')) return;
-      try {
-        await deleteManagerResponsibilityArea(btn.dataset.id);
-        showToast('נמחק');
-        renderManager(container);
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
+    btn.addEventListener('click', () => deleteWithUndo({
+      text: areas.find((a) => String(a.id) === btn.dataset.id)?.name || 'תחום אחריות',
+      row: `.manager-area-item[data-id="${btn.dataset.id}"]`,
+      commit: () => deleteManagerResponsibilityArea(btn.dataset.id),
+      refresh: () => renderManager(container),
+    }));
   });
 
   document.getElementById('add-emp-btn')?.addEventListener('click', async () => {
@@ -2826,15 +2825,14 @@ async function renderDepartmentCleaning(container) {
   });
 
   container.querySelectorAll('.delete-cleaning-task').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('למחוק משימה?')) return;
-      try {
-        await deleteDepartmentCleaningTask(btn.dataset.id);
-        showToast('נמחק');
-        renderManager(container);
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
+    btn.addEventListener('click', () => {
+      const row = btn.closest('.manager-cleaning-task-item');
+      deleteWithUndo({
+        text: row?.querySelector('.manager-cleaning-task-name')?.textContent || 'משימת ניקוי',
+        row: `.manager-cleaning-task-item[data-dept-clean-id="${btn.dataset.id}"]`,
+        commit: () => deleteDepartmentCleaningTask(btn.dataset.id),
+        refresh: () => renderManager(container),
+      });
     });
   });
 
@@ -2945,6 +2943,7 @@ async function renderAppErrors(container) {
 }
 
 export async function renderManager(container) {
+  await finishDeleteIfLeft();
   await loadManagerDepartments();
   syncManagerPlanNavigation(container);
   const tab = container.dataset.managerTab || 'overview';
