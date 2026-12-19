@@ -1,4 +1,5 @@
-import { APP_VERSION } from './version.js?v=698';
+import { APP_VERSION } from './version.js?v=699';
+import { canUpdateNow, watchActivity } from './update-quiet.js?v=699';
 
 const SW_URL = './sw.js';
 
@@ -47,8 +48,8 @@ export function showUpdateBanner(latestVersion) {
   const text = document.getElementById('app-update-text');
   if (text) {
     text.textContent = latestVersion && latestVersion !== APP_VERSION
-      ? `גרסה ${latestVersion} זמינה (מותקנת: ${APP_VERSION})`
-      : 'גרסה חדשה זמינה — לחץ לעדכון';
+      ? `גרסה ${latestVersion} מוכנה — תותקן לבד כשתסיים`
+      : 'גרסה חדשה מוכנה — תותקן לבד כשתסיים';
   }
   banner.classList.remove('hidden');
   document.body.classList.add('has-update-banner');
@@ -154,9 +155,45 @@ export async function applyAppUpdate() {
   await hardReloadForUpdate();
 }
 
+let waitTimer = null;
+
+/**
+ * גרסה חדשה נמצאה: מתקינים מיד אם אף אחד לא באמצע משהו, אחרת מחכים לסוף ההקלדה.
+ * «עדכן עכשיו» בפס העליון מתקין בלי לחכות.
+ */
+export function updateWhenQuiet(latestVersion) {
+  if (updateInProgress) return;
+  pendingUpdate = true;
+  if (canUpdateNow()) {
+    clearInterval(waitTimer);
+    waitTimer = null;
+    applyAppUpdate().catch(() => hardReloadForUpdate());
+    return;
+  }
+  if (waitTimer) return;
+  showUpdateBanner(latestVersion);
+  waitTimer = setInterval(() => updateWhenQuiet(latestVersion), 5000);
+}
+
+function isNewer(version) {
+  return Number(version) > Number(APP_VERSION);
+}
+
+async function checkServerVersion() {
+  const latest = await detectRemoteVersion();
+  if (isNewer(latest)) updateWhenQuiet(latest);
+  return latest;
+}
+
+/** עותק חדש של האפליקציה ירד למכשיר. אם המסך כבר בגרסה הזו — רק מפעילים אותו, בלי רענון. */
+async function onWorkerReady(worker) {
+  const latest = await checkServerVersion();
+  if (!isNewer(latest) && navigator.onLine) worker.postMessage({ type: 'SKIP_WAITING' });
+}
+
 function watchRegistration(reg) {
   if (reg.waiting && navigator.serviceWorker.controller) {
-    showUpdateBanner();
+    onWorkerReady(reg.waiting);
     return;
   }
 
@@ -165,12 +202,7 @@ function watchRegistration(reg) {
     if (!worker) return;
     worker.addEventListener('statechange', () => {
       if (worker.state !== 'installed' || !navigator.serviceWorker.controller) return;
-      if (isStandaloneApp()) {
-        showUpdateBanner();
-        applyAppUpdate().catch(() => forceAppUpdate());
-        return;
-      }
-      worker.postMessage({ type: 'SKIP_WAITING' });
+      onWorkerReady(worker);
     });
   });
 }
@@ -213,18 +245,23 @@ async function cleanupLegacyServiceWorkers() {
 export async function initAppUpdateCheck() {
   if (!('serviceWorker' in navigator)) return;
 
-  let reloaded = false;
+  watchActivity();
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloaded || isStandaloneApp()) return;
-    reloaded = true;
-    window.location.reload();
+    if (!updateInProgress) checkServerVersion();
   });
+
+  // לפני ההתקנה ברקע: גם אם היא נכשלת, המכשיר ממשיך לחפש גרסה חדשה
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkServerVersion();
+  });
+  setInterval(() => {
+    checkServerVersion();
+  }, 3 * 60 * 1000);
 
   try {
     const remote = await detectRemoteVersion();
-    if (remote && remote !== APP_VERSION) {
-      await clearAllAppCaches();
-      await hardReloadForUpdate();
+    if (isNewer(remote)) {
+      updateWhenQuiet(remote);
       return;
     }
 
@@ -234,24 +271,11 @@ export async function initAppUpdateCheck() {
       updateViaCache: 'none',
     });
     watchRegistration(reg);
-    await checkForAppUpdate();
 
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState !== 'visible') return;
-      detectRemoteVersion().then(async (v) => {
-        if (v && v !== APP_VERSION) {
-          showUpdateBanner(v);
-          if (isStandaloneApp()) {
-            await applyAppUpdate().catch(() => forceAppUpdate());
-          }
-        }
-      });
-      checkForAppUpdate();
-    });
-
-    setInterval(() => {
-      checkForAppUpdate();
-    }, 3 * 60 * 1000);
+    // שומרים גם את שאר המסכים במכשיר: מסך שנפתח תוך כדי המתנה לעדכון נשאר באותה גרסה
+    setTimeout(() => {
+      navigator.serviceWorker.controller?.postMessage({ type: 'SAVE_SCREENS' });
+    }, 15000);
   } catch (err) {
     console.warn('Service Worker registration failed', err);
   }
