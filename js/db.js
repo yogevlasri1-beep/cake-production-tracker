@@ -1,4 +1,4 @@
-import { compareProductsByCatalog, compareFlowsByCatalog, flowCatalogRank } from './catalog-order.js?v=695';
+import { compareProductsByCatalog, compareFlowsByCatalog, flowCatalogRank } from './catalog-order.js?v=696';
 import {
   ValidationError,
   isValidISODate,
@@ -11,12 +11,12 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=695';
-import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=695';
-import { defaultColorForIndex } from './chart.js?v=695';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=695';
-import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=695';
-import { logAuditEvent } from './audit.js?v=695';
+} from './validators.js?v=696';
+import { computeProductionTotals, sumEntriesForProducts } from './calc.js?v=696';
+import { defaultColorForIndex } from './chart.js?v=696';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=696';
+import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=696';
+import { logAuditEvent } from './audit.js?v=696';
 
 export { ValidationError };
 
@@ -839,7 +839,7 @@ db.version(28).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=695');
+  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=696');
   await repairRecipeCategoryPlacement();
 });
 
@@ -881,7 +881,7 @@ db.version(29).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { migrateToRecipeTypeCatalog } = await import('./kitchen-db.js?v=695');
+  const { migrateToRecipeTypeCatalog } = await import('./kitchen-db.js?v=696');
   await migrateToRecipeTypeCatalog();
 });
 
@@ -924,7 +924,7 @@ db.version(30).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { backfillRawMaterialPriceHistory } = await import('./kitchen-db.js?v=695');
+  const { backfillRawMaterialPriceHistory } = await import('./kitchen-db.js?v=696');
   await backfillRawMaterialPriceHistory();
 });
 
@@ -1672,7 +1672,7 @@ db.version(44).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=695');
+  const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=696');
   await syncAllRecipePortionPresets();
 });
 
@@ -3586,13 +3586,13 @@ export async function initDB() {
 /** תיקונים חד-פעמיים — אחרי שהמסך הראשון כבר מוצג */
 export async function runDeferredDbMaintenance() {
   try {
-    const { ensurePurchaseCategories } = await import('./purchasing-db.js?v=695');
+    const { ensurePurchaseCategories } = await import('./purchasing-db.js?v=696');
     await ensurePurchaseCategories();
   } catch (err) {
     console.warn('purchase categories', err);
   }
   try {
-    const { repairSplitDoubledRecipeVersionIngredients } = await import('./kitchen-db.js?v=695');
+    const { repairSplitDoubledRecipeVersionIngredients } = await import('./kitchen-db.js?v=696');
     const split = await repairSplitDoubledRecipeVersionIngredients();
     if (split?.recipes) {
       console.info('recipe version ingredient repair', split);
@@ -3605,7 +3605,7 @@ export async function runDeferredDbMaintenance() {
     // (fixes stale weights e.g. עוגת דבש 4542→46.67 after quantity corrections)
     const synced = await getSetting('recipePortionPresetsSyncedV2');
     if (!synced) {
-      const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=695');
+      const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=696');
       await syncAllRecipePortionPresets();
       await setSetting('recipePortionPresetsSyncedV2', true);
       await setSetting('recipePortionPresetsSynced', true);
@@ -3616,7 +3616,7 @@ export async function runDeferredDbMaintenance() {
   try {
     const costSynced = await getSetting('productRecipesCostDefaultSynced');
     if (!costSynced) {
-      const { syncAllProductsCostFromRecipes } = await import('./kitchen-db.js?v=695');
+      const { syncAllProductsCostFromRecipes } = await import('./kitchen-db.js?v=696');
       await syncAllProductsCostFromRecipes();
       await setSetting('productRecipesCostDefaultSynced', true);
     }
@@ -3624,7 +3624,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=695');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=696');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3988,7 +3988,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=695');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=696');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -4996,7 +4996,7 @@ export async function importAllData(payload, options = {}) {
       }
     }
   );
-  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=695');
+  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=696');
   await repairRecipeCategoryPlacement();
 }
 
@@ -5063,6 +5063,8 @@ function productDefaults(fields) {
     priceUnit: sanitizeProductPriceUnit(fields.priceUnit),
     unitWeightKg: sanitizeUnitWeightKg(fields.unitWeightKg, sanitizeProductPriceUnit(fields.priceUnit)),
     unitsPerCarton: sanitizeUnitsPerCarton(fields.unitsPerCarton),
+    trolleyBakeUnits: sanitizeUnitsPerCarton(fields.trolleyBakeUnits),
+    trolleyFrozenUnits: sanitizeUnitsPerCarton(fields.trolleyFrozenUnits),
     packagingMaterialId: sanitizeProductId(fields.packagingMaterialId) || null,
     rawMaterialsCost: sanitizeMoney(fields.rawMaterialsCost),
     rawMaterialsCostSource: sanitizeRawMaterialsCostSource(fields.rawMaterialsCostSource),
@@ -5144,6 +5146,9 @@ export async function updateProduct(rawId, data) {
   }
   if ('unitsPerCarton' in patch) {
     patch.unitsPerCarton = sanitizeUnitsPerCarton(patch.unitsPerCarton);
+  }
+  for (const key of ['trolleyBakeUnits', 'trolleyFrozenUnits']) {
+    if (key in patch) patch[key] = sanitizeUnitsPerCarton(patch[key]);
   }
   if ('packagingMaterialId' in patch) {
     patch.packagingMaterialId = sanitizeProductId(patch.packagingMaterialId) || null;
@@ -5285,7 +5290,7 @@ export async function ensureProductWasteCategory() {
   return addCategory(PRODUCT_WASTE_CATEGORY_NAME, '#ef4444', null, { isProductWaste: true });
 }
 
-export async function addProductionEntry({ date, productId, quantity, runId, stepIndex, isWaste }, { merge = false } = {}) {
+export async function addProductionEntry({ date, productId, quantity, runId, stepIndex, isWaste, trolleyIds }, { merge = false } = {}) {
   if (!isValidISODate(date)) throw new ValidationError('תאריך לא תקין');
   const pid = sanitizeProductId(productId);
   if (!pid) throw new ValidationError('מוצר לא תקין');
@@ -5306,6 +5311,7 @@ export async function addProductionEntry({ date, productId, quantity, runId, ste
     const existing = await db.productionEntries
       .where('[date+productId]')
       .equals([date, pid])
+      .filter((e) => !e.trolleyIds?.length)
       .first();
     if (existing && !!existing.isWaste === waste) {
       const patch = { quantity: (existing.quantity || 0) + qty, updatedAt: new Date().toISOString() };
@@ -5328,12 +5334,21 @@ export async function addProductionEntry({ date, productId, quantity, runId, ste
   };
   const rid = sanitizeProductId(runId);
   if (rid) record.runId = rid;
+  if (trolleyIds?.length) record.trolleyIds = trolleyIds;
   if (stepIndex != null && !Number.isNaN(Number(stepIndex))) record.stepIndex = Number(stepIndex);
   return db.productionEntries.add(record);
 }
 
+/** רישום שמחושב מהעגלות — משנים אותו רק דרך העגלות, אחרת הוא יחזור לסכום שלהן */
+function assertNotFromTrolleys(entry) {
+  if (entry?.trolleyIds?.length) {
+    throw new ValidationError('הכמות הזו מגיעה מעגלות — משנים או מבטלים את העגלה באצווה');
+  }
+}
+
 export async function updateProductionEntry(id, data) {
   const patch = { ...data };
+  assertNotFromTrolleys(await db.productionEntries.get(id));
   if ('quantity' in patch) {
     const entry = await db.productionEntries.get(id);
     const product = entry ? await db.products.get(entry.productId) : null;
@@ -5354,6 +5369,7 @@ export async function updateProductionEntry(id, data) {
 }
 
 export async function deleteProductionEntry(id) {
+  assertNotFromTrolleys(await db.productionEntries.get(id));
   return db.productionEntries.delete(id);
 }
 
@@ -5363,6 +5379,7 @@ export async function deleteProductionEntryFully(id) {
   if (!eid) return;
   const entry = await db.productionEntries.get(eid);
   if (!entry) return;
+  assertNotFromTrolleys(entry);
 
   const rid = sanitizeProductId(entry.runId);
   const steps = rid
@@ -5417,7 +5434,7 @@ async function collectProductionEntryIdsForRun(runId) {
   return entryIds;
 }
 
-export async function addRunStepProductionEntry(runId, stepIndex, { date, productId, quantity, isWaste }) {
+export async function addRunStepProductionEntry(runId, stepIndex, { date, productId, quantity, isWaste, trolleyIds }) {
   const run = await getProductionRun(runId);
   if (!run) throw new ValidationError('תהליך לא נמצא');
   if (run.status !== 'active' && run.status !== 'completed') {
@@ -5435,7 +5452,7 @@ export async function addRunStepProductionEntry(runId, stepIndex, { date, produc
   }
 
   const entryDate = date && isValidISODate(date) ? date : (run.date || todayISOFromDate());
-  const entryId = await addProductionEntry({ date: entryDate, productId, quantity, runId, stepIndex, isWaste });
+  const entryId = await addProductionEntry({ date: entryDate, productId, quantity, runId, stepIndex, isWaste, trolleyIds });
   const ids = [...(step.productionEntryIds || []), entryId];
   await db.runStepStates.update(step.id, { productionEntryIds: ids });
   return entryId;
@@ -5480,7 +5497,7 @@ export async function getRunProductionEntries(runId) {
     const name = productNameKey(entry.productName) || String(entry.productId ?? '');
     const qtyNum = Number(entry.quantity);
     const qty = Number.isFinite(qtyNum) ? String(qtyNum) : String(entry.quantity ?? '');
-    const fp = `${entry.date || ''}|${name}|${qty}|${entry.isWaste ? '1' : '0'}`;
+    const fp = `${entry.date || ''}|${name}|${qty}|${entry.isWaste ? '1' : '0'}|${entry.trolleyIds?.length ? 't' : ''}`;
     if (seenFp.has(fp)) continue;
     seenFp.add(fp);
     unique.push(entry);
@@ -5637,8 +5654,9 @@ export async function mergeProducts(keepProductId, mergeProductIds, options = {}
         const sameDay = await db.productionEntries
           .where('[date+productId]')
           .equals([e.date, keepId])
+          .filter((row) => !row.trolleyIds?.length)
           .first();
-        if (sameDay) {
+        if (sameDay && !e.trolleyIds?.length) {
           await db.productionEntries.update(sameDay.id, {
             quantity: (sameDay.quantity || 0) + (e.quantity || 0),
           });
@@ -5786,6 +5804,7 @@ export async function importProductionRows(rows) {
     const existing = await db.productionEntries
       .where('[date+productId]')
       .equals([date, productId])
+      .filter((e) => !e.trolleyIds?.length)
       .first();
     if (existing) {
       await db.productionEntries.update(existing.id, {
@@ -6997,7 +7016,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«נהל תזרים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=695');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=696');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
@@ -7551,7 +7570,7 @@ async function portionPresetAppliesToProduct(preset, productId, prod, cat, gid, 
     if (gid && !idsEqual(preset.categoryGroupId, gid) && Number(preset.categoryGroupId) !== 0) {
       return false;
     }
-    const { getRecipe, getProductRecipeComponents } = await import('./kitchen-db.js?v=695');
+    const { getRecipe, getProductRecipeComponents } = await import('./kitchen-db.js?v=696');
     const componentRecipeIds = (await getProductRecipeComponents(productId)).map((c) => c.recipeId);
     if (componentRecipeIds.some((id) => idsEqual(id, preset.sourceRecipeId))) return true;
 
@@ -7749,7 +7768,7 @@ export async function getPortionPresetsForProduct(productId) {
  * לתזרים: שיוך לקבוצה נחשב כהתאמה למוצרים בקבוצה (לא נחסם).
  */
 async function resolveRecipeFlowLinkScope(recipeId) {
-  const { getRecipe } = await import('./kitchen-db.js?v=695');
+  const { getRecipe } = await import('./kitchen-db.js?v=696');
   const recipe = await getRecipe(recipeId);
   if (!recipe) return { productIds: [], categoryIds: [], groupIds: [] };
 
@@ -7806,7 +7825,7 @@ async function portionPresetAppliesToFlowProducts(preset, flowProducts, links = 
   }
 
   if (preset.sourceRecipeId) {
-    const { getProductRecipeComponents } = await import('./kitchen-db.js?v=695');
+    const { getProductRecipeComponents } = await import('./kitchen-db.js?v=696');
     for (const product of flowProducts) {
       const componentRecipeIds = new Set(
         (await getProductRecipeComponents(product.id)).map((c) => c.recipeId),

@@ -2,11 +2,11 @@ import {
   getProducts, getCategories, getEntriesForDate,
   addProductionEntry, updateProductionEntry, deleteProductionEntry,
   ensureProductWasteCategory, isProductWasteCategory, isWasteProductionEntry,
-} from '../db.js?v=695';
-import { todayISO, formatDate, showToast, escapeHtml, productUnitLabel, formatProductQuantity, productRecordUsesKg, formatDecimal, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=695';
-import { openModal, closeModal } from '../modal.js?v=695';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=695';
-import { getRecipeForProduct, recipeScaleRatioForProductCount } from '../kitchen-db.js?v=695';
+} from '../db.js?v=696';
+import { todayISO, formatDate, showToast, escapeHtml, productUnitLabel, formatProductQuantity, productRecordUsesKg, formatDecimal, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=696';
+import { openModal, closeModal } from '../modal.js?v=696';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=696';
+import { getRecipeForProduct, recipeScaleRatioForProductCount } from '../kitchen-db.js?v=696';
 
 async function offerInventoryIssueForRecord({ productId, quantity, productName }) {
   try {
@@ -17,7 +17,7 @@ async function offerInventoryIssueForRecord({ productId, quantity, productName }
       previewProductionStockIssue,
       issueStockFromProduction,
       formatProductionIssueConfirm,
-    } = await import('../inventory-db.js?v=695');
+    } = await import('../inventory-db.js?v=696');
 
     const qty = Number(quantity);
     if (!Number.isFinite(qty) || qty <= 0) return;
@@ -197,7 +197,7 @@ export async function renderRecord(container) {
   });
 
   document.getElementById('record-template-btn')?.addEventListener('click', async () => {
-    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=695');
+    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=696');
     const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -242,16 +242,20 @@ export async function renderRecord(container) {
   container.querySelectorAll('.delete-entry').forEach((btn) => {
     btn.addEventListener('click', async () => {
       if (confirm('למחוק את הרישום?')) {
-        await deleteProductionEntry(Number(btn.dataset.id));
-        showToast('נמחק');
-        renderRecord(container);
+        try {
+          await deleteProductionEntry(Number(btn.dataset.id));
+          showToast('נמחק');
+          renderRecord(container);
+        } catch (err) {
+          showToast(err.message || 'שגיאה');
+        }
       }
     });
   });
 }
 
 async function handleRecordImport(file, container) {
-  const { handleProductionImportFile } = await import('../import-flow.js?v=695');
+  const { handleProductionImportFile } = await import('../import-flow.js?v=696');
   await handleProductionImportFile(file, {
     onComplete: async () => renderRecord(container),
   });
