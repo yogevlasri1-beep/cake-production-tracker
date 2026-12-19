@@ -11,28 +11,30 @@ import {
   getManagerTasks, addManagerTask, updateManagerTask, deleteManagerTask, setImprovementOrder,
   getManagerIncidents, addManagerIncident, updateManagerIncident, deleteManagerIncident,
   getManagerShiftNotes, addManagerShiftNote, deleteManagerShiftNote,
-  getManagerDashboardStats,
+  getTargets,
   getManagerResponsibilityAreas, addManagerResponsibilityArea, updateManagerResponsibilityArea, deleteManagerResponsibilityArea,
   getManagerEmployees, addManagerEmployee, updateManagerEmployee, deleteManagerEmployee,
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=711';
+} from '../db.js?v=712';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
-  weekStartISO, weekDayLabels, addDaysISO, progressBar, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=711';
-import { openModal, closeModal } from '../modal.js?v=711';
-import { renderTargets } from './targets.js?v=711';
-import { renderPurchasingInManager } from './purchasing.js?v=711';
-import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=711';
-import { forceAppUpdate } from '../sw-register.js?v=711';
-import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=711';
-import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=711';
+  weekStartISO, weekDayLabels, addDaysISO, currentMonth, monthLabel, formatDecimal,
+} from '../utils.js?v=712';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=712';
+import { loadManagerAttention } from '../manager-attention.js?v=712';
+import { loadWorkProcedures } from '../work-procedures.js?v=712';
+import { renderTargets } from './targets.js?v=712';
+import { renderPurchasingInManager } from './purchasing.js?v=712';
+import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=712';
+import { forceAppUpdate } from '../sw-register.js?v=712';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=712';
+import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=712';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=711';
+} from '../daily-plan-export.js?v=712';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();
@@ -46,20 +48,16 @@ function syncManagerPlanNavigation(container) {
   }
 }
 
-const TABS = [
-  { id: 'overview', label: 'סקירה', icon: '📊' },
-  { id: 'daily', label: 'תוכנית יומית', icon: '📅' },
-  { id: 'weekly', label: 'תוכנית שבועית', icon: '🗓' },
-  { id: 'team', label: 'צוות', icon: '👥' },
-  { id: 'cleaning', label: 'ניקוי מחלקות', icon: '🧹' },
-  { id: 'procedures', label: 'נהלי עבודה', icon: '📋' },
-  { id: 'tasks', label: 'משימות', icon: '✅' },
-  { id: 'improvements', label: 'שיפור העסק', icon: '💡' },
-  { id: 'purchasing', label: 'רכישות לשיפור העסק', icon: '🛒' },
-  { id: 'incidents', label: 'תקלות', icon: '⚠️' },
-  { id: 'notes', label: 'משמרות', icon: '📝' },
-  { id: 'targets', label: 'יעדים', icon: '🎯' },
-  { id: 'apperrors', label: 'שגיאות באפליקציה', icon: '🐞' },
+/** שורות המסך הראשי (מגרסה 712): כל שורה פותחת מסך, ולפעמים שני מסכים קרובים יחד */
+const SECTIONS = [
+  { title: 'תוכנית עבודה', tabs: [['daily', 'יומית'], ['weekly', 'שבועית']] },
+  { title: 'משימות ותקלות', tabs: [['tasks', 'משימות'], ['incidents', 'תקלות']] },
+  { title: 'שיפורים ורכישות', tabs: [['improvements', 'שיפור העסק'], ['purchasing', 'רכישות']] },
+  { title: 'נהלי עבודה', tabs: [['procedures', 'נהלים']] },
+  { title: 'ניקוי מחלקות', tabs: [['cleaning', 'ניקוי']] },
+  { title: 'צוות והערות משמרת', tabs: [['team', 'צוות'], ['notes', 'הערות']] },
+  { title: 'יעדים', tabs: [['targets', 'יעדים']] },
+  { title: 'תקלות באפליקציה', tabs: [['apperrors', 'תקלות']] },
 ];
 
 const ACTIVE_RUNS_HIDDEN_KEY = 'yitzurActiveRunsHidden';
@@ -111,166 +109,123 @@ async function loadManagerDepartments() {
   return managerDeptsCache;
 }
 
+/** ראש מסך פנימי: חזרה לעמדה, ומעבר בין שני מסכים קרובים */
 function managerTabsHTML(active, badges = {}) {
+  const section = SECTIONS.find((x) => x.tabs.some(([id]) => id === active));
+  if (!section) return '';
   return `
-    <div class="manager-tabs-wrap">
-      <div class="manager-tabs">
-        ${TABS.map((t) => `
-          <button type="button" class="manager-tab${active === t.id ? ' active' : ''}" data-tab="${t.id}">
-            <span class="manager-tab-icon">${t.icon}</span>
-            <span class="manager-tab-label">${t.label}</span>
-            ${badges[t.id] ? `<span class="manager-tab-badge">${badges[t.id]}</span>` : ''}
-          </button>`).join('')}
-      </div>
+    <div class="run-top mg-top">
+      <button type="button" class="run-icon-btn" data-mg-tab="overview" aria-label="חזרה לעמדת מנהל">→</button>
+      <div class="run-top-name"><h2>${section.title}</h2></div>
+      ${section.tabs.length > 1 ? `<div class="mg-seg">${section.tabs.map(([id, label]) => `
+        <button type="button" data-mg-tab="${id}" aria-pressed="${id === active}">${label}${badges[id] ? ` · ${badges[id]}` : ''}</button>`).join('')}</div>` : ''}
     </div>`;
 }
 
 function bindManagerTabs(container) {
-  container.querySelectorAll('.manager-tab').forEach((btn) => {
+  container.querySelectorAll('[data-mg-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      container.dataset.managerTab = btn.dataset.tab;
+      container.dataset.managerTab = btn.dataset.mgTab;
+      container.scrollTop = 0;
       renderManager(container);
     });
   });
+}
+
+async function openRunFromManager(ref) {
+  const main = document.getElementById('main-content');
+  if (ref.date) main.dataset.selectedDate = ref.date;
+  main.dataset.view = 'run';
+  main.dataset.runId = ref.id;
+  const { navigateToWorkspace } = await import('../app.js?v=712');
+  await navigateToWorkspace('production', 'process');
+}
+
+async function openAttention(container, item) {
+  if (item.tab) {
+    container.dataset.managerTab = item.tab;
+    renderManager(container);
+  } else if (item.products) {
+    try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
+    const { navigateToWorkspace } = await import('../app.js?v=712');
+    await navigateToWorkspace('production', 'products');
+  } else if (item.runs.length === 1) {
+    await openRunFromManager(item.runs[0]);
+  } else {
+    openActionsMenu(item.title, item.runs.slice(0, 20).map((x, i) => [String(i), escapeHtml(x.label)]), (i) => openRunFromManager(item.runs[Number(i)]));
+  }
 }
 
 async function renderOverview(container) {
   syncManagerPlanNavigation(container);
   const today = todayISO();
-  const stats = await getManagerDashboardStats(today);
-  const [allTasks, allIncidents, rawPlanItems] = await Promise.all([
+  const [products, allTasks, incidents, rawPlan, procedures, lists, employees, targets] = await Promise.all([
+    getProducts(),
     getManagerTasks(),
     getManagerIncidents(),
     getManagerPlanItems('daily', today),
+    loadWorkProcedures(),
+    getDepartmentCleaningLists(),
+    getManagerEmployees({ activeOnly: true }),
+    getTargets(),
   ]);
-  const planItems = rawPlanItems.filter((i) => i.anchorDate === today);
-  const tasks = allTasks.filter((t) => t.status !== 'done');
-  const incidents = allIncidents.filter((i) => i.status !== 'resolved');
-  const highTasks = tasks.filter((t) => t.priority === 'high').slice(0, 5);
-  const recentIncidents = incidents.slice(0, 4);
+  const attention = await loadManagerAttention(today, { products, tasks: allTasks, incidents });
+  const open = (kind) => allTasks.filter((t) => t.status !== 'done' && t.kind === kind).length;
+  const plan = rawPlan.filter((i) => i.anchorDate === today && i.itemKind !== 'flow_ref');
+  const openTasks = open('task') + incidents.filter((i) => i.status !== 'resolved').length;
+  const openIdeas = open('improvement') + open('purchase');
+  const saved = procedures.procedures.filter((p) => p.saved).length;
+  const values = {
+    daily: plan.length ? `${plan.filter((i) => i.done).length} מתוך ${plan.length}` : 'אין להיום',
+    tasks: openTasks ? `${openTasks} פתוחות` : 'אין פתוחות',
+    improvements: openIdeas ? `${openIdeas} פתוחים` : 'אין',
+    procedures: saved ? `${saved} מתוך ${procedures.procedures.length} נשמרו` : `${procedures.procedures.length} נהלים`,
+    cleaning: lists.length ? `${lists.length} רשימות` : 'אין רשימות',
+    team: employees.length ? `${employees.length} עובדים` : 'אין עובדים',
+    targets: targets.some((t) => Number(t.quantity) > 0) ? 'מוגדרים' : 'לא הוגדרו',
+    apperrors: '',
+  };
 
   container.innerHTML = `
-    ${managerTabsHTML('overview', {
-      tasks: stats.openTasks || null,
-      incidents: stats.openIncidents || null,
-    })}
-    <div class="manager-stats-grid">
-      <div class="manager-stat-card">
-        <div class="manager-stat-value">${stats.planPct}%</div>
-        <div class="manager-stat-label">תוכנית יומית</div>
-        <div class="manager-stat-sub">${stats.planDone}/${stats.planTotal} הושלמו</div>
+    <div class="mg-home">
+      <div class="run-top">
+        <div class="run-top-name"><h2>${formatDateHebrew(today)}</h2></div>
+        <button type="button" class="btn btn-primary btn-sm" id="mg-add">+ הוספה</button>
       </div>
-      <div class="manager-stat-card">
-        <div class="manager-stat-value">${stats.openTasks}</div>
-        <div class="manager-stat-label">משימות פתוחות</div>
-        ${stats.highPriorityTasks ? `<div class="manager-stat-sub">${stats.highPriorityTasks} דחופות</div>` : ''}
-      </div>
-      <div class="manager-stat-card${stats.openIncidents ? ' manager-stat-warn' : ''}">
-        <div class="manager-stat-value">${stats.openIncidents}</div>
-        <div class="manager-stat-label">תקלות פתוחות</div>
-        ${stats.criticalIncidents ? `<div class="manager-stat-sub">${stats.criticalIncidents} קריטיות</div>` : ''}
-      </div>
-      <div class="manager-stat-card">
-        <div class="manager-stat-value">${stats.activeRuns}</div>
-        <div class="manager-stat-label">תזרימים פעילים</div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">ייצור היום — ${formatDateHebrew(today)}</div>
-      ${progressBar(stats.productionToday, stats.dailyTarget, 'כמות כוללת')}
-    </div>
-
-    ${highTasks.length ? `
-    <div class="card">
-      <div class="card-title">דגשים דחופים</div>
-      ${highTasks.map((t) => `
-        <div class="manager-list-item">
-          <span class="manager-priority manager-priority-high">!</span>
-          <div class="manager-list-body">
-            <strong>${escapeHtml(t.title)}</strong>
-            <span class="manager-list-meta">${deptIcon(t.department)} ${deptLabel(t.department)}${t.dueDate ? ` · עד ${formatDate(t.dueDate)}` : ''}</span>
-          </div>
-        </div>`).join('')}
-    </div>` : ''}
-
-    ${planItems.length ? `
-    <div class="card">
-      <div class="card-title">תוכנית יומית — ${formatDate(today)}</div>
-      ${planItems.slice(0, 6).map((item) => `
-        <div class="manager-list-item">
-          <span class="manager-check${item.done ? ' done' : ''}">${item.done ? '✓' : '○'}</span>
-          <div class="manager-list-body">
-            <span>${item.itemKind === 'portion' ? '🍽 ' : item.itemKind === 'flow_step' ? '📋 ' : item.itemKind === 'flow_preparation' ? '✅ ' : item.itemKind === 'flow_cleaning' ? '🧹 ' : item.itemKind === 'product' ? '📦 ' : ''}${escapeHtml(item.label)}${item.portionName && item.itemKind === 'product' ? ` · ${escapeHtml(item.portionName)}` : ''}${item.quantity ? ` · ${formatDecimal(item.quantity)}${item.itemKind === 'portion' || item.portionPresetId ? ' מנות' : ''}` : ''}</span>
-          </div>
-        </div>`).join('')}
-      ${planItems.length > 6 ? `<p class="form-hint">+${planItems.length - 6} נוספים</p>` : ''}
-      <button type="button" class="btn btn-secondary btn-sm" data-goto-tab="daily" style="margin-top:8px">פתח תוכנית יומית</button>
-    </div>` : `
-    <div class="card">
-      <div class="card-title">תוכנית יומית</div>
-      <p class="form-hint">טרם הוגדרה תוכנית להיום</p>
-      <button type="button" class="btn btn-primary btn-sm" data-goto-tab="daily">+ הכן תוכנית יומית</button>
-    </div>`}
-
-    ${recentIncidents.length ? `
-    <div class="card">
-      <div class="card-title">תקלות אחרונות</div>
-      ${recentIncidents.map((i) => `
-        <div class="manager-list-item">
-          <span class="manager-severity manager-severity-${i.severity}">${SEVERITY_LABELS[i.severity]}</span>
-          <div class="manager-list-body">
-            <strong>${escapeHtml(i.title)}</strong>
-            <span class="manager-list-meta">${deptLabel(i.department)} · ${formatDate(i.occurredAt)}</span>
-          </div>
-        </div>`).join('')}
-    </div>` : ''}
-
-    <div class="card manager-quick-actions">
-      <div class="card-title">פעולות מהירות</div>
-      <div class="manager-quick-grid">
-        <button type="button" class="btn btn-secondary btn-sm" data-goto-tab="daily">📅 תוכנית יומית</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-goto-tab="weekly">🗓 תוכנית שבועית</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-goto-tab="team">🏷 מחלקות צוות</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-quick="task">✅ משימה חדשה</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-quick="incident">⚠️ דווח תקלה</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-goto-tab="notes">📝 הערת משמרת</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-goto-tab="improvements">💡 נקודת שיפור</button>
-        <button type="button" class="btn btn-secondary btn-sm" data-goto-tab="procedures">📋 נהלי עבודה</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="manager-force-update">🔄 עדכן אפליקציה</button>
-      </div>
+      ${attention.length ? `
+        <p class="mg-label">דורש טיפול</p>
+        <div class="mg-rows mg-attention">${attention.map((a, i) => `
+          <button type="button" class="mg-row" data-attention="${i}">
+            <span><b>${escapeHtml(a.title)}</b><small>${escapeHtml(a.sub)}</small></span><i aria-hidden="true">◂</i>
+          </button>`).join('')}</div>` : '<p class="mg-clear">✓ אין כרגע משהו שדורש טיפול</p>'}
+      <div class="mg-rows">${SECTIONS.map(({ title, tabs: [[id]] }) => `
+        <button type="button" class="mg-row" data-mg-tab="${id}">
+          <b>${title}</b><span class="mg-value" data-mg-value="${id}">${escapeHtml(values[id])}</span><i aria-hidden="true">◂</i>
+        </button>`).join('')}</div>
     </div>`;
 
   bindManagerTabs(container);
-  container.querySelectorAll('[data-goto-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      container.dataset.managerTab = btn.dataset.gotoTab;
-      renderManager(container);
+  container.querySelectorAll('[data-attention]').forEach((btn) => {
+    btn.addEventListener('click', () => openAttention(container, attention[Number(btn.dataset.attention)]));
+  });
+  container.querySelector('#mg-add')?.addEventListener('click', () => {
+    openActionsMenu('הוספה', [
+      ['task', '✅ משימה'], ['incident', '⚠️ תקלה'], ['improvement', '💡 רעיון לשיפור'], ['purchasing', '🛒 פריט לרכישה'], ['notes', '📝 הערת משמרת'],
+    ], (act) => {
+      if (act === 'task') openTaskModal(container, 'task');
+      else if (act === 'incident') openIncidentModal(container);
+      else if (act === 'improvement') openImprovementModal(container);
+      else {
+        container.dataset.managerTab = act;
+        renderManager(container);
+      }
     });
   });
-  container.querySelector('[data-quick="task"]')?.addEventListener('click', () => openTaskModal(container, 'task'));
-  container.querySelector('[data-quick="incident"]')?.addEventListener('click', () => openIncidentModal(container));
-  container.querySelector('[data-quick="improvement"]')?.addEventListener('click', () => {
-    container.dataset.managerTab = 'improvements';
-    openImprovementModal(container);
-  });
-  document.getElementById('manager-force-update')?.addEventListener('click', async () => {
-    const btn = document.getElementById('manager-force-update');
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = 'מעדכן...';
-    }
-    try {
-      showToast('מעדכן...');
-      await forceAppUpdate();
-    } catch {
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = '🔄 עדכן אפליקציה';
-      }
-      showToast('שגיאה — נסה «גיבוי → נקה מטמון ועדכן»');
-    }
-  });
+  // דורש אינטרנט — מתמלא אחרי שהמסך כבר מוצג
+  listRecentClientErrors({ days: 7 }).then((res) => {
+    const el = container.querySelector('[data-mg-value="apperrors"]');
+    if (el) el.textContent = res.ok ? (res.rows.length ? `${groupClientErrors(res.rows).length} השבוע` : 'אין השבוע') : '';
+  }).catch(() => { /* בלי רשת — השורה נשארת בלי מספר */ });
 }
 
 function comparePlanCategories(a, b) {
@@ -2285,10 +2240,9 @@ async function renderImprovementsBoard(container) {
   container.innerHTML = `
     ${managerTabsHTML('improvements', { improvements: ideas.filter((i) => i.status !== 'done').length || null })}
     <div class="card">
-      <div class="card-title">💡 רעיונות לשיפור העסק</div>
       <p class="form-hint" style="margin-bottom:0">מחולק לפי מחלקות · בחר צבע לפי דחיפות: אדום / צהוב / ירוק</p>
     </div>
-    ${sections || '<div class="card"><p class="form-hint">הגדר מחלקות בלשונית צוות</p></div>'}`;
+    ${sections || '<div class="card"><p class="form-hint">הגדר מחלקות בשורה «צוות והערות משמרת»</p></div>'}`;
 
   bindManagerTabs(container);
   bindImprovementBoard(container);
@@ -2963,6 +2917,7 @@ async function renderAppErrors(container) {
       </p>
       <div class="filter-row" style="margin-bottom:0">
         <button type="button" class="btn btn-secondary btn-sm" id="app-errors-refresh">🔄 רענן</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="app-force-update">⬆️ עדכן אפליקציה</button>
         <button type="button" class="btn btn-secondary btn-sm" id="app-errors-test">🧪 שלח שגיאת בדיקה</button>
       </div>
     </div>
@@ -2970,6 +2925,17 @@ async function renderAppErrors(container) {
   bindManagerTabs(container);
 
   container.querySelector('#app-errors-refresh')?.addEventListener('click', () => renderManager(container));
+  container.querySelector('#app-force-update')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    showToast('מעדכן...');
+    try {
+      await forceAppUpdate();
+    } catch {
+      btn.disabled = false;
+      showToast('העדכון לא הצליח. אפשר גם במסך הגיבוי: «נקה מטמון ועדכן»');
+    }
+  });
   container.querySelector('#app-errors-test')?.addEventListener('click', async () => {
     reportClientError(new Error(`שגיאת בדיקה ממסך המנהל ${new Date().toLocaleTimeString('he-IL')}`), { kind: 'test' });
     const sent = await flushClientErrors().catch(() => 0);

@@ -1,9 +1,11 @@
-import { getCategoryGroups } from '../db.js?v=711';
-import { escapeHtml, showToast, todayISO, formatDateHebrew } from '../utils.js?v=711';
-import { openModal, closeModal } from '../modal.js?v=711';
-import { printHaccpPlan } from '../haccp-print.js?v=711';
-import { getCurrentUserRole } from '../auth.js?v=711';
-import { canAccessHaccpStep, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=711';
+import { getCategoryGroups } from '../db.js?v=712';
+import { escapeHtml, showToast, todayISO, formatDateHebrew } from '../utils.js?v=712';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=712';
+import { bindSetupParts, setupPartHTML } from './flow-setup.js?v=712';
+import { openHaccpMeasurement } from './haccp-measure.js?v=712';
+import { printHaccpPlan } from '../haccp-print.js?v=712';
+import { getCurrentUserRole } from '../auth.js?v=712';
+import { canAccessHaccpStep, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=712';
 import {
   HACCP_STEPS,
   HACCP_PRP_TOPICS,
@@ -16,7 +18,6 @@ import {
   deleteHaccpPrpControl,
   seedHaccpPrpControls,
   HACCP_TEAM_ROLES,
-  HACCP_PLAN_STATUSES,
   buildHaccpTeamRoleCoverage,
   HACCP_ALLERGENS,
   HACCP_PROCESS_TECHS,
@@ -82,8 +83,6 @@ import {
   HACCP_LIMIT_PARAMETERS,
   HACCP_LIMIT_OPERATORS,
   formatCriticalLimit,
-  haccpLimitParameterLabel,
-  haccpLimitOperatorLabel,
   getHaccpMonitoring,
   addHaccpMonitoring,
   updateHaccpMonitoring,
@@ -94,7 +93,6 @@ import {
   haccpMonitorMethodLabel,
   haccpMonitorFrequencyLabel,
   getHaccpMonitoringLogs,
-  addHaccpMonitoringLog,
   updateHaccpMonitoringLog,
   deleteHaccpMonitoringLog,
   HACCP_MONITOR_LOG_RESULTS,
@@ -127,13 +125,12 @@ import {
   buildHaccpPlanDraft,
   getHaccpPlanReadiness,
   cloneHaccpPlan,
-  suggestCorrectiveNoteForDeviation,
   HACCP_WIZARD_STEPS,
   getHaccpWizardState,
   createHaccpPlanFromBakeryTemplate,
   getHaccpDeviationDashboard,
   HACCP_BAKERY_TEMPLATES,
-} from '../haccp-db.js?v=711';
+} from '../haccp-db.js?v=712';
 
 const STEP_STORAGE_KEY = 'yitzurHaccpStep';
 const WIZARD_MODE_KEY = 'yitzurHaccpWizardMode';
@@ -189,6 +186,12 @@ export async function renderHaccp(container) {
 
   const groupMap = new Map(groups.map((g) => [g.id, g]));
   const activePlan = plans.find((p) => p.id === activePlanId) || null;
+  // בלי תכנית יש רק מה לבנות; הצוות משותף לכל התכניות
+  if (!activePlan && !['overview', 'team'].includes(stepId)) {
+    stepId = 'overview';
+    container.dataset.haccpStep = stepId;
+    saveStep(stepId);
+  }
   let step = HACCP_STEPS.find((s) => s.id === stepId) || HACCP_STEPS[0];
 
   let productDesc = null;
@@ -321,7 +324,7 @@ export async function renderHaccp(container) {
   }
 
   let body = '';
-  if (step.id === 'overview') body = renderOverview(members, plans, groups, activePlan, readiness, deviationDash);
+  if (step.id === 'overview') body = renderHome({ plans, groups, activePlan, readiness, deviationDash, role, wizardOn, wizardState });
   else if (step.id === 'prp') body = renderPrpSection(activePlan, prpControls, groupMap);
   else if (step.id === 'team') body = renderTeamSection(members);
   else if (step.id === 'product') {
@@ -350,71 +353,20 @@ export async function renderHaccp(container) {
     body = renderDocumentationSection(activePlan, documents, groupMap);
   } else body = renderSoonStep(step);
 
+  const item = readiness?.items?.find((x) => x.stepId === step.id);
   container.innerHTML = `
-    <div class="haccp-screen${wizardOn ? ' is-wizard' : ''}">
-      <div class="card haccp-hero">
-        <div class="card-title">מערכת בקרת בטיחות מזון עצמית מבוססת HACCP</div>
-        <p class="haccp-hero-text">
-          לפי מדריך משרד הבריאות — נבנה שלב־שלב: צוות, תיאור מוצר, שימוש מיועד,
-          תרשים זרימה ואימות בשטח, ואז ניתוח סיכונים ונקודות בקרה קריטיות.
-        </p>
-        ${renderPlanPicker(plans, groups, activePlan, groupMap)}
-      </div>
-
-      <div class="card">
-        <div class="haccp-roadmap-head">
-          <div class="card-title" style="margin:0">מפת דרכים</div>
-          <label class="haccp-wizard-toggle">
-            <input type="checkbox" id="haccp-wizard-mode" ${wizardOn ? 'checked' : ''}>
-            <span>מצב אשף (נעילת דילוגים)</span>
-          </label>
+    <div class="haccp-screen">
+      ${step.id === 'overview' ? body : `
+        <div class="run-top mg-top">
+          <button type="button" class="run-icon-btn" data-haccp-step="overview" aria-label="חזרה ל-HACCP">→</button>
+          <div class="run-top-name"><h2>${escapeHtml(step.label)}</h2><p>${escapeHtml([activePlan?.name, item && `${item.done ? '✓' : '○'} ${item.detail}`].filter(Boolean).join(' · '))}</p></div>
         </div>
-        ${wizardOn && wizardState ? `
-          <div class="haccp-wizard-progress" aria-label="התקדמות אשף">
-            <div class="haccp-wizard-progress-bar" aria-hidden="true">
-              <span style="width:${Math.round(((wizardState.progressIndex) / Math.max(1, wizardState.progressTotal)) * 100)}%"></span>
-            </div>
-            <span class="form-hint">שלב ${wizardState.progressIndex + 1} מתוך ${wizardState.progressTotal}
-              · הבא להשלמה: ${escapeHtml(HACCP_STEPS.find((s) => s.id === wizardState.firstIncomplete)?.label || '')}</span>
-          </div>` : ''}
-        <div class="haccp-roadmap" role="tablist" aria-label="שלבי HACCP">
-          ${HACCP_STEPS.map((s) => {
-            const denied = !canAccessHaccpStep(role, s.id);
-            const wizardLocked = wizardOn && wizardState && !wizardState.isUnlocked(s.id) && !denied;
-            const active = s.id === step.id ? ' is-active' : '';
-            const locked = (s.status === 'soon' || denied || wizardLocked) ? ' is-soon' : '';
-            const preview = s.status === 'preview' ? ' is-preview' : '';
-            const readyItem = readiness?.items?.find((i) => i.stepId === s.id);
-            const doneClass = readyItem ? (readyItem.done ? ' is-done' : ' is-todo') : '';
-            const mark = readyItem ? (readyItem.done ? '✓' : '○') : '';
-            const badge = s.status === 'soon'
-              ? 'בקרוב'
-              : denied
-                ? 'ללא הרשאה'
-                : wizardLocked
-                  ? 'נעול'
-                  : s.status === 'preview'
-                    ? 'תצוגה'
-                    : s.chapter;
-            return `
-              <button type="button" class="haccp-step-btn${active}${locked}${preview}${doneClass}"
-                data-haccp-step="${s.id}"
-                ${wizardLocked ? 'data-haccp-wizard-locked="1"' : ''}
-                role="tab" aria-selected="${s.id === step.id}"
-                ${wizardLocked || denied ? 'aria-disabled="true"' : ''}
-                title="${readyItem ? escapeHtml(readyItem.detail || readyItem.label) : ''}">
-                <span class="haccp-step-chapter">${mark ? `<span class="haccp-step-mark" aria-hidden="true">${mark}</span> ` : ''}${escapeHtml(badge)}</span>
-                <span class="haccp-step-label">${escapeHtml(s.label)}</span>
-              </button>`;
-          }).join('')}
-        </div>
-      </div>
-
-      <div class="haccp-step-panel" data-step="${escapeHtml(step.id)}">
-        ${body}
-        ${renderWizardNav(step.id, wizardOn, wizardState)}
-      </div>
+        <div class="haccp-step-panel" data-step="${escapeHtml(step.id)}">
+          ${body}
+          ${renderWizardNav(step.id, wizardOn, wizardState)}
+        </div>`}
     </div>`;
+  compactStepPanel(container);
 
   bindHaccpEvents(container, {
     members, plans, groups, activePlan, productDesc, flowSteps, productionFlows, flowVerifications, hazards, ccps, ccpCandidates, criticalLimits, monitoring, monitoringLogs, correctiveActions, verificationProcs, documents, prpControls, readiness, wizardState, wizardOn,
@@ -439,160 +391,99 @@ function renderWizardNav(stepId, wizardOn, wizardState) {
     </div>`;
 }
 
-function renderPlanPicker(plans, groups, activePlan, groupMap) {
-  const usedGroupIds = new Set(plans.map((p) => p.categoryGroupId));
-  const availableGroups = groups.filter((g) => !usedGroupIds.has(g.id));
+/** שלבי התכנית בארבע קבוצות (מגרסה 712). היומן היומי הוא כפתור נפרד */
+const HOME_GROUPS = [
+  { key: 'haccp-prep', title: 'הכנה', steps: ['team', 'prp', 'product', 'intended_use', 'flow', 'flow_verify'] },
+  { key: 'haccp-risk', title: 'סיכונים ונקודות בקרה', steps: ['hazard', 'ccp', 'limits'] },
+  { key: 'haccp-watch', title: 'ניטור ותיקון', steps: ['monitoring', 'corrective'] },
+  { key: 'haccp-docs', title: 'אימות ומסמכים', steps: ['verification', 'documentation'] },
+];
 
-  const options = plans.map((p) => {
-    const family = groupMap.get(p.categoryGroupId)?.name || 'משפחה לא ידועה';
-    const selected = activePlan?.id === p.id ? 'selected' : '';
-    return `<option value="${p.id}" ${selected}>${escapeHtml(p.name)} — ${escapeHtml(family)}</option>`;
-  }).join('');
-
-  const createOptions = availableGroups.map((g) =>
-    `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('');
-
+/** טופס אחד לתכנית חדשה: משפחה, תבנית, וכפתור */
+function planCreateHTML(plans, groups) {
+  const used = new Set(plans.map((p) => Number(p.categoryGroupId)));
+  const free = groups.filter((g) => !used.has(Number(g.id)));
+  if (!free.length) return `<p class="haccp-hint">${groups.length ? 'לכל משפחות המוצרים כבר יש תכנית.' : 'אין עדיין משפחות מוצרים. יוצרים אותן בעמדת מוצרים.'}</p>`;
   return `
-    <div class="haccp-plan-bar">
-      <div class="form-group haccp-plan-select-wrap">
-        <label for="haccp-active-plan">תכנית לפי משפחת מוצרים</label>
-        <select id="haccp-active-plan">
-          <option value="">— בחר תכנית —</option>
-          ${options || ''}
-        </select>
-      </div>
-      ${activePlan ? `
-        <div class="haccp-plan-meta">
-          <span class="badge">${escapeHtml(HACCP_PLAN_STATUSES[activePlan.status] || activePlan.status)}</span>
-          <span class="haccp-plan-family">${escapeHtml(groupMap.get(activePlan.categoryGroupId)?.name || '')}</span>
-          <button type="button" class="btn btn-primary btn-sm" id="haccp-build-draft">בנה טיוטה מהצעות</button>
-          <button type="button" class="btn btn-secondary btn-sm haccp-print-plan">הדפס תכנית</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="haccp-clone-plan">שכפל למשפחה</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="haccp-rename-plan">שנה שם</button>
-          <button type="button" class="btn btn-danger btn-sm" id="haccp-delete-plan">מחק תכנית</button>
-        </div>` : ''}
-      <div class="haccp-plan-create">
-        <div class="form-group">
-          <label for="haccp-new-family">יצירת תכנית חדשה</label>
-          <div class="haccp-inline-row">
-            <select id="haccp-new-family" ${availableGroups.length ? '' : 'disabled'}>
-              <option value="">${availableGroups.length ? 'בחר משפחה…' : 'כל המשפחות כבר משויכות'}</option>
-              ${createOptions}
-            </select>
-            <select id="haccp-template-type" ${availableGroups.length ? '' : 'disabled'}
-              title="סוג תבנית מאפייה">
-              ${HACCP_BAKERY_TEMPLATES.map((t) =>
-                `<option value="${t.id}" ${t.id === 'cakes' ? 'selected' : ''}>${escapeHtml(t.label)}</option>`
-              ).join('')}
-            </select>
-            <button type="button" class="btn btn-secondary btn-sm" id="haccp-create-plan"
-              ${availableGroups.length ? '' : 'disabled'}>צור ריקה</button>
-            <button type="button" class="btn btn-primary btn-sm" id="haccp-create-from-template"
-              ${availableGroups.length ? '' : 'disabled'}
-              title="צוות + שימוש מיועד + תיאור + טיוטת PRP/תרשים/סיכונים/CCP">מתבנית</button>
-          </div>
-        </div>
-      </div>
-    </div>`;
+    <label for="haccp-new-family">משפחת מוצרים</label>
+    <select id="haccp-new-family">${free.map((g) => `<option value="${g.id}">${escapeHtml(g.name)}</option>`).join('')}</select>
+    <label for="haccp-template-type">תבנית</label>
+    <select id="haccp-template-type">${HACCP_BAKERY_TEMPLATES.map((t) => `<option value="${t.id}" ${t.id === 'cakes' ? 'selected' : ''}>${escapeHtml(t.label)}</option>`).join('')}</select>
+    <button type="button" class="btn btn-primary" id="haccp-create-from-template">בנה תכנית מתבנית</button>
+    <button type="button" class="haccp-link" id="haccp-create-plan">או תכנית ריקה</button>
+    <p class="haccp-hint">התבנית היא טיוטה. את הגבולות (טמפרטורה וזמן) מאשר איש המקצוע לבטיחות מזון.</p>`;
 }
 
-function renderDeviationDashboard(dash) {
-  if (!dash) {
+/** המסך הראשי: תכנית, רישום מדידה, מה מוכן ומה חסר */
+function renderHome({ plans, groups, activePlan, readiness, deviationDash, role, wizardOn, wizardState }) {
+  if (!activePlan) {
     return `
-      <div class="card haccp-deviation-card">
-        <div class="card-title">דשבורד חריגות (30 יום)</div>
-        <p class="haccp-hint">אין נתונים להצגה עדיין.</p>
-      </div>`;
+      ${plans.length ? `<select id="haccp-active-plan" class="haccp-plan-select" aria-label="תכנית"><option value="">בחר תכנית</option>${plans.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('')}</select>` : ''}
+      <div class="haccp-create"><h2>${plans.length ? 'תכנית חדשה' : 'אין תכנית פעילה'}</h2>${planCreateHTML(plans, groups)}</div>`;
   }
-  const rows = dash.items.length
-    ? dash.items.map((item) => `
-        <li class="haccp-deviation-row ${item.hasCorrective ? 'has-note' : 'needs-note'}">
-          <div>
-            <div class="haccp-ccp-title">
-              ${escapeHtml(item.ccpCode)} · ${escapeHtml(item.ccpName)}
-              · ${escapeHtml(item.value || '—')}${item.unit ? ` ${escapeHtml(item.unit)}` : ''}
-            </div>
-            <div class="haccp-hazard-meta">
-              ${escapeHtml(item.planName)}
-              · ${escapeHtml(formatLogWhen(item.recordedAt))}
-              ${item.batchCode ? ` · אצווה: ${escapeHtml(item.batchCode)}` : ''}
-              · ${item.hasCorrective ? 'יש פעולה מתקנת' : 'חסרה פעולה מתקנת'}
-            </div>
-            ${item.correctiveNote ? `<div class="haccp-hazard-meta">${escapeHtml(item.correctiveNote)}</div>` : ''}
-          </div>
-          <button type="button" class="btn btn-secondary btn-sm"
-            data-haccp-open-plan="${escapeHtml(String(item.planId))}"
-            data-haccp-step="monitor_log">יומן</button>
-        </li>`).join('')
-    : '<li class="haccp-hint">אין חריגות ב־30 הימים האחרונים ✓</li>';
-
+  const item = (id) => readiness?.items?.find((x) => x.stepId === id);
+  const missing = (readiness?.items || []).filter((x) => !x.done);
+  const planDeviations = (deviationDash?.items || []).filter((d) => Number(d.planId) === Number(activePlan.id));
+  const stepRow = (id) => {
+    const it = item(id);
+    const locked = wizardOn && wizardState && !wizardState.isUnlocked(id);
+    return `
+      <button type="button" class="mg-row${it && !it.done ? ' is-todo' : ''}" data-haccp-step="${id}"${locked ? ' data-haccp-wizard-locked="1"' : ''}>
+        <b>${it ? (it.done ? '✓' : '○') : '·'} ${escapeHtml(HACCP_STEPS.find((x) => x.id === id).label)}</b><span class="mg-value">${escapeHtml(locked ? 'נעול' : it?.detail || '')}</span><i aria-hidden="true">◂</i>
+      </button>`;
+  };
+  const groupsHTML = HOME_GROUPS
+    .map((g) => ({ ...g, steps: g.steps.filter((id) => canAccessHaccpStep(role, id)) }))
+    .filter((g) => g.steps.length)
+    .map((g) => {
+      const items = g.steps.map(item).filter(Boolean);
+      const done = items.filter((x) => x.done).length;
+      const full = done === items.length;
+      return setupPartHTML(g.key, g.title, full ? '✓' : `${done} מתוך ${items.length}`, g.steps.map(stepRow).join(''), { warn: !full });
+    }).join('');
   return `
-    <div class="card haccp-deviation-card">
-      <div class="card-title">דשבורד חריגות (30 יום)</div>
-      <p class="haccp-family-products">
-        <strong>${dash.total}</strong> חריגות ·
-        ללא פעולה מתקנת: <strong>${dash.openWithoutCorrective}</strong>
-      </p>
-      <ul class="haccp-deviation-list">${rows}</ul>
-      <div class="haccp-inline-row">
-        <button type="button" class="btn btn-secondary" data-haccp-step="monitor_log">יומן ניטור</button>
-        <button type="button" class="btn btn-secondary" data-haccp-step="corrective">נהלי פעולות מתקנות</button>
-      </div>
-    </div>`;
+    <div class="rov-top">
+      <select id="haccp-active-plan" aria-label="תכנית">${plans.map((p) => `<option value="${p.id}"${p.id === activePlan.id ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}</select>
+      ${role === 'production' ? '' : '<button type="button" class="run-icon-btn" id="haccp-menu" aria-label="עוד פעולות">⋯</button>'}
+    </div>
+    <button type="button" class="btn btn-primary haccp-measure-btn" data-haccp-measure>רישום מדידה</button>
+    ${readiness ? `<div class="haccp-ready${missing.length ? '' : ' is-done'}"><b>${missing.length ? `${readiness.done} מתוך ${readiness.total} מוכנים` : '✓ התכנית מלאה'}</b>${missing.length ? `<span>חסר: ${escapeHtml(missing.slice(0, 3).map((x) => x.label).join(', '))}${missing.length > 3 ? ` ועוד ${missing.length - 3}` : ''}</span>` : ''}</div>` : ''}
+    <div class="mg-rows">
+      <button type="button" class="mg-row" data-haccp-step="monitor_log"><b>יומן מדידות</b><span class="mg-value${planDeviations.length ? ' is-warn' : ''}">${planDeviations.length ? `${planDeviations.length === 1 ? 'חריגה אחת' : `${planDeviations.length} חריגות`} ב־30 יום` : 'אין חריגות'}</span><i aria-hidden="true">◂</i></button>
+    </div>
+    ${groupsHTML ? `<div class="run-secs">${groupsHTML}</div>` : ''}`;
 }
 
-function renderOverview(members, plans, groups, activePlan = null, readiness = null, deviationDash = null) {
-  const leaders = members.filter((m) => m.isLeader && m.active !== false);
-  const activeMembers = members.filter((m) => m.active !== false);
-  const readinessHtml = activePlan && readiness ? `
-    <div class="card haccp-readiness-card">
-      <div class="card-title">מוכנות תכנית — ${escapeHtml(activePlan.name)}</div>
-      <div class="haccp-readiness-score">
-        <div class="haccp-readiness-bar" aria-hidden="true">
-          <span style="width:${readiness.percent}%"></span>
-        </div>
-        <strong>${readiness.percent}%</strong>
-        <span class="form-hint">${readiness.done}/${readiness.total} סעיפים
-          ${readiness.readyForPrint ? '· מוכנה להדפסה/ביקורת בסיסית' : '· עוד לא מוכנה להדפסה'}</span>
-      </div>
-      <ul class="haccp-readiness-list">
-        ${readiness.items.map((item) => `
-          <li class="${item.done ? 'done' : 'missing'}">
-            <button type="button" class="haccp-readiness-link" data-haccp-step="${escapeHtml(item.stepId)}">
-              ${item.done ? '✓' : '○'} ${escapeHtml(item.label)}
-            </button>
-            <span class="form-hint">${escapeHtml(item.detail || '')}</span>
-          </li>`).join('')}
-      </ul>
-      <div class="haccp-inline-row">
-        <button type="button" class="btn btn-primary" id="haccp-build-draft">בנה טיוטה מהצעות</button>
-        <button type="button" class="btn btn-secondary haccp-print-plan">הדפס תכנית</button>
-      </div>
-      <p class="haccp-hint">«בנה טיוטה» ממלא PRP, תרשים, סיכונים, CCP מועמדים, גבולות, ניטור, פעולות מתקנות, אימות ומסמכים — ואז אפשר לערוך.</p>
-    </div>` : `
-    <div class="card">
-      <p class="haccp-hint">בחר או צור תכנית לפי משפחת מוצרים כדי לראות ציון מוכנות ולבנות טיוטה אוטומטית.</p>
-    </div>`;
-
-  return `
-    <div class="card">
-      <div class="card-title">איפה אנחנו עומדים</div>
-      <ul class="haccp-overview-list">
-        <li><strong>${activeMembers.length}</strong> חברי צוות פעילים
-          ${leaders.length ? `· מוביל: ${escapeHtml(leaders.map((l) => l.name).join(', '))}` : '· עדיין בלי מוביל מערכת'}</li>
-        <li><strong>${plans.length}</strong> תכניות לפי משפחות מוצרים
-          (מתוך ${groups.length} משפחות במערכת)</li>
-        <li>השלבים הפעילים: PRP + הכנה + 5.1–5.7 + יומן ניטור</li>
-      </ul>
-      <p class="haccp-hint">המלצה: צור תכנית «מתבנית מאפייה», הפעל מצב אשף, והשלם אימות תרשים.
-        הצוות משותף לכל התכניות — ממלאים פעם אחת ב־3.1.</p>
-      <div class="haccp-inline-row">
-        <button type="button" class="btn btn-secondary" data-haccp-step="monitor_log">יומן ניטור</button>
-        <button type="button" class="btn btn-secondary" data-haccp-step="monitoring">נהלי ניטור</button>
-      </div>
-    </div>
-    ${renderDeviationDashboard(deviationDash)}
-    ${readinessHtml}`;
+/** מקצר את מסכי השלבים: טופס ההוספה וכל שלב בניתוח הסיכונים נפתחים בלחיצה */
+function compactStepPanel(container) {
+  const panel = container.querySelector('.haccp-step-panel');
+  if (!panel) return;
+  const fold = (nodes, title, cls, open = false) => {
+    const box = document.createElement('details');
+    box.className = cls;
+    box.open = open;
+    const head = document.createElement('summary');
+    head.textContent = title;
+    nodes[0].before(box);
+    box.append(head, ...nodes);
+  };
+  if (!['product', 'intended_use'].includes(panel.dataset.step)) {
+    panel.querySelectorAll('form').forEach((form) => {
+      const title = form.querySelector('.card-title');
+      if (!title) return;
+      const text = title.textContent.trim();
+      title.remove();
+      const firstVerify = panel.dataset.step === 'flow_verify' && !panel.querySelector('.haccp-verify-latest');
+      fold([form], `+ ${text}`, 'haccp-fold', firstVerify);
+    });
+  }
+  panel.querySelectorAll('.haccp-hazard-step').forEach((section) => {
+    const head = section.querySelector('.haccp-hazard-step-head > div');
+    const text = head?.textContent.replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    head.remove();
+    fold([...section.childNodes], text, 'haccp-fold-step');
+  });
 }
 
 function prpStatusOptions(selected = 'not_started') {
@@ -1851,12 +1742,6 @@ function monitorLogResultOptions(selected = 'ok') {
   ).join('');
 }
 
-function datetimeLocalNow() {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-
 function formatLogWhen(iso) {
   if (!iso) return '—';
   const date = String(iso).slice(0, 10);
@@ -1897,11 +1782,6 @@ function renderMonitorLogSection(activePlan, flowSteps, confirmedCcps, limits, m
   }
 
   const deviations = logs.filter((l) => l.result === 'deviation').length;
-  const ccpOptions = confirmedCcps.map((c) =>
-    `<option value="${c.id}">${escapeHtml(c.code || 'CCP')} — ${escapeHtml(c.name)}</option>`
-  ).join('');
-  const defaultCcp = confirmedCcps[0]?.id;
-
   const rows = logs.length
     ? logs.map((l) => {
       const ccp = ccpMap.get(Number(l.ccpId));
@@ -1930,7 +1810,7 @@ function renderMonitorLogSection(activePlan, flowSteps, confirmedCcps, limits, m
           </div>
         </div>`;
     }).join('')
-    : `<p class="haccp-hint">עדיין אין רשומות. הוסף מדידה ראשונה למטה.</p>`;
+    : `<p class="haccp-hint">עדיין אין מדידות.</p>`;
 
   return `
     <div class="card">
@@ -1944,72 +1824,11 @@ function renderMonitorLogSection(activePlan, flowSteps, confirmedCcps, limits, m
         חריגות: <strong>${deviations}</strong>
       </p>
       <div class="haccp-inline-row" style="margin-bottom:12px">
-        <button type="button" class="btn btn-secondary btn-sm" data-haccp-step="monitoring">נהלי ניטור</button>
+        <button type="button" class="btn btn-primary btn-sm" data-haccp-measure>רישום מדידה</button>
       </div>
 
       <div class="haccp-log-list">${rows}</div>
 
-      <form id="haccp-log-form" class="haccp-product-form haccp-log-form">
-        <div class="card-title" style="font-size:1rem">רישום מדידה</div>
-        <div class="haccp-form-row">
-          <div class="form-group">
-            <label for="haccp-log-ccp">CCP</label>
-            <select id="haccp-log-ccp">${ccpOptions}</select>
-          </div>
-          <div class="form-group">
-            <label for="haccp-log-when">תאריך ושעה</label>
-            <input type="datetime-local" id="haccp-log-when" value="${escapeHtml(datetimeLocalNow())}">
-          </div>
-        </div>
-        <div class="form-group">
-          <label for="haccp-log-monitor">נוהל ניטור (אופציונלי)</label>
-          <select id="haccp-log-monitor">${monitorProcOptions(monitoringRows, defaultCcp)}</select>
-        </div>
-        <div class="form-group">
-          <label for="haccp-log-limit">גבול קריטי (אופציונלי)</label>
-          <select id="haccp-log-limit">${limitOptionsForCcp(limits, defaultCcp)}</select>
-        </div>
-        <div class="haccp-form-row">
-          <div class="form-group">
-            <label for="haccp-log-value">ערך מדידה</label>
-            <input type="text" id="haccp-log-value" maxlength="80" placeholder="75">
-          </div>
-          <div class="form-group">
-            <label for="haccp-log-unit">יחידה</label>
-            <input type="text" id="haccp-log-unit" maxlength="40" placeholder="°C">
-          </div>
-        </div>
-        <div class="haccp-form-row">
-          <div class="form-group">
-            <label for="haccp-log-result">תוצאה</label>
-            <select id="haccp-log-result">${monitorLogResultOptions('ok')}</select>
-          </div>
-          <div class="form-group">
-            <label for="haccp-log-batch">אצווה / תבנית</label>
-            <input type="text" id="haccp-log-batch" maxlength="80" placeholder="אופציונלי">
-          </div>
-        </div>
-        <div class="form-group" id="haccp-log-corrective-wrap" hidden>
-          <label for="haccp-log-corrective">פעולה מתקנת שננקטה</label>
-          <textarea id="haccp-log-corrective" rows="2" maxlength="2000"
-            placeholder="מה נעשה בעקבות החריגה"></textarea>
-        </div>
-        <div class="haccp-form-row">
-          <div class="form-group">
-            <label for="haccp-log-role">רשם</label>
-            <select id="haccp-log-role">${monitorRoleOptions('production')}</select>
-          </div>
-          <div class="form-group">
-            <label for="haccp-log-who">שם</label>
-            <input type="text" id="haccp-log-who" maxlength="200" placeholder="אופציונלי">
-          </div>
-        </div>
-        <div class="form-group">
-          <label for="haccp-log-notes">הערות</label>
-          <textarea id="haccp-log-notes" rows="2" maxlength="2000"></textarea>
-        </div>
-        <button type="submit" class="btn btn-primary">שמור מדידה</button>
-      </form>
     </div>`;
 }
 
@@ -2676,12 +2495,10 @@ function setTeamRolePickerValue(pickerOrId, roleId) {
 }
 
 function bindHaccpEvents(container, ctx) {
-  document.getElementById('haccp-wizard-mode')?.addEventListener('change', (e) => {
-    setWizardMode(!!e.target.checked);
-    if (e.target.checked && ctx.activePlan && ctx.wizardState?.firstIncomplete) {
-      container.dataset.haccpStep = ctx.wizardState.firstIncomplete;
-    }
-    renderHaccp(container);
+  bindSetupParts(container);
+  container.querySelectorAll('[data-haccp-measure]').forEach((btn) => {
+    btn.addEventListener('click', () => openHaccpMeasurement(ctx.activePlan.id, { onSaved: () => renderHaccp(container) })
+      .catch((err) => showToast(err.message || 'שגיאה')));
   });
 
   container.querySelectorAll('[data-haccp-step]').forEach((btn) => {
@@ -2706,6 +2523,7 @@ function bindHaccpEvents(container, ctx) {
         }
       }
       container.dataset.haccpStep = id;
+      container.scrollTop = 0;
       renderHaccp(container);
     });
   });
@@ -2720,57 +2538,53 @@ function bindHaccpEvents(container, ctx) {
     }
   });
 
-  container.querySelectorAll('.haccp-print-plan').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!ctx.activePlan) return showToast('בחר תכנית קודם');
+  const printPlan = async () => {
+    const ok = await printHaccpPlan(ctx.activePlan.id);
+    if (!ok) showToast('יש לאפשר חלונות קופצים להדפסה');
+  };
+
+  const bindPlanCreate = () => {
+    document.getElementById('haccp-create-plan')?.addEventListener('click', async () => {
+      const gid = document.getElementById('haccp-new-family')?.value;
+      if (!gid) return showToast('בחר משפחת מוצרים');
       try {
-        const ok = await printHaccpPlan(ctx.activePlan.id);
-        if (!ok) showToast('יש לאפשר חלונות קופצים להדפסה');
+        await ensureHaccpPlanForGroup(gid);
+        closeModal();
+        showToast('תכנית נוצרה ✓');
+        renderHaccp(container);
       } catch (err) {
-        showToast(err.message || 'שגיאה בהדפסה');
+        showToast(err.message || 'שגיאה');
       }
     });
-  });
 
-  document.getElementById('haccp-create-plan')?.addEventListener('click', async () => {
-    const gid = document.getElementById('haccp-new-family')?.value;
-    if (!gid) return showToast('בחר משפחת מוצרים');
-    try {
-      await ensureHaccpPlanForGroup(gid);
-      showToast('תכנית נוצרה ✓');
-      renderHaccp(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  document.getElementById('haccp-create-from-template')?.addEventListener('click', async () => {
-    const gid = document.getElementById('haccp-new-family')?.value;
-    const templateId = document.getElementById('haccp-template-type')?.value || 'cakes';
-    if (!gid) return showToast('בחר משפחת מוצרים');
-    const tmplLabel = HACCP_BAKERY_TEMPLATES.find((t) => t.id === templateId)?.label || templateId;
-    if (!confirm(`ליצור תכנית מתבנית «${tmplLabel}»?\nימולאו צוות (אם חסר), שימוש מיועד, תיאור מוצר, וטיוטת PRP/תרשים/סיכונים/CCP.`)) return;
-    const btn = document.getElementById('haccp-create-from-template');
-    if (btn) btn.disabled = true;
-    try {
-      showToast(`בונה מתבנית ${tmplLabel}…`);
-      const result = await createHaccpPlanFromBakeryTemplate(gid, { templateId });
-      setWizardMode(true);
-      container.dataset.haccpStep = result.readiness?.missing?.[0]?.stepId || 'flow_verify';
-      showToast(`תכנית «${result.templateLabel || tmplLabel}» ✓ (+${result.addedTotal}) · מוכנות ${result.readiness?.percent ?? '?'}%`);
-      renderHaccp(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה ביצירת תבנית');
-    } finally {
-      if (btn) btn.disabled = false;
-    }
-  });
+    document.getElementById('haccp-create-from-template')?.addEventListener('click', async () => {
+      const gid = document.getElementById('haccp-new-family')?.value;
+      const templateId = document.getElementById('haccp-template-type')?.value || 'cakes';
+      if (!gid) return showToast('בחר משפחת מוצרים');
+      const tmplLabel = HACCP_BAKERY_TEMPLATES.find((t) => t.id === templateId)?.label || templateId;
+      if (!confirm(`ליצור תכנית מתבנית «${tmplLabel}»?\nימולאו צוות (אם חסר), שימוש מיועד, תיאור מוצר, וטיוטת PRP/תרשים/סיכונים/CCP.`)) return;
+      const btn = document.getElementById('haccp-create-from-template');
+      if (btn) btn.disabled = true;
+      try {
+        showToast(`בונה מתבנית ${tmplLabel}…`);
+        const result = await createHaccpPlanFromBakeryTemplate(gid, { templateId });
+        closeModal();
+        setWizardMode(false);
+        container.dataset.haccpStep = 'overview';
+        showToast(`תכנית «${result.templateLabel || tmplLabel}» ✓ (+${result.addedTotal}) · מוכנות ${result.readiness?.percent ?? '?'}%`);
+        renderHaccp(container);
+      } catch (err) {
+        showToast(err.message || 'שגיאה ביצירת תבנית');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+  };
+  bindPlanCreate();
 
   const runBuildDraft = async () => {
     if (!ctx.activePlan) return showToast('בחר תכנית קודם');
     if (!confirm('לבנות טיוטה אוטומטית מהצעות?\nימולאו רק חלקים ריקים — לא יימחקו נתונים קיימים.')) return;
-    const btn = document.getElementById('haccp-build-draft');
-    if (btn) btn.disabled = true;
     try {
       showToast('בונה טיוטה…');
       const result = await buildHaccpPlanDraft(ctx.activePlan.id);
@@ -2783,16 +2597,11 @@ function bindHaccpEvents(container, ctx) {
       renderHaccp(container);
     } catch (err) {
       showToast(err.message || 'שגיאה בבניית טיוטה');
-    } finally {
-      if (btn) btn.disabled = false;
     }
   };
 
-  document.querySelectorAll('#haccp-build-draft').forEach((btn) => {
-    btn.addEventListener('click', runBuildDraft);
-  });
 
-  document.getElementById('haccp-clone-plan')?.addEventListener('click', () => {
+  const clonePlan = () => {
     if (!ctx.activePlan) return;
     const used = new Set((ctx.plans || []).map((p) => Number(p.categoryGroupId)));
     const available = (ctx.groups || []).filter((g) => !used.has(Number(g.id)));
@@ -2829,9 +2638,9 @@ function bindHaccpEvents(container, ctx) {
         showToast(err.message || 'שגיאה בשכפול');
       }
     });
-  });
+  };
 
-  document.getElementById('haccp-rename-plan')?.addEventListener('click', () => {
+  const renamePlan = () => {
     if (!ctx.activePlan) return;
     openModal({
       title: 'שינוי שם תכנית',
@@ -2856,9 +2665,9 @@ function bindHaccpEvents(container, ctx) {
         showToast(err.message || 'שגיאה');
       }
     });
-  });
+  };
 
-  document.getElementById('haccp-delete-plan')?.addEventListener('click', async () => {
+  const deletePlan = async () => {
     if (!ctx.activePlan) return;
     if (!confirm(`למחוק את התכנית "${ctx.activePlan.name}"?`)) return;
     try {
@@ -2868,6 +2677,32 @@ function bindHaccpEvents(container, ctx) {
     } catch (err) {
       showToast(err.message || 'שגיאה');
     }
+  };
+
+  const newPlan = () => {
+    openModal({
+      title: 'תכנית חדשה',
+      bodyHTML: `<div class="haccp-create">${planCreateHTML(ctx.plans || [], ctx.groups || [])}</div>`,
+      footerHTML: '<button type="button" class="btn btn-secondary modal-cancel">ביטול</button>',
+    });
+    document.querySelector('#modal-overlay .modal-cancel')?.addEventListener('click', closeModal);
+    bindPlanCreate();
+  };
+
+  document.getElementById('haccp-menu')?.addEventListener('click', () => {
+    const wizard = isWizardMode();
+    openActionsMenu(escapeHtml(ctx.activePlan.name), [
+      ['print', '🖨️ הדפסה / PDF'], ['draft', '✨ השלם חלקים ריקים מהצעות'],
+      ['wizard', wizard ? '🔓 פתח את כל השלבים' : '🧭 מצב מודרך, שלב אחרי שלב'],
+      ['new', '➕ תכנית חדשה'], ['clone', '📄 שכפול למשפחה אחרת'], ['rename', '✏️ שינוי שם'], ['delete', '🗑 מחיקת התכנית', true],
+    ], async (act) => {
+      if (act === 'wizard') {
+        setWizardMode(!wizard);
+        await renderHaccp(container);
+      } else {
+        await { print: printPlan, draft: runBuildDraft, new: newPlan, clone: clonePlan, rename: renamePlan, delete: deletePlan }[act]();
+      }
+    });
   });
 
   document.getElementById('haccp-add-member')?.addEventListener('click', async () => {
@@ -4388,61 +4223,6 @@ function bindHaccpEvents(container, ctx) {
     const wrap = document.getElementById(wrapId);
     if (wrap) wrap.hidden = result !== 'deviation';
   }
-
-  async function maybePrefillCorrectiveNote() {
-    const result = document.getElementById('haccp-log-result')?.value;
-    const noteEl = document.getElementById('haccp-log-corrective');
-    const ccpId = document.getElementById('haccp-log-ccp')?.value;
-    if (result !== 'deviation' || !noteEl || noteEl.value.trim() || !ccpId) return;
-    try {
-      const suggestion = await suggestCorrectiveNoteForDeviation(ccpId);
-      if (suggestion) noteEl.value = suggestion;
-    } catch { /* ignore */ }
-  }
-
-  function refreshLogLinkedOptions() {
-    const ccpId = document.getElementById('haccp-log-ccp')?.value;
-    const monSelect = document.getElementById('haccp-log-monitor');
-    const limitSelect = document.getElementById('haccp-log-limit');
-    if (monSelect) monSelect.innerHTML = monitorProcOptions(ctx.monitoring || [], ccpId);
-    if (limitSelect) limitSelect.innerHTML = limitOptionsForCcp(ctx.criticalLimits || [], ccpId);
-    maybePrefillCorrectiveNote();
-  }
-
-  document.getElementById('haccp-log-ccp')?.addEventListener('change', refreshLogLinkedOptions);
-  document.getElementById('haccp-log-result')?.addEventListener('change', () => {
-    syncLogCorrectiveVisibility();
-    maybePrefillCorrectiveNote();
-  });
-  syncLogCorrectiveVisibility();
-
-  document.getElementById('haccp-log-form')?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!ctx.activePlan) return showToast('בחר תכנית קודם');
-    try {
-      const resultVal = document.getElementById('haccp-log-result')?.value;
-      await addHaccpMonitoringLog(ctx.activePlan.id, {
-        ccpId: document.getElementById('haccp-log-ccp')?.value,
-        monitoringId: document.getElementById('haccp-log-monitor')?.value || null,
-        limitId: document.getElementById('haccp-log-limit')?.value || null,
-        recordedAt: document.getElementById('haccp-log-when')?.value,
-        batchCode: document.getElementById('haccp-log-batch')?.value,
-        value: document.getElementById('haccp-log-value')?.value,
-        unit: document.getElementById('haccp-log-unit')?.value,
-        result: resultVal,
-        recordedByRole: document.getElementById('haccp-log-role')?.value,
-        recordedByText: document.getElementById('haccp-log-who')?.value,
-        correctiveNote: document.getElementById('haccp-log-corrective')?.value,
-        notes: document.getElementById('haccp-log-notes')?.value,
-      });
-      showToast(resultVal === 'deviation'
-        ? 'חריגה נרשמה ✓ · טיוטת פעולה מתקנת + נוהל CCP אם חסר'
-        : 'מדידה נשמרה ✓');
-      renderHaccp(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
 
   container.querySelectorAll('.haccp-log-del').forEach((btn) => {
     btn.addEventListener('click', async () => {
