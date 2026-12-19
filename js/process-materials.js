@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=694';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=694';
-import { todayISO, localDateTimeISO } from './utils.js?v=694';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=695';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=695';
+import { todayISO, localDateTimeISO } from './utils.js?v=695';
 import {
   getRecipe,
   getRecipes,
@@ -10,7 +10,7 @@ import {
   scaleIngredientsToTargetGrams,
   computeRecipeMaterialsCostFiltered,
   computePricePerKg,
-} from './kitchen-db.js?v=694';
+} from './kitchen-db.js?v=695';
 import {
   addDaysToISO,
   expiryStatus,
@@ -38,12 +38,13 @@ import {
   yieldPercent,
   buildStepsFromRecipePrep,
   buildRecipePrepFromSteps,
+  overlayRecipePrep,
   sanitizeStepParams,
   PROCESS_STEP_PARAM_FIELDS,
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=694';
+} from './process-materials-math.js?v=695';
 
 export {
   expiryStatus,
@@ -140,6 +141,7 @@ export async function createProcessFlow({
   const category = await categoryFields(categoryGroupId);
   const recipe = recipeId ? await getRecipe(Number(recipeId)) : null;
   const materials = await materialsFromRecipe(recipe?.id);
+  const follow = !!recipe && (followRecipePrep == null ? (recipe.prepSteps || []).length > 0 : !!followRecipePrep);
   const flowId = await db.flows.add({
     ...category,
     name: cleanName,
@@ -154,7 +156,9 @@ export async function createProcessFlow({
     linkedProductFlowIds: links,
     materials,
     // ברירת מחדל: מתכון עם דרך הכנה → התזרים עוקב אחריה
-    followRecipePrep: !!recipe && (followRecipePrep == null ? (recipe.prepSteps || []).length > 0 : !!followRecipePrep),
+    followRecipePrep: follow,
+    // אין דרך הכנה במתכון → היא נכתבת מהשלבים שבונים כאן
+    pushToRecipePrep: !!recipe && !follow && !(recipe.prepSteps || []).length,
   });
   await syncProcessFlowStepsFromRecipe(flowId);
   return flowId;
@@ -235,6 +239,28 @@ export async function processFlowFeedingRecipe(recipeId) {
   const rid = Number(recipeId);
   if (!rid) return null;
   return (await listProcessFlows()).find((f) => f.pushToRecipePrep && Number(f.recipeId) === rid) || null;
+}
+
+/**
+ * מתכונים עם דרך ההכנה העדכנית: כשתזרים חומר הוא המקור, השלבים נקראים ממנו. קריאה בלבד.
+ * @param {Array} recipes
+ */
+export async function withFlowPrep(recipes) {
+  const flows = (await listProcessFlows()).filter((f) => f.recipeId && !f.followRecipePrep);
+  return Promise.all((recipes || []).map(async (recipe) => {
+    if (!recipe?.id) return recipe;
+    const own = flows.filter((f) => Number(f.recipeId) === Number(recipe.id));
+    const flow = own.find((f) => f.pushToRecipePrep) || own[0] || null;
+    return overlayRecipePrep(recipe, flow, flow ? await getFlowStepsForFlow(flow.id) : []);
+  }));
+}
+
+/** מזהי המתכונים שיש להם תזרים חומר עם שלבים */
+export async function recipeIdsWithFlowPrep() {
+  const withSteps = new Set((await db.flowSteps.toArray()).map((s) => String(s.flowId)));
+  return new Set((await listProcessFlows())
+    .filter((f) => f.recipeId && !f.followRecipePrep && withSteps.has(String(f.id)))
+    .map((f) => Number(f.recipeId)));
 }
 
 async function afterStepsChanged(flowId) {
@@ -386,10 +412,13 @@ export async function moveProcessStep(stepId, direction) {
   const index = steps.findIndex((item) => Number(item.id) === Number(step.id));
   const swap = index + (direction < 0 ? -1 : 1);
   if (index < 0 || swap < 0 || swap >= steps.length) return;
-  const currentOrder = steps[index].sortOrder ?? index + 1;
-  const otherOrder = steps[swap].sortOrder ?? swap + 1;
-  await db.flowSteps.update(steps[index].id, { sortOrder: otherOrder });
-  await db.flowSteps.update(steps[swap].id, { sortOrder: currentOrder === otherOrder ? currentOrder + (direction < 0 ? -1 : 1) : currentOrder });
+  [steps[index], steps[swap]] = [steps[swap], steps[index]];
+  // ממספרים את כולם 1, 2, 3… — מספר כפול גרם לסדר אחר בכל מכשיר
+  await db.transaction('rw', db.flowSteps, async () => {
+    for (let i = 0; i < steps.length; i += 1) {
+      if (steps[i].sortOrder !== i + 1) await db.flowSteps.update(steps[i].id, { sortOrder: i + 1 });
+    }
+  });
   await afterStepsChanged(flow.id);
 }
 

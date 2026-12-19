@@ -2,14 +2,15 @@
  * מתכונים — מצב מטבח (מסך מלא לטאבלט) ודף ליקוט יומי.
  * שום דבר כאן לא נשמר בדאטה: סימונים והכמויות לליקוט נשמרים רק במכשיר.
  */
-import { compareRecipesByCatalog } from '../catalog-order.js?v=694';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=695';
 import {
   getRecipe, getRecipes, getRecipeSubRecipes, formatRecipeQuantity,
   formatProcessParams, scaleFactorFromFlour, recipeScaleRatioForProductCount,
   recipeTotalWeightGrams, weightAfterBakeKg, pickListRecords, computePortionMaterialUsage,
-} from '../kitchen-db.js?v=694';
-import { escapeHtml, showToast } from '../utils.js?v=694';
-import { openModal, closeModal } from '../modal.js?v=694';
+} from '../kitchen-db.js?v=695';
+import { withFlowPrep } from '../process-materials.js?v=695';
+import { escapeHtml, showToast } from '../utils.js?v=695';
+import { openModal, closeModal } from '../modal.js?v=695';
 
 const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
@@ -31,7 +32,8 @@ async function keepScreenOn(on) {
 
 /** מצב מטבח — מסך מלא, כתב גדול, נגיעה מסמנת רכיב/שלב, הקפצה בלי לשמור */
 export async function openRecipeKitchenMode(recipeArg) {
-  const recipe = recipeArg?.ingredients ? recipeArg : await getRecipe(recipeArg.id);
+  let recipe = recipeArg?.ingredients ? recipeArg : await getRecipe(recipeArg.id);
+  if (recipe) [recipe] = await withFlowPrep([recipe]);
   if (!recipe) { showToast('המתכון לא נמצא'); return; }
   const subRows = recipe.parentRecipeId ? [] : await getRecipeSubRecipes(recipe.id);
   const subs = (await Promise.all(subRows.map((r) => getRecipe(r.id)))).filter(Boolean);
@@ -226,7 +228,7 @@ export async function openRecipePickList() {
   });
   document.getElementById('pick-print')?.addEventListener('click', async () => {
     if (!last) { showToast('בחרו קודם מתכונים'); return; }
-    const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=694');
+    const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=695');
     printRecipeBookDocument(pickPrintHTML(last.result, last.records));
   });
   recalc();
