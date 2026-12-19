@@ -1937,9 +1937,23 @@ export async function runIntegrationTests() {
       // מכשיר אחר שינה מחיר, ואצלנו אין שינוי ממתין — השינוי הראשון חייב להיקלט
       await withRemoteApplyForTest(async () => { await db.products.where('id').equals(pid).modify((r) => { delete r.updatedAt; }); });
       table.set(sid, { ...table.get(sid), payload: { ...table.get(sid).payload, unitPrice: 20 }, updated_at: new Date(Date.now() + 2000).toISOString() });
-      await pullAllCollections({ full: true });
-      local = await db.products.get(pid);
+      // ההגנה על שמירות בזמן משיכה רושמת לפעמים שליחה על העריכה שלמעלה; אז השינוי נקלט בסנכרון הבא, כמו במכשיר
+      for (let i = 0; i < 5; i += 1) {
+        await pullAllCollections({ full: true });
+        local = await db.products.get(pid);
+        if (local.unitPrice === 20) break;
+        await flushSyncQueue();
+      }
       assertEqual(`${local.unitPrice}|${local.shelfLifeValue}`, '20|7', 'שינוי מהענן נקלט בלי לאבד את השאר');
+
+      // שינוי מהענן שהגיע כשיש אצלנו שליחה ממתינה — נדחה לרגע, ונקלט בשליחה הבאה
+      table.set(sid, { ...table.get(sid), payload: { ...table.get(sid).payload, unitPrice: 22 }, updated_at: new Date(Date.now() + 3000).toISOString() });
+      await db.syncQueue.add({ type: 'upsert', collection: 'products', localKey: String(pid), createdAt: new Date().toISOString(), status: 'pending' });
+      await pullAllCollections({ full: true });
+      await flushSyncQueue();
+      await pullAllCollections({});
+      local = await db.products.get(pid);
+      assertEqual(`${local.unitPrice}|${local.shelfLifeValue}|${table.get(sid).payload.unitPrice}`, '22|7|22', 'השינוי לא אבד');
 
       // שני מכשירים שינו שדות שונים — שני השינויים נשארים
       table.set(sid, { ...table.get(sid), payload: { ...table.get(sid).payload, unitsPerCarton: 24 }, updated_at: new Date(Date.now() + 4000).toISOString() });
