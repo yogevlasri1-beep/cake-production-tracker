@@ -1,6 +1,7 @@
-import { db, ValidationError, uniqueFlowsByName } from './db.js?v=709';
-import { sanitizeName, sanitizeProductId } from './validators.js?v=709';
-import { logAuditEvent } from './audit.js?v=709';
+import { db, ValidationError, uniqueFlowsByName } from './db.js?v=710';
+import { isRecordOnlyStep } from './calc.js?v=710';
+import { sanitizeName, sanitizeProductId } from './validators.js?v=710';
+import { logAuditEvent } from './audit.js?v=710';
 
 /** שלבי מפת הדרכים לפי מדריך משרד הבריאות */
 export const HACCP_STEPS = [
@@ -1110,7 +1111,7 @@ export async function listProductionFlowsForHaccpPlan(planId) {
   return relevant
     .map((f) => {
       const flowSteps = (byFlow.get(f.id) || [])
-        .filter((s) => !s.tracksProduction)
+        .filter((s) => !s.tracksProduction && !isRecordOnlyStep(s))
         .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
       return {
         id: f.id,
@@ -1135,7 +1136,7 @@ export async function importHaccpFlowFromProduction(planId, productionFlowId, { 
 
   const rawSteps = await db.flowSteps.where('flowId').equals(fid).toArray();
   const steps = rawSteps
-    .filter((s) => !s.tracksProduction)
+    .filter((s) => !s.tracksProduction && !isRecordOnlyStep(s))
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
   if (!steps.length) throw new ValidationError('לתזרים אין שלבים לייבוא');
 

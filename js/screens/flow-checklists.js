@@ -18,9 +18,9 @@ import {
   setFlowCleaningTaskOrder,
   setRunPreparationChecked,
   setRunCleaningChecked,
-} from '../db.js?v=709';
-import { escapeHtml, showToast } from '../utils.js?v=709';
-import { requestAutoBackupNow } from '../backup-service.js?v=709';
+} from '../db.js?v=710';
+import { escapeHtml, showToast } from '../utils.js?v=710';
+import { requestAutoBackupNow } from '../backup-service.js?v=710';
 
 const KINDS = {
   prep: { icon: '✅', title: 'צ׳קליסט הכנות', placeholder: 'למשל: להוציא חמאה מהמקרר', empty: 'אין עדיין הכנות ברשימה' },
@@ -81,7 +81,8 @@ function manageListHTML(kind, rows, { library = [], sources = [] } = {}) {
     </div>`;
 }
 
-export async function flowChecklistsManageHTML(flowId) {
+/** kinds — אילו רשימות להציג (ברירת מחדל: הכנות וניקיון יחד) */
+export async function flowChecklistsManageHTML(flowId, { kinds = ['prep', 'clean'] } = {}) {
   const [preps, cleans, library, sources] = await Promise.all([
     getFlowPreparations(flowId, { pruneDuplicates: true }),
     getFlowCleaningTasks(flowId),
@@ -91,8 +92,8 @@ export async function flowChecklistsManageHTML(flowId) {
   return `
     <div class="fcl-manage-wrap">
       <p class="form-hint" style="margin:0 0 6px">בונים את הרשימות פעם אחת — וכל אצווה חדשה של התזרים מקבלת אותן מוכנות לסימון.</p>
-      ${manageListHTML('prep', preps.map((p) => ({ id: p.id, name: p.name })), { library, sources })}
-      ${manageListHTML('clean', cleans.map((t) => ({ id: t.id, name: t.name })), { sources })}
+      ${kinds.includes('prep') ? manageListHTML('prep', preps.map((p) => ({ id: p.id, name: p.name })), { library, sources }) : ''}
+      ${kinds.includes('clean') ? manageListHTML('clean', cleans.map((t) => ({ id: t.id, name: t.name })), { sources }) : ''}
     </div>`;
 }
 
@@ -119,10 +120,11 @@ async function copyListFromFlow(kind, fromFlowId, toFlowId) {
 }
 
 /** מחבר את כפתורי הניהול. host = האלמנט שמכיל את flowChecklistsManageHTML */
-export function bindFlowChecklistsManage(host, flowId) {
+export function bindFlowChecklistsManage(host, flowId, { kinds, onChange } = {}) {
   const reload = async () => {
-    host.innerHTML = await flowChecklistsManageHTML(flowId);
-    bindFlowChecklistsManage(host, flowId);
+    host.innerHTML = await flowChecklistsManageHTML(flowId, { kinds });
+    bindFlowChecklistsManage(host, flowId, { kinds, onChange });
+    onChange?.(host.querySelectorAll('.fcl-manage-item').length);
   };
   const act = async (fn, okMsg) => {
     try {

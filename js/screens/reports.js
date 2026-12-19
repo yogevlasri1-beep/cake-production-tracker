@@ -1,4 +1,4 @@
-import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=709';
+import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=710';
 import {
   getCategories, getProducts, getEntriesForDate, getEntriesForMonth,
   getEntriesInRange, getProductionTotals, getProcessLogsInRange,
@@ -12,35 +12,35 @@ import {
   getManagerShiftNotes, getManagerEmployees, getManagerResponsibilityAreas,
   getDepartmentCleaningLists, getDepartmentCleaningTasks, getTargets,
   getFlowAliasLookup, canonicalFlowIdForRun,
-} from '../db.js?v=709';
+} from '../db.js?v=710';
 import {
   todayISO, formatDate, formatDateHebrew, formatMoney, currentMonth,
   showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatDecimal, formatDuration, runDurationMs, stepDurationMs, formatDateTime, formatProductQuantity,
   addDaysISO,
-} from '../utils.js?v=709';
+} from '../utils.js?v=710';
 import {
   exportProductionExcel, exportProcessExcel, exportCombinedExcel,
   summarizeProcessLogs, monthRange, weekRange,
-} from '../export.js?v=709';
-import { openModal, closeModal } from '../modal.js?v=709';
+} from '../export.js?v=710';
+import { openModal, closeModal } from '../modal.js?v=710';
 import {
   renderSheetsStatusHTML, bindSheetsStatusEvents, exportReportToSheets,
   openSheetsSetupModal,
-} from '../sheets-flow.js?v=709';
-import { isSheetsConfigured } from '../google-sheets.js?v=709';
+} from '../sheets-flow.js?v=710';
+import { isSheetsConfigured } from '../google-sheets.js?v=710';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, productProductionCost,
   mapGetById, sortProductsForReport, compareReportProducts,
   productUnitCost, productLineValue, entryQuantityForProduct,
-  metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT,
-} from '../calc.js?v=709';
-import { defaultColorForIndex } from '../chart.js?v=709';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=709';
-import { renderReportsOverviewHTML, bindReportsOverview } from './reports-overview.js?v=709';
-import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=709';
+  metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT, shownSteps,
+} from '../calc.js?v=710';
+import { defaultColorForIndex } from '../chart.js?v=710';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=710';
+import { renderReportsOverviewHTML, bindReportsOverview } from './reports-overview.js?v=710';
+import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=710';
 import {
   getPurchaseCategories, getPurchaseItems, PURCHASE_STATUS_LABELS,
-} from '../purchasing-db.js?v=709';
+} from '../purchasing-db.js?v=710';
 
 const MANAGER_PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const MANAGER_TASK_STATUS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
@@ -894,15 +894,24 @@ function reportRunTitle(run, catMap, productMap, groupMap) {
   return `${flowPrefix}${escapeHtml(catMap.get(run.categoryId) || names[0] || 'תהליך')}`;
 }
 
+/** שלב נוכחי לפי מצב השלבים עצמם (השלב הפנימי של הרישום לא נספר) */
+function shownCurrentIndex(steps) {
+  const active = steps.findIndex((s) => s.status === 'active');
+  if (active >= 0) return active;
+  const waiting = steps.findIndex((s) => s.status !== 'completed');
+  return waiting >= 0 ? waiting : steps.length - 1;
+}
+
 function reportRunStepInfo(run) {
-  const total = run.steps?.length || 0;
+  const steps = shownSteps(run.steps);
+  const total = steps.length;
   if (!total) return { progress: '—', stepName: '—', statusLabel: run.status === 'completed' ? 'הושלם' : 'פעיל' };
   if (run.status === 'completed') {
-    const last = run.steps[total - 1];
+    const last = steps[total - 1];
     return { progress: `${total}/${total}`, stepName: last?.stepName || '—', statusLabel: 'הושלם' };
   }
-  const idx = run.currentStepIndex;
-  const current = run.steps[idx];
+  const idx = shownCurrentIndex(steps);
+  const current = steps[idx];
   return { progress: `${idx + 1}/${total}`, stepName: current?.stepName || '—', statusLabel: 'פעיל' };
 }
 
@@ -942,10 +951,11 @@ function reportFlowTimelineSlot(step, role, emptyLabel) {
 }
 
 function reportFlowTimeline(run) {
-  const idx = run.status === 'completed' ? run.steps.length : run.currentStepIndex;
-  const done = idx > 0 ? run.steps[idx - 1] : null;
-  const active = run.steps[idx] || null;
-  const next = idx < run.steps.length - 1 ? run.steps[idx + 1] : null;
+  const steps = shownSteps(run.steps);
+  const idx = run.status === 'completed' ? steps.length : shownCurrentIndex(steps);
+  const done = idx > 0 ? steps[idx - 1] : null;
+  const active = steps[idx] || null;
+  const next = idx < steps.length - 1 ? steps[idx + 1] : null;
   return `
     <div class="home-flow-timeline-track report-flow-timeline">
       ${reportFlowTimelineSlot(done, 'done', 'תחילה')}
@@ -1260,7 +1270,7 @@ async function buildFlowsDetailReportHTML(productionRuns, ctx, catMap, productMa
     const meta = flowMap.get(flowId);
     const runs = byFlow.get(flowId);
     const flowLabel = meta?.name || runs[0]?.flowName || `תזרים #${flowId}`;
-    const stepCount = meta?.stepCount || runs[0]?.steps?.length || 0;
+    const stepCount = meta?.stepCount || shownSteps(runs[0]?.steps).length;
     const targetHint = meta?.targetLabel
       ? `<p class="form-hint" style="margin:4px 0 0">${escapeHtml(meta.targetLabel)} · ${stepCount} שלבים</p>`
       : '';
@@ -1355,8 +1365,9 @@ async function computeFlowForecast(flowMeta, runsForFlow, productMap) {
       }
     }
     let prevCompleted = null;
-    for (let i = 0; i < (run.steps || []).length; i++) {
-      const step = run.steps[i];
+    const workSteps = shownSteps(run.steps);
+    for (let i = 0; i < workSteps.length; i++) {
+      const step = workSteps[i];
       const name = String(step.stepName || `שלב ${i + 1}`).trim();
       const ms = stepDurationMs(step, prevCompleted, run.startedAt);
       if (step.completedAt) prevCompleted = step.completedAt;
@@ -2205,8 +2216,8 @@ async function bindProfitCostFix(container) {
   const ids = String(host.dataset.ids || '').split(',').map(Number).filter(Boolean);
   if (!ids.length) return;
   try {
-    const { db } = await import('../db.js?v=709');
-    const kd = await import('../kitchen-db.js?v=709');
+    const { db } = await import('../db.js?v=710');
+    const kd = await import('../kitchen-db.js?v=710');
     const [rc, pc] = await Promise.all([
       db.productRecipeComponents ? db.productRecipeComponents.toArray() : [],
       db.productPortionComponents ? db.productPortionComponents.toArray() : [],
@@ -3997,8 +4008,8 @@ export async function renderReports(container) {
   });
 
   document.getElementById('reports-template-btn')?.addEventListener('click', async () => {
-    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=709');
-    const { downloadBlob } = await import('../download.js?v=709');
+    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=710');
+    const { downloadBlob } = await import('../download.js?v=710');
     const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
     await downloadBlob(blob, 'dugma-yitzur.csv');
     showToast('קובץ דוגמה — שמור או שתף');
@@ -4008,7 +4019,7 @@ export async function renderReports(container) {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
-    const { handleProductionImportFile } = await import('../import-flow.js?v=709');
+    const { handleProductionImportFile } = await import('../import-flow.js?v=710');
     await handleProductionImportFile(file, {
       onComplete: async () => renderReports(container),
     });
@@ -4020,7 +4031,7 @@ export async function renderReports(container) {
     btn.disabled = true;
     btn.textContent = 'בודק...';
     try {
-      const { runProductionAudit, formatAuditIssue } = await import('../integrity.js?v=709');
+      const { runProductionAudit, formatAuditIssue } = await import('../integrity.js?v=710');
       const audit = await runProductionAudit();
       if (audit.ok) {
         resultsEl.innerHTML = `
