@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=708';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=708';
-import { todayISO, localDateTimeISO } from './utils.js?v=708';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=709';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=709';
+import { todayISO, localDateTimeISO } from './utils.js?v=709';
 import {
   getRecipe,
   getRecipes,
@@ -14,7 +14,7 @@ import {
   getProductionMachineFields,
   getMachineSettingsForRecipe,
   machineValueForStep,
-} from './kitchen-db.js?v=708';
+} from './kitchen-db.js?v=709';
 import {
   addDaysToISO,
   expiryStatus,
@@ -49,7 +49,7 @@ import {
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=708';
+} from './process-materials-math.js?v=709';
 
 export {
   expiryStatus,
@@ -1182,6 +1182,13 @@ export async function saveMaterialLots(runId, materialId, lots = []) {
   const materialLots = [...rest, { materialId: String(materialId), lots: clean }];
   await db.productionRuns.update(run.id, { materialLots });
   return materialLots;
+}
+
+/** מספרי מנה של היצרן, לתזרים שאין בו רשימת חומרים */
+export async function saveProcessSupplierLots(runId, text) {
+  const run = await getProductionRun(runId, { normalize: false });
+  if (!run || !isProcessRun(run)) throw new ValidationError('אצוות חומר לא נמצאה');
+  await db.productionRuns.update(run.id, { supplierLots: String(text || '').trim().slice(0, 500) });
 }
 
 export async function updateProcessExpiry(runId, expiresAt) {

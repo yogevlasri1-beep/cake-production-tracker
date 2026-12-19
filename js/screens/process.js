@@ -1,5 +1,5 @@
-import { runChecklistHTML, bindRunChecklists } from './flow-checklists.js?v=708';
-import { compareProductsByCatalog, compareCategoriesByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=708';
+import { runChecklistHTML, bindRunChecklists } from './flow-checklists.js?v=709';
+import { compareProductsByCatalog, compareCategoriesByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=709';
 import {
   getProductsCatalogLayout, getCategoryGroups, getProducts, getCategories, getAllFlowsOverview,
   getFlowsForCategory, getFlowsForGroup, getFlowStepsForFlow, resolveFlows, resolveFlowSteps,
@@ -27,8 +27,8 @@ import {
   getRunSettings, setRunSettings, resolveNextJulianBatchNumber, getStaleAlertDays,
   getRunProductionEntries, addRunStepProductionEntry, updateProductionEntry, removeRunStepProductionEntry,
   resolveProductionStepIndex,
-  ensureRunPreparationChecks, setRunPreparationChecked, addRunPreparationFromFlow,
-  ensureRunCleaningChecks, setRunCleaningChecked, addRunCleaningTaskFromFlow,
+  ensureRunPreparationChecks, addRunPreparationFromFlow,
+  ensureRunCleaningChecks, addRunCleaningTaskFromFlow,
   getLinkedProductsForFlow, getCandidateProductsForFlow, setFlowProductLinks,
   productsForFlowRun, categoryIdsForFlowRun, categoriesForFlowLayout, relatedSizeCategories,
   productsMatchingFlowName,
@@ -38,10 +38,10 @@ import {
   idsEqual, mapGetById, findLayoutCategory, findLayoutGroup,
   getSetting,
   db,
-} from '../db.js?v=708';
+} from '../db.js?v=709';
 
 function wirePortionIngredientsButtons(root, { onSaved } = {}) {
-  import('../portion-ingredients.js?v=708').then(({ bindPortionIngredientsButtons }) => {
+  import('../portion-ingredients.js?v=709').then(({ bindPortionIngredientsButtons }) => {
     bindPortionIngredientsButtons(root, { onSaved });
   }).catch((err) => {
     console.warn('portion-ingredients load failed', err);
@@ -84,11 +84,11 @@ async function offerInventoryIssueForPortion(run, entry, {
       previewProductionStockIssue,
       issueStockFromProduction,
       formatProductionIssueConfirm,
-    } = await import('../inventory-db.js?v=708');
-    const { resolvePortionEntry } = await import('../kitchen-db.js?v=708');
+    } = await import('../inventory-db.js?v=709');
+    const { resolvePortionEntry } = await import('../kitchen-db.js?v=709');
     const refs = await resolvePortionEntry(entry);
     // למתכון יש תזרים חומר — החומרים יורדים שם, בסוף התהליך. כאן לא מורידים שוב
-    if (await (await import('../process-stock.js?v=708')).recipeIssuedInFlow(refs.recipeId)) return;
+    if (await (await import('../process-stock.js?v=709')).recipeIssuedInFlow(refs.recipeId)) return;
     const preview = await previewProductionStockIssue({
       portionPresetId: refs.presetId || null,
       recipeId: refs.recipeId || null,
@@ -129,7 +129,7 @@ async function offerInventoryIssueForPortion(run, entry, {
 async function reverseInventoryIssueForPortion(run, entry) {
   if (!entry?.inventoryIssued || !entry.inventoryIssueLines?.length) return;
   try {
-    const { reverseStockIssueLines } = await import('../inventory-db.js?v=708');
+    const { reverseStockIssueLines } = await import('../inventory-db.js?v=709');
     await reverseStockIssueLines(entry.inventoryIssueLines, {
       reasonLabel: `ביטול ניפוק · אצווה ${batchLabelForRun(run)} · ${entry.name || 'מנה'}`,
     });
@@ -155,8 +155,8 @@ async function resyncInventoryIssueForPortion(run, entry, {
     const {
       previewProductionStockIssue,
       issueStockFromProduction,
-    } = await import('../inventory-db.js?v=708');
-    const { resolvePortionEntry } = await import('../kitchen-db.js?v=708');
+    } = await import('../inventory-db.js?v=709');
+    const { resolvePortionEntry } = await import('../kitchen-db.js?v=709');
     const refs = await resolvePortionEntry(entry);
     const preview = await previewProductionStockIssue({
       portionPresetId: refs.presetId || null,
@@ -186,21 +186,21 @@ async function resyncInventoryIssueForPortion(run, entry, {
     showToast(err.message || 'שגיאה בעדכון ניפוק');
   }
 }
-import { todayISO, localDateTimeISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=708';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=708';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=708';
-import { metricsProductionValueBreakdown } from '../calc.js?v=708';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=708';
-import { requestAutoBackupNow } from '../backup-service.js?v=708';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=708';
-import { bindFlowChecklistDragLists } from '../product-drag.js?v=708';
-import { materialMatchesSearch } from '../kitchen-db.js?v=708';
-import { trolleyPanelHTML, bindTrolleyPanel, trolleyProducts } from './trolleys-ui.js?v=708';
-import { liveTrolleys, openTrolleys, productTrolleyKinds, trolleysForStepName, reconcileTrolleyEntries } from '../trolleys.js?v=708';
-import { getCurrentUserRole } from '../auth.js?v=708';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=708';
-import { isProcessFlow, isProcessRun, formatStepParams, daysBetweenISO } from '../process-materials-math.js?v=708';
-import { suggestRunFinishTime } from '../calc.js?v=708';
+import { todayISO, localDateTimeISO, formatDate, showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatProductQuantity, productRecordUsesKg, formatDuration, formatStopwatch, runDurationMs, stepDurationMs, getStepTimerElapsedMs, isoToDateInput, isoToTimeInput, formatDateTime, formatDecimal, formatMoney, wrapDateInputWithToday, bindTodayDateButtons } from '../utils.js?v=709';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../data-health.js?v=709';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=709';
+import { metricsProductionValueBreakdown } from '../calc.js?v=709';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=709';
+import { requestAutoBackupNow } from '../backup-service.js?v=709';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=709';
+import { bindFlowChecklistDragLists } from '../product-drag.js?v=709';
+import { materialMatchesSearch } from '../kitchen-db.js?v=709';
+import { trolleyPanelHTML, bindTrolleyPanel, trolleyProducts } from './trolleys-ui.js?v=709';
+import { liveTrolleys, openTrolleys, productTrolleyKinds, trolleysForStepName, reconcileTrolleyEntries } from '../trolleys.js?v=709';
+import { getCurrentUserRole } from '../auth.js?v=709';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=709';
+import { isProcessFlow, isProcessRun, formatStepParams, daysBetweenISO } from '../process-materials-math.js?v=709';
+import { suggestRunFinishTime } from '../calc.js?v=709';
 import {
   bindMaterialModeTabs,
   bindMaterialsWorkspace,
@@ -208,15 +208,18 @@ import {
   getMaterialMode,
   setMaterialMode,
   renderMaterialsWorkspaceHTML,
-  renderProcessEndQuantityHTML,
-  renderProcessScaleSummaryHTML,
-  renderProcessRunSummaryHTML,
-  renderProcessSlotHTML,
+  applyProcessFinish,
+  finishStockHTML,
+  processFinishInfo,
+  processStationParts,
+  runProcessAction,
   renderProductPortionUseHTML,
   bindProductPortionUse,
   autoWeightIfProcessDone,
   offerProcessStockIssue,
-} from './process-materials-ui.js?v=708';
+} from './process-materials-ui.js?v=709';
+import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=709';
+import { issueProcessStock } from '../process-stock.js?v=709';
 
 const FLOW_STEP_PORTIONS_ICON = `<span class="flow-step-portions-icon" aria-hidden="true"><svg class="flow-step-portions-scale" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18h14"/><path d="M7 18l1.5-7h7L17 18"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg><span class="flow-step-portions-plus">+</span></span>`;
 
@@ -249,26 +252,6 @@ function runUsesTrolleys(run, products) {
   // אצווה ישנה שנרשמה לפי כמות — נשארת בדיוק כמו שהייתה
   if (run.status !== 'active' && run.date !== todayISO()) return false;
   return (products || []).some((p) => productTrolleyKinds(p).length);
-}
-
-function renderCollapsibleRunCard(runId, key, titleHtml, bodyHtml, {
-  defaultOpen = true,
-  hintHtml = '',
-  className = '',
-  id = '',
-} = {}) {
-  const open = isRunSectionOpen(runId, key, defaultOpen);
-  return `
-    <details class="card flow-run-collapse ${className}" data-run-collapse="${escapeHtml(key)}"${id ? ` id="${escapeHtml(id)}"` : ''}${open ? ' open' : ''}>
-      <summary class="flow-run-collapse-summary">
-        <span class="flow-run-collapse-label">${titleHtml}</span>
-        <span class="flow-run-collapse-chevron" aria-hidden="true"></span>
-      </summary>
-      <div class="flow-run-collapse-body">
-        ${hintHtml}
-        ${bodyHtml}
-      </div>
-    </details>`;
 }
 
 function bindRunCollapse(container, runId) {
@@ -896,8 +879,8 @@ function portionPresetHasRecipe(p) {
 /** כתובת דף האצווה הציבורי (לפי מזהה הענן), או '' אם האצווה עוד לא סונכרנה. */
 async function runPublicUrl(run) {
   const [{ getMetaByLocal }, { batchPublicUrl }] = await Promise.all([
-    import('../sync/id-map.js?v=708'),
-    import('../app-qr.js?v=708'),
+    import('../sync/id-map.js?v=709'),
+    import('../app-qr.js?v=709'),
   ]);
   const meta = await getMetaByLocal('productionRuns', run.id);
   return meta?.syncId ? batchPublicUrl(meta.syncId) : '';
@@ -911,11 +894,11 @@ async function openRunLabelModal(run, listProducts, runEntries) {
     formatMayContainLine, PRODUCT_ALLERGENS, sanitizeProductAllergenIds,
     resolveProductStorageConditionId, productStorageConditionLabel,
   }] = await Promise.all([
-    import('../batch-label.js?v=708'),
-    import('../app-qr.js?v=708'),
-    import('../kitchen-db.js?v=708'),
+    import('../batch-label.js?v=709'),
+    import('../app-qr.js?v=709'),
+    import('../kitchen-db.js?v=709'),
   ]);
-  const { db, getSetting, setSetting, saveRunLabelInfo } = await import('../db.js?v=708');
+  const { db, getSetting, setSetting, saveRunLabelInfo } = await import('../db.js?v=709');
   const sourceIds = [...(run.processUseCopies || []), ...(run.processPulls || [])].map((x) => Number(x.sourceRunId)).filter(Boolean);
   const sourceRuns = new Map((await db.productionRuns.bulkGet([...new Set(sourceIds)])).filter(Boolean).map((r) => [Number(r.id), r]));
   const linked = labelLib.linkedMaterialRuns(run, (id) => sourceRuns.get(Number(id)));
@@ -1076,8 +1059,8 @@ async function openRunLabelModal(run, listProducts, runEntries) {
 /** ברקוד QR לאצווה → דף ציבורי לתצוגה בלבד, נפתח בכל מכשיר. */
 async function openRunQrModal(run) {
   const [{ getMetaByLocal }, { createQrDataUrl, batchPublicUrl, copyTextToClipboard }] = await Promise.all([
-    import('../sync/id-map.js?v=708'),
-    import('../app-qr.js?v=708'),
+    import('../sync/id-map.js?v=709'),
+    import('../app-qr.js?v=709'),
   ]);
   const meta = await getMetaByLocal('productionRuns', run.id);
   const code = run.processBatchCode || run.batchNumber || '';
@@ -1113,29 +1096,12 @@ async function openRunQrModal(run) {
   });
   document.getElementById('run-qr-open')?.addEventListener('click', () => window.open(url, '_blank', 'noopener'));
   document.getElementById('run-qr-print')?.addEventListener('click', async () => {
-    const { printReportElement } = await import('../report-page-export.js?v=708');
+    const { printReportElement } = await import('../report-page-export.js?v=709');
     printReportElement(document.getElementById('run-qr-label'));
   });
 }
 
 /** כרטיס בולט לסגירת אצווה בלחיצה אחת. */
-function renderFinishBatchCardHTML(run) {
-  if (run.status !== 'active') return '';
-  const left = (run.steps || []).filter((s) => s.status !== 'completed').length;
-  if (!(Number(run.outputKg) > 0)) {
-    return `
-    <div class="card run-finish-card">
-      <p class="form-hint" style="margin:0 0 8px">בסוף הבישול / העיבוד: מזינים <strong>משקל אחרי עיבוד</strong>, ואז סוגרים את האצווה.</p>
-      <button type="button" class="btn btn-secondary run-finish-goto-qty">⚖️ להזנת משקל אחרי עיבוד</button>
-    </div>`;
-  }
-  return `
-    <div class="card run-finish-card">
-      <button type="button" class="btn btn-primary run-finish-btn" id="run-finish-batch">✓ סיימתי את האצווה</button>
-      <p class="form-hint" style="margin:6px 0 0">${left ? `${left} שלבים שלא סומנו יסומנו כהושלמו. ` : ''}אפשר לבחור את שעת הסיום האמיתית.</p>
-    </div>`;
-}
-
 function countRunLots(run) {
   let n = 0;
   for (const log of getRunPortionLogs(run)) n += (log.ingredientBatches || []).filter((b) => String(b.packagingBatchNumber || '').trim()).length;
@@ -1146,8 +1112,12 @@ function countRunLots(run) {
   return n;
 }
 
+/**
+ * חלון הסיום — אחד לכל סוגי האצוות.
+ * אצוות חומר: גם משקל, תוקף והורדה מהמלאי, באותה לחיצה.
+ */
 async function openFinishBatchModal(run, runEntries, productMap, onDone) {
-  const isProcess = isProcessRun(run);
+  const info = isProcessRun(run) ? await processFinishInfo(run.id) : null;
   const units = (runEntries || []).filter((e) => !isWasteProductionEntry(e, productMap.get(e.productId)))
     .reduce((sum, e) => sum + (Number(e.quantity) || 0), 0);
   const lots = countRunLots(run);
@@ -1155,44 +1125,94 @@ async function openFinishBatchModal(run, runEntries, productMap, onDone) {
   const { at, stale } = suggestRunFinishTime(run, { entries: runEntries });
   const atIso = localDateTimeISO(at);
   const checks = [
-    isProcess
-      ? `✓ משקל אחרי עיבוד: ${formatDecimal(run.outputKg)} ק״ג`
-      : (units ? `✓ ייצור שנרשם: ${formatDecimal(units)} יח׳` : '⚠ לא נרשם ייצור באצווה הזו'),
+    info ? '' : (units ? `✓ ייצור שנרשם: ${formatDecimal(units)} יח׳` : '⚠ לא נרשם ייצור באצווה הזו'),
     lots ? `✓ נרשמו ${lots} מספרי מנה` : '⚠ לא נרשמו מספרי מנה של חומרי גלם',
     left ? `• ${left} שלבים יסומנו כהושלמו` : '✓ כל השלבים הושלמו',
-  ];
+  ].filter(Boolean);
   openModal({
-    title: `סיום אצווה ${escapeHtml(run.processBatchCode || run.batchNumber || '')}`,
+    title: `סיום ${escapeHtml(info ? run.flowName || 'אצווה' : 'אצווה')} ${escapeHtml(run.processBatchCode || run.batchNumber || '')}`,
     bodyHTML: `
       <ul class="run-finish-checks">${checks.map((c) => `<li class="${c.startsWith('⚠') ? 'is-warn' : ''}">${escapeHtml(c)}</li>`).join('')}</ul>
       <div class="form-group">
-        <label>מתי האצווה הסתיימה?</label>
+        <label>${info ? 'מתי החומר היה מוכן?' : 'מתי האצווה הסתיימה?'}</label>
         <div style="display:flex;gap:8px">
           <input type="date" id="run-finish-date" value="${isoToDateInput(atIso)}">
           <input type="time" id="run-finish-time" value="${isoToTimeInput(atIso)}">
         </div>
         ${stale ? '<p class="form-hint">האצווה פתוחה הרבה זמן — הוצעה שעת הפעולה האחרונה שנרשמה בה. תקן אם צריך, כדי שזמני העבודה בדוחות יהיו נכונים.</p>' : ''}
-      </div>`,
+      </div>
+      ${info ? `
+      <div class="run-finish-pair">
+        <div class="form-group">
+          <label for="run-finish-kg">משקל (ק״ג)</label>
+          <input type="number" id="run-finish-kg" min="0.001" step="0.001" inputmode="decimal" value="${info.kg || ''}">
+          <p class="form-hint">${info.isAuto ? 'לפי המתכון. שקלתם? תקנו' : (info.kg ? 'המשקל שנרשם' : 'בלי משקל אי אפשר לשייך למוצר')}</p>
+        </div>
+        <div class="form-group">
+          <label for="run-finish-expires">תוקף</label>
+          <input type="date" id="run-finish-expires" value="${info.expiresAt || ''}">
+          <p class="form-hint">${escapeHtml(info.expirySource)}</p>
+        </div>
+      </div>
+      <div id="run-finish-stock-box"></div>` : ''}`,
     footerHTML: `
       <button type="button" class="btn btn-secondary modal-cancel">ביטול</button>
       <button type="button" class="btn btn-primary" id="run-finish-confirm">✓ סיים אצווה</button>`,
   });
+  const dateInput = document.getElementById('run-finish-date');
+  const timeInput = document.getElementById('run-finish-time');
+  const stockBox = document.getElementById('run-finish-stock-box');
+  let stockTurn = 0;
+  const refreshStock = async () => {
+    if (!stockBox) return;
+    stockTurn += 1;
+    const turn = stockTurn;
+    const wanted = document.getElementById('run-finish-stock')?.checked ?? true;
+    const html = await finishStockHTML(info.run, `${dateInput.value}T${timeInput.value || '00:00'}:00`).catch((err) => {
+      console.warn('finish stock', err);
+      return '';
+    });
+    if (turn !== stockTurn) return;
+    stockBox.innerHTML = html;
+    const box = document.getElementById('run-finish-stock');
+    if (box) box.checked = wanted;
+  };
+  await refreshStock();
+  if (info) [dateInput, timeInput].forEach((input) => input.addEventListener('change', refreshStock));
   document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
-  document.getElementById('run-finish-confirm')?.addEventListener('click', async () => {
+  const confirmBtn = document.getElementById('run-finish-confirm');
+  confirmBtn?.addEventListener('click', async () => {
+    if (confirmBtn.disabled) return;
+    confirmBtn.disabled = true;
+    const takeStock = !!document.getElementById('run-finish-stock')?.checked;
     try {
-      await completeAllRunSteps(run.id, {
-        completedDate: document.getElementById('run-finish-date')?.value || '',
-        completedTime: document.getElementById('run-finish-time')?.value || '',
-      });
+      if (info && !(await applyProcessFinish(info, {
+        kg: document.getElementById('run-finish-kg').value,
+        expiresAt: document.getElementById('run-finish-expires').value,
+      }))) {
+        confirmBtn.disabled = false;
+        return;
+      }
+      await completeAllRunSteps(run.id, { completedDate: dateInput?.value || '', completedTime: timeInput?.value || '' });
       await autoWeightIfProcessDone(run.id);
-      requestAutoBackupNow().catch(() => {});
-      closeModal();
-      showToast(`אצווה ${run.processBatchCode || run.batchNumber || ''} נסגרה ✓`);
-      onDone?.();
-      offerProcessStockIssue(run.id, { auto: true, onDone });
     } catch (err) {
+      confirmBtn.disabled = false;
       showToast(err.message || 'שגיאה');
+      return;
     }
+    let note = `אצווה ${run.processBatchCode || run.batchNumber || ''} נסגרה ✓`;
+    if (takeStock) {
+      try {
+        const { rows } = await issueProcessStock(run.id);
+        note += rows.length === 1 ? ' · חומר אחד ירד מהמלאי' : ` · ירדו מהמלאי ${rows.length} חומרים`;
+      } catch (err) {
+        note += ` · המלאי לא ירד: ${err.message || 'שגיאה'}`;
+      }
+    }
+    requestAutoBackupNow().catch(() => {});
+    closeModal();
+    showToast(note);
+    onDone?.();
   });
 }
 
@@ -1886,17 +1906,9 @@ function runQuantityLabel(entries, productMap, catMap) {
   return [units ? `${formatDecimal(units)} יח׳` : '', kg ? `${formatDecimal(kg)} ק״ג` : ''].filter(Boolean).join(' · ');
 }
 
-export function runOpenDaysLabel(run, today = todayISO()) {
-  const days = daysBetweenISO(run.date || String(run.startedAt || '').slice(0, 10), today);
-  if (!days || days < 1) return 'מהיום';
-  if (days === 1) return 'מאתמול';
-  return days === 2 ? 'יומיים' : `${days} ימים`;
-}
-
 /** שורה לאצווה: תזרים, מספר אצווה, כמה יוצר. פתוחה — כמה זמן היא פתוחה */
 function runRowHTML(run, entries, productMap, catMap) {
   const active = run.status === 'active';
-  const days = daysBetweenISO(run.date, todayISO()) || 0;
   const trolleys = openTrolleys(run).length;
   const sub = [
     run.batchNumber ? `אצווה <bdi>${escapeHtml(run.batchNumber)}</bdi>` : '',
@@ -1906,13 +1918,9 @@ function runRowHTML(run, entries, productMap, catMap) {
   return `
     <tr class="edit-row flow-run-item--clickable" data-run-id="${run.id}" data-run-date="${run.date || ''}" role="button" tabindex="0">
       <td><span class="stock-name">${escapeHtml(run.flowName || 'ללא תזרים')}</span><span class="stock-sub">${sub}</span></td>
-      <td class="run-col-open">${active ? `<span class="run-open-chip${days >= 2 ? ' is-old' : ''}"><span>פתוחה</span> ${runOpenDaysLabel(run)}</span>` : ''}</td>
+      <td class="run-col-open">${active ? runOpenChipHTML(run) : ''}</td>
       <td class="edit-col-more"><button type="button" class="edit-more run-more" data-id="${run.id}" aria-label="פעולות לאצווה ${escapeHtml(run.batchNumber || '')}">⋯</button></td>
     </tr>`;
-}
-
-function runsTableHTML(rows) {
-  return `<table class="stock-table edit-table runs-table"><colgroup><col><col class="run-col-open"><col class="edit-col-more"></colgroup><tbody>${rows}</tbody></table>`;
 }
 
 /** רישומי הייצור של כמה אצוות, לפי מזהה אצווה */
@@ -1942,7 +1950,7 @@ function bindRunRows(container, runs) {
       ], async (act) => {
         if (act === 'open') btn.closest('tr').click();
         else if (act === 'finish') await openFinishBatchForRun(run.id, () => renderProcess(container));
-        else if (act === 'report') (await import('./trace-report.js?v=708')).openBatchReport(run.id);
+        else if (act === 'report') (await import('./trace-report.js?v=709')).openBatchReport(run.id);
         else if (act === 'delete') await confirmDeleteRun(container, run);
       });
     });
@@ -1979,21 +1987,6 @@ function bindOpenRunListClicks(container) {
   });
 }
 
-function groupRunsByDate(runs) {
-  const groups = [];
-  const indexByDate = new Map();
-  for (const run of runs) {
-    const date = run.date || runStartDateIso(run) || '';
-    if (!indexByDate.has(date)) {
-      const group = { date, runs: [] };
-      indexByDate.set(date, groups.length);
-      groups.push(group);
-    }
-    groups[indexByDate.get(date)].runs.push(run);
-  }
-  return groups;
-}
-
 /** אפשרויות סינון — תזרימים קיימים + תזרימים שנמחקו שעדיין יש להם תהליכים (במיוחד שהושלמו) */
 function buildHistoryFlowOptions(runs = [], allFlows = [], lookup = null) {
   return uniqueHistoryFlowOptions(allFlows, runs, lookup);
@@ -2003,7 +1996,6 @@ const RUNS_HISTORY_FLOW_KEY = 'yitzurRunsHistoryFlowId';
 const PROCESS_LIST_MODE_KEY = 'yitzurProcessListMode';
 
 const PROCESS_LIST_MODES = ['active', 'history', 'build'];
-const HISTORY_PAGE = 30;
 
 function getProcessListMode() {
   const saved = sessionStorage.getItem(PROCESS_LIST_MODE_KEY);
@@ -2432,14 +2424,14 @@ async function openRunPortionsWeightModal(run) {
   let portionSections = '<p class="form-hint">אין מנות מתועדות</p>';
 
   try {
-    const { getRecipe } = await import('../kitchen-db.js?v=708');
-    const { db } = await import('../db.js?v=708');
+    const { getRecipe } = await import('../kitchen-db.js?v=709');
+    const { db } = await import('../db.js?v=709');
     const blocks = [];
 
     for (const row of rows) {
       if (!row.count) continue;
 
-      const { resolvePortionEntry } = await import('../kitchen-db.js?v=708');
+      const { resolvePortionEntry } = await import('../kitchen-db.js?v=709');
       const recipeId = (await resolvePortionEntry(row)).recipeId;
 
       let ingredientsHtml = '';
@@ -2814,63 +2806,6 @@ async function renderFlowHistoryView(container, ctx) {
   bindOpenRunListClicks(container);
 }
 
-function flowChecklistPopoverHTML({
-  title,
-  checks,
-  canManageList,
-  addPlaceholder,
-  addBtnLabel,
-  addInputId,
-  addBtnId,
-  checkInputClass,
-  emptyHint,
-}) {
-  return `
-    <div class="flow-prep-popover-inner">
-      <div class="flow-prep-popover-title">${title}</div>
-      ${checks.length === 0
-    ? `<p class="form-hint" style="margin-bottom:10px">${emptyHint}</p>`
-    : `<ul class="flow-prep-checklist">
-          ${checks.map((c) => `
-            <li class="flow-prep-item${c.checked ? ' is-checked' : ''}">
-              <label class="flow-prep-label">
-                <input type="checkbox" class="${checkInputClass}" data-check-id="${c.id}" ${c.checked ? 'checked' : ''}>
-                <span class="flow-prep-checkmark">${c.checked ? '✓' : ''}</span>
-                <span class="flow-prep-name">${escapeHtml(c.name)}</span>
-              </label>
-            </li>`).join('')}
-        </ul>`}
-      ${canManageList ? `
-        <div class="flow-prep-add-row filter-row" style="margin-top:12px">
-          <input type="text" class="flow-prep-add-input" id="${addInputId}" placeholder="${escapeHtml(addPlaceholder)}">
-          <button type="button" class="btn btn-secondary btn-sm" id="${addBtnId}">${escapeHtml(addBtnLabel)}</button>
-        </div>` : ''}
-    </div>`;
-}
-
-function flowChecklistCompactButtonHTML({ prefix, icon, ariaTitle, checks, flowLabel }) {
-  if (!flowLabel) return '';
-  const checkedCount = checks.filter((c) => c.checked).length;
-  const total = checks.length;
-  const countLabel = total ? `${checkedCount}/${total}` : '';
-  return `
-    <div class="flow-checklist-compact-wrap" data-checklist="${prefix}">
-      <button type="button" class="btn btn-secondary btn-sm flow-checklist-btn" id="${prefix}-toggle" aria-expanded="false" title="${escapeHtml(ariaTitle)}" aria-label="${escapeHtml(ariaTitle)}${total ? ` — ${checkedCount} מתוך ${total}` : ''}">
-        <span class="flow-checklist-btn-icon">${icon}</span>
-        ${countLabel ? `<span class="flow-checklist-btn-count">${countLabel}</span>` : ''}
-      </button>
-      <div class="flow-prep-popover hidden" id="${prefix}-popover"></div>
-    </div>`;
-}
-
-function updateFlowChecklistButtonLabel(btn, icon, ariaTitle, done, total) {
-  if (!btn) return;
-  const countLabel = total ? `${done}/${total}` : '';
-  btn.innerHTML = `<span class="flow-checklist-btn-icon">${icon}</span>${countLabel ? `<span class="flow-checklist-btn-count">${countLabel}</span>` : ''}`;
-  btn.title = ariaTitle;
-  btn.setAttribute('aria-label', total ? `${ariaTitle} — ${done} מתוך ${total}` : ariaTitle);
-}
-
 function bindFlowChecklistPopover(container, prefix, otherPrefixes = []) {
   document.getElementById(`${prefix}-toggle`)?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -2894,66 +2829,6 @@ function bindFlowChecklistPopover(container, prefix, otherPrefixes = []) {
     }
   });
   document.getElementById(`${prefix}-popover`)?.addEventListener('click', (e) => e.stopPropagation());
-}
-
-function flowPreparationsPopoverHTML({ checks, flowLabel, canManageList }) {
-  if (!flowLabel) {
-    return `
-      <div class="flow-prep-popover-inner">
-        <p class="form-hint" style="margin:0">אין תזרים משויך — אין רשימת משימות</p>
-      </div>`;
-  }
-  return flowChecklistPopoverHTML({
-    title: `✅ משימות — ${escapeHtml(flowLabel)}`,
-    checks,
-    canManageList,
-    addPlaceholder: 'משימה חדשה (למשל: הכנת בצק)',
-    addBtnLabel: '+ הוסף לתזרים',
-    addInputId: 'flow-prep-add-input',
-    addBtnId: 'flow-prep-add-btn',
-    checkInputClass: 'flow-prep-check',
-    emptyHint: 'אין משימות בתזרים זה. הגדר ב«נהל תזרים» או הוסף למטה.',
-  });
-}
-
-function flowPreparationsCompactButtonHTML({ checks, flowLabel }) {
-  return flowChecklistCompactButtonHTML({
-    prefix: 'flow-prep',
-    icon: '✅',
-    ariaTitle: 'צ׳קליסט הכנות',
-    checks,
-    flowLabel,
-  });
-}
-
-function flowCleaningPopoverHTML({ checks, flowLabel, canManageList }) {
-  if (!flowLabel) {
-    return `
-      <div class="flow-prep-popover-inner">
-        <p class="form-hint" style="margin:0">אין תזרים משויך — אין רשימת ניקיון</p>
-      </div>`;
-  }
-  return flowChecklistPopoverHTML({
-    title: `🧹 ניקיון — ${escapeHtml(flowLabel)}`,
-    checks,
-    canManageList,
-    addPlaceholder: 'משימת ניקיון (למשל: ניקוי משטחים)',
-    addBtnLabel: '+ הוסף לתזרים',
-    addInputId: 'flow-clean-add-input',
-    addBtnId: 'flow-clean-add-btn',
-    checkInputClass: 'flow-clean-check',
-    emptyHint: 'אין משימות ניקיון בתזרים זה. הגדר ב«נהל תזרים» או הוסף למטה.',
-  });
-}
-
-function flowCleaningCompactButtonHTML({ checks, flowLabel }) {
-  return flowChecklistCompactButtonHTML({
-    prefix: 'flow-clean',
-    icon: '🧹',
-    ariaTitle: 'צ׳קליסט ניקיון',
-    checks,
-    flowLabel,
-  });
 }
 
 function collectRunStepPortionEntries(run) {
@@ -3270,7 +3145,7 @@ async function renderRunView(container, runId, ctx) {
   let kitchenMaterials = [];
   let kitchenSuppliers = [];
   try {
-    const kitchen = await import('../kitchen-db.js?v=708');
+    const kitchen = await import('../kitchen-db.js?v=709');
     [kitchenMaterials, kitchenSuppliers] = await Promise.all([
       kitchen.getRawMaterials(),
       kitchen.getSuppliers(),
@@ -3321,24 +3196,6 @@ async function renderRunView(container, runId, ctx) {
   }
 
   const showTopProduction = productionStepIdx >= 0 && productionCtx;
-  const prepPopoverHTML = flowPreparationsPopoverHTML({
-    checks: prepChecks,
-    flowLabel: prepFlowLabel,
-    canManageList: run.status === 'active' && !!run.flowId,
-  });
-  const prepButtonHTML = flowPreparationsCompactButtonHTML({
-    checks: prepChecks,
-    flowLabel: prepFlowLabel,
-  });
-  const cleanButtonHTML = flowCleaningCompactButtonHTML({
-    checks: cleaningChecks,
-    flowLabel: prepFlowLabel,
-  });
-  const cleanPopoverHTML = flowCleaningPopoverHTML({
-    checks: cleaningChecks,
-    flowLabel: prepFlowLabel,
-    canManageList: run.status === 'active' && !!run.flowId,
-  });
   const topProductionHTML = showTopProduction
     ? stepProductionPanelHTML({
       stepIndex: productionStepIdx,
@@ -3376,12 +3233,10 @@ async function renderRunView(container, runId, ctx) {
       canAdd: run.status === 'active' || run.status === 'completed',
     })
     : '';
-  const processQuantityHTML = isProcessRun(run) ? await renderProcessEndQuantityHTML(run) : '';
-  const processSummaryHTML = isProcessRun(run) ? await renderProcessScaleSummaryHTML(run) : '';
-  const processRunSummary = isProcessRun(run) ? await renderProcessRunSummaryHTML(run) : '';
+  const process = await processStationParts(run);
 
-  /** אצוות מוצר — מסך אחד: מספרים, כפתורי רישום, ושורה סגורה לכל נושא */
-  function productRunHTML() {
+  /** מסך אצווה אחד — מספרים, כפתורי רישום, ושורה סגורה לכל נושא. מוצר וחומר באותה מסגרת */
+  function runStationHTML() {
     const done = run.steps.filter((x) => x.status === 'completed').length;
     const total = run.steps.length;
     const nextIndex = run.steps.findIndex((x) => x.status === 'active');
@@ -3406,16 +3261,23 @@ async function renderRunView(container, runId, ctx) {
       ? runChecklistHTML(kind, checks, { flowLabel: prepFlowLabel, open: isRunSectionOpen(run.id, `check-${kind}`, false), collapseKey: `check-${kind}` })
       : '');
     return `
-    <div class="run-station">
+    <div class="run-station${process ? ' pm-station' : ''}">
       <div class="run-top">
         <button type="button" class="run-icon-btn" id="back-to-list" aria-label="חזרה">→</button>
         <div class="run-top-name">
           <h2>${escapeHtml(run.flowName || runTitle(run, catMap, productMap, groupMap))}${run.batchNumber ? ` · <bdi>${escapeHtml(run.batchNumber)}</bdi>` : ''}</h2>
-          <p>התחילה ${formatRunTimestamp(run.startedAt, run.date)}${run.status === 'completed' ? ` · <b class="run-done-mark">✓ הסתיימה ${run.completedAt ? formatRunTimestamp(run.completedAt) : ''}</b>` : ''}</p>
+          <p>התחילה ${formatRunTimestamp(run.startedAt, run.date)}${run.status === 'completed' ? ` · <b class="run-done-mark">✓ הסתיימה ${run.completedAt ? formatRunTimestamp(run.completedAt) : ''}</b>` : ''}${process?.note ? ` · ${process.note}` : ''}</p>
         </div>
         <button type="button" class="run-icon-btn" id="run-label" aria-label="מדבקה לאצווה">🏷</button>
         <button type="button" class="run-icon-btn" id="run-menu" aria-label="עוד פעולות">⋯</button>
       </div>
+      ${process ? `
+      <div class="run-nums">
+        ${process.nums.map((n) => `<button type="button" class="run-num${n.warn ? ' is-warn' : ''}" data-run-jump="${n.key}"><span>${n.label}</span><b>${n.value}</b></button>`).join('')}
+      </div>
+      <div class="run-adds">
+        ${process.adds.map((b) => `<button type="button" data-run-jump="${b.key}" data-focus="${b.focus || ''}" data-note="${b.toast || ''}">${b.label}</button>`).join('')}
+      </div>` : `
       <div class="run-nums">
         ${stat('products', 'ייצור', runQuantityLabel(runEntries, productMap, catMap) || '0')}
         ${stat('portions', 'מנות', portions ? formatPortionCount(portions) : '0')}
@@ -3426,9 +3288,8 @@ async function renderRunView(container, runId, ctx) {
         ${showTopProduction ? `<button type="button" data-run-add="production">📦 ${usesTrolleys ? 'בלי עגלה' : '+ ייצור'}</button>` : ''}
         <button type="button" data-run-add="portions">🍽 + מנות</button>
         ${showTopProduction ? '<button type="button" data-run-add="waste">🔻 + פחת</button>' : ''}
-      </div>` : ''}
+      </div>` : ''}`}
       ${trolleyCardHTML ? `<div class="run-trolleys">${trolleyCardHTML}</div>` : ''}
-      <div id="process-material-slot"></div>
       <div class="run-secs">
         ${checklist('prep', prepChecks)}
         ${total ? section('steps', 'שלבים', current ? `${done}/${total} · ${escapeHtml(current.stepName)}` : `✓ ${done}/${total}`, `
@@ -3440,9 +3301,10 @@ async function renderRunView(container, runId, ctx) {
     open: editAllMode,
     extra: quickDone ? `<button type="button" class="run-step-done flow-step-complete-btn" data-step="${nextIndex}" aria-label="סיים את השלב ${escapeHtml(current.stepName)}">✓</button>` : '',
   }) : ''}
+        ${process ? process.sections.map((x) => section(x.key, x.title, x.value, x.body, { warn: x.warn })).join('') : `
         ${section('lots', 'מספרי מנה', !lots.total ? 'אין מנות' : (lots.missing ? `חסר ב-${lots.missing} מתוך ${lots.total}` : `✓ ${lots.total}`), `${lots.bodyHTML}${(runMetrics?.ingredientBatchTracking || []).length ? batchTrackHTML(runMetrics.ingredientBatchTracking) : ''}`, { warn: lots.missing > 0 })}
         ${section('portions', 'מנות', [portions ? formatPortionCount(portions) : '', fromFlows ? `${fromFlows} מתזרים חומרים` : ''].filter(Boolean).join(' · ') || 'לא נרשמו', renderRunPortionsSectionHTML(run, portionPresets, { canEdit: canRecord, materials: kitchenMaterials, suppliers: kitchenSuppliers }))}
-        ${showTopProduction ? section('production', 'רישומי ייצור', runEntries.length ? `${runEntries.length} רישומים` : 'לא נרשמו', topProductionHTML, { id: 'flow-production-anchor' }) : ''}
+        ${showTopProduction ? section('production', 'רישומי ייצור', runEntries.length ? `${runEntries.length} רישומים` : 'לא נרשמו', topProductionHTML, { id: 'flow-production-anchor' }) : ''}`}
         ${section('time', 'זמנים', runDurationLabel, renderRunTimeSectionHTML(run))}
         ${checklist('clean', cleaningChecks)}
       </div>
@@ -3453,157 +3315,13 @@ async function renderRunView(container, runId, ctx) {
   // שמירה באמצע המסך לא מקפיצה למעלה
   const sameRun = container.dataset.shownRunId === String(run.id) && !!container.querySelector('.run-station');
   const scrollY = sameRun ? [container.scrollTop, window.scrollY] : [0, 0];
-  container.innerHTML = !isProcessRun(run) ? productRunHTML() : `
-    <div class="card flow-run-header-card">
-      <div class="flow-run-header-top">
-        <button type="button" class="btn btn-secondary btn-sm flow-run-back-btn" id="back-to-list">← חזרה</button>
-        <div class="flow-run-header-actions">
-          ${prepFlowLabel ? `
-          <div class="flow-run-checklist-tools">
-            ${prepButtonHTML}
-            ${cleanButtonHTML}
-          </div>` : ''}
-          <div class="flow-run-corner-tools">
-            <button type="button" class="btn btn-secondary btn-sm btn-icon flow-run-tool-btn${editAllMode ? ' is-active' : ''}" id="toggle-edit-all" title="עריכת שלבים" aria-label="עריכת שלבים">✏️</button>
-            <button type="button" class="btn btn-secondary btn-sm btn-icon flow-run-tool-btn" id="sync-run-flow" title="רענן תהליך" aria-label="רענן תהליך">🔄</button>
-            <button type="button" class="btn btn-secondary btn-sm btn-icon flow-run-tool-btn" id="run-label" title="מדבקה לאצווה" aria-label="מדבקה לאצווה">🏷</button>
-            <button type="button" class="btn btn-secondary btn-sm btn-icon flow-run-tool-btn" id="run-qr" title="ברקוד לאצווה" aria-label="ברקוד לאצווה">🔳</button>
-          </div>
-        </div>
-      </div>
-      <div class="flow-run-header-info">
-        <h2 class="flow-run-title">${run.batchNumber ? `אצווה ${escapeHtml(run.batchNumber)}` : runTitle(run, catMap, productMap, groupMap)}</h2>
-        <p class="flow-run-subtitle">${runTitle(run, catMap, productMap, groupMap)}</p>
-      </div>
-      <button type="button" class="flow-run-dates flow-run-dates--clickable" id="edit-run-details" aria-label="פרטי תהליך">
-        <div class="flow-run-dates-row">
-          <span class="flow-run-dates-label">התחלה</span>
-          <span class="flow-run-dates-value">${formatRunTimestamp(run.startedAt, run.date)}</span>
-        </div>
-        <div class="flow-run-dates-row">
-          <span class="flow-run-dates-label">סיום</span>
-          <span class="flow-run-dates-value">${run.completedAt ? formatRunTimestamp(run.completedAt) : '—'}</span>
-        </div>
-        <div class="flow-run-dates-row">
-          <span class="flow-run-dates-label">משך כולל</span>
-          <span class="flow-run-dates-value flow-run-duration-value">⏱ ${runDurationLabel}</span>
-        </div>
-        <span class="flow-run-dates-hint">📋 פרטי תהליך</span>
-      </button>
-      ${editAllMode ? '<p class="form-hint" style="margin-top:8px">מצב עריכה — כל השלבים שהגיעו אליהם פתוחים לעריכה</p>' : ''}
-      <div class="flow-legend">
-        <span class="flow-legend-item flow-legend-item--done">ירוק · סיימתי</span>
-        <span class="flow-legend-item flow-legend-item--active">צהוב · השלב שלי</span>
-        <span class="flow-legend-item flow-legend-item--next">אדום · לא בוצע</span>
-      </div>
-    </div>
-
-    ${/* בתזרים חומרים — הסיכום למעלה, מעל «הכנות» */ ''}
-    ${processRunSummary ? renderCollapsibleRunCard(
-    run.id,
-    'metrics',
-    '📊 סיכום תהליך',
-    processRunSummary,
-    { defaultOpen: true, className: 'flow-run-collapse--metrics' },
-  ) : ''}
-
-    ${run.flowId ? runChecklistHTML('prep', prepChecks, { flowLabel: prepFlowLabel }) : ''}
-
-    <div id="process-material-slot"></div>
-
-    ${renderFinishBatchCardHTML(run)}
-
-    ${showTopProduction ? renderCollapsibleRunCard(run.id, 'production', '📦 תיעוד ייצור', topProductionHTML, { defaultOpen: false, id: 'flow-production-anchor' }) : ''}
-
-    ${renderCollapsibleRunCard(
-    run.id,
-    'time',
-    '⏱ זמן',
-    renderRunTimeSectionHTML(run),
-    {
-      defaultOpen: false,
-      className: 'flow-run-collapse--time',
-    },
-  )}
-
-    ${(() => {
-    const incompleteCount = run.steps.filter((s) => s.status !== 'completed').length;
-    const allStepsDone = run.steps.length > 0 && incompleteCount === 0;
-    const showFinishRun = run.status === 'active' && allStepsDone;
-    const showCompleteAll = run.status === 'active' && incompleteCount > 0;
-    const stepsDefaultOpen = run.status === 'active' && (incompleteCount > 0 || showFinishRun);
-    return `${showFinishRun ? `
-    <div class="card flow-finish-run-card">
-      <p class="form-hint">כל השלבים הושלמו — לחץ לסיום התזרים.</p>
-      <button type="button" class="btn btn-primary" id="finish-active-run" style="width:100%">✓ סיים תזרים</button>
-    </div>` : ''}
-    ${renderCollapsibleRunCard(
-    run.id,
-    'steps',
-    `📋 שלבי עבודה (${run.steps.length}${incompleteCount && run.status === 'active' ? ` · ${incompleteCount} נותרו` : ''})`,
-    `${showCompleteAll ? `
-      <div class="flow-steps-bulk-actions">
-        <button type="button" class="btn flow-complete-all-btn" id="complete-all-steps" title="סיים את כל השלבים" aria-label="סיים את כל השלבים">
-          <span class="flow-complete-all-check" aria-hidden="true">✓</span>
-          <span>סיים את כל השלבים</span>
-        </button>
-      </div>` : ''}
-    <div class="flow-timeline${editAllMode ? ' flow-timeline--edit-all' : ''}">
-      ${run.steps.map((step, i) => renderTimelineStep(step, i, currentIndex, run.steps.length, portionPresets, run.status, editAllMode, run, productionCtx, productionStepIdx)).join('')}
-    </div>`,
-    {
-      defaultOpen: stepsDefaultOpen,
-      className: 'flow-run-collapse--steps',
-    },
-    )}`;
-  })()}
-
-    ${processQuantityHTML}
-
-    ${editAllMode ? `
-      <div class="card">
-        <button type="button" class="btn btn-primary" id="save-all-steps" style="width:100%">שמור את כל השינויים</button>
-      </div>` : ''}
-
-    ${run.status === 'completed'
-      ? `<div class="card"><p class="flow-complete-msg">✓ התהליך הושלם${run.batchNumber ? ` · אצווה ${escapeHtml(run.batchNumber)}` : ''}</p></div>`
-      : ''}
-
-    ${processSummaryHTML}
-    ${run.flowId ? runChecklistHTML('clean', cleaningChecks, { flowLabel: prepFlowLabel }) : ''}
-
-    <div class="card flow-run-delete-footer">
-      <button type="button" class="btn btn-danger btn-sm" id="delete-run-footer" style="width:100%">🗑 מחק תהליך (כולל רישומי ייצור)</button>
-    </div>`;
+  container.innerHTML = runStationHTML();
 
   container.dataset.shownRunId = String(run.id);
-  if (!isProcessRun(run)) {
-    container.scrollTop = scrollY[0];
-    window.scrollTo(0, scrollY[1]);
-  }
+  container.scrollTop = scrollY[0];
+  window.scrollTo(0, scrollY[1]);
 
-  // הצ׳קליסטים פתוחים בדף — הכפתורים למעלה רק קופצים אליהם
-  void prepPopoverHTML; void cleanPopoverHTML;
-  for (const [prefix, kind] of [['flow-prep', 'prep'], ['flow-clean', 'clean']]) {
-    document.getElementById(`${prefix}-toggle`)?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const box = document.getElementById(`run-checklist-${kind}`);
-      if (!box) return;
-      box.open = true;
-      box.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  }
-  bindRunChecklists(container, {
-    onChange: ({ kind, done, total }) => {
-      updateFlowChecklistButtonLabel(
-        document.getElementById(kind === 'prep' ? 'flow-prep-toggle' : 'flow-clean-toggle'),
-        kind === 'prep' ? '✅' : '🧹',
-        kind === 'prep' ? 'צ׳קליסט הכנות' : 'צ׳קליסט ניקיון',
-        done,
-        total,
-      );
-    },
-  });
+  bindRunChecklists(container);
   bindRunCollapse(container, run.id);
 
   const toggleEditAll = () => {
@@ -3613,12 +3331,6 @@ async function renderRunView(container, runId, ctx) {
     container.dataset.view = 'run';
     renderProcess(container);
   };
-  document.getElementById('toggle-edit-all')?.addEventListener('click', toggleEditAll);
-
-  document.getElementById('edit-run-details')?.addEventListener('click', () => {
-    openRunDetailsModal(container, run, ctx);
-  });
-
   document.getElementById('edit-run-time')?.addEventListener('click', () => {
     openRunDetailsModal(container, run, ctx, { focusTime: true });
   });
@@ -3641,36 +3353,6 @@ async function renderRunView(container, runId, ctx) {
     }
   });
 
-  async function finishRunBulk({ confirmMessage, successMessage }) {
-    if (!confirm(confirmMessage)) return;
-    try {
-      await completeAllRunSteps(run.id);
-      await autoWeightIfProcessDone(run.id);
-      requestAutoBackupNow().catch(() => {});
-      showToast(successMessage);
-      container.dataset.runId = String(run.id);
-      container.dataset.view = 'run';
-      renderProcess(container);
-      offerProcessStockIssue(run.id, { auto: true, onDone: () => renderProcess(container) });
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  }
-
-  document.getElementById('complete-all-steps')?.addEventListener('click', () => {
-    finishRunBulk({
-      confirmMessage: 'לסיים את כל השלבים כעת?\nהתזרים יושלם ותירשם שעת סיום.',
-      successMessage: 'כל השלבים הושלמו ✓',
-    });
-  });
-
-  document.getElementById('finish-active-run')?.addEventListener('click', () => {
-    finishRunBulk({
-      confirmMessage: 'לסיים את התזרים כעת?\nתירשם שעת סיום.',
-      successMessage: 'התזרים הושלם ✓',
-    });
-  });
-
   const syncFromFlow = async () => {
     try {
       const res = await syncProductionRunWithFlow(run.id);
@@ -3683,12 +3365,6 @@ async function renderRunView(container, runId, ctx) {
       showToast(err.message || 'שגיאה');
     }
   };
-  document.getElementById('sync-run-flow')?.addEventListener('click', syncFromFlow);
-
-  document.getElementById('delete-run-footer')?.addEventListener('click', () => {
-    confirmDeleteRun(container, run);
-  });
-
   document.getElementById('save-all-steps')?.addEventListener('click', async () => {
     const reachableIndexes = run.steps
       .map((step, i) => ({ step, i }))
@@ -3719,9 +3395,6 @@ async function renderRunView(container, runId, ctx) {
     ).filter((p) => !isProductWasteCategory(categories.find((c) => Number(c.id) === Number(p.categoryId))));
     openRunLabelModal(run, listProducts, runEntries).catch((err) => showToast(err.message || 'שגיאה'));
   });
-  document.getElementById('run-qr')?.addEventListener('click', () => {
-    openRunQrModal(run).catch((err) => showToast(err.message || 'שגיאה'));
-  });
   document.getElementById('run-finish-batch')?.addEventListener('click', () => {
     openFinishBatchModal(run, runEntries, productMap, () => {
       container.dataset.runId = String(run.id);
@@ -3729,13 +3402,9 @@ async function renderRunView(container, runId, ctx) {
       renderProcess(container);
     });
   });
-  container.querySelector('.run-finish-goto-qty')?.addEventListener('click', () => {
-    const input = document.getElementById('pm-end-output');
-    input?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    input?.focus();
-  });
   document.getElementById('run-menu')?.addEventListener('click', () => {
     openActionsMenu(`${run.flowName || 'אצווה'} · ${run.batchNumber || ''}`, [
+      ...(process?.actions || []),
       ['report', '📄 דוח אצווה ועקיבות'],
       ['qr', '🔳 ברקוד לאצווה'],
       ['details', '📋 פרטי אצווה ושעות'],
@@ -3743,12 +3412,13 @@ async function renderRunView(container, runId, ctx) {
       ['sync', '🔄 רענון מהגדרות התזרים'],
       ['delete', '🗑 מחיקת האצווה', true],
     ], async (act) => {
-      if (act === 'report') (await import('./trace-report.js?v=708')).openBatchReport(run.id);
+      if (act === 'report') (await import('./trace-report.js?v=709')).openBatchReport(run.id);
       else if (act === 'qr') await openRunQrModal(run);
       else if (act === 'details') openRunDetailsModal(container, run, ctx);
       else if (act === 'steps') toggleEditAll();
       else if (act === 'sync') await syncFromFlow();
       else if (act === 'delete') await confirmDeleteRun(container, run);
+      else await runProcessAction(act, run.id, () => renderProcess(container));
     });
   });
 
@@ -3782,6 +3452,13 @@ async function renderRunView(container, runId, ctx) {
       return undefined;
     });
   });
+  container.querySelectorAll('[data-run-jump]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const box = openSection(btn.dataset.runJump);
+      if (btn.dataset.note) showToast(btn.dataset.note);
+      if (btn.dataset.focus) box?.querySelector(btn.dataset.focus)?.focus({ preventScroll: true });
+    });
+  });
   container.querySelectorAll('.run-open-production').forEach((btn) => {
     btn.addEventListener('click', () => openProductionForm(false));
   });
@@ -3794,7 +3471,7 @@ async function renderRunView(container, runId, ctx) {
   document.getElementById('back-to-list')?.addEventListener('click', async () => {
     container.dataset.view = 'list';
     delete container.dataset.runId;
-    const { navigate } = await import('../app.js?v=708');
+    const { navigate } = await import('../app.js?v=709');
     navigate(isProcessRun(run) ? 'materials' : 'process');
   });
 
@@ -3815,112 +3492,7 @@ async function renderRunView(container, runId, ctx) {
     }).catch((err) => console.warn('process portion use', err));
   }
 
-  const processSlot = document.getElementById('process-material-slot');
-  if (processSlot) {
-    renderProcessSlotHTML(run).then((html) => {
-      if (!processSlot.isConnected) return;
-      processSlot.innerHTML = html;
-      bindProcessSlot(container, run, () => renderProcess(container));
-    }).catch((err) => console.warn('process material slot', err));
-  }
-
-  container.querySelectorAll('.flow-prep-check').forEach((input) => {
-    input.addEventListener('change', async () => {
-      const checkId = Number(input.dataset.checkId);
-      try {
-        await setRunPreparationChecked(checkId, input.checked);
-        requestAutoBackupNow().catch(() => {});
-        const item = input.closest('.flow-prep-item');
-        const mark = item?.querySelector('.flow-prep-checkmark');
-        if (item) item.classList.toggle('is-checked', input.checked);
-        if (mark) mark.textContent = input.checked ? '✓' : '';
-        const all = container.querySelectorAll('.flow-prep-check');
-        const done = [...all].filter((el) => el.checked).length;
-        updateFlowChecklistButtonLabel(
-          document.getElementById('flow-prep-toggle'),
-          '✅',
-          'צ׳קליסט משימות',
-          done,
-          all.length,
-        );
-      } catch (err) {
-        input.checked = !input.checked;
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
-
-  container.querySelectorAll('.flow-clean-check').forEach((input) => {
-    input.addEventListener('change', async () => {
-      const checkId = Number(input.dataset.checkId);
-      try {
-        await setRunCleaningChecked(checkId, input.checked);
-        requestAutoBackupNow().catch(() => {});
-        const item = input.closest('.flow-prep-item');
-        const mark = item?.querySelector('.flow-prep-checkmark');
-        if (item) item.classList.toggle('is-checked', input.checked);
-        if (mark) mark.textContent = input.checked ? '✓' : '';
-        const all = container.querySelectorAll('.flow-clean-check');
-        const done = [...all].filter((el) => el.checked).length;
-        updateFlowChecklistButtonLabel(
-          document.getElementById('flow-clean-toggle'),
-          '🧹',
-          'צ׳קליסט ניקיון',
-          done,
-          all.length,
-        );
-      } catch (err) {
-        input.checked = !input.checked;
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
-
-  document.getElementById('flow-prep-add-btn')?.addEventListener('click', async () => {
-    const input = document.getElementById('flow-prep-add-input');
-    const name = input?.value?.trim();
-    if (!name) return showToast('הזן שם משימה');
-    try {
-      await addRunPreparationFromFlow(run.flowId, name, run.id);
-      requestAutoBackupNow().catch(() => {});
-      showToast('משימה נוספה ✓');
-      container.dataset.runId = String(run.id);
-      container.dataset.view = 'run';
-      renderProcess(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  document.getElementById('flow-prep-add-input')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      document.getElementById('flow-prep-add-btn')?.click();
-    }
-  });
-
-  document.getElementById('flow-clean-add-btn')?.addEventListener('click', async () => {
-    const input = document.getElementById('flow-clean-add-input');
-    const name = input?.value?.trim();
-    if (!name) return showToast('הזן משימת ניקיון');
-    try {
-      await addRunCleaningTaskFromFlow(run.flowId, name, run.id);
-      requestAutoBackupNow().catch(() => {});
-      showToast('משימת ניקיון נוספה ✓');
-      container.dataset.runId = String(run.id);
-      container.dataset.view = 'run';
-      renderProcess(container);
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-    }
-  });
-
-  document.getElementById('flow-clean-add-input')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      document.getElementById('flow-clean-add-btn')?.click();
-    }
-  });
+  if (process) bindProcessSlot(container, run, () => renderProcess(container));
 
   container.querySelectorAll('.flow-step-complete-btn').forEach((btn) => {
     btn.addEventListener('click', async (e) => {
@@ -5806,7 +5378,7 @@ async function renderStartView(container, ctx) {
   });
 
   document.getElementById('stale-days-edit')?.addEventListener('click', async () => {
-    (await import('./stale-days-ui.js?v=708')).openStaleDaysEditor({ onSaved: () => renderProcess(container) });
+    (await import('./stale-days-ui.js?v=709')).openStaleDaysEditor({ onSaved: () => renderProcess(container) });
   });
   document.getElementById('auto-batch-enabled')?.addEventListener('change', async (e) => {
     await setRunSettings({ autoBatchEnabled: e.target.checked });
@@ -5979,8 +5551,11 @@ export async function renderProcess(container) {
   const materialMode = getMaterialMode() === 'materials';
 
   if (materialMode) {
-    container.innerHTML = await renderMaterialsWorkspaceHTML();
-    bindMaterialsWorkspace(container, () => renderProcess(container));
+    container.innerHTML = await renderMaterialsWorkspaceHTML(container);
+    bindMaterialsWorkspace(container, () => renderProcess(container), {
+      onFinish: (run) => openFinishBatchForRun(run.id, () => renderProcess(container)),
+      onDelete: (run) => confirmDeleteRun(container, run),
+    });
     return;
   }
 
@@ -6146,7 +5721,7 @@ export async function renderProcess(container) {
     });
 
     document.getElementById('process-template-btn')?.addEventListener('click', async () => {
-      const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=708');
+      const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=709');
       const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
@@ -6159,7 +5734,7 @@ export async function renderProcess(container) {
       const file = e.target.files?.[0];
       if (!file) return;
       e.target.value = '';
-      const { handleProductionImportFile } = await import('../import-flow.js?v=708');
+      const { handleProductionImportFile } = await import('../import-flow.js?v=709');
       await handleProductionImportFile(file, { onComplete: () => renderProcess(container) });
     });
   }
