@@ -1,4 +1,4 @@
-import { escapeHtml } from './utils.js?v=715';
+import { escapeHtml } from './utils.js?v=716';
 
 const RATIO_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -154,16 +154,44 @@ export function buildRatioPrintHtml(snapshot) {
 </html>`;
 }
 
+/**
+ * הדפסה דרך iframe נסתר בתוך העמוד.
+ * לא פותחים חלון חדש: window.open עם 'noopener' תמיד מחזיר null (לפי התקן),
+ * ולכן ההדפסה נכשלה תמיד. גם באייפון (אפליקציה במסך הבית) חלון חדש לא נפתח כמו בדפדפן.
+ */
 export function printRatioHtml(html) {
-  const win = window.open('', '_blank', 'noopener,noreferrer');
-  if (!win) return false;
-  win.document.write(html);
-  win.document.close();
+  const old = document.getElementById('ratio-print-frame');
+  if (old) old.remove();
+  const frame = document.createElement('iframe');
+  frame.id = 'ratio-print-frame';
+  frame.setAttribute('aria-hidden', 'true');
+  frame.setAttribute('tabindex', '-1');
+  // גודל אמיתי מחוץ למסך — iframe בגודל 0 עלול לצאת ריק בהדפסה באייפון
+  frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0;opacity:0;pointer-events:none';
+  document.body.appendChild(frame);
+  const win = frame.contentWindow;
+  const doc = win?.document;
+  if (!doc) {
+    frame.remove();
+    return false;
+  }
+  doc.open();
+  doc.write(html);
+  doc.close();
+  // לא מוחקים את ה-iframe אחרי ההדפסה: באייפון חלון ההדפסה נשאר פתוח אחרי שהפונקציה חוזרת.
+  // ה-iframe הקודם נמחק בהדפסה הבאה.
   const trigger = () => {
-    win.focus();
-    win.print();
+    try {
+      win.focus();
+      win.print();
+      return true;
+    } catch {
+      frame.remove();
+      return false;
+    }
   };
-  if (win.document.readyState === 'complete') trigger();
-  else win.addEventListener('load', trigger, { once: true });
+  // התוכן כולו בתוך ה-HTML (בלי קבצים חיצוניים), אז מדפיסים מיד — בתוך הלחיצה, כדי שספארי לא יחסום
+  if (doc.readyState !== 'loading') return trigger();
+  win.addEventListener('load', trigger, { once: true });
   return true;
 }
