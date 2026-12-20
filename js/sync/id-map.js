@@ -1,7 +1,7 @@
-import { db } from '../db.js?v=721';
-import { COLLECTION_FKS, ARRAY_FKS, POLYMORPHIC_FKS, newSyncId } from './collections.js?v=721';
-import { pickStableSyncId } from './catalog-identity.js?v=721';
-import { nestedRefsToCloud, nestedRefsToLocal } from './nested-refs.js?v=721';
+import { db } from '../db.js?v=722';
+import { COLLECTION_FKS, ARRAY_FKS, POLYMORPHIC_FKS, newSyncId } from './collections.js?v=722';
+import { pickStableSyncId } from './catalog-identity.js?v=722';
+import { nestedRefsToCloud, nestedRefsToLocal } from './nested-refs.js?v=722';
 
 /** גישה למסד בשביל מספרים פנימיים ברשימות (nested-refs.js). */
 const nestedLookup = {

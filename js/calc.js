@@ -1,7 +1,7 @@
-import { compareProductsByCatalog, compareCategoriesByCatalog, getCatalogOrder } from './catalog-order.js?v=721';
-import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=721';
+import { compareProductsByCatalog, compareCategoriesByCatalog, getCatalogOrder } from './catalog-order.js?v=722';
+import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=722';
 
-import { productAtDate } from './product-price-history.js?v=721';
+import { productAtDate } from './product-price-history.js?v=722';
 
 export { roundMoney, productAtDate };
 
