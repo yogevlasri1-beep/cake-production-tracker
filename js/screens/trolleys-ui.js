@@ -2,12 +2,12 @@
 import {
   TROLLEY_KINDS, TROLLEY_STAGES, trolleyHistory, liveTrolleys, openTrolleys, trolleyStageSummary,
   trolleyNumbers, productTrolleyKinds, addTrolley, moveTrolley, undoTrolleyStage, setTrolleyUnits, cancelTrolley, manualUnitsFree,
-} from '../trolleys.js?v=720';
-import { escapeHtml, showToast, formatDate, todayISO, productRecordUsesKg } from '../utils.js?v=720';
-import { openModal, closeModal } from '../modal.js?v=720';
-import { requestAutoBackupNow } from '../backup-service.js?v=720';
-import { getCurrentUserRole } from '../auth.js?v=720';
-import { canManageProductCatalog } from '../permissions.js?v=720';
+} from '../trolleys.js?v=721';
+import { escapeHtml, showToast, formatDate, todayISO, productRecordUsesKg } from '../utils.js?v=721';
+import { openModal, closeModal } from '../modal.js?v=721';
+import { requestAutoBackupNow } from '../backup-service.js?v=721';
+import { getCurrentUserRole } from '../auth.js?v=721';
+import { canManageProductCatalog } from '../permissions.js?v=721';
 
 const num = (n) => Number(n || 0).toLocaleString('he-IL');
 

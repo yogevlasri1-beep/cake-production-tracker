@@ -1,4 +1,4 @@
-import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=720';
+import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=721';
 import {
   getCategories, getProducts, getEntriesForDate, getEntriesForMonth,
   getEntriesInRange, getProductionTotals, getProcessLogsInRange,
@@ -12,36 +12,36 @@ import {
   getManagerShiftNotes, getManagerEmployees, getManagerResponsibilityAreas,
   getDepartmentCleaningLists, getDepartmentCleaningTasks, getTargets,
   getFlowAliasLookup, canonicalFlowIdForRun,
-} from '../db.js?v=720';
+} from '../db.js?v=721';
 import {
   todayISO, formatDate, formatDateHebrew, formatMoney, currentMonth,
   showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatDecimal, formatDuration, runDurationMs, stepDurationMs, formatDateTime, formatProductQuantity,
   addDaysISO,
-} from '../utils.js?v=720';
+} from '../utils.js?v=721';
 import {
   exportProductionExcel, exportProcessExcel, exportCombinedExcel,
   summarizeProcessLogs, monthRange, weekRange,
-} from '../export.js?v=720';
-import { openModal, closeModal } from '../modal.js?v=720';
+} from '../export.js?v=721';
+import { openModal, closeModal } from '../modal.js?v=721';
 import {
   renderSheetsStatusHTML, bindSheetsStatusEvents, exportReportToSheets,
   openSheetsSetupModal,
-} from '../sheets-flow.js?v=720';
-import { isSheetsConfigured } from '../google-sheets.js?v=720';
+} from '../sheets-flow.js?v=721';
+import { isSheetsConfigured } from '../google-sheets.js?v=721';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, productProductionCost,
   mapGetById, sortProductsForReport, compareReportProducts,
-  productUnitCost, productLineValue, entryQuantityForProduct, productCountsForProfit, productHasCost,
+  productUnitCost, productLineValue, productAtDate, entryQuantityForProduct, productCountsForProfit, productHasCost,
   metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT, shownSteps,
-} from '../calc.js?v=720';
-import { defaultColorForIndex } from '../chart.js?v=720';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=720';
-import { bindSetupParts, setupPartHTML } from './flow-setup.js?v=720';
-import { renderReportsOverviewHTML, bindReportsOverview } from './reports-overview.js?v=720';
-import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=720';
+} from '../calc.js?v=721';
+import { defaultColorForIndex } from '../chart.js?v=721';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=721';
+import { bindSetupParts, setupPartHTML } from './flow-setup.js?v=721';
+import { renderReportsOverviewHTML, bindReportsOverview } from './reports-overview.js?v=721';
+import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=721';
 import {
   getPurchaseCategories, getPurchaseItems, PURCHASE_STATUS_LABELS,
-} from '../purchasing-db.js?v=720';
+} from '../purchasing-db.js?v=721';
 
 const MANAGER_PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const MANAGER_TASK_STATUS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
@@ -2009,7 +2009,7 @@ export function buildPnlDailyRows(entries, productMap) {
     let value = 0;
     let margin = 0;
     for (const e of byDate.get(date)) {
-      const p = mapGetById(productMap, e.productId);
+      const p = productAtDate(mapGetById(productMap, e.productId), e.date);
       if (!p) continue;
       // productLineValue/entryQuantityForProduct (calc.js) — same functions the main
       // report/production totals use. The old local unitProductValue ignored
@@ -2042,7 +2042,7 @@ function buildPnlMonthlyRows(entries, productMap) {
     let value = 0;
     let margin = 0;
     for (const e of byMonth.get(month)) {
-      const p = mapGetById(productMap, e.productId);
+      const p = productAtDate(mapGetById(productMap, e.productId), e.date);
       if (!p) continue;
       const q = entryQuantityForProduct(e.quantity, p);
       if (q == null) continue;
@@ -2185,8 +2185,8 @@ async function bindProfitCostFix(container) {
   const ids = String(host.dataset.ids || '').split(',').map(Number).filter(Boolean);
   if (!ids.length) return;
   try {
-    const { db } = await import('../db.js?v=720');
-    const kd = await import('../kitchen-db.js?v=720');
+    const { db } = await import('../db.js?v=721');
+    const kd = await import('../kitchen-db.js?v=721');
     const [rc, pc] = await Promise.all([
       db.productRecipeComponents ? db.productRecipeComponents.toArray() : [],
       db.productPortionComponents ? db.productPortionComponents.toArray() : [],
@@ -2357,7 +2357,7 @@ function renderProductionStatsGrid(totals) {
 
 function mapCategorySummary(categories, products, totals) {
   return categories.map((c) => {
-    const t = sumCategoryTotals(c.id, products, totals.byProduct);
+    const t = sumCategoryTotals(c.id, products, totals.byProduct, totals.money);
     return {
       name: c.name,
       qty: t.qty,
@@ -2498,8 +2498,8 @@ async function renderProductionRunsHTML(allRuns, ctx, catMap, productMap, groupM
 function buildProductRows(products, totals, categories) {
   const rows = [];
   for (const p of sortProductsForReport(products, categories)) {
-    const { qty, value } = productProductionValue(p, totals.byProduct);
-    const costs = productProductionCost(p, totals.byProduct);
+    const { qty, value } = productProductionValue(p, totals.byProduct, totals.money);
+    const costs = productProductionCost(p, totals.byProduct, totals.money);
     // Monthly / period reports previously listed the full catalog at qty 0.
     if (qty === 0) continue;
     rows.push({ product: p, qty, value, ...costs });
@@ -2816,12 +2816,12 @@ async function buildWeeklyPreviewHTML(ctx, entries, products, categories, produc
     if (dayTotals.total === 0) continue;
 
     const catBlocks = categories.map((cat) => {
-      const { qty, value: val } = sumCategoryTotals(cat.id, products, dayTotals.byProduct);
+      const { qty, value: val } = sumCategoryTotals(cat.id, products, dayTotals.byProduct, dayTotals.money);
       if (qty === 0) return '';
       const productRows = products
         .filter((p) => p.categoryId === cat.id)
         .map((p) => {
-          const { qty: pQty, value: pVal } = productProductionValue(p, dayTotals.byProduct);
+          const { qty: pQty, value: pVal } = productProductionValue(p, dayTotals.byProduct, dayTotals.money);
           if (pQty === 0) return '';
           return renderReportQtyValueRow({ name: p.name, qty: pQty, value: pVal });
         })
@@ -3836,8 +3836,8 @@ export async function renderReports(container) {
   });
 
   document.getElementById('reports-template-btn')?.addEventListener('click', async () => {
-    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=720');
-    const { downloadBlob } = await import('../download.js?v=720');
+    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=721');
+    const { downloadBlob } = await import('../download.js?v=721');
     const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
     await downloadBlob(blob, 'dugma-yitzur.csv');
     showToast('קובץ דוגמה — שמור או שתף');
@@ -3847,7 +3847,7 @@ export async function renderReports(container) {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
-    const { handleProductionImportFile } = await import('../import-flow.js?v=720');
+    const { handleProductionImportFile } = await import('../import-flow.js?v=721');
     await handleProductionImportFile(file, {
       onComplete: async () => renderReports(container),
     });
@@ -3859,7 +3859,7 @@ export async function renderReports(container) {
     btn.disabled = true;
     btn.textContent = 'בודק...';
     try {
-      const { runProductionAudit, formatAuditIssue } = await import('../integrity.js?v=720');
+      const { runProductionAudit, formatAuditIssue } = await import('../integrity.js?v=721');
       const audit = await runProductionAudit();
       if (audit.ok) {
         resultsEl.innerHTML = `

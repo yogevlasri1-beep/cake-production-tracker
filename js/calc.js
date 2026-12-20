@@ -1,7 +1,9 @@
-import { compareProductsByCatalog, compareCategoriesByCatalog, getCatalogOrder } from './catalog-order.js?v=720';
-import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=720';
+import { compareProductsByCatalog, compareCategoriesByCatalog, getCatalogOrder } from './catalog-order.js?v=721';
+import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=721';
 
-export { roundMoney };
+import { productAtDate } from './product-price-history.js?v=721';
+
+export { roundMoney, productAtDate };
 
 /** שלב פנימי: עליו נשענים רישומי הייצור והפחת של האצווה. לא מוצג ולא נספר כשלב עבודה. */
 export const PRODUCTION_STEP_NAME = 'תיעוד ייצור';
@@ -89,8 +91,50 @@ export function entryQuantityForProduct(raw, product) {
   return sanitizeQuantity(raw, { allowZero: false });
 }
 
-/** סיכום כמות, עלות ייצור וערך ללקוח לקטגוריה */
-export function sumCategoryTotals(categoryId, products, byProduct) {
+/**
+ * כסף לפי מוצר, לפי המחיר והעלות שהיו בתאריך של כל רישום.
+ * add(product, date, qty) לכל רישום, ובסוף done() ← { [productId]: {...} } שמועבר לפונקציות הסיכום כ-money.
+ */
+function createMoneyByProduct() {
+  const parts = new Map();
+  return {
+    add(product, date, qty) {
+      const id = Number(product.id);
+      if (!parts.has(id)) parts.set(id, new Map());
+      const version = productAtDate(product, date);
+      const m = parts.get(id);
+      m.set(version, (m.get(version) || 0) + qty);
+    },
+    done() {
+      const out = {};
+      for (const [id, versions] of parts) {
+        const o = { value: 0, costRaw: 0, costPack: 0, costExtra: 0, cost: 0, countedValue: 0, countedCost: 0, uncounted: 0 };
+        for (const [p, qty] of versions) {
+          const value = productLineValue(p, qty);
+          const raw = roundMoney(qty * (Number(p.rawMaterialsCost) || 0));
+          const pack = roundMoney(qty * (Number(p.packagingCost) || 0));
+          const extra = roundMoney(qty * (Number(p.additionalCosts) || 0));
+          const cost = roundMoney(raw + pack + extra);
+          o.value += value;
+          o.costRaw += raw;
+          o.costPack += pack;
+          o.costExtra += extra;
+          o.cost += cost;
+          if (productCountsForProfit(p)) {
+            o.countedValue += value;
+            o.countedCost += cost;
+          } else if (!productHasCost(p)) o.uncounted += value;
+        }
+        for (const k of Object.keys(o)) o[k] = roundMoney(o[k]);
+        out[id] = o;
+      }
+      return out;
+    },
+  };
+}
+
+/** סיכום כמות, עלות ייצור וערך ללקוח לקטגוריה. money = totals.money (לפי תאריך); בלעדיו — לפי המחיר הנוכחי */
+export function sumCategoryTotals(categoryId, products, byProduct, money = null) {
   let qty = 0;
   let value = 0;
   let cost = 0;
@@ -102,6 +146,15 @@ export function sumCategoryTotals(categoryId, products, byProduct) {
     if (Number(p.categoryId) !== cid) continue;
     const q = mapLookup(byProduct, p.id);
     qty += q;
+    const dated = money?.[Number(p.id)];
+    if (dated) {
+      value += dated.value;
+      costRaw += dated.costRaw;
+      costPack += dated.costPack;
+      costExtra += dated.costExtra;
+      cost += dated.cost;
+      continue;
+    }
     value += productLineValue(p, q);
     costRaw += q * (Number(p.rawMaterialsCost) || 0);
     costPack += q * (Number(p.packagingCost) || 0);
@@ -118,9 +171,9 @@ export function sumCategoryTotals(categoryId, products, byProduct) {
   };
 }
 
-export function productProductionValue(product, byProduct) {
+export function productProductionValue(product, byProduct, money = null) {
   const qty = mapLookup(byProduct, product?.id);
-  return { qty, value: productLineValue(product, qty) };
+  return { qty, value: money?.[Number(product?.id)]?.value ?? productLineValue(product, qty) };
 }
 
 /** ערך ללקוח לפי מוצר מתוך מדדי תזרים (ייצור נטו, בלי פחת) */
@@ -128,6 +181,14 @@ export function metricsProductionValueBreakdown(metrics, productMap) {
   const rows = [];
   let totalValue = 0;
   const byProduct = metrics?.productionByProduct;
+  // ערך לפי המחיר שהיה ביום הרישום (productionByDay: «מוצר|תאריך» ← כמות)
+  const dated = createMoneyByProduct();
+  for (const [key, qty] of metrics?.productionByDay || []) {
+    const [pid, date] = String(key).split('|');
+    const product = mapGetById(productMap, pid);
+    if (product) dated.add(product, date, qty);
+  }
+  const money = dated.done();
   const entries = byProduct instanceof Map
     ? byProduct.entries()
     : Object.entries(byProduct || {});
@@ -135,7 +196,7 @@ export function metricsProductionValueBreakdown(metrics, productMap) {
     const q = Number(qty) || 0;
     if (q <= 0) continue;
     const product = mapGetById(productMap, pid);
-    const value = productLineValue(product, q);
+    const value = money[Number(pid)]?.value ?? productLineValue(product, q);
     totalValue += value;
     rows.push({
       productId: Number(pid) || 0,
@@ -149,8 +210,12 @@ export function metricsProductionValueBreakdown(metrics, productMap) {
   return { rows, totalValue: roundMoney(totalValue) };
 }
 
-export function productProductionCost(product, byProduct) {
+export function productProductionCost(product, byProduct, money = null) {
   const qty = mapLookup(byProduct, product?.id);
+  const dated = money?.[Number(product?.id)];
+  if (dated) {
+    return { qty, costRaw: dated.costRaw, costPack: dated.costPack, costExtra: dated.costExtra, cost: dated.cost };
+  }
   const raw = roundMoney(qty * (Number(product?.rawMaterialsCost) || 0));
   const pack = roundMoney(qty * (Number(product?.packagingCost) || 0));
   const extra = roundMoney(qty * (Number(product?.additionalCosts) || 0));
@@ -234,9 +299,10 @@ export function computeProductionTotals(entries, productMap) {
   let skipped = 0;
   let wasteQty = 0;
   let wasteCost = 0;
+  const money = createMoneyByProduct();
 
   for (const e of entries || []) {
-    const product = mapGetById(productMap, e.productId);
+    const product = productAtDate(mapGetById(productMap, e.productId), e.date);
     const qty = product ? entryQuantityForProduct(e.quantity, product) : sanitizeQuantity(e.quantity, { allowZero: false });
     if (qty == null) {
       skipped++;
@@ -257,6 +323,7 @@ export function computeProductionTotals(entries, productMap) {
     const prodId = Number(e.productId);
     const catId = Number(product.categoryId);
     byProduct[prodId] = (byProduct[prodId] || 0) + qty;
+    money.add(mapGetById(productMap, e.productId), e.date, qty);
     byCategory[catId] = (byCategory[catId] || 0) + qty;
     byCategoryValue[catId] = (byCategoryValue[catId] || 0) + lineValue;
     total += qty;
@@ -270,6 +337,7 @@ export function computeProductionTotals(entries, productMap) {
 
   return {
     byProduct,
+    money: money.done(),
     byCategory,
     byCategoryValue,
     total,
@@ -283,20 +351,23 @@ export function computeProductionTotals(entries, productMap) {
 
 export function computeReportRows(entries, categories, products, productMap, catMap) {
   const byProduct = {};
+  const dated = createMoneyByProduct();
   for (const e of entries || []) {
-    const p = mapGetById(productMap, e.productId);
+    const p = productAtDate(mapGetById(productMap, e.productId), e.date);
     if (isWasteProductionRecord(e, p)) continue;
     const qty = p ? entryQuantityForProduct(e.quantity, p) : sanitizeQuantity(e.quantity, { allowZero: false });
     if (qty == null) continue;
     const prodId = Number(e.productId);
     byProduct[prodId] = (byProduct[prodId] || 0) + qty;
+    if (p) dated.add(mapGetById(productMap, e.productId), e.date, qty);
   }
+  const money = dated.done();
 
   const detailRows = (entries || [])
     .slice()
     .sort((a, b) => a.date.localeCompare(b.date) || a.productId - b.productId)
     .map((e) => {
-      const p = mapGetById(productMap, e.productId);
+      const p = productAtDate(mapGetById(productMap, e.productId), e.date);
       if (isWasteProductionRecord(e, p)) return null;
       const qty = p ? entryQuantityForProduct(e.quantity, p) : sanitizeQuantity(e.quantity, { allowZero: false });
       if (!p || qty == null) return null;
@@ -305,7 +376,7 @@ export function computeReportRows(entries, categories, products, productMap, cat
     .filter(Boolean);
 
   const summaryRows = categories.map((c) => {
-    const { qty, value: val } = sumCategoryTotals(c.id, products, byProduct);
+    const { qty, value: val } = sumCategoryTotals(c.id, products, byProduct, money);
     return [c.name, qty, val];
   }).filter((r) => r[1] > 0);
 
@@ -314,7 +385,7 @@ export function computeReportRows(entries, categories, products, productMap, cat
 
   const productSummary = sortProductsForReport(products, categories)
     .map((p) => {
-      const { qty, value: val } = productProductionValue(p, byProduct);
+      const { qty, value: val } = productProductionValue(p, byProduct, money);
       return {
         cat: catMap.get(p.categoryId) || '',
         name: p.name,
@@ -528,8 +599,9 @@ export function computeProductProfitability(entries, productMap) {
   const blank = () => ({ qty: 0, wasteQty: 0, value: 0, cost: 0 });
 
   for (const e of entries || []) {
-    const product = mapGetById(productMap, e.productId);
-    if (!product) continue;
+    const current = mapGetById(productMap, e.productId);
+    if (!current) continue;
+    const product = productAtDate(current, e.date);
     const qty = entryQuantityForProduct(e.quantity, product);
     if (qty == null) continue;
     const month = String(e.date || '').slice(0, 7);
@@ -537,7 +609,7 @@ export function computeProductProfitability(entries, productMap) {
     const id = Number(product.id);
     let row = byId.get(id);
     if (!row) {
-      row = { productId: id, product, name: product.name || `#${id}`, ...blank(), months: {} };
+      row = { productId: id, product: current, name: product.name || `#${id}`, ...blank(), months: {} };
       byId.set(id, row);
     }
     const m = month ? (row.months[month] ||= blank()) : null;

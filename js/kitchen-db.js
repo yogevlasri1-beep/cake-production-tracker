@@ -1,17 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=720';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=720';
+import { resolvePortionRefs } from './portion-resolve.js?v=721';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=721';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=720';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=720';
-import { logAuditEvent } from './audit.js?v=720';
-import { markMetaDeleted } from './sync/id-map.js?v=720';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=720';
+} from './validators.js?v=721';
+import { withPriceHistory } from './product-price-history.js?v=721';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=721';
+import { logAuditEvent } from './audit.js?v=721';
+import { markMetaDeleted } from './sync/id-map.js?v=721';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=721';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=720';
+} from './sync/recipe-catalog-repair.js?v=721';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4317,8 +4318,9 @@ export async function getProductDetail(productId) {
   if (rawMaterialsCostSource === 'recipes') {
     const stored = sanitizeMoney(product.rawMaterialsCost);
     if (stored !== recommendedCost) {
-      await db.products.update(resolvedId, { rawMaterialsCost: recommendedCost });
-      product.rawMaterialsCost = recommendedCost;
+      const dated = withPriceHistory(product, { rawMaterialsCost: recommendedCost }, { today: todayISO() });
+      await db.products.update(resolvedId, dated);
+      Object.assign(product, dated);
     }
   }
 
@@ -4465,7 +4467,7 @@ export async function syncProductCostFromComposition(productId, { setSource = fa
   const storedCost = sanitizeMoney(product.rawMaterialsCost);
   const sourceChanged = setSource && product.rawMaterialsCostSource !== 'recipes';
   if (storedCost !== cost || sourceChanged) {
-    await db.products.update(pid, patch);
+    await db.products.update(pid, withPriceHistory(product, patch, { today: todayISO() }));
   }
   return cost;
 }
@@ -4645,7 +4647,7 @@ export async function applyPackagingLinks(materialId, {
       });
       if (cost != null) patch.packagingCost = cost;
     }
-    await db.products.update(pid, patch);
+    await db.products.update(pid, withPriceHistory(await db.products.get(pid), patch, { today: todayISO() }));
   }
 }
 
@@ -4681,7 +4683,9 @@ export async function syncProductPackagingToMaterial(productId, {
       ...mat,
       ...patch,
     });
-    if (cost != null) await db.products.update(pid, { packagingCost: cost });
+    if (cost != null) {
+      await db.products.update(pid, withPriceHistory(await db.products.get(pid), { packagingCost: cost }, { today: todayISO() }));
+    }
   }
 }
 
