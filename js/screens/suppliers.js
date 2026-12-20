@@ -21,7 +21,8 @@ import {
   getMaterialPurchasePricePerKg, getMaterialEffectivePricePerKg, sanitizeProcessedPricePerKg,
   getMaterialProcessedPricePerKg, materialProcessingLoss,
   sanitizeKgPerLiter, pricePerKgFromPerLiter, OIL_KG_PER_LITER, promoteSkuVariantToPrimary,
-  saveMaterialSkuLine, removeMaterialSkuVariant,
+  saveMaterialSkuLine, removeMaterialSkuVariant, saveMaterialSkuSpec, summarizeMaterialSpecs,
+  PRODUCT_ALLERGENS, productAllergenLabel, sanitizeProductAllergenIds,
   getSupplierShortagesGrouped, addSupplierShortage, updateSupplierShortage, deleteSupplierShortage,
   clearDoneSupplierShortages, formatSupplierShortagesText,
   PACKAGING_KIND_CARTON, PACKAGING_KIND_PLASTIC,
@@ -47,32 +48,33 @@ import {
   findRawMaterialsByAlias,
   normalizeMaterialKey,
   deletePriceHistoryEntry,
-} from '../kitchen-db.js?v=715';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=715';
-import { portionProductPickerItems, portionProductMatches } from '../portion-product-picker.js?v=715';
-import { sanitizeProductId } from '../validators.js?v=715';
+} from '../kitchen-db.js?v=716';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=716';
+import { SPEC_FILE_ACCEPT, specSkuMismatch } from '../spec-scan.js?v=716';
+import { portionProductPickerItems, portionProductMatches } from '../portion-product-picker.js?v=716';
+import { sanitizeProductId } from '../validators.js?v=716';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=715';
+} from '../supplier-import.js?v=716';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=715';
-import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=715';
-import { openModal, closeModal } from '../modal.js?v=715';
-import { findDuplicateSupplierPairs, suggestSupplierMatches } from '../invoice-match.js?v=715';
-import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=715';
-import { requestAutoBackupNow } from '../backup-service.js?v=715';
+} from '../utils.js?v=716';
+import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=716';
+import { openModal, closeModal } from '../modal.js?v=716';
+import { findDuplicateSupplierPairs, suggestSupplierMatches } from '../invoice-match.js?v=716';
+import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=716';
+import { requestAutoBackupNow } from '../backup-service.js?v=716';
 import {
   getMaterialGroups, ensureMaterialGroups, saveMaterialGroups, isImportCategory, moveImportedMaterials, moveMaterials, assignMaterialGroup, autoAssignMaterialGroups,
   splitByMaterialGroups, materialGroupOf, orderMaterialGroups, GROUP_ROLES, GROUP_ROLE_LABELS,
-} from '../material-groups.js?v=715';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=715';
-import { openBarcodeScanner } from '../barcode-scan.js?v=715';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=715';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=715';
+} from '../material-groups.js?v=716';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=716';
+import { openBarcodeScanner } from '../barcode-scan.js?v=716';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=716';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=716';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -80,7 +82,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=715';
+} from '../order-reminder.js?v=716';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 /** רשימת קבוצות המחסן (נטענת בכל רינדור של המסך). null = עוד לא התחילו לחלק לקבוצות. */
@@ -172,7 +174,7 @@ export function initSuppliersSubNav() {
   });
   document.querySelectorAll('.suppliers-nav-btn[data-supplier-sheet]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openSupplierSheet } = await import('./supplier-sheet.js?v=715');
+      const { openSupplierSheet } = await import('./supplier-sheet.js?v=716');
       openSupplierSheet();
     });
   });
@@ -255,7 +257,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=715');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=716');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -2980,6 +2982,7 @@ function renderMaterialSkuTablesHTML(offers, supMap, { simplePrice = false, isPa
               <td>${price > 0 ? formatMoney(price) : '—'}</td>
               ${simplePrice && !isPackaging ? '' : `<td class="sku-c-per">${per}</td>`}
               <td class="sku-c-date">${fmtDate(line.lastPurchaseAt)}</td>
+              ${simplePrice ? '' : `<td class="sku-c-spec">${line.spec ? `<span class="sku-spec-ok" title="מפרט מאושר">✓ ${escapeHtml(formatDate((line.spec.confirmedAt || '').slice(0, 10)))}</span>` : '<span class="sku-spec-missing" title="אין מפרט">— חסר</span>'}</td>`}
             </tr>`;
     }).join('');
     const packHead = isPackaging ? 'יח׳ בקרטון' : 'אריזה';
@@ -2993,10 +2996,11 @@ function renderMaterialSkuTablesHTML(offers, supMap, { simplePrice = false, isPa
         </div>
         <div class="table-scroll">
           <table class="data-table sku-table">
-            <thead><tr><th></th><th>מק״ט</th><th>שם מסחרי</th>${simplePrice && !isPackaging ? '' : `<th>${packHead}</th>`}<th>מחיר</th>${simplePrice && !isPackaging ? '' : `<th>${perHead}</th>`}<th class="sku-c-date">נקנה</th></tr></thead>
+            <thead><tr><th></th><th>מק״ט</th><th>שם מסחרי</th>${simplePrice && !isPackaging ? '' : `<th>${packHead}</th>`}<th>מחיר</th>${simplePrice && !isPackaging ? '' : `<th>${perHead}</th>`}<th class="sku-c-date">נקנה</th>${simplePrice ? '' : '<th class="sku-c-spec">מפרט</th>'}</tr></thead>
             <tbody>${body}</tbody>
           </table>
         </div>
+        ${simplePrice ? '' : materialSpecSummaryHTML(o)}
         ${suggest ? '<p class="form-hint sku-newer-hint">המחיר האחרון שנקנה הוא של מק״ט שאינו הראשי — «לראשי» מכניס אותו למתכונים</p>' : ''}
       </div>`;
   }).join('');
@@ -3006,6 +3010,162 @@ function renderMaterialSkuTablesHTML(offers, supMap, { simplePrice = false, isPa
         ${tables}
         ${showDefault ? '<p class="form-hint">★ — הספק שנכנס למתכונים · לחיצה על שורה פותחת את פרופיל המק״ט</p>' : '<p class="form-hint">לחיצה על שורה פותחת את פרופיל המק״ט</p>'}
       </div>`;
+}
+
+function allergenNamesText(ids) {
+  return sanitizeProductAllergenIds(ids).map((id) => productAllergenLabel(id)).join(', ');
+}
+
+/** שורת סיכום מתחת לטבלת הספק: כמה מק״טים עם מפרט + «מכיל» / «עלול להכיל» של החומר */
+function materialSpecSummaryHTML(offer) {
+  const sum = summarizeMaterialSpecs(offer);
+  const contains = allergenNamesText(offer.allergens);
+  const may = allergenNamesText(offer.mayContain);
+  const reviewed = !!offer.allergensReviewedAt;
+  const parts = [`מפרטים: ${sum.specCount} מתוך ${sum.lineCount} מק״טים`];
+  if (reviewed) {
+    parts.push(`מכיל: ${contains || 'אין'}`);
+    if (may) parts.push(`עלול להכיל: ${may}`);
+  } else {
+    parts.push('אלרגנים: עוד לא נבדקו');
+  }
+  return `<p class="form-hint sku-spec-summary">${escapeHtml(parts.join(' · '))}</p>`;
+}
+
+function specChipsHTML(ids, { emptyText = 'אין' } = {}) {
+  const list = sanitizeProductAllergenIds(ids);
+  if (!list.length) return `<span class="form-hint">${emptyText}</span>`;
+  return list.map((id) => `<span class="sku-spec-chip">${escapeHtml(productAllergenLabel(id))}</span>`).join('');
+}
+
+const SPEC_TEXT_FIELDS = [
+  ['ingredients', 'רכיבים', true],
+  ['manufacturer', 'יצרן', false],
+  ['kosher', 'כשרות', false],
+  ['storage', 'אחסון', false],
+  ['shelfLife', 'חיי מדף', false],
+  ['origin', 'ארץ ייצור', false],
+];
+
+/** מפרט שמור על המק״ט (או «אין מפרט») */
+function savedSpecHTML(spec) {
+  if (!spec) return '<p class="form-hint">אין מפרט למק״ט הזה עדיין. סרקו מפרט מהספק כדי למלא אלרגנים.</p>';
+  const rows = SPEC_TEXT_FIELDS
+    .filter(([k]) => spec[k])
+    .map(([k, label]) => `<div class="sku-spec-field"><span>${label}</span><div>${escapeHtml(spec[k])}</div></div>`)
+    .join('');
+  const meta = [
+    spec.specDate ? `תאריך מפרט ${formatDate(spec.specDate)}` : '',
+    spec.confirmedAt ? `אושר ${formatDate(spec.confirmedAt.slice(0, 10))}` : '',
+    spec.fileName ? escapeHtml(spec.fileName) : '',
+  ].filter(Boolean).join(' · ');
+  return `
+    <div class="sku-spec-saved">
+      <div class="sku-spec-line"><strong>מכיל:</strong> ${specChipsHTML(spec.contains)}</div>
+      <div class="sku-spec-line"><strong>עלול להכיל:</strong> ${specChipsHTML(spec.mayContain)}</div>
+      ${meta ? `<p class="form-hint">${meta}</p>` : ''}
+      ${rows ? `<details class="sku-spec-details"><summary>פרטי המפרט</summary>${rows}</details>` : ''}
+    </div>`;
+}
+
+function specAllergenPickerHTML(name, selected, current) {
+  const sel = new Set(sanitizeProductAllergenIds(selected));
+  const cur = new Set(sanitizeProductAllergenIds(current));
+  return `<div class="mat-allergen-chips">${PRODUCT_ALLERGENS.map((a) => {
+    const isNew = sel.has(a.id) && !cur.has(a.id);
+    return `<label class="mat-allergen-chip${isNew ? ' is-new' : ''}" title="${isNew ? 'חדש לעומת מה שמסומן היום' : ''}"><input type="checkbox" class="skp-spec-${name}" value="${a.id}" ${sel.has(a.id) ? 'checked' : ''}><span>${escapeHtml(a.label)}</span></label>`;
+  }).join('')}</div>`;
+}
+
+/** טופס בדיקה לתוצאת הסריקה — הכל ניתן לתיקון לפני שמירה */
+function specReviewHTML(draft, { lineSku = '', offer = {} } = {}) {
+  const mismatch = specSkuMismatch(draft.specSku, lineSku);
+  const fields = SPEC_TEXT_FIELDS.map(([k, label, wide]) => (wide
+    ? `<label class="form-group sku-profile-wide"><span>${label}</span><textarea id="skp-spec-f-${k}" rows="3">${escapeHtml(draft[k] || '')}</textarea></label>`
+    : `<label class="form-group"><span>${label}</span><input type="text" id="skp-spec-f-${k}" value="${escapeHtml(draft[k] || '')}"></label>`)).join('');
+  return `
+    <div class="sku-spec-review">
+      <p class="sku-spec-review-title">בדוק את מה שנקרא מהמפרט${draft.fileName ? ` (${escapeHtml(draft.fileName)})` : ''}:</p>
+      ${mismatch ? `<p class="sku-spec-warn">⚠️ במפרט כתוב מק״ט ${escapeHtml(draft.specSku)}, ובשורה הזו ${escapeHtml(lineSku)}. ודא שזה המפרט הנכון.</p>` : ''}
+      ${draft.confidence === 'low' ? '<p class="sku-spec-warn">⚠️ הקריאה לא הייתה ברורה. כדאי לבדוק כל שדה.</p>' : ''}
+      ${draft.notes ? `<p class="form-hint">הערת הסריקה: ${escapeHtml(draft.notes)}</p>` : ''}
+      <div class="sku-spec-group"><strong>מכיל</strong>${specAllergenPickerHTML('contains', draft.contains, offer.allergens)}</div>
+      <div class="sku-spec-group"><strong>עלול להכיל</strong>${specAllergenPickerHTML('may', draft.mayContain, offer.mayContain)}</div>
+      <p class="form-hint">מסומן בצהוב = מסומן · מסגרת כתומה = חדש לעומת מה שיש היום בחומר</p>
+      <div class="sku-profile-grid">
+        ${fields}
+        <label class="form-group"><span>תאריך מפרט</span><input type="date" id="skp-spec-f-specDate" value="${escapeHtml(draft.specDate || '')}"></label>
+      </div>
+      <div class="sku-profile-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="skp-spec-confirm">✓ אשר ושמור למק״ט</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="skp-spec-cancel">ביטול</button>
+      </div>
+    </div>`;
+}
+
+/** אזור «מפרט ואלרגנים» בפרופיל מק״ט: סריקה (מצלמה / קובץ), בדיקה, אישור */
+function bindSkuSpecSection(offer, index) {
+  const host = document.getElementById('skp-spec-body');
+  if (!host) return;
+  let current = offer;
+  const lineSpec = () => (index === -1
+    ? getMaterialSkuLines(current)[0]?.spec
+    : sanitizeSkuVariants(current.skuVariants)[index]?.spec) || null;
+  const showSaved = () => { host.innerHTML = savedSpecHTML(lineSpec()); };
+  const setBusy = (on) => {
+    ['skp-spec-camera', 'skp-spec-file'].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) b.disabled = on;
+    });
+  };
+  const onFile = async (file) => {
+    if (!file) return;
+    setBusy(true);
+    host.innerHTML = '<p class="form-hint sku-spec-status">קורא את המפרט...</p>';
+    try {
+      const { parseSpecFile } = await import('../spec-scan.js?v=716');
+      const draft = await parseSpecFile(file, {
+        onStatus: (t) => { const el = host.querySelector('.sku-spec-status'); if (el) el.textContent = t; },
+      });
+      const lineSku = document.getElementById('skp-sku')?.value || '';
+      host.innerHTML = specReviewHTML(draft, { lineSku, offer: current });
+      document.getElementById('skp-spec-cancel')?.addEventListener('click', () => { showSaved(); setBusy(false); });
+      document.getElementById('skp-spec-confirm')?.addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        if (btn.disabled) return;
+        btn.disabled = true;
+        const picked = (name) => [...host.querySelectorAll(`.skp-spec-${name}:checked`)].map((i) => i.value);
+        const spec = { ...draft, contains: picked('contains'), mayContain: picked('may') };
+        for (const [k] of SPEC_TEXT_FIELDS) spec[k] = document.getElementById(`skp-spec-f-${k}`)?.value || '';
+        spec.specDate = document.getElementById('skp-spec-f-specDate')?.value || '';
+        try {
+          await saveMaterialSkuSpec(offer.id, index, spec);
+          current = findById(await getRawMaterials(), offer.id) || current;
+          showToast('המפרט נשמר ✓ האלרגנים עודכנו בחומר');
+          requestAutoBackupNow().catch(() => {});
+          showSaved();
+          setBusy(false);
+        } catch (err) {
+          btn.disabled = false;
+          showToast(err.message || 'שגיאה');
+        }
+      });
+    } catch (err) {
+      showSaved();
+      setBusy(false);
+      showToast(err.message || 'קריאת המפרט נכשלה');
+    }
+  };
+  const cam = document.getElementById('skp-spec-cam');
+  const pick = document.getElementById('skp-spec-input');
+  document.getElementById('skp-spec-camera')?.addEventListener('click', () => cam?.click());
+  document.getElementById('skp-spec-file')?.addEventListener('click', () => pick?.click());
+  [cam, pick].forEach((inp) => inp?.addEventListener('change', () => {
+    const f = inp.files?.[0];
+    inp.value = '';
+    onFile(f);
+  }));
+  showSaved();
 }
 
 function bindMaterialSkuTables(container, currentId, { simplePrice = false, isPackaging = false } = {}) {
@@ -3073,6 +3233,18 @@ async function openSkuProfileModal(container, currentId, offerId, index, { simpl
         ${showWeight || isPackaging ? '<div class="form-group"><span>מחושב</span><strong id="skp-per">—</strong></div>' : ''}
       </div>
       ${isPrimary ? '<p class="form-hint">שינוי מחיר של המק״ט הראשי נשמר בהיסטוריית המחירים ומעדכן את המתכונים.</p>' : ''}
+      ${!simplePrice && !isNew ? `
+      <div class="sku-spec-section">
+        <h4 class="material-detail-subtitle">📄 מפרט ואלרגנים</h4>
+        <div id="skp-spec-body"></div>
+        <div class="sku-profile-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="skp-spec-camera">📷 צלם מפרט</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="skp-spec-file">📎 בחר קובץ</button>
+        </div>
+        <p class="form-hint">PDF · Word · Excel · תמונה. אחרי הסריקה בודקים ומאשרים, ורק אז זה נשמר.</p>
+        <input type="file" id="skp-spec-cam" accept="image/*" capture="environment" hidden>
+        <input type="file" id="skp-spec-input" accept="${SPEC_FILE_ACCEPT}" hidden>
+      </div>` : ''}
       ${!isNew && !isPrimary ? `
       <div class="sku-profile-actions">
         <button type="button" class="btn btn-secondary btn-sm" id="skp-promote">⬆ הפוך לראשי (למתכונים)</button>
@@ -3100,6 +3272,7 @@ async function openSkuProfileModal(container, currentId, offerId, index, { simpl
   };
   ['skp-price', 'skp-kg', 'skp-units'].forEach((id) => document.getElementById(id)?.addEventListener('input', refresh));
   refresh();
+  if (!simplePrice && !isNew) bindSkuSpecSection(offer, index);
   document.getElementById('skp-back')?.addEventListener('click', back);
   document.getElementById('skp-save')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
@@ -3684,7 +3857,7 @@ async function renderEditSections(host, container, allCategories, selectedMatCat
     }
     if (tool === 'allergens') {
       try {
-        (await import('./material-allergens-ui.js?v=715')).openMaterialAllergenReview();
+        (await import('./material-allergens-ui.js?v=716')).openMaterialAllergenReview();
       } catch (err) {
         showToast(err.message || 'שגיאה');
       }
@@ -4216,6 +4389,7 @@ function openEditMaterialModal(container, mat) {
       isCleaning,
       synonyms: getMaterialSynonyms(mat),
       skuVariants: sanitizeSkuVariants(mat.skuVariants),
+      primarySpec: mat.spec || null,
       siblingOffers,
     });
     bindSupplierProfileTabs(container, mat, siblingOffers, suppliers);
@@ -4678,6 +4852,17 @@ function readMaterialSkuVariantsFromForm() {
   }
 }
 
+/** אם הוחלף מק״ט ראשי בטופס — המפרט שלו עובר איתו */
+function readSwappedPrimarySpecFromForm() {
+  const list = document.getElementById('mat-sku-variants-list');
+  if (!list || list.dataset.primarySpecChanged !== '1') return {};
+  try {
+    return { spec: JSON.parse(list.dataset.primarySpec || 'null') };
+  } catch {
+    return {};
+  }
+}
+
 function renderMaterialSkuVariantsList() {
   const list = document.getElementById('mat-sku-variants-list');
   if (!list) return;
@@ -4698,10 +4883,12 @@ function renderMaterialSkuVariantsList() {
   }).join('');
 }
 
-function bindMaterialSkuVariantsUI(initial = []) {
+function bindMaterialSkuVariantsUI(initial = [], primarySpec = null) {
   const list = document.getElementById('mat-sku-variants-list');
   if (!list) return;
   list.dataset.variants = JSON.stringify(sanitizeSkuVariants(initial));
+  // המפרט של המק״ט הראשי עובר יחד איתו כשמחליפים ראשי ↔ נוסף בטופס
+  list.dataset.primarySpec = JSON.stringify(primarySpec || null);
   renderMaterialSkuVariantsList();
 
   document.getElementById('mat-sku-variant-add')?.addEventListener('click', () => {
@@ -4750,7 +4937,10 @@ function bindMaterialSkuVariantsUI(initial = []) {
       packageWeightGrams: packageWeightGramsFromKg(kgEl?.value),
       unitPrice: computePackagePrice(priceEl?.value, kgEl?.value) || 0,
       processedPricePerKg: processedEl?.value || null,
+      spec: JSON.parse(list.dataset.primarySpec || 'null'),
     };
+    list.dataset.primarySpec = JSON.stringify(row.spec || null);
+    list.dataset.primarySpecChanged = '1';
     if (skuEl) skuEl.value = row.sku || '';
     if (kgEl) kgEl.value = row.packageWeightGrams ? String(row.packageWeightGrams / 1000) : '';
     const perKg = computePricePerKg(row.unitPrice, row.packageWeightGrams);
@@ -4871,14 +5061,14 @@ function bindMaterialActiveToggle() {
 }
 
 function bindMaterialForm(container, categoryId, materialId, {
-  isPackaging = false, isCleaning = false, synonyms = [], siblingOffers = [], skuVariants = [],
+  isPackaging = false, isCleaning = false, synonyms = [], siblingOffers = [], skuVariants = [], primarySpec = null,
 } = {}) {
   const simplePrice = isPackaging || isCleaning;
   document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
   if (isPackaging) bindPackagingFormFields();
   else if (!isCleaning) bindMaterialPricePreviewFields();
   bindMaterialSynonymsUI(synonyms);
-  bindMaterialSkuVariantsUI(skuVariants);
+  bindMaterialSkuVariantsUI(skuVariants, primarySpec);
   if (document.getElementById('mat-barcodes-list')) {
     const current = findById(siblingOffers, materialId);
     bindMaterialBarcodesListUI(current ? getMaterialBarcodes(current) : []);
@@ -4906,6 +5096,7 @@ function bindMaterialForm(container, categoryId, materialId, {
         name: document.getElementById('mat-name')?.value,
         sku: document.getElementById('mat-sku')?.value,
         skuVariants: readMaterialSkuVariantsFromForm(),
+        ...readSwappedPrimarySpecFromForm(),
         notes: document.getElementById('mat-notes')?.value,
         ...(simplePrice ? {
           unit: document.getElementById('mat-unit')?.value,
@@ -5537,7 +5728,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=715');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=716');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -5559,7 +5750,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=715');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=716');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -5577,7 +5768,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=715');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=716');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -5828,7 +6019,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=715');
+    const inv = await import('../inventory-db.js?v=716');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];

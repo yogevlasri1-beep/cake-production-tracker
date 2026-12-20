@@ -61,6 +61,25 @@ const TRIAL_BALANCE_PROMPT = `אתה קורא «מאזן בוחן» חודשי �
 - plTotal: שורת «סה״כ לקבוצה: **7» (סה״כ כל רווח והפסד).
 - שורה לכל חשבון בדיוק כמו בדוח. אל תמציא ואל תדלג. אם משהו לא קריא — כתוב ב-notes.`;
 
+// חייב להיות זהה ל-specParsePrompt() ב-js/spec-scan.js
+const SPEC_PROMPT = `אתה קורא «מפרט מוצר» (מפרט טכני / Product Specification / תעודת מוצר) של חומר גלם שמגיע מספק למאפייה.
+המפרט יכול להיות בעברית או באנגלית, ב-PDF, תמונה, Word או אקסל.
+חלץ JSON בלבד, בלי markdown:
+{"productName":"","sku":"","manufacturer":"","contains":[],"mayContain":[],"ingredients":"","kosher":"","origin":"","storage":"","shelfLife":"","specDate":"YYYY-MM-DD","confidence":"high|medium|low","notes":""}
+contains = אלרגנים שהמוצר מכיל (Contains / מכיל / מרכיבים אלרגניים).
+mayContain = אלרגנים שהמוצר עלול להכיל (May contain / Traces of / עלול להכיל / עקבות / מיוצר במפעל שמייצר גם / קו ייצור משותף).
+ערכים מותרים בלבד ל-contains ול-mayContain:
+gluten (גלוטן, חיטה, שעורה, שיפון, שיבולת שועל), milk (חלב, לקטוז, חמאה, אבקת חלב), eggs (ביצים), peanuts (בוטנים), tree_nuts (אגוזים: שקדים, לוז, קשיו, פקאן, פיסטוק, מלך וכו'), sesame (שומשום), soy (סויה), mustard (חרדל), celery (סלרי), lupin (תורמוס), fish (דגים), crustaceans (סרטנאים), molluscs (רכיכות), sulphites (סולפיטים, גופרית דו-חמצנית).
+חשוב:
+- אם המפרט כותב במפורש «לא מכיל» / «free from» / «—» ליד אלרגן — אל תכניס אותו.
+- אלרגן שמופיע גם במכיל וגם בעלול להכיל — רק ב-contains.
+- ingredients: רשימת הרכיבים כפי שכתובה, בשורה אחת.
+- kosher: גוף הכשרות וסוג (פרווה/חלבי) כפי שכתוב.
+- shelfLife: חיי מדף כפי שכתוב (למשל «12 חודשים»). storage: תנאי אחסון.
+- specDate: תאריך המפרט/הגרסה אם מופיע. אחרת מחרוזת ריקה.
+- sku: מק״ט/קוד פריט של הספק אם כתוב.
+- אל תמציא. שדה שלא כתוב — מחרוזת ריקה או מערך ריק. ציין ב-notes מה לא היה ברור.`;
+
 // ציבוריים ממילא (נמצאים גם בקוד הלקוח, js/supabase-backup.js) — משמשים רק לאימות המשתמש.
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://ravhjceukjsjfigcqgob.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_sqjU-cQOQnQiqh7-_5Fi4g_6azXKnad';
@@ -213,6 +232,10 @@ async function parseOpenAi(files, catalog, apiKey, prompt = PROMPT) {
     { type: 'text', text: `קטלוג מקומי לעזרה:\n${JSON.stringify(catalog || {}).slice(0, 12000)}` },
   ];
   for (const file of files || []) {
+    if (file?.text) {
+      content.push({ type: 'text', text: String(file.text).slice(0, 20000) });
+      continue;
+    }
     if (!file?.dataUrl) continue;
     if (String(file.mimeType || '').includes('pdf')) {
       content.push({ type: 'text', text: `קובץ PDF: ${file.name || ''}` });
@@ -264,9 +287,10 @@ export default async function handler(req, res) {
     const isLabel = body.mode === 'label';
     const isPayroll = body.mode === 'payroll';
     const isTrialBalance = body.mode === 'trial_balance';
-    const prompt = isTrialBalance ? TRIAL_BALANCE_PROMPT : isPayroll ? PAYROLL_PROMPT : isLabel ? LABEL_PROMPT : PROMPT;
-    // מאזן בוחן = כמה עמודים → יותר זמן לדגם (מגבלת הפונקציה 30 שנ׳)
-    const timeoutMs = isTrialBalance ? 25000 : GEMINI_TIMEOUT_MS;
+    const isSpec = body.mode === 'spec';
+    const prompt = isSpec ? SPEC_PROMPT : isTrialBalance ? TRIAL_BALANCE_PROMPT : isPayroll ? PAYROLL_PROMPT : isLabel ? LABEL_PROMPT : PROMPT;
+    // מאזן בוחן / מפרט = כמה עמודים → יותר זמן לדגם (מגבלת הפונקציה 30 שנ׳)
+    const timeoutMs = (isTrialBalance || isSpec) ? 25000 : GEMINI_TIMEOUT_MS;
     const result = geminiKey
       ? await parseGemini(files, body.catalog, geminiKey, prompt, timeoutMs)
       : await parseOpenAi(files, body.catalog, openAiKey, prompt);
@@ -277,6 +301,10 @@ export default async function handler(req, res) {
     }
     if (isTrialBalance) {
       json(res, 200, { trialBalance: result, source });
+      return;
+    }
+    if (isSpec) {
+      json(res, 200, { spec: result, source });
       return;
     }
     json(res, 200, isLabel

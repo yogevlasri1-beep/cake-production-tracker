@@ -1,17 +1,17 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=715';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=715';
+import { resolvePortionRefs } from './portion-resolve.js?v=716';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=716';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=715';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=715';
-import { logAuditEvent } from './audit.js?v=715';
-import { markMetaDeleted } from './sync/id-map.js?v=715';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=715';
+} from './validators.js?v=716';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=716';
+import { logAuditEvent } from './audit.js?v=716';
+import { markMetaDeleted } from './sync/id-map.js?v=716';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=716';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=715';
+} from './sync/recipe-catalog-repair.js?v=716';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -2965,14 +2965,17 @@ export function computeIngredientsAllergens(ingredients = [], materials = []) {
   const matById = new Map((materials || []).map((m) => [Number(m.id), m]));
   const byNameKey = buildMaterialsByNameKey(materials);
   const found = new Set();
+  const mayFound = new Set();
   const unreviewed = new Set();
   for (const ing of ingredients || []) {
     const { mat } = resolveRecipeIngredientMaterial(ing, { matById, byNameKey });
     if (!mat?.allergensReviewedAt) unreviewed.add(String(mat?.name || ing?.name || '?'));
     for (const id of sanitizeProductAllergenIds(mat?.allergens)) found.add(id);
+    for (const id of sanitizeProductAllergenIds(mat?.mayContain)) mayFound.add(id);
   }
   return {
     allergenIds: PRODUCT_ALLERGENS.map((a) => a.id).filter((id) => found.has(id)),
+    mayContainIds: PRODUCT_ALLERGENS.map((a) => a.id).filter((id) => mayFound.has(id) && !found.has(id)),
     unreviewed: [...unreviewed],
     count: (ingredients || []).length,
   };
@@ -4061,7 +4064,7 @@ export function inferAllergensFromName(name) {
  */
 export async function computeProductAllergensFromComposition(productId) {
   const pid = sanitizeProductId(productId);
-  if (!pid) return { allergenIds: [], sources: [] };
+  if (!pid) return { allergenIds: [], mayContainIds: [], maySources: [], sources: [] };
 
   const [recipeComps, portionComps, materials] = await Promise.all([
     getProductRecipeComponents(pid),
@@ -4073,10 +4076,18 @@ export async function computeProductAllergensFromComposition(productId) {
   const found = new Set();
   const sources = [];
   const unreviewed = new Set();
+  const mayFound = new Set();
+  const maySources = [];
   let ingredientCount = 0;
   const noteReview = (mat, name) => {
     ingredientCount += 1;
     if (!mat?.allergensReviewedAt) unreviewed.add(String(mat?.name || name || '?'));
+    // «עלול להכיל» מהמפרט של החומר
+    const may = sanitizeProductAllergenIds(mat?.mayContain);
+    if (may.length) {
+      for (const id of may) mayFound.add(id);
+      if (!maySources.some((s) => s.name === mat.name)) maySources.push({ name: mat.name, allergenIds: may });
+    }
   };
 
   const addFromName = (label, name, extraIds = []) => {
@@ -4110,6 +4121,9 @@ export async function computeProductAllergensFromComposition(productId) {
 
   return {
     allergenIds: PRODUCT_ALLERGENS.map((a) => a.id).filter((id) => found.has(id)),
+    // «עלול להכיל» מחומרי הגלם, בלי מה שהמוצר כבר מכיל
+    mayContainIds: PRODUCT_ALLERGENS.map((a) => a.id).filter((id) => mayFound.has(id) && !found.has(id)),
+    maySources,
     sources,
     ingredientCount,
     unreviewed: [...unreviewed],
@@ -5394,6 +5408,81 @@ export function sanitizeSkuPackUnits(value) {
   return Number.isFinite(n) && n > 1 ? Math.min(n, 100000) : null;
 }
 
+/**
+ * מפרט חומר גלם (סריקת AI מאושרת) — נשמר על שורת המק״ט: הראשית ב-rawMaterial.spec,
+ * מק״ט נוסף ב-skuVariants[i].spec. רק מפרט מאושר (confirmedAt) נשמר.
+ */
+export function sanitizeMaterialSpec(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const iso = (v) => {
+    const t = Date.parse(v || '');
+    return Number.isFinite(t) ? new Date(t).toISOString() : null;
+  };
+  const confirmedAt = iso(raw.confirmedAt);
+  if (!confirmedAt) return null;
+  const txt = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+  const d = String(raw.specDate ?? '').trim().slice(0, 10);
+  const contains = sanitizeProductAllergenIds(raw.contains);
+  const containSet = new Set(contains);
+  return {
+    contains,
+    mayContain: sanitizeProductAllergenIds(raw.mayContain).filter((id) => !containSet.has(id)),
+    productName: txt(raw.productName, 120),
+    specSku: txt(raw.specSku, 40),
+    manufacturer: txt(raw.manufacturer, 120),
+    ingredients: txt(raw.ingredients, 1500),
+    kosher: txt(raw.kosher, 120),
+    origin: txt(raw.origin, 80),
+    storage: txt(raw.storage, 200),
+    shelfLife: txt(raw.shelfLife, 80),
+    specDate: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '',
+    fileName: txt(raw.fileName, 120),
+    scannedAt: iso(raw.scannedAt),
+    confirmedAt,
+  };
+}
+
+/**
+ * סיכום המפרטים של שורת ספק (כל המק״טים שלה): איחוד «מכיל» ו«עלול להכיל».
+ * complete = לכל המק״טים יש מפרט מאושר.
+ */
+export function summarizeMaterialSpecs(material) {
+  const lines = getMaterialSkuLines(material);
+  const withSpec = lines.filter((l) => l.spec);
+  const contains = new Set();
+  const may = new Set();
+  for (const l of withSpec) {
+    for (const id of l.spec.contains || []) contains.add(id);
+    for (const id of l.spec.mayContain || []) may.add(id);
+  }
+  const order = PRODUCT_ALLERGENS.map((a) => a.id);
+  return {
+    lineCount: lines.length,
+    specCount: withSpec.length,
+    complete: lines.length > 0 && withSpec.length === lines.length,
+    contains: order.filter((id) => contains.has(id)),
+    mayContain: order.filter((id) => may.has(id) && !contains.has(id)),
+  };
+}
+
+/**
+ * אלרגנים של החומר אחרי מפרט: כשלכל המק״טים יש מפרט — רק מה שבמפרטים;
+ * אחרת מוסיפים למה שכבר היה מסומן (לא מוחקים סימון של מק״ט שעוד לא נסרק).
+ */
+export function materialAllergensAfterSpec(material) {
+  const sum = summarizeMaterialSpecs(material);
+  const prevContains = sanitizeProductAllergenIds(material?.allergens);
+  const prevMay = sanitizeProductAllergenIds(material?.mayContain);
+  const order = PRODUCT_ALLERGENS.map((a) => a.id);
+  const contains = new Set(sum.complete ? sum.contains : [...prevContains, ...sum.contains]);
+  const may = new Set(sum.complete ? sum.mayContain : [...prevMay, ...sum.mayContain]);
+  return {
+    allergens: order.filter((id) => contains.has(id)),
+    mayContain: order.filter((id) => may.has(id) && !contains.has(id)),
+    complete: sum.complete,
+  };
+}
+
 export function sanitizeSkuVariants(raw) {
   const list = Array.isArray(raw) ? raw : [];
   const seen = new Set();
@@ -5413,7 +5502,8 @@ export function sanitizeSkuVariants(raw) {
     const key = `${materialSkuKey(sku)}|${packageWeightGrams || ''}|${barcode || ''}|${packUnitsCount || ''}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ sku, packageWeightGrams, packUnitsCount, unitPrice, processedPricePerKg, barcode, ...sanitizeSkuPurchaseInfo(item) });
+    const spec = sanitizeMaterialSpec(item.spec);
+    out.push({ sku, packageWeightGrams, packUnitsCount, unitPrice, processedPricePerKg, barcode, ...sanitizeSkuPurchaseInfo(item), ...(spec ? { spec } : {}) });
     if (out.length >= 12) break;
   }
   return out;
@@ -5429,6 +5519,7 @@ export function getMaterialSkuLines(material) {
     processedPricePerKg: sanitizeProcessedPricePerKg(material?.processedPricePerKg),
     barcode: sanitizeBarcode(material?.barcode) || null,
     ...sanitizeSkuPurchaseInfo(material),
+    ...(sanitizeMaterialSpec(material?.spec) ? { spec: sanitizeMaterialSpec(material.spec) } : {}),
     primary: true,
   };
   const primaryKey = `${materialSkuKey(primary.sku)}|${primary.packageWeightGrams || ''}`;
@@ -5720,6 +5811,8 @@ export async function updateRawMaterial(id, patch) {
   if ('kgPerLiter' in data) data.kgPerLiter = sanitizeKgPerLiter(data.kgPerLiter);
   if ('synonyms' in data) data.synonyms = sanitizeMaterialSynonyms(data.synonyms);
   if ('allergens' in data) data.allergens = sanitizeProductAllergenIds(data.allergens);
+  if ('mayContain' in data) data.mayContain = sanitizeProductAllergenIds(data.mayContain);
+  if ('spec' in data) data.spec = sanitizeMaterialSpec(data.spec);
   if ('allergensReviewedAt' in data) {
     const t = Date.parse(data.allergensReviewedAt || '');
     data.allergensReviewedAt = Number.isFinite(t) ? new Date(t).toISOString() : null;
@@ -7169,6 +7262,7 @@ export async function promoteSkuVariantToPrimary(materialId, index) {
     invoiceName: chosen.invoiceName,
     lastPurchaseAt: chosen.lastPurchaseAt,
     lastInvoiceNumber: chosen.lastInvoiceNumber,
+    spec: chosen.spec || null,
     skuVariants: [...rest, prevLine],
     unitPrice: chosen.unitPrice,
   });
@@ -7226,6 +7320,35 @@ export async function saveMaterialSkuLine(materialId, index, data = {}) {
 }
 
 /** מחיקת מק״ט נוסף (לא הראשי) מהחומר */
+/**
+ * שמירת מפרט מאושר על שורת מק״ט (‎-1 = הראשית) + עדכון «מכיל» ו«עלול להכיל» של החומר.
+ * החומר נחשב «נבדק» (allergensReviewedAt), ולכן נכנס לחישוב האוטומטי של המוצרים.
+ */
+export async function saveMaterialSkuSpec(materialId, index, rawSpec) {
+  const mid = sanitizeProductId(materialId);
+  const mat = mid ? await db.rawMaterials.get(mid) : null;
+  if (!mat) throw new ValidationError('חומר לא נמצא');
+  const spec = sanitizeMaterialSpec({ ...rawSpec, confirmedAt: rawSpec?.confirmedAt || new Date().toISOString() });
+  if (!spec) throw new ValidationError('מפרט לא תקין');
+  const patch = {};
+  if (index === -1) {
+    patch.spec = spec;
+  } else {
+    const variants = sanitizeSkuVariants(mat.skuVariants);
+    if (!variants[index]) throw new ValidationError('מק״ט לא נמצא');
+    variants[index] = { ...variants[index], spec };
+    patch.skuVariants = variants;
+  }
+  const after = materialAllergensAfterSpec({ ...mat, ...patch });
+  await updateRawMaterial(mid, {
+    ...patch,
+    allergens: after.allergens,
+    mayContain: after.mayContain,
+    allergensReviewedAt: new Date().toISOString(),
+  });
+  return { spec, ...after };
+}
+
 export async function removeMaterialSkuVariant(materialId, index) {
   const mid = sanitizeProductId(materialId);
   const mat = mid ? await db.rawMaterials.get(mid) : null;
