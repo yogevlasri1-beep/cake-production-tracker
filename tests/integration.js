@@ -41,6 +41,8 @@ import { updateProduct as updateProductForTest } from '../js/db.js?v=719';
 import {
   applyInvoiceLine as applyInvoiceLineForTest, saveInvoiceScan as saveInvoiceScanForTest, getInvoiceScan as getInvoiceScanForTest,
   updateInvoiceScan as updateInvoiceScanForTest, detachInvoiceNameFromMaterial as detachInvoiceNameForTest,
+  setInvoiceScanReceiveStatus as setScanReceiveStatusForTest, markInvoiceScanLineReceived as markScanLineReceivedForTest,
+  listInvoiceScanReceiveLines as listScanReceiveLinesForTest,
 } from '../js/invoice-scan-db.js?v=719';
 import { shouldApplyRemote } from '../js/sync/collections.js?v=719';
 import {
@@ -2239,6 +2241,56 @@ export async function runIntegrationTests() {
     assertEqual(after.lines.length, 1, 'לא נוספו שורות');
     assertEqual(Number(after.lines[0].materialId), Number(rightId), 'הסריקה זוכרת את השיוך המתוקן');
     assertOk(after.editedAt, 'סומן שתוקן');
+  });
+
+  await testAsync('סריקה שמורה — קליטה למחסן אחר כך: ממתינה, תאריך ייצור נשמר, ושורה שנקלטה לא נקלטת שוב', async () => {
+    const inv = await import('../js/inventory-db.js?v=719');
+    const catId = await addSupplierCategory('קליטה מאוחרת בדיקה');
+    const supId = await addSupplier({ categoryId: catId, name: 'ספק קליטה מאוחרת' });
+    const flourId = await addRawMaterial({ supplierCategoryId: catId, name: 'קמח קליטה מאוחרת', unit: 'ק"ג', unitPrice: 4, supplierId: supId });
+    const oilId = await addRawMaterial({ supplierCategoryId: catId, name: 'שמן קליטה מאוחרת', unit: 'ק"ג', unitPrice: 9, supplierId: supId });
+    const lines = [
+      { action: 'link', materialId: flourId, name: 'קמח 25 ק״ג', unit: 'יח', quantity: 2, unitPrice: 100, priceBasis: 'per_package', packageWeightKg: 25 },
+      { action: 'link', materialId: oilId, name: 'שמן 10 ק״ג', unit: 'יח', quantity: 1, unitPrice: 90, priceBasis: 'per_package', packageWeightKg: 10 },
+      { action: 'skip', name: 'הובלה', unit: '', quantity: 1, unitPrice: 50 },
+    ];
+    const scanId = await saveInvoiceScanForTest({ supplierId: supId, supplierName: 'ספק קליטה מאוחרת', invoiceNumber: 'R77', lines });
+    await setScanReceiveStatusForTest(scanId, 'pending');
+    let info = await listScanReceiveLinesForTest(scanId);
+    assertEqual(info.scan.receiveStatus, 'pending', 'הסריקה זוכרת שממתינה לקליטה');
+    assertEqual(info.items.length, 2, 'שורה שדולגה לא מוצעת לקליטה');
+    assertOk(info.items.every((x) => !x.received));
+
+    const res = await inv.receiveInventoryLot({
+      rawMaterialId: flourId, qty: 50, unit: 'ק"ג', packagingBatchNumber: 'F-9',
+      productionDate: '2026-12-01', expiresAt: '2027-06-01', supplierId: supId, invoiceNumber: 'R77',
+      reason: 'קליטה מחשבונית R77',
+    });
+    await markScanLineReceivedForTest(info.items[0].lineId, { qty: 50, unit: 'ק"ג', lotId: res.lotId });
+    const lot = await db.activeLots.get(res.lotId);
+    assertEqual(`${lot.productionDate}|${lot.expiresAt}`, '2026-12-01|2027-06-01', 'תאריך ייצור נשמר לצד התוקף');
+
+    info = await listScanReceiveLinesForTest(scanId);
+    assertEqual(info.items.filter((x) => x.received).length, 1, 'רק הקמח סומן כנקלט');
+    assertEqual(Number(info.items.find((x) => x.received).materialId), Number(flourId));
+    await setScanReceiveStatusForTest(scanId, 'done');
+    assertEqual((await getInvoiceScanForTest(scanId)).receiveStatus, 'done');
+
+    // תאריך ייצור בלבד, בלי lot ובלי תוקף — עדיין נשמר על מנה
+    const onlyProd = await inv.receiveInventoryLot({ rawMaterialId: oilId, qty: 10, unit: 'ק"ג', productionDate: '2026-11-30' });
+    assertEqual((await db.activeLots.get(onlyProd.lotId)).productionDate, '2026-11-30');
+  });
+
+  await testAsync('סריקה ישנה (לפני הסימון) — קליטה קודמת מזוהה לפי תנועת המלאי של החשבונית', async () => {
+    const inv = await import('../js/inventory-db.js?v=719');
+    const catId = await addSupplierCategory('קליטה ישנה בדיקה');
+    const supId = await addSupplier({ categoryId: catId, name: 'ספק קליטה ישנה' });
+    const sugarId = await addRawMaterial({ supplierCategoryId: catId, name: 'סוכר קליטה ישנה', unit: 'ק"ג', unitPrice: 4, supplierId: supId });
+    const line = { action: 'link', materialId: sugarId, name: 'סוכר', unit: 'ק"ג', quantity: 25, unitPrice: 4 };
+    const scanId = await saveInvoiceScanForTest({ supplierId: supId, supplierName: 'ספק קליטה ישנה', invoiceNumber: 'OLD5', lines: [line] });
+    await inv.receiveInventoryLot({ rawMaterialId: sugarId, qty: 25, unit: 'ק"ג', reason: 'קליטה מחשבונית OLD5' });
+    const info = await listScanReceiveLinesForTest(scanId);
+    assertOk(info.items[0].received?.legacy, 'הקליטה הישנה מזוהה — לא מוצע לקלוט שוב');
   });
 
   await testAsync('סריקת חשבונית — שיוך לחומר בלי מחיר (מייבוא מתכון) ממלא את המחיר', async () => {

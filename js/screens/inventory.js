@@ -114,7 +114,7 @@ function stockDetailHtml(r) {
     ${r.lots.length ? `<ul class="stock-lot-list">${r.lots.map((l) => `
       <li>
         <span class="stock-lot-info"><bdi class="stock-lot-code">${escapeHtml(l.packagingBatchNumber || (l.invoiceNumber ? `חשבונית ${l.invoiceNumber}` : 'בלי מספר מנה'))}</bdi>
-          <span class="stock-sub">${formatQty(l.qtyOnHand, l.unit)}${l.expiresAt ? ` · תוקף ${shortDate(l.expiresAt)}` : ''}</span></span>
+          <span class="stock-sub">${formatQty(l.qtyOnHand, l.unit)}${l.productionDate ? ` · ייצור ${shortDate(l.productionDate)}` : ''}${l.expiresAt ? ` · תוקף ${shortDate(l.expiresAt)}` : ''}</span></span>
         <button type="button" class="btn btn-secondary btn-sm material-label-btn" data-lot-id="${l.id}" title="הדפס מדבקה" aria-label="הדפס מדבקה">🏷</button>
         ${allowAdjust ? `<button type="button" class="btn btn-secondary btn-sm stock-finish" data-lot-id="${l.id}">נגמר</button>` : ''}
       </li>`).join('')}</ul>` : ''}

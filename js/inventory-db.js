@@ -326,10 +326,11 @@ export async function adjustInventoryStock({
 /** קליטת חומר גלם עם מספר מנה — עוטף adjustInventoryStock ופותח שורת "מנה פעילה" אם ניתן מספר */
 export async function receiveInventoryLot({
   rawMaterialId, qty, unit = '', packagingBatchNumber = '', supplierName = '', reason = '',
-  expiresAt = null, supplierId = null, invoiceNumber = '', invoiceDate = null,
+  expiresAt = null, supplierId = null, invoiceNumber = '', invoiceDate = null, productionDate = null,
 }) {
   const pkg = String(packagingBatchNumber || '').trim().slice(0, 80);
   const expiry = sanitizeExpiryDate(expiresAt);
+  const produced = sanitizeExpiryDate(productionDate);
   const balance = await adjustInventoryStock({
     rawMaterialId,
     delta: qty,
@@ -338,7 +339,7 @@ export async function receiveInventoryLot({
     lotMeta: pkg ? { packagingBatchNumber: pkg } : null,
   });
   let lotId = null;
-  if (pkg || expiry) {
+  if (pkg || expiry || produced) {
     const qtyNum = sanitizeStockQty(qty, { allowNegative: false }) ?? 0;
     lotId = await db.activeLots.add({
       rawMaterialId: Number(rawMaterialId),
@@ -350,6 +351,7 @@ export async function receiveInventoryLot({
       supplierName: String(supplierName || '').trim().slice(0, 80),
       supplierId: supplierId != null && supplierId !== '' ? Number(supplierId) || null : null,
       expiresAt: expiry,
+      productionDate: produced,
       invoiceNumber: String(invoiceNumber || '').trim().slice(0, 40) || null,
       invoiceDate: sanitizeExpiryDate(invoiceDate),
       status: 'open',
