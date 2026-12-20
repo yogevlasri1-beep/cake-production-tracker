@@ -7,9 +7,9 @@ import {
   MACHINE_TARGET_PRODUCT, MACHINE_TARGET_CATEGORY, MACHINE_TARGET_GROUP, MACHINE_TARGET_RECIPE,
   getMachineUnitLabel, getRecipes, copyProductionMachineFields,
   loadMachineContext, machineFieldsText, getMachineSettingsForRecipe, getMachineSettingsForProduct,
-} from './kitchen-db.js?v=725';
-import { escapeHtml, showToast } from './utils.js?v=725';
-import { openModal, closeModal } from './modal.js?v=725';
+} from './kitchen-db.js?v=726';
+import { escapeHtml, showToast } from './utils.js?v=726';
+import { openModal, closeModal } from './modal.js?v=726';
 
 function machineUnitOptionsHTML(measureKind, selected) {
   const kind = MACHINE_UNIT_OPTIONS[measureKind] ? measureKind : MACHINE_MEASURE_WEIGHT;
@@ -462,9 +462,15 @@ async function renderMachineDetail(container, machineId, productCatalog, rerende
     getProductionMachines(),
   ]);
   const others = machines.filter((m) => m.id !== Number(machineId));
-  // עד 3 הגדרות מספריות — עמודה לכל אחת. יותר מזה או טקסט — שורות קצרות מתחת לשם, כדי שלא ייחתך בטלפון
-  const columns = fields.length <= 3 && !fields.some((f) => [MACHINE_MEASURE_TEXT, MACHINE_MEASURE_STEPS].includes(f.measureKind));
-  const span = columns ? fields.length + 2 : 2;
+  // מגרסה 726: תמיד טבלה צפופה — עמודה לכל הגדרה (גם טקסט ושלבים), גלילה הצידה, עמודת השם קבועה
+  const span = fields.length + 2;
+  const isEmptyVal = (f) => f.value == null || String(f.value).trim() === '';
+  const emptyCount = assignments.reduce((n, row) => n + row.fields.filter(isEmptyVal).length, 0);
+  // שורות לפי סוג (קבוצה / קטגוריה / מוצר / מתכון), עם כותרת כשיש יותר מסוג אחד
+  const KIND_ORDER = [MACHINE_TARGET_GROUP, MACHINE_TARGET_CATEGORY, MACHINE_TARGET_PRODUCT, MACHINE_TARGET_RECIPE];
+  const sortedRows = [...assignments].sort((a, b) => (KIND_ORDER.indexOf(a.targetType) - KIND_ORDER.indexOf(b.targetType))
+    || String(a.targetLabel || '').localeCompare(String(b.targetLabel || ''), 'he'));
+  const showKindHeads = new Set(sortedRows.map((r) => r.targetType)).size > 1;
   const fieldsOpen = !fields.length || container._machineFieldsOpen === machine.id;
 
   const root = document.createElement('div');
@@ -489,21 +495,38 @@ async function renderMachineDetail(container, machineId, productCatalog, rerende
       ${fieldBoxHTML(machine.id)}
     </div>
     ${assignments.length ? `
-    <table class="stock-table edit-table machine-table">
-      <thead><tr><th>למה</th>${columns ? fields.map((f) => `<th class="machine-col">${escapeHtml(f.name)}<span class="stock-sub"><bdi>${escapeHtml(shortUnit(f))}</bdi></span></th>`).join('') : ''}<th class="edit-col-more"></th></tr></thead>
-      <tbody>${assignments.map((row) => `
+    <p class="stock-sub machine-grid-meta">${fields.length} הגדרות · ${assignments.length} שורות${emptyCount ? ` · <span class="machine-grid-empty-count">${emptyCount} משבצות ריקות</span>` : ' · הכול מלא ✓'}</p>
+    <div class="machine-grid-scroll">
+    <table class="stock-table edit-table machine-table machine-grid">
+      <thead><tr><th class="machine-grid-name">מוצר / מתכון</th>${fields.map((f) => `<th class="machine-col">${escapeHtml(f.name)}<span class="stock-sub"><bdi>${escapeHtml(shortUnit(f))}</bdi></span></th>`).join('')}<th class="edit-col-more"></th></tr></thead>
+      <tbody>${sortedRows.map((row, i) => `
+        ${showKindHeads && (i === 0 || sortedRows[i - 1].targetType !== row.targetType) ? `<tr class="machine-grid-kind"><td colspan="${span}">${escapeHtml(row.targetKindLabel || '')}</td></tr>` : ''}
         <tr data-item data-assignment="${row.id}">
-          <td><span class="stock-name">${escapeHtml(row.targetLabel || 'נמחק')}</span><span class="stock-sub">${escapeHtml(machineTargetSub(row))}</span>${columns ? '' : valuesHTML(row.fields)}</td>
-          ${columns ? row.fields.map((f) => `<td class="machine-col">${valueInputHTML(f)}</td>`).join('') : ''}
+          <td class="machine-grid-name"><span class="stock-name">${escapeHtml(row.targetLabel || 'נמחק')}</span>${[MACHINE_TARGET_GROUP, MACHINE_TARGET_CATEGORY].includes(row.targetType) || !row.targetLabel ? `<span class="stock-sub">${escapeHtml(machineTargetSub(row))}</span>` : ''}</td>
+          ${row.fields.map((f) => `<td class="machine-col${isEmptyVal(f) ? ' is-empty' : ''}">${valueInputHTML(f)}</td>`).join('')}
           <td class="edit-col-more">${moreBtn(`פעולות ל${row.targetLabel}`)}</td>
         </tr>
         <tr class="machine-menu-row" data-for="${row.id}" hidden><td colspan="${span}">${menuHTML([['dup-open', '📋 אותם ערכים גם למתכון או מוצר אחר'], ['remove', '🗑 הסרה מהמכונה', true]])}</td></tr>`).join('')}</tbody>
-    </table>` : `<p class="stock-empty">${fields.length ? 'עוד לא נבחר מתכון או מוצר' : 'קודם מוסיפים הגדרה אחת, למשל עובי או זמן'}</p>`}
+    </table>
+    </div>` : `<p class="stock-empty">${fields.length ? 'עוד לא נבחר מתכון או מוצר' : 'קודם מוסיפים הגדרה אחת, למשל עובי או זמן'}</p>`}
     ${fields.length ? `
     <button type="button" class="recipe-add-ing-open" data-act="target-open">+ מתכון, מוצר או קטגוריה</button>
     <div class="machine-box" data-target hidden><span class="stock-sub" data-target-note></span>${targetSelectHTML({ recipes, productCatalog, assignments })}</div>` : ''}`;
   container.replaceChildren(root);
   const values = bindValueInputs(root);
+  // Enter — לאותה הגדרה בשורה הבאה (כמו בגיליון); משבצת שמולאה מאבדת את הסימון «ריק»
+  root.addEventListener('keydown', (e) => {
+    const input = e.target.closest?.('.machine-val');
+    if (!input || e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    const all = [...root.querySelectorAll(`.machine-val[data-field="${input.dataset.field}"]`)];
+    const next = all[all.indexOf(input) + 1];
+    if (next) { next.focus(); next.select?.(); } else input.blur();
+  });
+  root.addEventListener('input', (e) => {
+    const input = e.target.closest?.('.machine-val');
+    input?.closest('td')?.classList.toggle('is-empty', !String(input.value).trim());
+  });
   let copyFrom = null;
 
   const openTarget = (from) => {

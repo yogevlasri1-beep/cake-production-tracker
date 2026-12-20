@@ -1,5 +1,5 @@
-import { escapeHtml } from './utils.js?v=725';
-import { printHtmlInFrame } from './print-frame.js?v=725';
+import { escapeHtml } from './utils.js?v=726';
+import { printHtmlInFrame } from './print-frame.js?v=726';
 
 const DAILY_PLAN_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }

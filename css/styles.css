@@ -16255,3 +16255,23 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .work-plan-week-day.is-past { opacity: .75; }
 .work-plan-week-products { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 8px; font-weight: 600; }
 .work-plan-week-product { white-space: nowrap; }
+
+/* מכונה = טבלה צפופה תמיד (גרסה 726) */
+.machine-grid-meta { margin: 4px 0; }
+.machine-grid-empty-count { color: #b45309; font-weight: 700; }
+.machine-grid-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; }
+.edit-table.machine-grid { table-layout: auto; width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; }
+.machine-grid th, .machine-grid td { border-bottom: 1px solid #e2e8f0; border-left: 1px solid #eef2f7; }
+.machine-grid .machine-grid-name { position: sticky; right: 0; z-index: 1; background: #fff; min-width: 96px; max-width: 150px; text-align: right; box-shadow: -1px 0 0 #cbd5e1; }
+.machine-grid thead .machine-grid-name { background: #f1f5f9; }
+.machine-grid .stock-name { white-space: normal; word-break: keep-all; }
+.edit-table.machine-grid th.machine-col { min-width: 58px; width: auto; white-space: nowrap; font-size: 12px; }
+.edit-table.machine-grid td.machine-col { padding: 2px; }
+.machine-grid .machine-val.machine-val { min-height: 34px; border-radius: 6px; }
+.machine-grid .machine-val.is-text { width: 120px; }
+.machine-grid td.is-empty .machine-val { background: #fffbeb; border-color: #f59e0b; }
+.machine-grid .machine-steps { min-width: 150px; }
+.machine-grid-kind td { background: #f1f5f9; font-weight: 700; font-size: 12px; text-align: right; position: sticky; right: 0; }
+.machine-grid td.machine-col .machine-val.machine-val { width: 56px; }
+.machine-grid td.machine-col .machine-val.machine-val.is-text { width: 110px; }
+.machine-grid select.machine-val.machine-val { width: 56px; padding: 2px; }
