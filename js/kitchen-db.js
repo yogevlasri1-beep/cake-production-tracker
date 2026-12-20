@@ -1,17 +1,17 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=717';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=717';
+import { resolvePortionRefs } from './portion-resolve.js?v=718';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=718';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=717';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=717';
-import { logAuditEvent } from './audit.js?v=717';
-import { markMetaDeleted } from './sync/id-map.js?v=717';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=717';
+} from './validators.js?v=718';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=718';
+import { logAuditEvent } from './audit.js?v=718';
+import { markMetaDeleted } from './sync/id-map.js?v=718';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=718';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=717';
+} from './sync/recipe-catalog-repair.js?v=718';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -8359,6 +8359,9 @@ export const MACHINE_MEASURE_TEMP = 'temp';
 export const MACHINE_MEASURE_NUMBER = 'number';
 export const MACHINE_MEASURE_TEXT = 'text';
 export const MACHINE_MEASURE_BOOL = 'bool';
+/** שלבים לפי הסדר: בכל שלב מהירות וזמן (נשמר כ-«1:3|3:5») */
+export const MACHINE_MEASURE_STEPS = 'steps';
+export const MACHINE_STEPS_MAX = 12;
 
 export const MACHINE_TARGET_PRODUCT = 'product';
 export const MACHINE_TARGET_CATEGORY = 'category';
@@ -8403,6 +8406,10 @@ export const MACHINE_UNIT_OPTIONS = {
   [MACHINE_MEASURE_BOOL]: [
     { id: 'yesno', label: 'כן / לא' },
   ],
+  [MACHINE_MEASURE_STEPS]: [
+    { id: 'min', label: 'דקות' },
+    { id: 's', label: 'שניות' },
+  ],
 };
 
 /** סוגי נתונים לשדה מכונה — לפי הסדר שמוצג בבחירה */
@@ -8415,6 +8422,7 @@ export const MACHINE_MEASURE_KINDS = [
   { id: MACHINE_MEASURE_TEMP, label: 'טמפרטורה' },
   { id: MACHINE_MEASURE_TEXT, label: 'טקסט חופשי' },
   { id: MACHINE_MEASURE_BOOL, label: 'כן / לא' },
+  { id: MACHINE_MEASURE_STEPS, label: 'שלבים (מהירות + זמן)' },
 ];
 
 export function getMachineMeasureLabel(measureKind) {
@@ -8425,6 +8433,7 @@ export function getMachineMeasureLabel(measureKind) {
   if (measureKind === MACHINE_MEASURE_NUMBER) return 'מספר';
   if (measureKind === MACHINE_MEASURE_TEXT) return 'טקסט';
   if (measureKind === MACHINE_MEASURE_BOOL) return 'כן/לא';
+  if (measureKind === MACHINE_MEASURE_STEPS) return 'שלבים';
   return 'משקל';
 }
 
@@ -8433,6 +8442,7 @@ export function formatMachineValue(field, value) {
   if (value == null || value === '') return '—';
   if (field?.measureKind === MACHINE_MEASURE_BOOL) return Number(value) ? 'כן' : 'לא';
   if (field?.measureKind === MACHINE_MEASURE_TEXT) return String(value);
+  if (field?.measureKind === MACHINE_MEASURE_STEPS) return formatMachineSteps(field, value);
   const unit = getMachineUnitLabel(field?.measureKind, field?.unit);
   if (field?.unit === 'num' || !unit) return String(value);
   if (field?.unit === 'level') return `מדרגה ${value}`;
@@ -8442,6 +8452,44 @@ export function formatMachineValue(field, value) {
 export function getMachineUnitLabel(measureKind, unit) {
   const opts = MACHINE_UNIT_OPTIONS[measureKind] || MACHINE_UNIT_OPTIONS[MACHINE_MEASURE_WEIGHT];
   return opts.find((o) => o.id === unit)?.label || unit || '';
+}
+
+/** «1:3|3:5» → [{ speed: '1', time: 3 }, { speed: '3', time: 5 }]. שלב בלי זמן נשמר עם time=null */
+export function parseMachineSteps(value) {
+  if (value == null || value === '') return [];
+  return String(value).split('|').map((part) => {
+    const i = part.lastIndexOf(':');
+    const speed = (i < 0 ? part : part.slice(0, i)).trim();
+    const t = i < 0 ? '' : part.slice(i + 1).trim();
+    // זמן שאינו מספר נשאר NaN — השמירה עוצרת עליו, וההצגה מדלגת עליו
+    return { speed, time: t === '' ? null : Number(t.replace(',', '.')) };
+  }).filter((s) => s.speed || s.time != null);
+}
+
+/** «מהירות 1: 3 דקות, מהירות 3: 5 דקות (סה״כ 8 דקות)» */
+function formatMachineSteps(field, value) {
+  const steps = parseMachineSteps(value);
+  if (!steps.length) return '—';
+  const unit = getMachineUnitLabel(MACHINE_MEASURE_STEPS, field?.unit) || 'דקות';
+  const parts = steps.map((s) => {
+    const sp = s.speed ? (/^\d+([.,]\d+)?$/.test(s.speed) ? `מהירות ${s.speed}` : s.speed) : 'שלב';
+    return Number.isFinite(s.time) ? `${sp}: ${s.time} ${unit}` : sp;
+  });
+  const total = steps.reduce((a, s) => a + (Number.isFinite(s.time) ? s.time : 0), 0);
+  const withTime = steps.filter((s) => Number.isFinite(s.time)).length;
+  return parts.join(', ') + (withTime > 1 ? ` (סה״כ ${Math.round(total * 1000) / 1000} ${unit})` : '');
+}
+
+function sanitizeMachineSteps(raw) {
+  const steps = parseMachineSteps(raw);
+  if (steps.length > MACHINE_STEPS_MAX) throw new ValidationError(`עד ${MACHINE_STEPS_MAX} שלבים`);
+  const clean = steps.map((s) => {
+    const speed = s.speed.replace(/[|:]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 20);
+    if (s.time != null && !(s.time >= 0 && s.time <= 100000)) throw new ValidationError('זמן לא תקין');
+    const time = s.time == null ? '' : String(Math.round(s.time * 1000) / 1000);
+    return `${speed}:${time}`;
+  });
+  return clean.length ? clean.join('|') : null;
 }
 
 function normalizeMachineMeasureKind(measureKind) {
@@ -8467,6 +8515,7 @@ function sanitizeMachineValue(raw, field = null) {
     const v = String(raw).trim();
     return ['1', 'true', 'כן', 'yes'].includes(v) ? 1 : 0;
   }
+  if (field?.measureKind === MACHINE_MEASURE_STEPS) return sanitizeMachineSteps(raw);
   const n = Number(String(raw).replace(',', '.'));
   if (!Number.isFinite(n)) throw new ValidationError('ערך לא תקין');
   return Math.round(n * 1000) / 1000;
