@@ -3165,7 +3165,7 @@ function printRatioSnapshot(snapshot) {
   }
   const html = buildRatioPrintHtml(snapshot);
   if (!printRatioHtml(html)) {
-    showToast('חסום חלון קופץ — אפשר הדפסה מהדפדפן');
+    showToast('ההדפסה לא נפתחה — נסו שוב');
   }
 }
 

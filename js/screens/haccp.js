@@ -2540,7 +2540,7 @@ function bindHaccpEvents(container, ctx) {
 
   const printPlan = async () => {
     const ok = await printHaccpPlan(ctx.activePlan.id);
-    if (!ok) showToast('יש לאפשר חלונות קופצים להדפסה');
+    if (!ok) showToast('ההדפסה לא נפתחה — נסו שוב');
   };
 
   const bindPlanCreate = () => {

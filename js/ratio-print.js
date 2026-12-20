@@ -1,4 +1,5 @@
 import { escapeHtml } from './utils.js?v=716';
+import { printHtmlInFrame } from './print-frame.js?v=716';
 
 const RATIO_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -155,15 +156,5 @@ export function buildRatioPrintHtml(snapshot) {
 }
 
 export function printRatioHtml(html) {
-  const win = window.open('', '_blank', 'noopener,noreferrer');
-  if (!win) return false;
-  win.document.write(html);
-  win.document.close();
-  const trigger = () => {
-    win.focus();
-    win.print();
-  };
-  if (win.document.readyState === 'complete') trigger();
-  else win.addEventListener('load', trigger, { once: true });
-  return true;
+  return printHtmlInFrame(html, 'ratio-print-frame');
 }

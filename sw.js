@@ -54,6 +54,7 @@ const PRECACHE = [
   v('./js/screens/home.js'),
   v('./js/screens/home-cards.js'),
   v('./js/screens/login.js'),
+  v('./js/print-frame.js'),
   v('./js/process-materials-math.js'),
   v('./js/process-materials.js'),
   v('./js/process-stock.js'),
