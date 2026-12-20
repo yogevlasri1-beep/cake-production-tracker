@@ -3579,6 +3579,59 @@ await testAsync('סנכרון — רישום ייצור ידני שעוד לא �
     }
   });
 
+  await testAsync('מכונות — שלבי ערבול (מהירות וזמן בכל שורה) ותבנית מיקסר אשר (גרסה 717)', async () => {
+    const K = await import('../js/kitchen-db.js?v=718');
+    const M = await import('../js/recipes-machines.js?v=718');
+    const until = async (fn, msg) => { for (let i = 0; i < 100; i += 1) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 40)); } throw new Error(`לא קרה: ${msg}`); };
+
+    // שמירה והצגה של שלבים
+    const stepsField = { measureKind: K.MACHINE_MEASURE_STEPS, unit: 'min' };
+    assertEqual(K.formatMachineValue(stepsField, '1:3|3:5'), 'מהירות 1: 3 דקות, מהירות 3: 5 דקות (סה״כ 8 דקות)');
+    assertEqual(K.formatMachineValue(stepsField, 'איטי:4'), 'איטי: 4 דקות');
+    assertEqual(K.machineValueForStep({ name: 'שלבי ערבול', ...stepsField }, '1:2,5').value, '1:2.5');
+    let threw = false;
+    try { K.machineValueForStep({ name: 'שלבי ערבול', ...stepsField }, '1:abc'); } catch { threw = true; }
+    assertOk(threw, 'זמן שאינו מספר נעצר');
+
+    for (const m of await K.getProductionMachines()) await K.deleteProductionMachine(m.id);
+    const main = document.createElement('main');
+    document.body.append(main);
+    const confirmWas = window.confirm;
+    window.confirm = () => true;
+    let recipe;
+    try {
+      recipe = await K.addRecipe({ name: 'מסת עוגה 717', categoryId: 1 });
+      const productCatalog = { groups: [], ungrouped: [], allCategories: [] };
+      await M.renderRecipesMachines(main, { productCatalog });
+      main.querySelector('[data-act="template"][data-name="מיקסר אשר"]').click();
+      await until(() => main.querySelector('.machine-detail .machine-target'), 'מסך המכונה נפתח');
+      const escher = (await K.getProductionMachines())[0];
+      assertOk(String(escher.notes || '').includes('Escher'), 'ההערות נכנסו מהתבנית');
+      assertEqual((await K.getProductionMachineFields(escher.id)).map((f) => f.name).join('|'), 'שלבי ערבול|משקל בקערה');
+
+      main.querySelector('[data-act="target-open"]').click();
+      const sel = main.querySelector('.machine-target');
+      sel.value = `recipe:${recipe}`; sel.dispatchEvent(new Event('change', { bubbles: true }));
+      const box = await until(() => main.querySelector('.machine-steps'), 'עורך השלבים');
+      const type = (input, v) => { input.value = v; input.dispatchEvent(new Event('change', { bubbles: true })); };
+      box.querySelector('.machine-step-speed').value = '1';
+      type(box.querySelector('.machine-step-time'), '3');
+      box.querySelector('[data-step-act="add"]').click();
+      const rows = box.querySelectorAll('.machine-step-row');
+      assertEqual(rows.length, 2, 'שורה חדשה נוספה');
+      rows[1].querySelector('.machine-step-speed').value = '3';
+      type(rows[1].querySelector('.machine-step-time'), '5');
+      await until(async () => (await K.getMachineSettingsForRecipe(recipe))[0]?.fields[0]?.value === '1:3|3:5', 'השלבים נשמרו לפי הסדר');
+      rows[0].querySelector('[data-step-act="del"]').click();
+      await until(async () => (await K.getMachineSettingsForRecipe(recipe))[0]?.fields[0]?.value === '3:5', 'שלב נמחק');
+    } finally {
+      window.confirm = confirmWas;
+      for (const m of await K.getProductionMachines()) await K.deleteProductionMachine(m.id);
+      if (recipe) await K.deleteRecipe(recipe);
+      main.remove();
+    }
+  });
+
   await testAsync('עמדת מוצרים (707): רשימה צפופה, חסר נתון, מוצר חדש בקטגוריה הנכונה ופרופיל מקוצר', async () => {
     const P = await import('../js/screens/products.js?v=718');
     const until = async (fn, msg) => { for (let i = 0; i < 100; i += 1) { const v = await fn(); if (v) return v; await wait(40); } throw new Error(`לא קרה: ${msg}`); };
