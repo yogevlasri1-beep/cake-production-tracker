@@ -1,17 +1,17 @@
-import { db } from './db.js?v=715';
+import { db } from './db.js?v=716';
 import {
   addRawMaterial, updateRawMaterial, setRawMaterialPrice, addSupplier,
   findMaterialSkuLineForInvoice, sanitizeSkuVariants, setSkuVariantPrice, recordInvoicePurchaseOnMaterial,
   ensureRoleSupplierCategories, getSupplierCategories,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
   getMaterialCluster, sameNumericId, addRawMaterialPriceEntry,
-} from './kitchen-db.js?v=715';
+} from './kitchen-db.js?v=716';
 import {
   planMaterialUpgrade, invoiceComparablePrices, planInvoicePriceUpdate, planInvoicePackUpdate, planInvoiceUnitsUpdate, isNewSkuForMaterial,
   normalizeMaterialKind, resolveInvoiceCategoryId, guessMaterialKindFromLine,
   compareInvoicePrice, defaultInvoicePriceUpdate, sanitizeInvoiceUnitsPerPackage,
-} from './invoice-match.js?v=715';
-import { todayISO } from './utils.js?v=715';
+} from './invoice-match.js?v=716';
+import { todayISO } from './utils.js?v=716';
 
 export async function createSupplierFromInvoice(proposal = {}) {
   return addSupplier({
@@ -449,4 +449,53 @@ export async function moveScanLineToSupplierOffer(lineId) {
     }
   }
   return { offerId: offer.id, created: offer.created, fromMaterialId: mat.id };
+}
+
+/**
+ * קליטה למחסן של סריקה שמורה: 'pending' (נשמרה וממתינה לקליטה), 'done', 'skipped'.
+ * כך אפשר לחזור לקליטה גם אחרי שיצאו מהאפליקציה באמצע.
+ */
+export async function setInvoiceScanReceiveStatus(scanId, status) {
+  const id = Number(scanId);
+  if (!id || !['pending', 'done', 'skipped'].includes(status)) return;
+  await db.invoiceScans.update(id, { receiveStatus: status, receiveStatusAt: new Date().toISOString() });
+}
+
+/** שורה שנקלטה למחסן — לא תוצע שוב לקליטה (מונע קליטה כפולה) */
+export async function markInvoiceScanLineReceived(lineId, { qty = 0, unit = '', lotId = null } = {}) {
+  const id = Number(lineId);
+  if (!id) return;
+  await db.invoiceScanLines.update(id, {
+    receivedAt: new Date().toISOString(),
+    receivedQty: Number(qty) || 0,
+    receivedUnit: String(unit || '').trim().slice(0, 24),
+    receivedLotId: lotId != null ? Number(lotId) || null : null,
+  });
+}
+
+/**
+ * השורות של סריקה שמורה שאפשר לקלוט למחסן, ולכל אחת — אם כבר נקלטה.
+ * סריקות מלפני הסימון: מזהים קליטה קודמת לפי תנועת המלאי «קליטה מחשבונית <מספר>» של אותו חומר.
+ * @returns {Promise<{ scan: object, items: Array<{ line, lineId, materialId, received }> }|null>}
+ */
+export async function listInvoiceScanReceiveLines(scanId) {
+  const scan = await getInvoiceScan(scanId);
+  if (!scan) return null;
+  const num = String(scan.invoiceNumber || '').trim();
+  // רק בסריקות מלפני הסימון (בלי receiveStatus) — בסריקה חדשה כל שורה מסומנת בעצמה
+  const legacyReason = num && !scan.receiveStatus ? `קליטה מחשבונית ${num}` : '';
+  const items = [];
+  for (const line of scan.lines || []) {
+    if (!line.materialId || line.action === 'skip' || line.action === 'review' || line.status === 'skipped') continue;
+    let received = line.receivedAt
+      ? { at: line.receivedAt, qty: Number(line.receivedQty) || 0, unit: line.receivedUnit || '' }
+      : null;
+    if (!received && legacyReason) {
+      const moves = await db.inventoryMovements.where('rawMaterialId').equals(Number(line.materialId)).toArray();
+      const hit = moves.find((m) => Number(m.delta) > 0 && String(m.reason || '').trim() === legacyReason);
+      if (hit) received = { at: hit.at, qty: Number(hit.delta) || 0, unit: hit.unit || '', legacy: true };
+    }
+    items.push({ line, lineId: line.id, materialId: Number(line.materialId), received });
+  }
+  return { scan, items };
 }

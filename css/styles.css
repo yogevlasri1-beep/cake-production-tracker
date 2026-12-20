@@ -14466,7 +14466,9 @@ details.card > summary.card-title {
 .receive-row { border: 1px solid #dbe3ea; border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
 .receive-row.is-received { opacity: 0.55; }
 .receive-row-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.receive-row-fields { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 6px; }
+.receive-row-fields { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 6px; }
+.invoice-receive-pending { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.invoice-receive-pending .btn { width: 100%; text-align: start; }
 .receive-row-fields .form-group { margin: 0; }
 @media (max-width: 520px) { .receive-row-fields { grid-template-columns: 1fr 1fr; } }
 
