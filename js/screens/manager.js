@@ -17,29 +17,30 @@ import {
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=724';
+} from '../db.js?v=725';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
   weekStartISO, weekDayLabels, addDaysISO, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=724';
-import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=724';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=724';
-import { loadManagerAttention } from '../manager-attention.js?v=724';
-import { loadWorkProcedures } from '../work-procedures.js?v=724';
-import { renderTargets } from './targets.js?v=724';
-import { renderPurchasingInManager } from './purchasing.js?v=724';
-import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=724';
-import { forceAppUpdate } from '../sw-register.js?v=724';
-import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=724';
-import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=724';
+} from '../utils.js?v=725';
+import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=725';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=725';
+import { loadManagerAttention } from '../manager-attention.js?v=725';
+import { loadWorkProcedures } from '../work-procedures.js?v=725';
+import { renderTargets } from './targets.js?v=725';
+import { renderPurchasingInManager } from './purchasing.js?v=725';
+import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=725';
+import { forceAppUpdate } from '../sw-register.js?v=725';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=725';
+import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=725';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=724';
+} from '../daily-plan-export.js?v=725';
 import {
   listFlowsForPlanProduct, addProductWorkToDailyPlan, loadDailyWorkPlanModel,
   renderDailyWorkPlanHTML, buildDailyWorkPlanPrintHtml,
-} from '../daily-work-plan.js?v=724';
+  loadWeeklyWorkPlan, copyDailyPlanDay, buildWeeklyWorkPlanPrintHtml,
+} from '../daily-work-plan.js?v=725';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();
@@ -142,7 +143,7 @@ async function openRunFromManager(ref) {
   if (ref.date) main.dataset.selectedDate = ref.date;
   main.dataset.view = 'run';
   main.dataset.runId = ref.id;
-  const { navigateToWorkspace } = await import('../app.js?v=724');
+  const { navigateToWorkspace } = await import('../app.js?v=725');
   await navigateToWorkspace('production', 'process');
 }
 
@@ -152,7 +153,7 @@ async function openAttention(container, item) {
     renderManager(container);
   } else if (item.products) {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
-    const { navigateToWorkspace } = await import('../app.js?v=724');
+    const { navigateToWorkspace } = await import('../app.js?v=725');
     await navigateToWorkspace('production', 'products');
   } else if (item.runs.length === 1) {
     await openRunFromManager(item.runs[0]);
@@ -1923,102 +1924,128 @@ async function renderDailyPlan(container) {
   });
 }
 
+/**
+ * תוכנית שבועית (מגרסה 725): 7 התוכניות היומיות, כל יום באותו סגנון של «יום אחד».
+ * אין רישום שבועי נפרד — כל מה שמסמנים או מוסיפים כאן נכתב לתוכנית של אותו יום.
+ */
 async function renderWeeklyPlan(container) {
-  const weekStart = weekStartISO(container.dataset.weekStart || todayISO());
-  const dayLabels = weekDayLabels();
-  const selectedDay = container.dataset.planWeekDay != null
-    ? Number(container.dataset.planWeekDay)
-    : Math.min(6, Math.max(0, Math.floor((Date.parse(todayISO()) - Date.parse(weekStart)) / 86400000)));
-  const [plan, items, products, layout, employees, flows] = await Promise.all([
-    getManagerPlan('weekly', weekStart),
-    getManagerPlanItems('weekly', weekStart),
-    getProducts(true),
-    getProductsCatalogLayout(),
-    getManagerEmployees({ activeOnly: true }),
-    getAllFlowsOverview(),
-  ]);
+  const today = todayISO();
+  const weekStart = weekStartISO(container.dataset.weekStart || today);
   const weekEnd = addDaysISO(weekStart, 6);
-  const dayItems = items.filter((i) => (i.dayOffset ?? 0) === selectedDay);
-  const { productFlowMap, productFlowNamesMap, flowNames } = await buildPlanFlowContext(items, { dayOffset: selectedDay });
-  const done = dayItems.filter((i) => i.done).length;
-  const progressPct = dayItems.length ? Math.round((done / dayItems.length) * 100) : 0;
+  const dayLabels = weekDayLabels();
+  const [days, legacyItems, legacyPlan, products, employees] = await Promise.all([
+    loadWeeklyWorkPlan(weekStart, today),
+    getManagerPlanItems('weekly', weekStart),
+    getManagerPlan('weekly', weekStart),
+    getProducts(true),
+    getManagerEmployees({ activeOnly: true }),
+  ]);
+  const weekLabel = `${formatDate(weekStart)} — ${formatDate(weekEnd)}`;
+  const plannedDays = days.filter((d) => d.count > 0).length;
+
+  const dayCard = (d, i) => {
+    const isToday = d.date === today;
+    const isPast = d.date < today;
+    const flowsCount = d.model.today.length;
+    const readyFlows = d.model.today.filter((g) => [...g.preps, ...g.steps, ...g.cleans].every((r) => r.done)).length;
+    const meta = d.count
+      ? `${d.model.products.length} מוצרים · ${flowsCount} תזרימים${flowsCount ? ` · ${readyFlows} מוכנים` : ''}`
+      : 'ריק';
+    const actions = isPast ? '' : `
+      <div class="filter-row work-plan-week-actions" style="margin:6px 0 0;flex-wrap:wrap">
+        <button type="button" class="btn btn-secondary btn-sm week-build-day" data-date="${d.date}" style="flex:1">🛠️ ${d.count ? 'ערוך את היום' : '+ הוסף מוצרים'}</button>
+        ${!d.count && (i > 0 ? days[i - 1].count > 0 : d.prevHasItems)
+    ? `<button type="button" class="btn btn-secondary btn-sm week-copy-prev" data-date="${d.date}" style="flex:1">📋 העתק מ${i > 0 ? `יום ${dayLabels[i - 1]}` : 'היום הקודם'}</button>`
+    : ''}
+      </div>`;
+    const body = d.count || d.model.leftover.length
+      ? renderDailyWorkPlanHTML(d.model, { embedded: true })
+      : '<p class="form-hint" style="margin:0">אין עדיין תוכנית ליום הזה</p>';
+    return renderCollapsiblePlanSection(
+      `week-day-${i}`,
+      `${isToday ? '⭐ ' : ''}יום ${dayLabels[i]} ${formatDate(d.date)} <span class="form-hint" style="margin:0;font-weight:400">· ${meta}</span>`,
+      `${body}${actions}`,
+      {
+        defaultOpen: isToday || (!isPast && d.count > 0),
+        className: `card work-plan-week-day${isToday ? ' is-today' : ''}${isPast ? ' is-past' : ''}`,
+        summaryClass: 'card-title manager-plan-collapse-summary',
+      },
+    );
+  };
+
+  const legacyHtml = legacyItems.length ? `
+    <details class="card manager-plan-week-overview">
+      <summary class="manager-plan-notes-summary">📦 רשימה שבועית ישנה (${legacyItems.length} פריטים)</summary>
+      <p class="form-hint">פריטים שנרשמו בתוכנית השבועית הישנה. «העבר לימים» מוסיף אותם לתוכנית של כל יום — לא דורס מה שכבר קיים.</p>
+      <button type="button" class="btn btn-secondary btn-sm" id="materialize-week-btn" style="width:100%;margin-bottom:8px">🔄 העבר לימים</button>
+      ${dayLabels.map((label, dayOffset) => {
+    if (!legacyItems.some((it) => (it.dayOffset ?? 0) === dayOffset)) return '';
+    return `
+        <div class="manager-plan-week-day-block">
+          <div class="manager-plan-week-day-title">${label} · ${formatDate(addDaysISO(weekStart, dayOffset))}</div>
+          ${renderProductCentricPlanHTML(legacyItems, products, { dayOffset })}
+        </div>`;
+  }).join('')}
+    </details>` : '';
 
   container.innerHTML = `
     ${managerTabsHTML('weekly')}
     <div class="card manager-plan-header-card">
-      <div class="form-group" style="margin-bottom:8px">
-        <label for="week-start">שבוע (מתחיל ביום ראשון)</label>
-        <input type="date" id="week-start" value="${weekStart}">
+      <div class="filter-row" style="margin:0;align-items:center;gap:6px">
+        <button type="button" class="btn btn-secondary btn-sm" id="week-prev" title="שבוע קודם">›</button>
+        <input type="date" id="week-start" value="${weekStart}" style="flex:1" aria-label="שבוע (מתחיל ביום ראשון)">
+        <button type="button" class="btn btn-secondary btn-sm" id="week-next" title="שבוע הבא">‹</button>
       </div>
-      <p class="form-hint">${formatDate(weekStart)} — ${formatDate(weekEnd)}</p>
-      <button type="button" class="btn btn-primary btn-sm" id="materialize-week-btn" style="width:100%;margin-top:8px">🔄 עדכן ימים בתוכנית היומית</button>
-      <p class="form-hint" style="margin-top:6px;margin-bottom:0">מוסיף לתוכנית היומית של כל יום את מה שתוכנן כאן — לא דורס עריכות ידניות שכבר קיימות ביומי.</p>
+      <p class="form-hint" style="margin:6px 0">${weekLabel} · ${plannedDays} ימים עם תוכנית</p>
+      <button type="button" class="btn btn-primary btn-sm" id="print-week-plan" style="width:100%" ${plannedDays ? '' : 'disabled'}>🖨️ הדפס שבוע — דף A4 לכל יום</button>
     </div>
-
-    <div class="card">
-      <div class="card-title">ימי השבוע</div>
-      <div class="manager-plan-week-tabs">
-        ${dayLabels.map((label, i) => {
-    const count = items.filter((it) => (it.dayOffset ?? 0) === i).length;
-    const dayDone = items.filter((it) => (it.dayOffset ?? 0) === i && it.done).length;
-    return `<button type="button" class="manager-plan-week-tab${i === selectedDay ? ' is-active' : ''}" data-day="${i}">
-      <span class="manager-plan-week-tab-label">${label}</span>
-      <span class="manager-plan-week-tab-meta">${count ? `${dayDone}/${count}` : '—'}</span>
-    </button>`;
-  }).join('')}
-      </div>
-    </div>
-
-    <details class="card manager-plan-notes-details"${plan?.notes ? ' open' : ''}>
-      <summary class="manager-plan-notes-summary">📝 מטרות השבוע</summary>
-      <textarea id="plan-notes" rows="2" placeholder="יעדים, אירועים, הזמנות גדולות...">${escapeHtml(plan?.notes || '')}</textarea>
-      <button type="button" class="btn btn-secondary btn-sm" id="save-plan-notes" style="margin-top:8px">שמור</button>
-    </details>
-
-    ${renderPlanAddProductHTML(products, layout, {
-      showDay: true,
-      flows,
-      planItems: items.filter((i) => (i.dayOffset ?? 0) === selectedDay),
-    })}
-
-    <div class="card manager-plan-list-card">
-      <div class="card-title">${dayLabels[selectedDay]} · ${formatDate(addDaysISO(weekStart, selectedDay))}</div>
-      ${dayItems.length ? `
-      <div class="manager-plan-progress">
-        <div class="manager-plan-progress-bar" style="width:${progressPct}%"></div>
-      </div>
-      <p class="form-hint manager-plan-progress-label">${done}/${dayItems.length} הושלמו</p>` : ''}
-      ${renderProductCentricPlanHTML(items, products, {
-        dayOffset: selectedDay,
-        productFlowMap,
-        productFlowNamesMap,
-        flowNames,
-        plan,
-        showHighlights: false,
-      })}
-    </div>
-
-    ${items.length ? `
-    <details class="card manager-plan-week-overview">
-      <summary class="manager-plan-notes-summary">סיכום כל השבוע (${items.length} פריטים)</summary>
-      ${dayLabels.map((label, dayOffset) => {
-    const dItems = items.filter((i) => (i.dayOffset ?? 0) === dayOffset);
-    if (!dItems.length) return '';
-    return `
-        <div class="manager-plan-week-day-block">
-          <div class="manager-plan-week-day-title">${label} · ${formatDate(addDaysISO(weekStart, dayOffset))}</div>
-          ${renderProductCentricPlanHTML(items, products, { dayOffset })}
-        </div>`;
-  }).join('')}
-    </details>` : ''}`;
+    ${legacyPlan?.notes ? `<div class="card"><div class="form-hint" style="margin:0"><b>📝 מטרות השבוע:</b> ${escapeHtml(legacyPlan.notes)}</div></div>` : ''}
+    ${days.map(dayCard).join('')}
+    ${legacyHtml}`;
 
   bindManagerTabs(container);
   bindPlanItems(container, 'weekly', weekStart, { employees });
   bindPlanCollapse(container);
 
-  document.getElementById('week-start')?.addEventListener('change', (e) => {
-    container.dataset.weekStart = weekStartISO(e.target.value);
+  const goWeek = (iso) => {
+    container.dataset.weekStart = weekStartISO(iso);
     renderManager(container);
+  };
+  document.getElementById('week-start')?.addEventListener('change', (e) => goWeek(e.target.value));
+  document.getElementById('week-prev')?.addEventListener('click', () => goWeek(addDaysISO(weekStart, -7)));
+  document.getElementById('week-next')?.addEventListener('click', () => goWeek(addDaysISO(weekStart, 7)));
+
+  container.querySelectorAll('.week-build-day').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      container.dataset.planDate = btn.dataset.date;
+      container.dataset.managerTab = 'daily';
+      setDailyPlanMode(container, 'build');
+      container.scrollTop = 0;
+      renderManager(container);
+    });
+  });
+
+  container.querySelectorAll('.week-copy-prev').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const res = await copyDailyPlanDay(addDaysISO(btn.dataset.date, -1), btn.dataset.date);
+        showToast(`הועתק ✓ ${res.rows} פריטים · ${res.flows} תזרימים`);
+        renderManager(container);
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err.message || 'שגיאה');
+      }
+    });
+  });
+
+  document.getElementById('print-week-plan')?.addEventListener('click', () => {
+    const html = buildWeeklyWorkPlanPrintHtml({
+      weekLabel,
+      days: days.map((d) => ({ dateLabel: formatDateHebrew(d.date), model: d.model })),
+    });
+    if (!printDailyPlanHtml(html)) showToast('ההדפסה לא נפתחה — נסו שוב');
   });
 
   document.getElementById('materialize-week-btn')?.addEventListener('click', async () => {
@@ -2031,18 +2058,6 @@ async function renderWeeklyPlan(container) {
       showToast(err.message || 'שגיאה');
     }
   });
-
-  container.querySelectorAll('.manager-plan-week-tab').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      container.dataset.planWeekDay = btn.dataset.day;
-      const daySel = document.getElementById('plan-day');
-      if (daySel) daySel.value = btn.dataset.day;
-      renderManager(container);
-    });
-  });
-
-  const daySel = document.getElementById('plan-day');
-  if (daySel) daySel.value = String(selectedDay);
 }
 
 function taskRow(task) {

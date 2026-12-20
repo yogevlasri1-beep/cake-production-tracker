@@ -5,9 +5,10 @@ import {
   getManagerPlanItems, addManagerPlanProductWithChecklists, addManagerPlanFlowChecklists,
   addManagerPlanFlowSteps, resolveFlowsForProduct, getFlowPreparations, getFlowCleaningTasks,
   getFlowStepsForFlow, updateManagerPlanItem, deleteManagerPlanItemsByKind, getFlow,
-} from './db.js?v=724';
-import { listProcessFlows } from './process-materials.js?v=724';
-import { escapeHtml, addDaysISO } from './utils.js?v=724';
+  addManagerPlanItem, getManagerPlan, deleteManagerPlanItem,
+} from './db.js?v=725';
+import { listProcessFlows } from './process-materials.js?v=725';
+import { escapeHtml, addDaysISO } from './utils.js?v=725';
 
 const WORK_KINDS = ['flow_preparation', 'flow_step', 'flow_cleaning'];
 const FLOW_KINDS = [...WORK_KINDS, 'flow_ref'];
@@ -94,6 +95,84 @@ export async function addProductWorkToDailyPlan({
     included += 1;
   }
   return { included, skipped };
+}
+
+/**
+ * «העתק מהיום הקודם»: מעתיק ליום ריק את המוצרים, המנות, המשימות הידניות והתזרימים
+ * של יום אחר — הכול לא מסומן. רק ליום ריק, כדי שלא ייווצר רישום כפול.
+ */
+export async function copyDailyPlanDay(fromDate, toDate) {
+  const target = (await getManagerPlanItems('daily', toDate)).filter((i) => (i.dayOffset ?? 0) === 0);
+  if (target.length) throw new Error('ביום הזה כבר יש תוכנית — ההעתקה רק ליום ריק');
+  const source = (await getManagerPlanItems('daily', fromDate))
+    .filter((i) => (i.dayOffset ?? 0) === 0)
+    .sort(sortItems);
+  if (!source.length) throw new Error('אין מה להעתיק — היום הקודם ריק');
+  let rows = 0;
+  for (const item of source) {
+    if (!['product', 'portion', 'text'].includes(item.itemKind)) continue;
+    await addManagerPlanItem({
+      planType: 'daily', anchorDate: toDate, dayOffset: 0, itemKind: item.itemKind,
+      productId: item.productId ?? null, categoryId: item.categoryId ?? null,
+      label: item.label || '', quantity: item.quantity ?? null,
+      portionPresetId: item.portionPresetId ?? null,
+    });
+    rows += 1;
+  }
+  const flowIds = [...new Set(source
+    .filter((i) => FLOW_KINDS.includes(i.itemKind) && i.flowId)
+    .map((i) => Number(i.flowId)))];
+  for (const fid of flowIds) {
+    const hadRef = source.some((i) => i.itemKind === 'flow_ref' && Number(i.flowId) === fid);
+    await addManagerPlanFlowChecklists({
+      planType: 'daily', anchorDate: toDate, dayOffset: 0, flowId: fid, includeFlowRef: hadRef,
+    });
+    const stepIds = source
+      .filter((i) => i.itemKind === 'flow_step' && Number(i.flowId) === fid && i.flowStepId)
+      .map((i) => i.flowStepId);
+    if (stepIds.length) {
+      try {
+        await addManagerPlanFlowSteps({
+          planType: 'daily', anchorDate: toDate, dayOffset: 0, flowId: fid, stepIds,
+        });
+      } catch { /* כבר בתוכנית */ }
+    }
+    // בדיוק מה שהיה ביום המקור: עבודה שהוסרה שם לא חוזרת כאן
+    const keep = new Set(source
+      .filter((i) => Number(i.flowId) === fid && WORK_KINDS.includes(i.itemKind))
+      .map(workKey));
+    const added = (await getManagerPlanItems('daily', toDate))
+      .filter((i) => Number(i.flowId) === fid && WORK_KINDS.includes(i.itemKind));
+    for (const item of added) {
+      if (!keep.has(workKey(item))) await deleteManagerPlanItem(item.id);
+    }
+  }
+  return { rows, flows: flowIds.length };
+}
+
+/**
+ * השבוע = 7 התוכניות היומיות (אותו רישום בדיוק, בלי עותק שבועי).
+ * «נשאר מאתמול» מוצג רק ביום של היום עצמו.
+ */
+export async function loadWeeklyWorkPlan(weekStart, todayIso) {
+  const dates = Array.from({ length: 8 }, (_, i) => addDaysISO(weekStart, i - 1));
+  const [itemsByDate, plans] = await Promise.all([
+    Promise.all(dates.map((d) => getManagerPlanItems('daily', d))),
+    Promise.all(dates.slice(1).map((d) => getManagerPlan('daily', d))),
+  ]);
+  const flowInfo = await loadFlowNamesById(itemsByDate.flat().map((i) => i.flowId).filter(Boolean));
+  return dates.slice(1).map((date, i) => {
+    const items = itemsByDate[i + 1];
+    const prevItems = itemsByDate[i];
+    const model = buildDailyWorkPlanModel(items, date === todayIso ? prevItems : [], flowInfo, { plan: plans[i] });
+    return {
+      date,
+      items,
+      prevHasItems: prevItems.some((it) => (it.dayOffset ?? 0) === 0),
+      count: items.filter((it) => (it.dayOffset ?? 0) === 0 && it.itemKind !== 'flow_ref').length,
+      model,
+    };
+  });
 }
 
 /** שמות תזרימים (כולל תזרימי חומרים) לפי מזהה */
@@ -185,7 +264,7 @@ function countRows(groups) {
 }
 
 /** מסך: כרטיס «תוכנית מפורטת» עם ריבועי סימון (משתמש ב-.plan-item-done של bindPlanItems) */
-export function renderDailyWorkPlanHTML(model) {
+export function renderDailyWorkPlanHTML(model, { embedded = false } = {}) {
   const rowHtml = (row) => `
     <label class="manager-plan-item work-plan-row" data-id="${row.id}" style="display:flex;gap:8px;align-items:flex-start;padding:4px 0">
       <input type="checkbox" class="plan-item-done"${row.done ? ' checked' : ''}>
@@ -213,6 +292,25 @@ export function renderDailyWorkPlanHTML(model) {
         </div>` : ''}
       <p class="form-hint" style="margin-bottom:0">סימון כאן מעדכן את התוכנית של אתמול. כדי להמשיך תזרים היום — הוסף אותו שוב בבנייה (מה שסומן אתמול ייכנס מסומן).</p>
     </div>` : '';
+  if (embedded) {
+    // תצוגת שבוע: אותם כרטיסי תזרים, בלי כרטיס עוטף
+    const prods = model.products.length ? `
+      <div class="work-plan-week-products">${model.products.map((p) => `
+        <span class="work-plan-week-product">📦 ${escapeHtml(p.label)}${p.quantity ? ` · ${escapeHtml(String(p.quantity))}` : ''}</span>`).join('')}
+      </div>` : '';
+    const extras = model.extras.length ? `
+      <div class="work-plan-flow" style="border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:8px 10px;margin-bottom:8px">
+        <strong>📝 משימות נוספות</strong>${model.extras.map(rowHtml).join('')}
+      </div>` : '';
+    const leftover = leftoverCount ? `
+      <div class="form-hint" style="margin:6px 0 4px;font-weight:700">↩️ נשאר מאתמול</div>
+      ${model.leftover.map((g) => flowHtml(g, { removable: false })).join('')}
+      ${model.leftoverText.length ? `
+        <div class="work-plan-flow" style="border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:8px 10px;margin-bottom:8px">
+          <strong>משימות נוספות</strong>${model.leftoverText.map(rowHtml).join('')}
+        </div>` : ''}` : '';
+    return `${prods}${leftover}${model.today.map((g) => flowHtml(g, { removable: true })).join('')}${extras}`;
+  }
   const todayHtml = `
     <div class="card manager-plan-list-card">
       <div class="card-title">📋 להיום — לפי תזרים</div>
@@ -239,12 +337,15 @@ function printFlowCard(g, doneMark) {
     </section>`;
 }
 
-/** הדף לקיר: A4 אחד, צפוף, ריבועי סימון ועמודת הערות ביד */
-export function buildDailyWorkPlanPrintHtml({ dateLabel, model }) {
+function printFontPt(model) {
   const rows = countRows(model.today) + countRows(model.leftover)
     + (model.extras.length ? model.extras.length + 2 : 0)
     + (model.leftoverText.length ? model.leftoverText.length + 2 : 0);
-  const fontPt = rows <= 30 ? 11 : rows <= 45 ? 10 : rows <= 65 ? 9 : rows <= 90 ? 8 : 7;
+  return rows <= 30 ? 11 : rows <= 45 ? 10 : rows <= 65 ? 9 : rows <= 90 ? 8 : 7;
+}
+
+/** דף אחד (יום אחד) — הגודל של הכתב נקבע לפי כמות השורות באותו יום */
+function printPageHtml({ dateLabel, model }) {
   const doneMark = '✔';
   const simpleCard = (title, list) => (list.length ? `
     <section class="flow">
@@ -271,41 +372,63 @@ export function buildDailyWorkPlanPrintHtml({ dateLabel, model }) {
     </div>`;
   const notes = model.notes.length
     ? `<p class="prods"><b>דגשים:</b> ${model.notes.map(escapeHtml).join(' · ')}</p>` : '';
+  return `
+  <div class="page" style="--fs:${printFontPt(model)}pt">
+    <header><h1>תוכנית עבודה</h1><span>${escapeHtml(dateLabel)}</span></header>
+    ${productsLine}${notes}
+    ${leftoverSection}
+    ${todaySection}
+    <p class="foot">מעקב יצור · ${new Date().toLocaleString('he-IL')}</p>
+  </div>`;
+}
+
+function printDocHtml(title, pages) {
   return `<!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<title>תוכנית עבודה · ${escapeHtml(dateLabel)}</title>
+<title>${escapeHtml(title)}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   @page { size: A4 portrait; margin: 7mm; }
   html, body { direction: rtl; font-family: "Arial Hebrew", Arial, sans-serif; color: #0f172a; background: #fff; }
-  body { font-size: ${fontPt}pt; line-height: 1.25; word-break: keep-all; overflow-wrap: normal; hyphens: none; }
+  body { word-break: keep-all; overflow-wrap: normal; hyphens: none; }
+  .page { font-size: var(--fs); line-height: 1.25; }
+  .page + .page { break-before: page; page-break-before: always; }
   header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #1d4ed8; padding-bottom: 3px; margin-bottom: 4px; }
-  header h1 { font-size: ${fontPt + 4}pt; }
-  header span { font-weight: 700; color: #1e40af; }
+  header h1 { font-size: calc(var(--fs) + 4pt); }
+  header span { font-weight: 700; color: #1e40af; font-size: calc(var(--fs) + 2pt); }
   .prods { margin: 2px 0; }
-  h2 { font-size: ${fontPt + 2}pt; background: #e2e8f0; padding: 1px 6px; margin: 5px 0 3px; border-right: 4px solid #1d4ed8; }
+  h2 { font-size: calc(var(--fs) + 2pt); background: #e2e8f0; padding: 1px 6px; margin: 5px 0 3px; border-right: 4px solid #1d4ed8; }
   .cols { column-count: 2; column-gap: 8px; }
   .flow { break-inside: avoid; border: 1px solid #64748b; margin-bottom: 5px; }
-  .flow h3 { font-size: ${fontPt + 0.5}pt; background: #f1f5f9; padding: 1px 5px; border-bottom: 1px solid #64748b; }
+  .flow h3 { font-size: calc(var(--fs) + 0.5pt); background: #f1f5f9; padding: 1px 5px; border-bottom: 1px solid #64748b; }
   .flow h3 small { font-weight: 400; color: #475569; margin-right: 4px; }
   table { width: 100%; border-collapse: collapse; }
   td { border-bottom: 1px solid #cbd5e1; padding: 1px 3px; vertical-align: middle; }
-  tr.grp td { background: #f8fafc; font-weight: 700; font-size: ${Math.max(fontPt - 1, 6)}pt; color: #334155; }
+  tr.grp td { background: #f8fafc; font-weight: 700; font-size: max(calc(var(--fs) - 1pt), 6pt); color: #334155; }
   td.box { width: 5mm; border-left: 1px solid #94a3b8; text-align: center; font-weight: 700; }
-  td.box::before { content: ''; }
   td.note { width: 34%; border-right: 1px solid #94a3b8; }
   td.txt.is-done { color: #64748b; }
-  .foot { margin-top: 4px; font-size: ${Math.max(fontPt - 2, 6)}pt; color: #64748b; text-align: center; }
+  .foot { margin-top: 4px; font-size: max(calc(var(--fs) - 2pt), 6pt); color: #64748b; text-align: center; }
 </style>
 </head>
 <body>
-  <header><h1>תוכנית עבודה</h1><span>${escapeHtml(dateLabel)}</span></header>
-  ${productsLine}${notes}
-  ${leftoverSection}
-  ${todaySection}
-  <p class="foot">מעקב יצור · ${new Date().toLocaleString('he-IL')}</p>
+${pages.join('')}
 </body>
 </html>`;
+}
+
+/** הדף לקיר: A4 אחד, צפוף, ריבועי סימון ועמודת הערות ביד */
+export function buildDailyWorkPlanPrintHtml({ dateLabel, model }) {
+  return printDocHtml(`תוכנית עבודה · ${dateLabel}`, [printPageHtml({ dateLabel, model })]);
+}
+
+/** תוכנית שבועית להדפסה: דף A4 לכל יום שיש בו תוכנית (ימים ריקים לא מודפסים) */
+export function buildWeeklyWorkPlanPrintHtml({ weekLabel, days }) {
+  const pages = days
+    .filter((d) => d.model.products.length || d.model.today.length || d.model.extras.length
+      || d.model.leftover.length || d.model.leftoverText.length)
+    .map((d) => printPageHtml(d));
+  return printDocHtml(`תוכנית עבודה שבועית · ${weekLabel}`, pages);
 }
