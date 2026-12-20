@@ -1,9 +1,9 @@
 /** כספים → «📄 מאזן בוחן מחשבשבת» מ-PDF / צילום (מגרסה 673) */
 import {
   parseTrialBalanceFile, validateTrialBalance, classifyTrialBalanceAccounts, saveTrialBalanceImport,
-} from '../trial-balance-import.js?v=723';
-import { FINANCE_CATEGORY_LABELS } from '../finance-db.js?v=723';
-import { escapeHtml, showToast } from '../utils.js?v=723';
+} from '../trial-balance-import.js?v=724';
+import { FINANCE_CATEGORY_LABELS } from '../finance-db.js?v=724';
+import { escapeHtml, showToast } from '../utils.js?v=724';
 
 const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 const monthLabel = (iso) => {

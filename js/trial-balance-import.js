@@ -9,7 +9,7 @@
 import {
   FINANCE_CATEGORIES, FINANCE_BEHAVIORS, listFinanceAccountMap, upsertFinanceAccount,
   replaceFinanceImportBatch, requireManualPeriod, isIgnoredCategory, isFinanceCategory,
-} from './finance-db.js?v=723';
+} from './finance-db.js?v=724';
 
 export const PARSE_TRIAL_BALANCE_PATH = '/api/parse-invoice';
 
@@ -180,7 +180,7 @@ export async function saveTrialBalanceImport(tb, { periodStart, periodEnd, class
 }
 
 async function parseViaServer(part) {
-  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=723');
+  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=724');
   const accessToken = await resolveSupabaseUserAccessToken();
   const res = await fetch(PARSE_TRIAL_BALANCE_PATH, {
     method: 'POST',
@@ -207,7 +207,7 @@ async function parseViaServer(part) {
 /** PDF / צילום → מאזן בוחן מנוקה (רק רווח והפסד) */
 export async function parseTrialBalanceFile(file, { onStatus } = {}) {
   if (!file) throw new Error('לא נבחר קובץ');
-  const ai = await import('./invoice-ai.js?v=723');
+  const ai = await import('./invoice-ai.js?v=724');
   const part = await ai.compressInvoiceFile(file, { maxEdge: 2400, quality: 0.85 });
   try {
     return normalizeTrialBalanceResult(await parseViaServer(part));
