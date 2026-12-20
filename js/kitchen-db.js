@@ -7335,7 +7335,8 @@ export async function saveMaterialSkuLine(materialId, index, data = {}) {
 /** מחיקת מק״ט נוסף (לא הראשי) מהחומר */
 /**
  * שמירת מפרט מאושר על שורת מק״ט (‎-1 = הראשית) + עדכון «מכיל» ו«עלול להכיל» של החומר.
- * החומר נחשב «נבדק» (allergensReviewedAt), ולכן נכנס לחישוב האוטומטי של המוצרים.
+ * החומר נחשב «נבדק» (allergensReviewedAt) רק כשלכל המק״טים יש מפרט, או אם כבר נבדק קודם —
+ * אחרת אלרגן של מק״ט שלא נסרק היה נעלם מהמדבקה בלי אזהרה.
  */
 export async function saveMaterialSkuSpec(materialId, index, rawSpec) {
   const mid = sanitizeProductId(materialId);
@@ -7357,7 +7358,7 @@ export async function saveMaterialSkuSpec(materialId, index, rawSpec) {
     ...patch,
     allergens: after.allergens,
     mayContain: after.mayContain,
-    allergensReviewedAt: new Date().toISOString(),
+    ...(after.complete || mat.allergensReviewedAt ? { allergensReviewedAt: new Date().toISOString() } : {}),
   });
   return { spec, ...after };
 }

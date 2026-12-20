@@ -59,7 +59,7 @@ import {
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
 } from '../supplier-import.js?v=720';
 import {
-  escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
+  escapeHtml, escapeAttr, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
 } from '../utils.js?v=720';
 import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=720';
@@ -3026,6 +3026,10 @@ function materialSpecSummaryHTML(offer) {
   if (reviewed) {
     parts.push(`מכיל: ${contains || 'אין'}`);
     if (may) parts.push(`עלול להכיל: ${may}`);
+  } else if (sum.specCount) {
+    parts.push(`מכיל לפי מה שנסרק: ${contains || 'אין'}`);
+    if (may) parts.push(`עלול להכיל: ${may}`);
+    parts.push('חסרים מפרטים, החומר עוד לא נחשב נבדק');
   } else {
     parts.push('אלרגנים: עוד לא נבדקו');
   }
@@ -3078,23 +3082,26 @@ function specAllergenPickerHTML(name, selected, current) {
 }
 
 /** טופס בדיקה לתוצאת הסריקה — הכל ניתן לתיקון לפני שמירה */
-function specReviewHTML(draft, { lineSku = '', offer = {} } = {}) {
+export function specReviewHTML(draft, { lineSku = '', offer = {} } = {}) {
   const mismatch = specSkuMismatch(draft.specSku, lineSku);
+  const inSpec = new Set([...sanitizeProductAllergenIds(draft.contains), ...sanitizeProductAllergenIds(draft.mayContain)]);
+  const missing = sanitizeProductAllergenIds(offer.allergens).filter((id) => !inSpec.has(id));
   const fields = SPEC_TEXT_FIELDS.map(([k, label, wide]) => (wide
     ? `<label class="form-group sku-profile-wide"><span>${label}</span><textarea id="skp-spec-f-${k}" rows="3">${escapeHtml(draft[k] || '')}</textarea></label>`
-    : `<label class="form-group"><span>${label}</span><input type="text" id="skp-spec-f-${k}" value="${escapeHtml(draft[k] || '')}"></label>`)).join('');
+    : `<label class="form-group"><span>${label}</span><input type="text" id="skp-spec-f-${k}" value="${escapeAttr(draft[k] || '')}"></label>`)).join('');
   return `
     <div class="sku-spec-review">
       <p class="sku-spec-review-title">בדוק את מה שנקרא מהמפרט${draft.fileName ? ` (${escapeHtml(draft.fileName)})` : ''}:</p>
       ${mismatch ? `<p class="sku-spec-warn">⚠️ במפרט כתוב מק״ט ${escapeHtml(draft.specSku)}, ובשורה הזו ${escapeHtml(lineSku)}. ודא שזה המפרט הנכון.</p>` : ''}
       ${draft.confidence === 'low' ? '<p class="sku-spec-warn">⚠️ הקריאה לא הייתה ברורה. כדאי לבדוק כל שדה.</p>' : ''}
       ${draft.notes ? `<p class="form-hint">הערת הסריקה: ${escapeHtml(draft.notes)}</p>` : ''}
+      ${missing.length ? `<p class="sku-spec-warn" id="skp-spec-missing">⚠️ מסומן היום בחומר ולא נקרא מהמפרט: ${escapeHtml(allergenNamesText(missing))}. אם החומר מכיל — סמן למטה לפני האישור.</p>` : ''}
       <div class="sku-spec-group"><strong>מכיל</strong>${specAllergenPickerHTML('contains', draft.contains, offer.allergens)}</div>
       <div class="sku-spec-group"><strong>עלול להכיל</strong>${specAllergenPickerHTML('may', draft.mayContain, offer.mayContain)}</div>
       <p class="form-hint">מסומן בצהוב = מסומן · מסגרת כתומה = חדש לעומת מה שיש היום בחומר</p>
       <div class="sku-profile-grid">
         ${fields}
-        <label class="form-group"><span>תאריך מפרט</span><input type="date" id="skp-spec-f-specDate" value="${escapeHtml(draft.specDate || '')}"></label>
+        <label class="form-group"><span>תאריך מפרט</span><input type="date" id="skp-spec-f-specDate" value="${escapeAttr(draft.specDate || '')}"></label>
       </div>
       <div class="sku-profile-actions">
         <button type="button" class="btn btn-primary btn-sm" id="skp-spec-confirm">✓ אשר ושמור למק״ט</button>
@@ -3141,7 +3148,7 @@ function bindSkuSpecSection(offer, index) {
         try {
           await saveMaterialSkuSpec(offer.id, index, spec);
           current = findById(await getRawMaterials(), offer.id) || current;
-          showToast('המפרט נשמר ✓ האלרגנים עודכנו בחומר');
+          showToast(current.allergensReviewedAt ? 'המפרט נשמר ✓ האלרגנים עודכנו בחומר' : 'המפרט נשמר ✓ חסרים מפרטים לשאר המק״טים');
           requestAutoBackupNow().catch(() => {});
           showSaved();
           setBusy(false);

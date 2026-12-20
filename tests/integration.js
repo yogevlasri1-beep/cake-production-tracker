@@ -1476,13 +1476,14 @@ export async function runIntegrationTests() {
     assertEqual(mat.spec.mayContain.join(','), 'tree_nuts', 'מה שכבר ב«מכיל» לא נכנס ל«עלול להכיל»');
     assertEqual(mat.allergens.join(','), 'milk,soy');
     assertEqual(mat.mayContain.join(','), 'tree_nuts');
-    assertOk(mat.allergensReviewedAt, 'החומר מסומן כנבדק');
+    assertOk(!mat.allergensReviewedAt, 'רק אחד משני מק״טים נסרק — עוד לא נבדק');
 
     // מק״ט נוסף: עלול להכיל בוטנים — מצטרף
     await K.saveMaterialSkuSpec(choc, 0, { contains: ['milk'], mayContain: ['peanuts'] });
     mat = await db.rawMaterials.get(choc);
     assertEqual(mat.skuVariants[0].spec.mayContain.join(','), 'peanuts', 'המפרט נשמר על המק״ט הנוסף');
     assertEqual(K.summarizeMaterialSpecs(mat).complete, true);
+    assertOk(mat.allergensReviewedAt, 'לכל המק״טים יש מפרט — נבדק');
     assertEqual(mat.allergens.join(','), 'milk,soy');
     assertEqual(mat.mayContain.join(','), 'peanuts,tree_nuts');
 
@@ -4404,6 +4405,56 @@ await testAsync('סנכרון — רישום ייצור ידני שעוד לא �
       await db.categories.delete(cid);
       await db.categoryGroups.delete(gid);
     }
+  });
+
+  await testAsync('קליטה למחסן מסריקה שמורה — מה שהוקלד חוזר במלואו (גם גרשיים), ולחיצה כפולה לא קולטת פעמיים', async () => {
+    const { renderReceivePanel } = await import('../js/screens/invoice-scan.js?v=720');
+    const catId = await addSupplierCategory('קליטה מסך');
+    const supId = await addSupplier({ categoryId: catId, name: 'ספק מסך' });
+    const matId = await addRawMaterial({ supplierCategoryId: catId, name: 'סוכר מסך', unit: 'ק"ג', unitPrice: 4, supplierId: supId });
+    const scanId = await saveInvoiceScanForTest({
+      supplierId: supId, supplierName: 'ספק מסך', invoiceNumber: 'UI-1',
+      lines: [{ action: 'link', materialId: matId, name: 'סוכר', unit: 'ק"ג', quantity: 10, unitPrice: 4 }],
+    });
+    await setScanReceiveStatusForTest(scanId, 'pending');
+    const host = document.createElement('div');
+    document.body.append(host);
+    const until = async (fn) => { for (let i = 0; i < 100; i += 1) { if (await fn()) return true; await wait(30); } return false; };
+    let done = 0;
+    const open = () => renderReceivePanel(host, { scanId, onDone: async () => { done += 1; } });
+    try {
+      await open();
+      const fill = (cls, value) => { const el = host.querySelector(cls); el.value = value; el.dispatchEvent(new Event('change')); };
+      host.querySelector('.receive-on').checked = true;
+      fill('.receive-qty', '10');
+      fill('.receive-lot', 'מנה "5"');
+      fill('.receive-prod', '2026-12-01');
+      host.innerHTML = '';
+      await open();
+      assertEqual(host.querySelector('.receive-lot').value, 'מנה "5"', 'lot עם גרשיים חוזר שלם');
+      assertEqual(host.querySelector('.receive-prod').value, '2026-12-01');
+      const save = host.querySelector('#receive-save');
+      save.click();
+      save.click();
+      assertOk(await until(() => done), 'הקליטה הסתיימה');
+      await wait(60);
+      const moves = await db.inventoryMovements.where('rawMaterialId').equals(Number(matId)).toArray();
+      assertEqual(moves.length, 1, 'נקלט פעם אחת');
+      await open();
+      assertEqual(host.querySelector('#receive-save'), null, 'אין מה לקלוט שוב');
+    } finally {
+      host.remove();
+    }
+  });
+
+  await testAsync('מפרט — גרשיים בכשרות לא נחתכים, ואזהרה על אלרגן שמסומן היום וחסר במפרט', async () => {
+    const { specReviewHTML } = await import('../js/screens/suppliers.js?v=720');
+    const box = document.createElement('div');
+    box.innerHTML = specReviewHTML({ contains: ['milk'], mayContain: [], kosher: 'בד"ץ חלבי' }, { offer: { allergens: ['milk', 'gluten'] } });
+    assertEqual(box.querySelector('#skp-spec-f-kosher').value, 'בד"ץ חלבי');
+    assertOk(box.querySelector('#skp-spec-missing')?.textContent.includes('גלוטן'), 'אזהרה');
+    box.innerHTML = specReviewHTML({ contains: ['milk', 'gluten'], mayContain: [] }, { offer: { allergens: ['milk'] } });
+    assertEqual(box.querySelector('#skp-spec-missing'), null);
   });
 
 await flushTests();

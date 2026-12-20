@@ -1044,13 +1044,13 @@ export async function renderReceivePanel(host, { scanId, onDone }) {
           </label>
           <div class="receive-row-fields">
             <div class="form-group"><label>כמות (${escapeHtml(r.unit)})</label>
-              <input type="number" step="0.001" min="0" class="receive-qty" data-i="${i}" value="${escapeHtml(String(r.qty))}"></div>
+              <input type="number" step="0.001" min="0" class="receive-qty" data-i="${i}" value="${escapeAttr(String(r.qty))}"></div>
             <div class="form-group"><label>מספר lot</label>
-              <input type="text" class="receive-lot" data-i="${i}" maxlength="80" placeholder="מהמדבקה" value="${escapeHtml(r.lot)}"></div>
+              <input type="text" class="receive-lot" data-i="${i}" maxlength="80" placeholder="מהמדבקה" value="${escapeAttr(r.lot)}"></div>
             <div class="form-group"><label>תאריך ייצור</label>
-              <input type="date" class="receive-prod" data-i="${i}" value="${escapeHtml(r.prod)}"></div>
+              <input type="date" class="receive-prod" data-i="${i}" value="${escapeAttr(r.prod)}"></div>
             <div class="form-group"><label>תוקף</label>
-              <input type="date" class="receive-exp" data-i="${i}" value="${escapeHtml(r.exp)}"></div>
+              <input type="date" class="receive-exp" data-i="${i}" value="${escapeAttr(r.exp)}"></div>
           </div>
           <label class="btn btn-secondary btn-sm invoice-file-btn receive-label-btn">📷 צלם מדבקה (lot, ייצור ותוקף)
             <input type="file" class="receive-label-photo" data-i="${i}" accept="image/*" capture="environment" hidden></label>
