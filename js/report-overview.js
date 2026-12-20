@@ -4,7 +4,9 @@
  * המספרים זהים למסך הבית: שווי = כל הייצור לפי מחיר ללקוח; עלות = מה שמוגדר במוצר;
  * רווח ואחוז נספרים רק ממוצרים שיש להם מחיר ועלות (מגרסה 711). השווי של השאר הוא uncounted.
  */
-import { computeProductProfitability, mapGetById } from './calc.js?v=721';
+import {
+  computeProductProfitability, mapGetById, productCountsForProfit, productHasCost,
+} from './calc.js?v=722';
 
 const HE_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
@@ -208,6 +210,28 @@ export function monthlyTrend(entries, productMap, months, { categoryId = null } 
       missingCost: s.missingCost.length,
     };
   });
+}
+
+/**
+ * «חסר נתון»: מוצרים מהתקופה בלי מחיר או עלות, ועוד כל המוצרים הפעילים כאלה שלא יוצרו בה.
+ */
+export function missingDataRows(rows, products) {
+  const produced = new Set((rows || []).map((r) => Number(r.productId)));
+  const idle = (products || [])
+    .filter((p) => p.active && !produced.has(Number(p.id)) && !productCountsForProfit(p))
+    .map((p) => ({
+      productId: Number(p.id),
+      product: p,
+      name: p.name || `#${p.id}`,
+      qty: 0,
+      value: 0,
+      cost: 0,
+      complete: false,
+      idle: true,
+      status: !(Number(p.unitPrice) > 0) ? 'missing-price' : (!productHasCost(p) ? 'missing-cost' : 'ok'),
+    }))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'he'));
+  return [...sortProfitRows((rows || []).filter((r) => !r.complete), 'value'), ...idle];
 }
 
 /** מיון רשימת הרווחיות לפי בחירה: profit / margin / qty / value */
