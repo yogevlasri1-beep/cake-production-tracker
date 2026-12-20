@@ -1,17 +1,17 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=715';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=715';
+import { resolvePortionRefs } from './portion-resolve.js?v=716';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=716';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=715';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=715';
-import { logAuditEvent } from './audit.js?v=715';
-import { markMetaDeleted } from './sync/id-map.js?v=715';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=715';
+} from './validators.js?v=716';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=716';
+import { logAuditEvent } from './audit.js?v=716';
+import { markMetaDeleted } from './sync/id-map.js?v=716';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=716';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=715';
+} from './sync/recipe-catalog-repair.js?v=716';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4044,13 +4044,25 @@ export function sanitizeProductAllergensMode(raw) {
   return String(raw || '').trim() === 'manual' ? 'manual' : 'auto';
 }
 
+/**
+ * מילים שמכילות רמז אלרגן בתוכן אבל אינן האלרגן — מוסרות מהשם לפני הזיהוי.
+ * «מחמאה» (שם מרגרינה) מכיל «חמאה», «חלבה» ו«חלבון» מכילים «חלב».
+ */
+export const ALLERGEN_NAME_HINT_EXCLUDES = {
+  milk: ['מחמאה', 'חלבה', 'חלבון'],
+};
+
 /** זיהוי אלרגנים משם חומר/רכיב */
 export function inferAllergensFromName(name) {
   const n = String(name || '').trim().toLowerCase();
   if (!n) return [];
   const hits = [];
   for (const [id, hints] of Object.entries(ALLERGEN_NAME_HINTS)) {
-    if (hints.some((h) => n.includes(String(h).toLowerCase()))) hits.push(id);
+    let text = n;
+    for (const ex of ALLERGEN_NAME_HINT_EXCLUDES[id] || []) {
+      text = text.split(String(ex).toLowerCase()).join(' ');
+    }
+    if (hints.some((h) => text.includes(String(h).toLowerCase()))) hits.push(id);
   }
   return hits;
 }
@@ -4079,11 +4091,12 @@ export async function computeProductAllergensFromComposition(productId) {
     if (!mat?.allergensReviewedAt) unreviewed.add(String(mat?.name || name || '?'));
   };
 
-  const addFromName = (label, name, extraIds = []) => {
-    const inferred = [
+  // חומר שנבדק (allergensReviewedAt) — רק מה שסומן בו נחשב, בלי ניחוש לפי השם
+  const addFromName = (label, name, extraIds = [], { reviewed = false } = {}) => {
+    const inferred = [...new Set([
       ...sanitizeProductAllergenIds(extraIds),
-      ...inferAllergensFromName(name),
-    ];
+      ...(reviewed ? [] : inferAllergensFromName(name)),
+    ])];
     if (!inferred.length) return;
     for (const id of inferred) found.add(id);
     sources.push({ label, name: name || label, allergenIds: inferred });
@@ -4097,7 +4110,7 @@ export async function computeProductAllergensFromComposition(productId) {
       const { mat } = resolveRecipeIngredientMaterial(ing, { matById, byNameKey });
       noteReview(mat, ing.name);
       const matAllergens = sanitizeProductAllergenIds(mat?.allergens);
-      addFromName(recipe.name, ing.name || mat?.name, matAllergens);
+      addFromName(recipe.name, ing.name || mat?.name, matAllergens, { reviewed: !!mat?.allergensReviewedAt });
     }
   }
 
@@ -4105,7 +4118,7 @@ export async function computeProductAllergensFromComposition(productId) {
     const mat = matById.get(Number(comp.rawMaterialId));
     if (!mat) continue;
     noteReview(mat, mat.name);
-    addFromName(mat.name, mat.name, sanitizeProductAllergenIds(mat.allergens));
+    addFromName(mat.name, mat.name, sanitizeProductAllergenIds(mat.allergens), { reviewed: !!mat.allergensReviewedAt });
   }
 
   return {
