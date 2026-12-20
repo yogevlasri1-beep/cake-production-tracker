@@ -8,12 +8,12 @@
  * פונקציות טהורות — בלי גישה למסד (לבדיקות). הטעינה ב-loadMonthlyProfitability.
  */
 import {
-  mapGetById, productLineValue, entryQuantityForProduct, isWasteProductionRecord, productCountsForProfit, productHasCost, productUnitCost,
-} from './calc.js?v=720';
-import { roundMoney } from './validators.js?v=720';
+  mapGetById, productAtDate, productLineValue, entryQuantityForProduct, isWasteProductionRecord, productCountsForProfit, productHasCost, productUnitCost,
+} from './calc.js?v=721';
+import { roundMoney } from './validators.js?v=721';
 import {
   FINANCE_CATEGORIES, FINANCE_CATEGORY_LABELS, isIncomeCategory, isExpenseCategory, isIgnoredCategory,
-} from './finance-db.js?v=720';
+} from './finance-db.js?v=721';
 
 /** קטגוריות הוצאה לפי סדר התצוגה בלוח */
 export const PROFIT_EXPENSE_ORDER = [
@@ -56,7 +56,7 @@ export function computeMonthlyProduction(entries, productMap) {
   for (const e of entries || []) {
     const month = monthOf(e.date);
     if (!month) continue;
-    const product = mapGetById(productMap, e.productId);
+    const product = productAtDate(mapGetById(productMap, e.productId), e.date);
     if (!product) continue;
     const qty = entryQuantityForProduct(e.quantity, product);
     if (qty == null) continue;
@@ -238,7 +238,7 @@ export function expenseCategoryLabel(category) {
 
 /** טוען הכול מהמכשיר ומחזיר שורות חודשיות */
 export async function loadMonthlyProfitability() {
-  const { db } = await import('./db.js?v=720');
+  const { db } = await import('./db.js?v=721');
   const [entries, products, imports, lines, accounts] = await Promise.all([
     db.productionEntries.toArray(),
     db.products.toArray(),

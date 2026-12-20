@@ -1,13 +1,13 @@
-import { exportAllData, importAllData } from './db.js?v=720';
+import { exportAllData, importAllData } from './db.js?v=721';
 import {
   financeRestoreWouldWipe,
   confirmFinanceRestoreWipe,
-} from './finance-db.js?v=720';
-import { APP_VERSION } from './version.js?v=720';
-import { defaultColorForIndex } from './chart.js?v=720';
-import { sanitizeMoney, sanitizeCategoryColor, roundMoney, sanitizeQuantity } from './validators.js?v=720';
-import { productLineValue, entryQuantityForProduct } from './calc.js?v=720';
-import { ValidationError } from './validators.js?v=720';
+} from './finance-db.js?v=721';
+import { APP_VERSION } from './version.js?v=721';
+import { defaultColorForIndex } from './chart.js?v=721';
+import { sanitizeMoney, sanitizeCategoryColor, roundMoney, sanitizeQuantity } from './validators.js?v=721';
+import { productLineValue, productAtDate, entryQuantityForProduct } from './calc.js?v=721';
+import { ValidationError } from './validators.js?v=721';
 
 export const BACKUP_VERSION = 3;
 
@@ -30,7 +30,7 @@ function compareProducts(a, b) {
 function buildProductionStatsByProduct(entries, productMap) {
   const stats = {};
   for (const entry of entries || []) {
-    const product = productMap.get(entry.productId);
+    const product = productAtDate(productMap.get(entry.productId), entry.date);
     if (!product) continue;
     const qty = entryQuantityForProduct(entry.quantity, product);
     if (qty == null) continue;
@@ -594,7 +594,7 @@ export async function downloadBackupFile() {
   const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
   const d = new Date();
   const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const { downloadBlob } = await import('./download.js?v=720');
+  const { downloadBlob } = await import('./download.js?v=721');
   await downloadBlob(blob, `yitzur-gibuy-${date}.json`);
   return backup;
 }

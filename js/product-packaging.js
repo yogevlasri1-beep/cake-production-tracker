@@ -4,8 +4,9 @@
  * עלות למוצר = מחיר יחידת אריזה ÷ כמה מוצרים נכנסים בה. הסכום נשמר ב-packagingCost של המוצר,
  * כך שכל חישובי העלות והרווח הקיימים ממשיכים לעבוד בלי שינוי.
  */
-import { db } from './db.js?v=720';
-import { localDateTimeISO } from './utils.js?v=720';
+import { db } from './db.js?v=721';
+import { localDateTimeISO, todayISO } from './utils.js?v=721';
+import { withPriceHistory } from './product-price-history.js?v=721';
 
 const MAX_ITEMS = 12;
 
@@ -70,7 +71,7 @@ export async function setProductsPackagingItems(productIds, items) {
   for (const id of ids) {
     const patch = { packagingItems: clean, updatedAt: localDateTimeISO() };
     if (clean.length) patch.packagingCost = total;
-    await db.products.update(id, patch);
+    await db.products.update(id, withPriceHistory(await db.products.get(id), patch, { today: todayISO() }));
   }
   return { total, count: ids.length };
 }
@@ -87,7 +88,7 @@ export async function syncProductsPackagingForMaterial(materialId) {
   for (const p of affected) {
     const { total } = computeProductPackaging(p.packagingItems, mats);
     if (Math.abs(total - (Number(p.packagingCost) || 0)) < 0.005) continue;
-    await db.products.update(p.id, { packagingCost: total, updatedAt: localDateTimeISO() });
+    await db.products.update(p.id, withPriceHistory(p, { packagingCost: total, updatedAt: localDateTimeISO() }, { today: todayISO() }));
     changed += 1;
   }
   return changed;

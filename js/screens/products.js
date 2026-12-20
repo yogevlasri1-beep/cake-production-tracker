@@ -1,14 +1,14 @@
-import { compareRecipesByCatalog } from '../catalog-order.js?v=720';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=721';
 import {
   getProductsCatalogLayout, getCategories, getCategoryGroups, addCategory, updateCategory, deleteCategory,
   addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, setCategoriesInGroup,
-  addProduct, updateProduct, toggleProductActive, getProduct, resetAllData,
+  addProduct, updateProduct, removeProductPriceRow, toggleProductActive, getProduct, resetAllData,
   importCatalogRows, importProductionRows, setProductOrderInCategory, setCategoryOrderInContainer, setCategoryGroupOrder, setCategoryUnitPrice,
   findDuplicateProductGroups, mergeProducts, mergeAllDuplicateProducts,
   getProductsWithEntryStats, mergeSelectedProducts,
   getLinkedFlowsForProduct, getCandidateFlowsForProduct, setProductFlowLinks,
   getPortionPresetsForProduct,
-} from '../db.js?v=720';
+} from '../db.js?v=721';
 import {
   getProductDetail,
   buildProductProfileCompleteness,
@@ -34,17 +34,18 @@ import {
   getPackagingMaterials, syncProductPackagingToMaterial, computePackagingCostPerProduct,
   getPackagingKindLabel, getSuppliers,
   portionMaterialDefaultWeightGrams,
-} from '../kitchen-db.js?v=720';
-import { formatMoney, showToast, escapeHtml, productUnitLabel, formatDecimal } from '../utils.js?v=720';
-import { openModal, closeModal, menuHTML, openActionsMenu } from '../modal.js?v=720';
+} from '../kitchen-db.js?v=721';
+import { formatMoney, showToast, escapeHtml, productUnitLabel, formatDecimal, formatDate, addDaysISO } from '../utils.js?v=721';
+import { priceHistoryRows, pickPriceFields, PRICE_CHANGE_FORWARD, PRICE_CHANGE_FIX } from '../product-price-history.js?v=721';
+import { openModal, closeModal, menuHTML, openActionsMenu } from '../modal.js?v=721';
 import {
   sanitizePackagingItems, computeProductPackaging, packagingUnitCost,
   setProductsPackagingItems, listProductsByCategoryForPackaging,
-} from '../product-packaging.js?v=720';
-import { renderMachineSection } from '../recipes-machines.js?v=720';
-import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=720';
-import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=720';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=720';
+} from '../product-packaging.js?v=721';
+import { renderMachineSection } from '../recipes-machines.js?v=721';
+import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=721';
+import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=721';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=721';
 
 const EXPANDED_CATS_KEY = 'yitzurExpandedCategories';
 const EXPANDED_GROUPS_KEY = 'yitzurExpandedCategoryGroups';
@@ -107,7 +108,7 @@ function toggleCategoryCard(card) {
 }
 
 async function toastAfterMerge(result) {
-  const { runProductionAudit } = await import('../integrity.js?v=720');
+  const { runProductionAudit } = await import('../integrity.js?v=721');
   const audit = await runProductionAudit();
   const qty = result.qtyBefore ?? audit.totals.total;
   if (audit.ok) {
@@ -563,7 +564,7 @@ export async function renderProducts(container) {
       await renderProducts(container);
       container.scrollTop = 0;
     }
-    if (act === 'backup') (await import('../app.js?v=720')).navigate('backup');
+    if (act === 'backup') (await import('../app.js?v=721')).navigate('backup');
   });
 
   bindSheetsStatusEvents(container, {
@@ -580,7 +581,7 @@ export async function renderProducts(container) {
     if (!file) return;
     e.target.value = '';
     try {
-      const { parseImportFile, importParsedRows, previewText } = await import('../import.js?v=720');
+      const { parseImportFile, importParsedRows, previewText } = await import('../import.js?v=721');
       const parsed = await parseImportFile(file);
       const { sample, total, categories } = previewText(parsed);
       openModal({
@@ -627,7 +628,7 @@ export async function renderProducts(container) {
   });
 
   document.getElementById('template-btn')?.addEventListener('click', async () => {
-    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=720');
+    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=721');
     const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1373,6 +1374,7 @@ function buildProductDetailHTML(detail, {
         </div>
         ${marginHtml}
         ${rawCostActions}
+        ${priceHistoryHTML(product)}
       </details>
       ${allergensSection}
       ${shelfSection}
@@ -1499,7 +1501,7 @@ function readTypedProfileFields(body) {
     if (el.value !== initial) values[id] = el.value;
   }
   const unit = body.querySelector('input[name="prod-price-unit"]:checked');
-  return { values, priceUnit: unit && !unit.defaultChecked ? unit.value : null };
+  return { values, priceUnit: unit && !unit.defaultChecked ? unit.value : null, priceMode: readPriceMode(body) };
 }
 
 function restoreTypedProfileFields(body, typed) {
@@ -1512,6 +1514,7 @@ function restoreTypedProfileFields(body, typed) {
     const radio = body.querySelector(`input[name="prod-price-unit"][value="${typed.priceUnit}"]`);
     if (radio) radio.checked = true;
   }
+  if (typed.priceMode === PRICE_CHANGE_FIX) body.dataset.priceMode = PRICE_CHANGE_FIX;
 }
 
 /**
@@ -1801,6 +1804,8 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
   });
 
   bindProductPriceUnitFields();
+  bindPriceWhen(document.getElementById('modal-body'), () => getProduct(productId));
+  bindPriceHistoryList(productId, refreshModal, container);
   bindProductPackagingEditor(container, productId, refreshModal);
 
   const saveProfile = async (e) => {
@@ -1808,7 +1813,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     btn.disabled = true;
     try {
       const patch = readProductProfilePatch(document.getElementById('modal-body'));
-      await updateProduct(productId, patch);
+      await updateProduct(productId, patch, { priceMode: readPriceMode(document.getElementById('modal-body')) });
       showToast('נשמר: מחיר, אריזה, חיי מדף ואחסון ✓');
       await refreshModal({ keepTyped: false });
       renderProducts(container);
@@ -1824,8 +1829,8 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     const id = Number(recipeId);
     if (!id) return;
     try {
-      const { requestOpenRecipe } = await import('./recipes.js?v=720');
-      const { navigateToWorkspace } = await import('../app.js?v=720');
+      const { requestOpenRecipe } = await import('./recipes.js?v=721');
+      const { navigateToWorkspace } = await import('../app.js?v=721');
       requestOpenRecipe(id);
       closeModal();
       await navigateToWorkspace('recipes', 'recipes');
@@ -1844,7 +1849,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-share-baking')?.addEventListener('click', async () => {
     try {
-      const { shareBakingForProduct } = await import('./recipes.js?v=720');
+      const { shareBakingForProduct } = await import('./recipes.js?v=721');
       const method = await shareBakingForProduct(productId);
       if (method === 'cancelled') return;
       if (method === 'share') showToast('נפתח Share — אפשר לשלוח או להדפיס');
@@ -1866,7 +1871,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-allergens-recompute')?.addEventListener('click', async () => {
     try {
-      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=720');
+      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=721');
       const computed = await computeProductAllergensFromComposition(productId);
       const ids = new Set(sanitizeProductAllergenIds(computed.allergenIds));
       document.querySelectorAll('.product-allergen-cb').forEach((cb) => {
@@ -1886,7 +1891,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     let allergens = [...document.querySelectorAll('.product-allergen-cb:checked')].map((cb) => cb.value);
     try {
       if (mode === 'auto') {
-        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=720');
+        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=721');
         const computed = await computeProductAllergensFromComposition(productId);
         allergens = sanitizeProductAllergenIds(computed.allergenIds);
       } else {
@@ -2142,7 +2147,8 @@ function showCategoryPriceModal(container, { id, name, productCount, currentPric
         המחיר יוחל על <strong>${productCount}</strong> מוצרים בקטגוריה.
         אפשר לשנות אחר כך מחיר למוצר אחד בפרופיל שלו.
       </p>
-      ${priceUnitFieldsHTML('cat', { unitPrice: currentPrice, priceUnit: priceUnit || 'unit', hintScope: 'category' })}`,
+      ${priceUnitFieldsHTML('cat', { unitPrice: currentPrice, priceUnit: priceUnit || 'unit', hintScope: 'category' })}
+      ${priceWhenHTML()}`,
     footerHTML: `
       <button class="btn btn-secondary modal-cancel">ביטול</button>
       <button class="btn btn-primary" id="save-cat-price">שמור לכל המוצרים</button>`,
@@ -2155,7 +2161,7 @@ function showCategoryPriceModal(container, { id, name, productCount, currentPric
     if (raw === '') return showToast('יש להזין מחיר');
     const unit = document.querySelector('input[name="cat-price-unit"]:checked')?.value || 'unit';
     try {
-      const count = await setCategoryUnitPrice(id, raw, unit);
+      const count = await setCategoryUnitPrice(id, raw, unit, { priceMode: readPriceMode(document.getElementById('modal-body')) });
       closeModal();
       showToast(`מחיר עודכן ל-${count} מוצרים ✓`);
       renderProducts(container);
@@ -2304,6 +2310,113 @@ function showCategoryForm(container, existing) {
     }
   });
   });
+}
+
+/** ממתי המחיר החדש חל. מופיע רק כשמשנים מחיר או עלות שכבר היו */
+function priceWhenHTML(mode = PRICE_CHANGE_FORWARD) {
+  const opt = (value, title, sub) => `
+      <label class="price-when-opt">
+        <input type="radio" name="price-when" value="${value}"${mode === value ? ' checked' : ''}>
+        <span><b>${title}</b><small>${sub}</small></span>
+      </label>`;
+  return `
+    <div class="price-when" role="radiogroup" aria-label="ממתי המחיר חל">
+      ${opt(PRICE_CHANGE_FORWARD, 'מחיר חדש מהיום', 'ימים קודמים נשארים במחיר הישן')}
+      ${opt(PRICE_CHANGE_FIX, 'תיקון טעות', 'מתקן גם ימים קודמים')}
+    </div>`;
+}
+
+function readPriceMode(root) {
+  return root?.querySelector('input[name="price-when"]:checked')?.value === PRICE_CHANGE_FIX
+    ? PRICE_CHANGE_FIX : PRICE_CHANGE_FORWARD;
+}
+
+/** מציג את הבחירה מתחת לשדה ששונה, ומסתיר אותה כשחוזרים לערך השמור */
+function bindPriceWhen(root, loadProduct) {
+  if (!root) return;
+  const startMode = root.dataset.priceMode || PRICE_CHANGE_FORWARD;
+  delete root.dataset.priceMode;
+  loadProduct().then((product) => {
+    if (!product || !root.querySelector('#prod-price')) return;
+    const saved = pickPriceFields(product);
+    const num = (el) => Math.round((Number(el.value) || 0) * 100) / 100;
+    // ריק שמולא חל גם אחורה ממילא, לכן שואלים רק על ערך שכבר היה
+    const checks = [
+      ['#prod-price', (el) => saved.unitPrice > 0 && num(el) !== saved.unitPrice],
+      ['#prod-unit-weight', (el) => saved.unitWeightKg > 0 && saved.priceUnit === 'kg_units' && (Number(el.value) || null) !== saved.unitWeightKg],
+      ['#prod-raw', (el) => !root.querySelector('#prod-raw-manual-group')?.classList.contains('hidden')
+        && saved.rawMaterialsCost > 0 && num(el) !== saved.rawMaterialsCost],
+      ['#prod-pack', (el) => saved.packagingCost > 0 && num(el) !== saved.packagingCost],
+      ['#prod-extra', (el) => saved.additionalCosts > 0 && num(el) !== saved.additionalCosts],
+    ];
+    const sync = () => {
+      const unit = root.querySelector('input[name="prod-price-unit"]:checked')?.value || 'unit';
+      const hit = checks.map(([sel, changed]) => {
+        const el = root.querySelector(sel);
+        return el && changed(el) ? el : null;
+      }).find(Boolean) || (saved.unitPrice > 0 && unit !== saved.priceUnit ? root.querySelector('#prod-price') : null);
+      let box = root.querySelector('.price-when');
+      if (!hit) { box?.remove(); return; }
+      if (!box) {
+        const holder = document.createElement('div');
+        holder.innerHTML = priceWhenHTML(startMode);
+        box = holder.firstElementChild;
+      }
+      const group = hit.closest('.form-group');
+      if (group.nextElementSibling !== box) group.after(box);
+    };
+    root.querySelectorAll('#prod-price, #prod-unit-weight, #prod-raw, #prod-pack, #prod-extra')
+      .forEach((el) => el.addEventListener('input', sync));
+    root.querySelectorAll('input[name="prod-price-unit"], input[name="prod-raw-source"]')
+      .forEach((el) => el.addEventListener('change', sync));
+    sync();
+  }).catch(() => {});
+}
+
+const PRICE_HISTORY_SHOWN = 5;
+
+/** מחירים ועלויות קודמים, מהחדש לישן */
+function priceHistoryHTML(product) {
+  const rows = priceHistoryRows(product).reverse();
+  if (!rows.length) return '';
+  const line = (r) => {
+    const n = productNumbers(r);
+    return `
+      <li class="price-hist-row">
+        <span>עד ${formatDate(addDaysISO(r.until, -1))}</span>
+        <span>מחיר <b>${n.noPrice ? '—' : formatMoney(n.price)}</b></span>
+        <span>עלות <b>${n.cost > 0 ? formatMoney(n.cost) : '—'}</b></span>
+        <button type="button" class="price-hist-del" data-price-until="${r.until}" aria-label="מחק מחיר קודם">🗑</button>
+      </li>`;
+  };
+  const older = rows.slice(PRICE_HISTORY_SHOWN);
+  return `
+    <div class="price-hist">
+      <p class="price-hist-title">מחירים קודמים</p>
+      <ul>${rows.slice(0, PRICE_HISTORY_SHOWN).map(line).join('')}</ul>
+      ${older.length ? `<details><summary>עוד ${older.length}</summary><ul>${older.map(line).join('')}</ul></details>` : ''}
+      <p class="form-hint">🗑 = הימים האלה יחושבו לפי המחיר שבא אחריהם</p>
+    </div>`;
+}
+
+function bindPriceHistoryList(productId, refreshModal, container) {
+  document.querySelectorAll('.price-hist-del').forEach((btn) => btn.addEventListener('click', async () => {
+    if (!btn.classList.contains('is-sure')) {
+      btn.classList.add('is-sure');
+      btn.textContent = 'למחוק?';
+      return;
+    }
+    btn.disabled = true;
+    try {
+      await removeProductPriceRow(productId, btn.dataset.priceUntil);
+      showToast('נמחק ✓ הימים האלה יחושבו לפי המחיר הבא');
+      await refreshModal();
+      renderProducts(container);
+    } catch (err) {
+      btn.disabled = false;
+      showToast(err.message || 'שגיאה');
+    }
+  }));
 }
 
 function priceUnitFieldsHTML(prefix, opts = {}) {
@@ -2596,6 +2709,7 @@ async function showProductForm(container, opts) {
 
   bindProductPriceUnitFields();
   bindRawMaterialsCostSourceFields({ productId: opts.id });
+  if (opts.id) bindPriceWhen(document.getElementById('modal-body'), () => getProduct(opts.id));
 
 
   document.querySelector('.modal-cancel').addEventListener('click', closeModal);
@@ -2639,7 +2753,7 @@ async function showProductForm(container, opts) {
 
     try {
       let productId = opts.id;
-      if (opts.id) await updateProduct(opts.id, data);
+      if (opts.id) await updateProduct(opts.id, data, { priceMode: readPriceMode(document.getElementById('modal-body')) });
       else productId = await addProduct(data);
       await syncProductPackagingToMaterial(productId, {
         packagingMaterialId,
