@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=726';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=726';
+import { resolvePortionRefs } from './portion-resolve.js?v=727';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=727';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=726';
-import { withPriceHistory } from './product-price-history.js?v=726';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=726';
-import { logAuditEvent } from './audit.js?v=726';
-import { markMetaDeleted } from './sync/id-map.js?v=726';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=726';
+} from './validators.js?v=727';
+import { withPriceHistory } from './product-price-history.js?v=727';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=727';
+import { logAuditEvent } from './audit.js?v=727';
+import { markMetaDeleted } from './sync/id-map.js?v=727';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=727';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=726';
+} from './sync/recipe-catalog-repair.js?v=727';
 
 const DEFAULT_RECIPE_YIELD = 1;
 

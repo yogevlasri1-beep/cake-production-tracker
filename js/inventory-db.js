@@ -1,4 +1,4 @@
-import { db, ValidationError } from './db.js?v=726';
+import { db, ValidationError } from './db.js?v=727';
 import {
   getRawMaterials,
   getSupplierCategories,
@@ -11,9 +11,9 @@ import {
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=726';
-import { localDateTimeISO, roundDecimal } from './utils.js?v=726';
-import { logAuditEvent } from './audit.js?v=726';
+} from './kitchen-db.js?v=727';
+import { localDateTimeISO, roundDecimal } from './utils.js?v=727';
+import { logAuditEvent } from './audit.js?v=727';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -25,7 +25,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 export async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=726');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=727');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
