@@ -47,31 +47,32 @@ import {
   findRawMaterialsByAlias,
   normalizeMaterialKey,
   deletePriceHistoryEntry,
-} from '../kitchen-db.js?v=714';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=714';
-import { sanitizeProductId } from '../validators.js?v=714';
+} from '../kitchen-db.js?v=715';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=715';
+import { portionProductPickerItems, portionProductMatches } from '../portion-product-picker.js?v=715';
+import { sanitizeProductId } from '../validators.js?v=715';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=714';
+} from '../supplier-import.js?v=715';
 import {
   escapeHtml, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=714';
-import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=714';
-import { openModal, closeModal } from '../modal.js?v=714';
-import { findDuplicateSupplierPairs, suggestSupplierMatches } from '../invoice-match.js?v=714';
-import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=714';
-import { requestAutoBackupNow } from '../backup-service.js?v=714';
+} from '../utils.js?v=715';
+import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=715';
+import { openModal, closeModal } from '../modal.js?v=715';
+import { findDuplicateSupplierPairs, suggestSupplierMatches } from '../invoice-match.js?v=715';
+import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=715';
+import { requestAutoBackupNow } from '../backup-service.js?v=715';
 import {
   getMaterialGroups, ensureMaterialGroups, saveMaterialGroups, isImportCategory, moveImportedMaterials, moveMaterials, assignMaterialGroup, autoAssignMaterialGroups,
   splitByMaterialGroups, materialGroupOf, orderMaterialGroups, GROUP_ROLES, GROUP_ROLE_LABELS,
-} from '../material-groups.js?v=714';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=714';
-import { openBarcodeScanner } from '../barcode-scan.js?v=714';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=714';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=714';
+} from '../material-groups.js?v=715';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=715';
+import { openBarcodeScanner } from '../barcode-scan.js?v=715';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=715';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=715';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -79,7 +80,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=714';
+} from '../order-reminder.js?v=715';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 /** רשימת קבוצות המחסן (נטענת בכל רינדור של המסך). null = עוד לא התחילו לחלק לקבוצות. */
@@ -171,7 +172,7 @@ export function initSuppliersSubNav() {
   });
   document.querySelectorAll('.suppliers-nav-btn[data-supplier-sheet]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openSupplierSheet } = await import('./supplier-sheet.js?v=714');
+      const { openSupplierSheet } = await import('./supplier-sheet.js?v=715');
       openSupplierSheet();
     });
   });
@@ -254,7 +255,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=714');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=715');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -3683,7 +3684,7 @@ async function renderEditSections(host, container, allCategories, selectedMatCat
     }
     if (tool === 'allergens') {
       try {
-        (await import('./material-allergens-ui.js?v=714')).openMaterialAllergenReview();
+        (await import('./material-allergens-ui.js?v=715')).openMaterialAllergenReview();
       } catch (err) {
         showToast(err.message || 'שגיאה');
       }
@@ -4161,7 +4162,7 @@ async function openAddMaterialModal(container, categoryId, suppliers, category, 
 } = {}) {
   const isPackaging = isPackagingSupplierCategory(category);
   const isCleaning = isCleaningSupplierCategory(category);
-  const [products, categories] = await Promise.all([getProducts(true), getCategories()]);
+  const [products, categories] = await Promise.all([getProducts(), getCategories()]);
   const seedMat = preferredSupplierId
     ? { supplierId: readId(preferredSupplierId) }
     : null;
@@ -4181,7 +4182,7 @@ function openEditMaterialModal(container, mat) {
   Promise.all([
     getSuppliers(),
     getSupplierCategories(),
-    getProducts(true),
+    getProducts(),
     getCategories(),
     mat?.id ? getMaterialsWithSameName(mat.id) : Promise.resolve([mat]),
   ]).then(([suppliers, categories, products, productCategories, siblings]) => {
@@ -4280,6 +4281,37 @@ function bindSupplierProfileTabs(container, mat, siblingOffers, suppliers) {
   void suppliers;
 }
 
+/** חיפוש בכל המוצרים בשיוך מנה + מונה מסומנים */
+function bindPortionProductSearch() {
+  const input = document.getElementById('mat-portion-search');
+  const list = document.getElementById('mat-portion-products');
+  if (!input || !list) return;
+  const countEl = document.getElementById('mat-portion-count');
+  const emptyEl = document.getElementById('mat-portion-no-results');
+  const items = [...list.querySelectorAll('.mat-portion-product-item')];
+  const updateCount = () => {
+    const n = list.querySelectorAll('.mat-portion-product-cb:checked').length;
+    if (countEl) countEl.textContent = n ? `· ${n} מסומנים` : '';
+  };
+  const applyFilter = () => {
+    let shown = 0;
+    for (const el of items) {
+      const ok = portionProductMatches(el.dataset.search || '', input.value);
+      el.hidden = !ok;
+      if (ok) shown += 1;
+    }
+    if (emptyEl) emptyEl.hidden = shown > 0 || !items.length;
+  };
+  input.addEventListener('input', applyFilter);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') e.preventDefault();
+  });
+  list.addEventListener('change', (e) => {
+    if (e.target?.classList?.contains('mat-portion-product-cb')) updateCount();
+  });
+  updateCount();
+}
+
 function materialFormHTML(mat, suppliers, {
   isPackaging = false, isCleaning = false, products = [], categories = [], siblingOffers = [],
 } = {}) {
@@ -4294,16 +4326,20 @@ function materialFormHTML(mat, suppliers, {
   const packCategoryId = mat?.packLinkedCategoryId ? readId(mat.packLinkedCategoryId) : '';
   const packLinkMode = packProductId ? 'product' : (packCategoryId ? 'category' : 'none');
   const isNew = !mat?.id;
-  const portionProductChecks = (products || [])
-    .slice()
-    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'he'))
+  const portionPickerItems = portionProductPickerItems(products, {
+    selectedIds: portionProductIds,
+    categories,
+  });
+  const portionProductChecks = portionPickerItems
     .map((p) => `
-      <label class="mat-portion-product-item">
-        <input type="checkbox" class="mat-portion-product-cb" value="${p.id}"${portionProductIds.some((id) => idsEqual(id, p.id)) ? ' checked' : ''}>
-        <span>${escapeHtml(p.name)}</span>
+      <label class="mat-portion-product-item" data-search="${escapeHtml(p.searchKey)}">
+        <input type="checkbox" class="mat-portion-product-cb" value="${p.id}"${p.checked ? ' checked' : ''}>
+        <span class="mat-portion-product-name">${escapeHtml(p.name)}${p.inactive ? ' <small>(לא פעיל)</small>' : ''}</span>
+        ${p.categoryName ? `<span class="mat-portion-product-cat">${escapeHtml(p.categoryName)}</span>` : ''}
       </label>`)
     .join('');
   const packProductOptions = (products || [])
+    .filter((p) => p.active !== false || idsEqual(p.id, packProductId))
     .slice()
     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'he'))
     .map((p) => `<option value="${p.id}"${idsEqual(packProductId, p.id) ? ' selected' : ''}>${escapeHtml(p.name)}</option>`)
@@ -4443,11 +4479,13 @@ function materialFormHTML(mat, suppliers, {
     </div>
     <div id="mat-portion-fields" style="${isPortion ? '' : 'display:none'}">
       <div class="form-group">
-        <label>שיוך למוצרים</label>
+        <label for="mat-portion-search">שיוך למוצרים <span class="form-hint" id="mat-portion-count"></span></label>
+        <input type="search" id="mat-portion-search" class="mat-portion-search" placeholder="🔍 חיפוש בכל המוצרים (${portionPickerItems.length})" autocomplete="off" enterkeyhint="search">
         <div class="mat-portion-products-list" id="mat-portion-products">
           ${portionProductChecks || '<p class="form-hint" style="margin:0">אין מוצרים להצגה</p>'}
+          <p class="form-hint mat-portion-no-results" id="mat-portion-no-results" hidden style="margin:0">לא נמצא מוצר בשם הזה</p>
         </div>
-        <p class="form-hint">אפשר לסמן כמה מוצרים — המנה תופיע בתזרים של כל מוצר מסומן</p>
+        <p class="form-hint">אפשר לסמן כמה מוצרים — המנה תופיע בתזרים ובמבנה של כל מוצר מסומן</p>
       </div>
       <div class="form-group">
         <label for="mat-portion-weight">משקל מנה (ק&quot;ג)</label>
@@ -4856,6 +4894,7 @@ function bindMaterialForm(container, categoryId, materialId, {
   };
   portionCb?.addEventListener('change', syncPortionFields);
   syncPortionFields();
+  bindPortionProductSearch();
 
   document.getElementById('save-mat')?.addEventListener('click', async () => {
     try {
@@ -5498,7 +5537,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=714');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=715');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -5520,7 +5559,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=714');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=715');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -5538,7 +5577,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=714');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=715');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -5789,7 +5828,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=714');
+    const inv = await import('../inventory-db.js?v=715');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];

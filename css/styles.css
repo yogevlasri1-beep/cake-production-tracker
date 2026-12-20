@@ -2563,8 +2563,14 @@ body {
   line-height: 1;
 }
 
+.mat-portion-search {
+  width: 100%;
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
 .mat-portion-products-list {
-  max-height: 220px;
+  max-height: 320px;
   overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -2592,6 +2598,20 @@ body {
 .mat-portion-product-item input {
   flex: 0 0 auto;
   margin: 0;
+}
+
+.mat-portion-product-item[hidden] {
+  display: none;
+}
+
+.mat-portion-product-name {
+  flex: 1 1 auto;
+}
+
+.mat-portion-product-cat {
+  flex: 0 0 auto;
+  font-size: 0.75rem;
+  color: var(--text-muted);
 }
 
 .ingredient-edit-intro {
