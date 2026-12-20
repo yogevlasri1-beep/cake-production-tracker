@@ -1,5 +1,5 @@
-import { compareProductsByCatalog, compareCategoriesByCatalog, getCatalogOrder } from './catalog-order.js?v=719';
-import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=719';
+import { compareProductsByCatalog, compareCategoriesByCatalog, getCatalogOrder } from './catalog-order.js?v=720';
+import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=720';
 
 export { roundMoney };
 
