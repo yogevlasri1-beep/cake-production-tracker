@@ -1,4 +1,5 @@
-import { escapeHtml } from './utils.js?v=716';
+import { escapeHtml } from './utils.js?v=717';
+import { printHtmlInFrame } from './print-frame.js?v=717';
 
 const DAILY_PLAN_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -595,17 +596,7 @@ export async function saveDailyPlanAsHtml({ dateLabel, subtitle, bodyHtml, flows
 }
 
 export function printDailyPlanHtml(html) {
-  const win = window.open('', '_blank', 'noopener,noreferrer');
-  if (!win) return false;
-  win.document.write(html);
-  win.document.close();
-  const trigger = () => {
-    win.focus();
-    win.print();
-  };
-  if (win.document.readyState === 'complete') trigger();
-  else win.addEventListener('load', trigger, { once: true });
-  return true;
+  return printHtmlInFrame(html, 'daily-plan-print-frame');
 }
 
 export function buildDailyPlanExportHtml({ dateLabel, subtitle, items, products, plan, flowNames, flowsData }) {
