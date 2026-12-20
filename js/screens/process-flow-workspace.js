@@ -101,7 +101,10 @@ function machineFieldHTML(field, value) {
       <option value=""></option><option value="1"${String(current) === '1' ? ' selected' : ''}>כן</option><option value="0"${String(current) === '0' ? ' selected' : ''}>לא</option></select></label>`;
   }
   const unit = field.unitLabel ? ` <small>(${escapeHtml(field.unitLabel)})</small>` : '';
-  const type = field.measureKind === 'text' ? 'type="text" maxlength="120"' : 'type="number" inputmode="decimal" step="any"';
+  // שלבים (מהירות וזמן) נכתבים כאן כ«מהירות:זמן» מופרדים ב-| — את העורך הנוח יש בעמדת המכונות
+  const type = field.measureKind === 'text' ? 'type="text" maxlength="120"'
+    : field.measureKind === 'steps' ? 'type="text" maxlength="300" dir="ltr" placeholder="1:3|3:5"'
+      : 'type="number" inputmode="decimal" step="any"';
   return `<label><span>${name}${unit}</span><input ${type} class="pm-machine-val" data-field="${name}" value="${escapeHtml(String(current))}"></label>`;
 }
 

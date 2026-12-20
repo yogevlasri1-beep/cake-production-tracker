@@ -3,7 +3,7 @@ import {
   getProductionMachineFields, addProductionMachineField, updateProductionMachineField, deleteProductionMachineField,
   getProductionMachineAssignments, addProductionMachineAssignment, updateProductionMachineAssignment, deleteProductionMachineAssignment,
   MACHINE_MEASURE_WEIGHT, MACHINE_MEASURE_LENGTH, MACHINE_UNIT_OPTIONS,
-  MACHINE_MEASURE_TEXT, MACHINE_MEASURE_BOOL, MACHINE_MEASURE_KINDS,
+  MACHINE_MEASURE_TEXT, MACHINE_MEASURE_BOOL, MACHINE_MEASURE_KINDS, MACHINE_MEASURE_STEPS, MACHINE_STEPS_MAX, parseMachineSteps,
   MACHINE_TARGET_PRODUCT, MACHINE_TARGET_CATEGORY, MACHINE_TARGET_GROUP, MACHINE_TARGET_RECIPE,
   getMachineUnitLabel, getRecipes, copyProductionMachineFields,
   loadMachineContext, machineFieldsText, getMachineSettingsForRecipe, getMachineSettingsForProduct,
@@ -135,7 +135,7 @@ export const FACTORY_MACHINES = [
   {
     name: 'מיקסר אשר',
     notes: 'מיקסר ספירלה Escher, קערה קבועה, 4 מהירויות. משמש בעיקר למסות עוגה (נכנסים מעל 70 ק"ג מסת עוגה בחושה), מתאים גם לבצקים.',
-    fields: [min('מהירות 1'), min('מהירות 2'), min('מהירות 3'), min('מהירות 4'), { name: 'משקל בקערה', measureKind: 'weight', unit: 'kg' }],
+    fields: [{ name: 'שלבי ערבול', measureKind: 'steps', unit: 'min' }, { name: 'משקל בקערה', measureKind: 'weight', unit: 'kg' }],
   },
   {
     name: 'מיקסר פלנטרי 80 ליטר',
@@ -185,7 +185,27 @@ const moreBtn = (label) => `<button type="button" class="edit-more" data-act="mo
 const menuHTML = (rows) => `<div class="stock-menu" data-menu hidden>${rows.filter(Boolean)
   .map(([act, label, danger]) => `<button type="button" data-act="${act}"${danger ? ' class="stock-out"' : ''}>${label}</button>`).join('')}</div>`;
 
+/** שורת שלב: מהירות + זמן + מחיקה */
+const stepRowHTML = (step, unitLabel) => `
+  <div class="machine-step-row">
+    <input class="machine-step-speed" type="text" maxlength="20" autocomplete="off" placeholder="מהירות" aria-label="מהירות" value="${escapeHtml(step?.speed || '')}">
+    <input class="machine-step-time" type="text" inputmode="decimal" autocomplete="off" placeholder="זמן" aria-label="זמן ב${escapeHtml(unitLabel)}" value="${step?.time == null ? '' : escapeHtml(String(step.time))}">
+    <bdi>${escapeHtml(unitLabel)}</bdi>
+    <button type="button" class="machine-step-del" data-step-act="del" aria-label="מחיקת שלב">✕</button>
+  </div>`;
+
+/** שלבי ערבול: שורות לפי הסדר, בכל שורה מהירות וזמן. נשמר כשיוצאים משדה */
+function stepsInputHTML(f) {
+  const steps = parseMachineSteps(f.value);
+  const unitLabel = shortUnit(f) || 'דק׳';
+  return `<div class="machine-steps" data-steps-field="${f.id}" data-unit-label="${escapeHtml(unitLabel)}" data-saved="${escapeHtml(f.value == null ? '' : String(f.value))}">
+    ${(steps.length ? steps : [null]).map((st) => stepRowHTML(st, unitLabel)).join('')}
+    <button type="button" class="machine-step-add" data-step-act="add">＋ שלב</button>
+  </div>`;
+}
+
 function valueInputHTML(f) {
+  if (f.measureKind === MACHINE_MEASURE_STEPS) return stepsInputHTML(f);
   const name = escapeHtml(f.name);
   const v = f.value == null ? '' : escapeHtml(String(f.value));
   if (f.measureKind === MACHINE_MEASURE_BOOL) {
@@ -198,13 +218,54 @@ function valueInputHTML(f) {
 
 /** הגדרות בשורות קצרות: שם, ערך, יחידה */
 const valuesHTML = (fields) => (fields.length
-  ? `<div class="machine-vals">${fields.map((f) => `<label><span>${escapeHtml(f.name)}</span>${valueInputHTML(f)}<bdi>${escapeHtml(shortUnit(f))}</bdi></label>`).join('')}</div>`
+  ? `<div class="machine-vals">${fields.map((f) => (f.measureKind === MACHINE_MEASURE_STEPS
+    ? `<div class="machine-steps-wrap"><span>${escapeHtml(f.name)}</span>${valueInputHTML(f)}</div>`
+    : `<label><span>${escapeHtml(f.name)}</span>${valueInputHTML(f)}<bdi>${escapeHtml(shortUnit(f))}</bdi></label>`)).join('')}</div>`
   : '<span class="stock-sub">אין הגדרות למכונה</span>');
 
 /** הערכים נשמרים מיד, אחד אחרי השני. ערך לא תקין — חוזר למה שהיה */
 function bindValueInputs(host) {
   let queue = Promise.resolve();
+  // שלבים: הערך נבנה מכל השורות («1:3|3:5») ונשמר כשדה אחד
+  const stepsValue = (box) => [...box.querySelectorAll('.machine-step-row')]
+    .map((row) => [row.querySelector('.machine-step-speed').value, row.querySelector('.machine-step-time').value]
+      .map((v) => v.replace(/[|:]/g, ' ').trim()))
+    .filter(([sp, t]) => sp || t)
+    .map(([sp, t]) => `${sp}:${t.replace(',', '.')}`)
+    .join('|');
+  const saveSteps = (box) => {
+    const id = Number(box.closest('[data-assignment]')?.dataset.assignment);
+    if (!id) return;
+    const value = stepsValue(box);
+    if (value === box.dataset.saved) return;
+    queue = queue.then(async () => {
+      try {
+        await updateProductionMachineAssignment(id, { values: { [box.dataset.stepsField]: value } });
+        box.dataset.saved = value;
+        showToast('נשמר ✓');
+      } catch (er) {
+        err(er);
+      }
+    });
+  };
+  host.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-step-act]');
+    const box = btn?.closest('.machine-steps');
+    if (!box) return;
+    if (btn.dataset.stepAct === 'add') {
+      if (box.querySelectorAll('.machine-step-row').length >= MACHINE_STEPS_MAX) { showToast(`עד ${MACHINE_STEPS_MAX} שלבים`); return; }
+      btn.insertAdjacentHTML('beforebegin', stepRowHTML(null, box.dataset.unitLabel || 'דק׳'));
+      btn.previousElementSibling?.querySelector('.machine-step-speed')?.focus();
+      return;
+    }
+    const row = btn.closest('.machine-step-row');
+    if (box.querySelectorAll('.machine-step-row').length > 1) row?.remove();
+    else row?.querySelectorAll('input').forEach((i) => { i.value = ''; });
+    saveSteps(box);
+  });
   host.addEventListener('change', (e) => {
+    const box = e.target.closest('.machine-steps');
+    if (box) { saveSteps(box); return; }
     const input = e.target.closest('.machine-val');
     const id = Number(input?.closest('[data-assignment]')?.dataset.assignment);
     if (!input || !id) return;
@@ -402,7 +463,7 @@ async function renderMachineDetail(container, machineId, productCatalog, rerende
   ]);
   const others = machines.filter((m) => m.id !== Number(machineId));
   // עד 3 הגדרות מספריות — עמודה לכל אחת. יותר מזה או טקסט — שורות קצרות מתחת לשם, כדי שלא ייחתך בטלפון
-  const columns = fields.length <= 3 && !fields.some((f) => f.measureKind === MACHINE_MEASURE_TEXT);
+  const columns = fields.length <= 3 && !fields.some((f) => [MACHINE_MEASURE_TEXT, MACHINE_MEASURE_STEPS].includes(f.measureKind));
   const span = columns ? fields.length + 2 : 2;
   const fieldsOpen = !fields.length || container._machineFieldsOpen === machine.id;
 
