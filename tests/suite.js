@@ -8074,8 +8074,10 @@ export async function runAllTests() {
     assertEqual(labelFileBase(labels[0]), 'label_127_פלטה-סולת', 'שם קובץ');
   });
 
-  test('מחשבון יחס — כפתור הדפסה מדפיס דרך iframe ולא נחסם כחלון קופץ', async () => {
+  test('הדפסה (מחשבון יחס, תוכנית יומית, HACCP) — דרך iframe ולא נחסמת כחלון קופץ', async () => {
     const { buildRatioPrintHtml, printRatioHtml } = await import('../js/ratio-print.js?v=716');
+    const { printDailyPlanHtml } = await import('../js/daily-plan-export.js?v=716');
+    const { printHaccpHtml } = await import('../js/haccp-print.js?v=716');
     const html = buildRatioPrintHtml({
       recipeName: 'בצק פריך', anchorName: 'קמח', anchorUnit: 'ק״ג', baseQty: 1, targetQty: 2, ratioFactor: 2,
       rows: [{ name: 'קמח', origQty: '1', scaledQty: '2', unit: 'ק״ג', isAnchor: true }], printedAt: '20/12/2026',
@@ -8087,12 +8089,14 @@ export async function runAllTests() {
     window.open = () => { opened += 1; return null; };
     document.body.appendChild = function (node) {
       const res = origAppend.call(this, node);
-      if (node.id === 'ratio-print-frame') node.contentWindow.print = () => { printed += 1; };
+      if (/-print-frame$/.test(node.id || '')) node.contentWindow.print = () => { printed += 1; };
       return res;
     };
     try {
       assertOk(printRatioHtml(html), 'מחזיר הצלחה');
       assertOk(printRatioHtml(html), 'גם בלחיצה שנייה');
+      assertOk(printDailyPlanHtml('<!DOCTYPE html><html><body>תוכנית</body></html>'), 'תוכנית יומית');
+      assertOk(printHaccpHtml('<!DOCTYPE html><html><body>HACCP</body></html>'), 'HACCP');
     } finally {
       document.body.appendChild = origAppend;
       window.open = origOpen;
@@ -8101,9 +8105,10 @@ export async function runAllTests() {
     const frames = document.querySelectorAll('#ratio-print-frame');
     assertEqual(frames.length, 1, 'iframe אחד בלבד — הקודם נמחק');
     assertOk(frames[0].contentDocument.body.textContent.includes('בצק פריך'), 'התוכן בתוך ה-iframe');
-    assertEqual(printed, 2, 'הודפס בכל לחיצה');
+    assertEqual(printed, 4, 'הודפס בכל לחיצה');
     assertEqual(opened, 0, 'לא פותח חלון חדש');
     frames[0].remove();
+    document.querySelectorAll('#daily-plan-print-frame, #haccp-print-frame').forEach((f) => f.remove());
   });
 
   test('מדבקת אצווה — QR בקובץ ezpx לפי הדוגמה מ-GoLabel, בלי לעלות על טקסט', async () => {

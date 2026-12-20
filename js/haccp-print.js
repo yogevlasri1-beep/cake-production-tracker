@@ -1,4 +1,5 @@
 import { escapeHtml, formatDateHebrew, localDateTimeISO } from './utils.js?v=716';
+import { printHtmlInFrame } from './print-frame.js?v=716';
 import {
   HACCP_PLAN_STATUSES,
   haccpRoleLabel,
@@ -468,17 +469,7 @@ export function buildHaccpPlanPrintHtml(data) {
 }
 
 export function printHaccpHtml(html) {
-  const win = window.open('', '_blank', 'noopener,noreferrer');
-  if (!win) return false;
-  win.document.write(html);
-  win.document.close();
-  const trigger = () => {
-    win.focus();
-    win.print();
-  };
-  if (win.document.readyState === 'complete') trigger();
-  else win.addEventListener('load', trigger, { once: true });
-  return true;
+  return printHtmlInFrame(html, 'haccp-print-frame');
 }
 
 export async function printHaccpPlan(planId) {

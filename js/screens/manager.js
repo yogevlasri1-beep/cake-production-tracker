@@ -1817,7 +1817,7 @@ async function renderDailyPlan(container) {
       flowsData,
     });
     if (!printDailyPlanHtml(html)) {
-      showToast('חסום חלון קופץ — אפשר הדפסה מהדפדפן');
+      showToast('ההדפסה לא נפתחה — נסו שוב');
     }
   });
 }
