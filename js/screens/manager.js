@@ -17,25 +17,29 @@ import {
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=722';
+} from '../db.js?v=723';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
   weekStartISO, weekDayLabels, addDaysISO, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=722';
-import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=722';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=722';
-import { loadManagerAttention } from '../manager-attention.js?v=722';
-import { loadWorkProcedures } from '../work-procedures.js?v=722';
-import { renderTargets } from './targets.js?v=722';
-import { renderPurchasingInManager } from './purchasing.js?v=722';
-import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=722';
-import { forceAppUpdate } from '../sw-register.js?v=722';
-import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=722';
-import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=722';
+} from '../utils.js?v=723';
+import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=723';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=723';
+import { loadManagerAttention } from '../manager-attention.js?v=723';
+import { loadWorkProcedures } from '../work-procedures.js?v=723';
+import { renderTargets } from './targets.js?v=723';
+import { renderPurchasingInManager } from './purchasing.js?v=723';
+import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=723';
+import { forceAppUpdate } from '../sw-register.js?v=723';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=723';
+import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=723';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=722';
+} from '../daily-plan-export.js?v=723';
+import {
+  listFlowsForPlanProduct, addProductWorkToDailyPlan, loadDailyWorkPlanModel,
+  renderDailyWorkPlanHTML, buildDailyWorkPlanPrintHtml,
+} from '../daily-work-plan.js?v=723';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();
@@ -138,7 +142,7 @@ async function openRunFromManager(ref) {
   if (ref.date) main.dataset.selectedDate = ref.date;
   main.dataset.view = 'run';
   main.dataset.runId = ref.id;
-  const { navigateToWorkspace } = await import('../app.js?v=722');
+  const { navigateToWorkspace } = await import('../app.js?v=723');
   await navigateToWorkspace('production', 'process');
 }
 
@@ -148,7 +152,7 @@ async function openAttention(container, item) {
     renderManager(container);
   } else if (item.products) {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
-    const { navigateToWorkspace } = await import('../app.js?v=722');
+    const { navigateToWorkspace } = await import('../app.js?v=723');
     await navigateToWorkspace('production', 'products');
   } else if (item.runs.length === 1) {
     await openRunFromManager(item.runs[0]);
@@ -1594,6 +1598,86 @@ async function renderPlanFlowsPageHTML(items, activeRunData, productMap, flowNam
     </div>`;
 }
 
+/** בנייה מהירה: מוצר ← התזרימים שלו, ולכל תזרים «מוכן (לדלג) / לא מוכן (לכלול)» */
+function renderWorkPlanBuilderHTML(products, layout) {
+  return renderCollapsiblePlanSection(
+    'work-plan-builder',
+    '⭐ בניית יום: מוצר ← תזרימים',
+    `
+      <p class="form-hint" style="margin-bottom:10px">בוחרים מוצר, ומסמנים לכל תזרים אם הוא כבר מוכן. «מוכן» לא נכנס לדף. «לא מוכן» נכנס עם כל העבודות, השלבים והניקיונות שלו.</p>
+      <div class="form-group">
+        <label for="wp-product">מוצר</label>
+        <select id="wp-product">
+          <option value="">בחר מוצר...</option>
+          ${renderPlanProductSelectHTML(products, layout)}
+        </select>
+      </div>
+      <div id="wp-flows" class="form-hint">בחר מוצר כדי לראות את התזרימים שלו</div>
+      <div class="filter-row" style="margin-top:8px">
+        <input type="number" id="wp-qty" min="1" step="1" inputmode="numeric" placeholder="כמות (אופציונלי)" style="flex:1" aria-label="כמות">
+        <button type="button" class="btn btn-primary btn-sm" id="wp-add" disabled>➕ הוסף ליום</button>
+      </div>`,
+    {
+      defaultOpen: true,
+      className: 'card manager-plan-build-tools-card',
+      summaryClass: 'card-title manager-plan-collapse-summary',
+    },
+  );
+}
+
+function bindWorkPlanBuilder(container, date) {
+  const select = document.getElementById('wp-product');
+  const box = document.getElementById('wp-flows');
+  const addBtn = document.getElementById('wp-add');
+  if (!select || !box || !addBtn) return;
+  let rows = [];
+  select.addEventListener('change', async () => {
+    rows = [];
+    addBtn.disabled = true;
+    if (!select.value) {
+      box.textContent = 'בחר מוצר כדי לראות את התזרימים שלו';
+      return;
+    }
+    box.textContent = 'טוען…';
+    try {
+      rows = await listFlowsForPlanProduct(Number(select.value));
+    } catch {
+      rows = [];
+    }
+    box.innerHTML = rows.length
+      ? rows.map((r) => `
+        <div class="work-plan-pick" data-flow="${r.flowId}" style="border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:8px 10px;margin-bottom:6px">
+          <strong>${r.kind === 'material' ? '🧪' : '🔄'} ${escapeHtml(r.name)}</strong>
+          <div class="form-hint" style="margin:2px 0 6px">${r.counts.preps} עבודות · ${r.counts.steps} שלבים · ${r.counts.cleans} ניקיונות</div>
+          <label style="margin-inline-end:14px"><input type="radio" name="wp-ready-${r.flowId}" value="no" checked> לא מוכן (לכלול)</label>
+          <label><input type="radio" name="wp-ready-${r.flowId}" value="yes"> מוכן (לדלג)</label>
+        </div>`).join('')
+      : 'למוצר הזה אין תזרימים משויכים — אפשר להוסיף אותו בכרטיס «מוצרים לייצור» למטה';
+    addBtn.disabled = false;
+  });
+  addBtn.addEventListener('click', async () => {
+    if (!select.value) return showToast('בחר מוצר');
+    const flows = rows.map((r) => ({
+      flowId: r.flowId,
+      ready: box.querySelector(`input[name="wp-ready-${r.flowId}"]:checked`)?.value === 'yes',
+    }));
+    addBtn.disabled = true;
+    try {
+      const res = await addProductWorkToDailyPlan({
+        anchorDate: date,
+        productId: Number(select.value),
+        quantity: document.getElementById('wp-qty')?.value || null,
+        flows,
+      });
+      showToast(`נוסף ליום ✓ · ${res.included} תזרימים${res.skipped ? ` · ${res.skipped} מוכנים (דולגו)` : ''}`);
+      renderManager(container);
+    } catch (err) {
+      addBtn.disabled = false;
+      showToast(err.message || 'שגיאה');
+    }
+  });
+}
+
 async function renderDailyPlan(container) {
   syncManagerPlanNavigation(container);
   const date = container.dataset.planDate || todayISO();
@@ -1657,7 +1741,10 @@ async function renderDailyPlan(container) {
       <p class="form-hint">התוכנית ריקה — עבור לבנייה כדי להוסיף פריטים</p>`}
       <div class="filter-row" style="margin-top:10px;margin-bottom:0">
         <button type="button" class="btn btn-secondary btn-sm" id="export-daily-plan" style="flex:1">⬇️ ייצוא לקובץ</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="print-daily-plan" style="flex:1">🖨️ הדפס</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="print-daily-plan" style="flex:1">🖨️ הדפס רשימה</button>
+      </div>
+      <div class="filter-row" style="margin-top:8px;margin-bottom:0">
+        <button type="button" class="btn btn-primary btn-sm" id="print-work-plan" style="flex:1">🖨️ דף לקיר (A4 מפורט)</button>
       </div>
       <div class="filter-row" style="margin-top:8px;margin-bottom:0">
         <button type="button" class="btn btn-secondary btn-sm" id="jump-active-runs" style="flex:1">🔥 תזרימים${activeCount ? ` (${activeCount})` : ''}</button>
@@ -1670,7 +1757,12 @@ async function renderDailyPlan(container) {
     },
   );
 
-  const listHtml = renderProductCentricPlanHTML(items, products, {
+  const workModel = await loadDailyWorkPlanModel(date, items, { plan });
+  const workPlanHtml = renderDailyWorkPlanHTML(workModel);
+  const listHtml = renderProductCentricPlanHTML(
+    items.filter((i) => !['flow_preparation', 'flow_cleaning', 'flow_step'].includes(i.itemKind)),
+    products,
+    {
     productFlowMap,
     productFlowNamesMap,
     flowNames,
@@ -1692,6 +1784,7 @@ async function renderDailyPlan(container) {
 
   const buildBody = `
     ${headerBuild}
+    ${renderWorkPlanBuilderHTML(products, layout)}
     ${renderCollapsiblePlanSection(
     'build-tools',
     '➕ הוספה לתוכנית',
@@ -1713,6 +1806,7 @@ async function renderDailyPlan(container) {
 
   const readyBody = `
     ${headerReady}
+    ${workPlanHtml}
     ${readyListCard}
     ${flowsPageHtml}`;
 
@@ -1725,6 +1819,7 @@ async function renderDailyPlan(container) {
 
   bindManagerTabs(container);
   bindPlanItems(container, 'daily', date, { employees });
+  bindWorkPlanBuilder(container, date);
   bindActiveRunsSection(container, { planType: 'daily', anchorDate: date });
   bindPlanCollapse(container);
 
@@ -1803,6 +1898,12 @@ async function renderDailyPlan(container) {
     } catch {
       showToast('שגיאה בייצוא');
     }
+  });
+
+  document.getElementById('print-work-plan')?.addEventListener('click', async () => {
+    const model = await loadDailyWorkPlanModel(date, items, { plan });
+    const html = buildDailyWorkPlanPrintHtml({ dateLabel: formatDateHebrew(date), model });
+    if (!printDailyPlanHtml(html)) showToast('ההדפסה לא נפתחה — נסו שוב');
   });
 
   document.getElementById('print-daily-plan')?.addEventListener('click', async () => {
