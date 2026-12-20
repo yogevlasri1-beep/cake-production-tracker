@@ -4,7 +4,7 @@
  * בכל ספק — חלוקה לפי הקבוצות במחסן (קמחים, סוכרים, קרטון…), בסדר שנקבע ברשימת הקבוצות.
  * מתעדכנת לבד כשמשהו משתנה (גם מסנכרון ממכשיר אחר), ויש «הורד לאקסל».
  */
-import { db } from '../db.js?v=718';
+import { db } from '../db.js?v=719';
 import {
   getSuppliers,
   getRawMaterials,
@@ -13,9 +13,9 @@ import {
   computePricePerKg,
   isPackagingSupplierCategory,
   isCleaningSupplierCategory,
-} from '../kitchen-db.js?v=718';
-import { escapeHtml, formatMoney } from '../utils.js?v=718';
-import { getMaterialGroups, orderMaterialGroups } from '../material-groups.js?v=718';
+} from '../kitchen-db.js?v=719';
+import { escapeHtml, formatMoney } from '../utils.js?v=719';
+import { getMaterialGroups, orderMaterialGroups } from '../material-groups.js?v=719';
 
 const ALL_TAB = 'all';
 const NO_SUPPLIER = 'none';
@@ -301,8 +301,8 @@ function safeSheetName(name, used) {
 }
 
 async function exportExcel() {
-  const { loadXLSX } = await import('../xlsx-loader.js?v=718');
-  const { downloadBlob, toastAfterDownload } = await import('../download.js?v=718');
+  const { loadXLSX } = await import('../xlsx-loader.js?v=719');
+  const { downloadBlob, toastAfterDownload } = await import('../download.js?v=719');
   const XLSX = await loadXLSX();
   const wb = XLSX.utils.book_new();
   const used = new Set();
@@ -409,13 +409,13 @@ export async function openSupplierSheet() {
     const btn = e.currentTarget;
     btn.disabled = true;
     try { await exportExcel(); } catch (err) {
-      const { showToast } = await import('../utils.js?v=718');
+      const { showToast } = await import('../utils.js?v=719');
       showToast?.(err.message || 'שגיאה בהורדה');
     } finally { btn.disabled = false; }
   });
   el.querySelector('.ss-link').addEventListener('click', async () => {
     const url = `${location.origin}${location.pathname}?sheet=suppliers`;
-    const { showToast } = await import('../utils.js?v=718');
+    const { showToast } = await import('../utils.js?v=719');
     try {
       await navigator.clipboard.writeText(url);
       showToast?.('הקישור הועתק — הדבק אותו במועדפים בדפדפן של המשרד');

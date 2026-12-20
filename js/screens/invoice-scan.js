@@ -3,9 +3,9 @@ import {
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight, findMaterialSkuLineForInvoice, sanitizeSkuVariants,
   updateSupplier, isPackagingSupplierCategory, isCleaningSupplierCategory,
-} from '../kitchen-db.js?v=718';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=718';
-import { openModal, closeModal } from '../modal.js?v=718';
+} from '../kitchen-db.js?v=719';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=719';
+import { openModal, closeModal } from '../modal.js?v=719';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
@@ -13,13 +13,14 @@ import {
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
   guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate, planInvoicePackUpdate, planInvoiceUnitsUpdate, sanitizeInvoiceUnitsPerPackage, isNewSkuForMaterial, invoiceLineReceiveQty,
   findDuplicateInvoiceScan, defaultInvoicePriceUpdate, planSupplierUpdateFromInvoice,
-} from '../invoice-match.js?v=718';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=718';
+} from '../invoice-match.js?v=719';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=719';
 import {
   listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice,
   updateInvoiceScan, detachInvoiceNameFromMaterial,
-} from '../invoice-scan-db.js?v=718';
-import { requestAutoBackupNow } from '../backup-service.js?v=718';
+  setInvoiceScanReceiveStatus, markInvoiceScanLineReceived, listInvoiceScanReceiveLines,
+} from '../invoice-scan-db.js?v=719';
+import { requestAutoBackupNow } from '../backup-service.js?v=719';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -121,7 +122,7 @@ export function markPackagingMaterials(materials = [], categories = []) {
 
 /** 🔍 בדיקה מול החשבוניות — רשימת אי-התאמות עם «תקן» לכל שורה ו«תקן הכל» */
 async function openScanAuditModal(container) {
-  const { loadScanAudit, applyScanAuditIssue } = await import('../invoice-scan-audit.js?v=718');
+  const { loadScanAudit, applyScanAuditIssue } = await import('../invoice-scan-audit.js?v=719');
   let issues = await loadScanAudit();
   const kindLabel = { fix: '', 'fill-sku': 'מק״ט חסר בחומר', 'add-sku': 'מק״ט חדש — להוסיף?', 'dup-material': 'כפילות' };
   const rowHTML = (it, i) => `
@@ -190,6 +191,7 @@ export async function renderInvoiceScan(container, { pendingQueue = [], pendingT
   ]);
   const materials = markPackagingMaterials(rawMaterials, categories);
   const unscanedCount = materials.filter((m) => isFirstMaterialScan(m)).length;
+  const pendingReceive = scans.filter((scan) => scan.receiveStatus === 'pending');
 
   container.innerHTML = `
     <section class="card invoice-scan-card">
@@ -213,6 +215,10 @@ export async function renderInvoiceScan(container, { pendingQueue = [], pendingT
       <p class="form-hint" id="invoice-file-names"></p>
       <button type="button" class="btn btn-primary" id="invoice-parse-btn" style="width:100%" disabled>חלץ מהמסמך</button>
       <p class="form-hint" id="invoice-parse-status"></p>
+      ${pendingReceive.length ? `<div class="invoice-receive-pending">
+        ${pendingReceive.slice(0, 3).map((scan) => `
+          <button type="button" class="btn btn-secondary btn-sm invoice-receive-resume" data-receive-scan="${scan.id}">📦 המשך קליטה למחסן · ${escapeHtml(scan.supplierName || 'ספק')} ${escapeHtml(scan.invoiceNumber || '')}</button>`).join('')}
+      </div>` : ''}
     </section>
     <section class="card" id="invoice-review-host"></section>
     <section class="card invoice-history-card">
@@ -247,6 +253,9 @@ export async function renderInvoiceScan(container, { pendingQueue = [], pendingT
   let chosenFiles = [];
 
   document.getElementById('invoice-audit-btn')?.addEventListener('click', () => openScanAuditModal(container));
+  container.querySelectorAll('[data-receive-scan]').forEach((b) => b.addEventListener('click', () => {
+    openScanReceive(container, Number(b.dataset.receiveScan));
+  }));
   document.getElementById('invoice-ai-key').value = await getInvoiceAiKey();
   document.getElementById('invoice-ai-save')?.addEventListener('click', async () => {
     await setInvoiceAiKey(document.getElementById('invoice-ai-key').value);
@@ -347,6 +356,9 @@ export async function renderInvoiceScan(container, { pendingQueue = [], pendingT
     btn.addEventListener('click', async () => {
       const scan = await getInvoiceScan(Number(btn.dataset.openScan));
       if (!scan) return;
+      const receiveInfo = await listInvoiceScanReceiveLines(scan.id);
+      const receivedIds = new Set((receiveInfo?.items || []).filter((x) => x.received).map((x) => x.lineId));
+      const toReceive = (receiveInfo?.items || []).filter((x) => !x.received).length;
       openModal({
         title: `חשבונית ${escapeHtml(scan.invoiceNumber || '')}`.trim() || 'סריקה',
         bodyHTML: `
@@ -358,20 +370,32 @@ export async function renderInvoiceScan(container, { pendingQueue = [], pendingT
                 <span>${line.quantity || ''} ${escapeHtml(line.unit || '')} · ${formatMoney(line.unitPrice)} · ${(() => {
     const m = line.materialId ? materials.find((x) => Number(x.id) === Number(line.materialId)) : null;
     if (line.action === 'skip' || line.action === 'review' || !line.materialId) return 'דולג';
-    return m ? `→ «${escapeHtml(m.name)}»` : '→ חומר שנמחק';
+    return m ? `→ «${escapeHtml(m.name)}»${receivedIds.has(line.id) ? ' · 📦 נקלט' : ''}` : '→ חומר שנמחק';
   })()}</span>
               </div>`).join('')}
           </div>`,
         footerHTML: `<button type="button" class="btn btn-secondary modal-cancel">סגור</button>
-          <button type="button" class="btn btn-primary" id="invoice-reedit-btn">✏️ שנה שיוכים</button>`,
+          ${toReceive ? `<button type="button" class="btn btn-primary" id="invoice-receive-btn">📦 ${scan.receiveStatus === 'pending' ? 'המשך קליטה' : 'קליטה למחסן'}</button>` : ''}
+          <button type="button" class="btn ${toReceive ? 'btn-secondary' : 'btn-primary'}" id="invoice-reedit-btn">✏️ שנה שיוכים</button>`,
       });
       document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+      document.getElementById('invoice-receive-btn')?.addEventListener('click', async () => {
+        closeModal();
+        await openScanReceive(container, scan.id);
+      });
       document.getElementById('invoice-reedit-btn')?.addEventListener('click', async () => {
         closeModal();
         await openScanForReedit(container, scan.id, { suppliers, materials, categories });
       });
     });
   });
+}
+
+/** קליטה למחסן של סריקה שמורה — גם אחרי יציאה מהאפליקציה באמצע הקליטה */
+async function openScanReceive(container, scanId) {
+  const host = document.getElementById('invoice-review-host');
+  if (!host) return;
+  await renderReceivePanel(host, { scanId, onDone: () => renderInvoiceScan(container) });
 }
 
 /** פתיחת סריקה ישנה לתיקון: אותן שורות, עם השיוכים שנבחרו אז — אפשר לשנות ולשמור */
@@ -425,7 +449,7 @@ function renderHistory(scans, suppliers) {
   const row = (scan) => `
         <button type="button" class="invoice-history-row" data-open-scan="${scan.id}">
           <span class="invoice-history-sup">${escapeHtml(supName(scan))}</span>
-          <span class="invoice-history-meta">${escapeHtml(/^\d{4}-\d{2}-\d{2}/.test(scan.invoiceDate || '') ? formatDate(scan.invoiceDate) : (scan.invoiceDate || formatDate(scan.scannedAt)))} · ${escapeHtml(scan.invoiceNumber || 'בלי מספר')} · ${scan.lineCount || 0} שורות${scan.editedAt ? ' · ✏️' : ''}</span>
+          <span class="invoice-history-meta">${escapeHtml(/^\d{4}-\d{2}-\d{2}/.test(scan.invoiceDate || '') ? formatDate(scan.invoiceDate) : (scan.invoiceDate || formatDate(scan.scannedAt)))} · ${escapeHtml(scan.invoiceNumber || 'בלי מספר')} · ${scan.lineCount || 0} שורות${scan.editedAt ? ' · ✏️' : ''}${scan.receiveStatus === 'pending' ? ' · 📦 ממתינה לקליטה' : ''}</span>
         </button>`;
   const first = scans.slice(0, 8);
   const rest = scans.slice(8);
@@ -650,6 +674,7 @@ export async function renderInvoiceReview(container, ctx) {
         ${drafts.map((line, idx) => renderLineCard(line, idx, materials, suppliers, categories)).join('')}
       </div>
       <button type="button" class="btn btn-primary" id="invoice-save" style="width:100%;margin-top:12px">${reedit ? '💾 שמור תיקונים' : (duplicate ? 'שמור בכל זאת' : 'שמור סריקה והחל שינויים')}</button>
+      ${reedit ? '<button type="button" class="btn btn-secondary" id="invoice-reedit-receive" style="width:100%;margin-top:8px">📦 קליטה למחסן (לפי השיוכים השמורים)</button>' : ''}
       ${reedit ? '<button type="button" class="btn btn-secondary" id="invoice-reedit-cancel" style="width:100%;margin-top:8px">ביטול</button>' : ''}
       ${(ctx.queueRest || []).length ? `<button type="button" class="btn btn-secondary" id="invoice-skip-invoice" style="width:100%;margin-top:8px">דלג על החשבונית הזו (${ctx.queueRest.length} נשארו)</button>` : ''}
     `;
@@ -810,6 +835,9 @@ export async function renderInvoiceReview(container, ctx) {
     host.querySelector('#invoice-skip-invoice')?.addEventListener('click', () => {
       renderInvoiceScan(container, { pendingQueue: ctx.queueRest || [], pendingTotal: ctx.queueTotal || 0 });
     });
+    host.querySelector('#invoice-reedit-receive')?.addEventListener('click', () => {
+      renderReceivePanel(host, { scanId: reedit.scanId, onDone: () => renderInvoiceScan(container) });
+    });
     host.querySelector('#invoice-reedit-cancel')?.addEventListener('click', () => {
       renderInvoiceScan(container);
     });
@@ -884,12 +912,12 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=718');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=719');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
         }
-        await saveInvoiceScan({
+        const savedScanId = await saveInvoiceScan({
           supplierId,
           supplierName: parsed.supplierName,
           invoiceNumber: parsed.invoiceNumber,
@@ -899,6 +927,8 @@ export async function renderInvoiceReview(container, ctx) {
           fileName: files?.[0]?.name || '',
           lines: drafts,
         });
+        // הקליטה למחסן נשמרת כ«ממתינה» — אם יוצאים מהאפליקציה באמצע, ממשיכים אחר כך מהסריקה השמורה
+        if (received.length) await setInvoiceScanReceiveStatus(savedScanId, 'pending');
         requestAutoBackupNow().catch(() => {});
         const rest = ctx.queueRest || [];
         const goNext = async () => {
@@ -907,14 +937,7 @@ export async function renderInvoiceReview(container, ctx) {
         };
         showToast('הסריקה נשמרה');
         if (received.length) {
-          await renderReceivePanel(host, {
-            items: received,
-            supplierId,
-            supplierName: parsed.supplierName,
-            invoiceNumber: parsed.invoiceNumber,
-            invoiceDate: parsed.invoiceDate,
-            onDone: goNext,
-          });
+          await renderReceivePanel(host, { scanId: savedScanId, onDone: goNext });
         } else {
           await goNext();
         }
@@ -927,14 +950,52 @@ export async function renderInvoiceReview(container, ctx) {
   await paint();
 }
 
-/** אחרי שמירת חשבונית: מה נכנס למחסן, עם lot ותוקף לכל שורה */
-async function renderReceivePanel(host, {
-  items, supplierId, supplierName, invoiceNumber, invoiceDate, onDone,
-}) {
-  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=718');
-  const { db } = await import('../db.js?v=718');
+/**
+ * קליטה למחסן של סריקה שמורה: מה הגיע, עם lot, תאריך ייצור ותוקף לכל שורה.
+ * נפתח אחרי שמירת חשבונית, וגם אחר כך מהסריקה השמורה — מה שהוזן נשמר במכשיר עד הקליטה,
+ * ושורה שכבר נקלטה לא נקלטת שוב.
+ */
+const RECEIVE_DRAFT_PREFIX = 'invoiceReceiveDraft:';
+
+function readReceiveDraft(scanId) {
+  try {
+    const raw = localStorage.getItem(`${RECEIVE_DRAFT_PREFIX}${scanId}`);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeReceiveDraft(scanId, draft) {
+  try { localStorage.setItem(`${RECEIVE_DRAFT_PREFIX}${scanId}`, JSON.stringify(draft)); } catch { /* מלא */ }
+}
+
+function clearReceiveDraft(scanId) {
+  try { localStorage.removeItem(`${RECEIVE_DRAFT_PREFIX}${scanId}`); } catch { /* ignore */ }
+}
+
+function shortIsoDate(iso) {
+  const s = String(iso || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('.') : '';
+}
+
+export async function renderReceivePanel(host, { scanId, onDone }) {
+  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=719');
+  const { db } = await import('../db.js?v=719');
+  const data = await listInvoiceScanReceiveLines(scanId);
+  if (!data) {
+    showToast('הסריקה לא נמצאה');
+    return onDone();
+  }
+  const { scan } = data;
+  const supplierId = scan.supplierId || null;
+  const supplierName = scan.supplierName || '';
+  const invoiceNumber = scan.invoiceNumber || '';
+  const invoiceDate = scan.invoiceDate || '';
+  const draft = readReceiveDraft(scanId);
   const rows = [];
-  for (const { line, materialId } of items) {
+  for (const { line, lineId, materialId, received } of data.items) {
     const mat = await db.rawMaterials.get(Number(materialId));
     if (!mat) continue;
     const bal = await getInventoryBalanceForMaterial(mat.id);
@@ -947,57 +1008,112 @@ async function renderReceivePanel(host, {
       unit = bal.unit;
       qty = '';
     }
-    rows.push({ mat, line, qty, unit, note, onHand: bal ? Number(bal.qtyOnHand) || 0 : 0 });
+    const saved = draft[lineId] || null;
+    rows.push({
+      mat, line, lineId, unit, note, received,
+      onHand: bal ? Number(bal.qtyOnHand) || 0 : 0,
+      on: saved ? !!saved.on : (!received && qty !== ''),
+      qty: saved && saved.qty != null ? saved.qty : qty,
+      lot: saved?.lot || '',
+      prod: saved?.prod || '',
+      exp: saved?.exp || '',
+    });
   }
-  if (!rows.length) return onDone();
+  if (!rows.length) {
+    showToast('אין בחשבונית הזו שורות לקליטה');
+    return onDone();
+  }
+  const waiting = rows.filter((r) => !r.received).length;
   host.innerHTML = `
-    <h3 class="card-title">קליטה למחסן</h3>
-    <p class="form-hint">חשבונית ${escapeHtml(invoiceNumber || '—')} · ${escapeHtml(supplierName || '')}. סמן מה הגיע, ואם יש — מספר lot ותוקף.</p>
+    <h3 class="card-title">📦 קליטה למחסן</h3>
+    <p class="form-hint">חשבונית ${escapeHtml(invoiceNumber || '—')} · ${escapeHtml(supplierName)}. סמן מה הגיע, ואם יש — מספר lot, תאריך ייצור ותוקף.
+      ${waiting ? 'מה שתזין נשמר במכשיר — אפשר לצאת ולחזור דרך «סריקות קודמות».' : 'כל השורות כבר נקלטו.'}</p>
     <div class="receive-list">
-      ${rows.map((r, i) => `
+      ${rows.map((r, i) => (r.received ? `
+        <div class="receive-row is-received" data-i="${i}">
+          <div class="receive-row-head">
+            <strong>${escapeHtml(r.mat.name)}</strong>
+            <span class="form-hint">✅ נקלט${shortIsoDate(r.received.at) ? ` ב-${shortIsoDate(r.received.at)}` : ''}${r.received.qty ? ` · ${r.received.qty} ${escapeHtml(r.received.unit || '')}` : ''}</span>
+          </div>
+        </div>` : `
         <div class="receive-row" data-i="${i}">
           <label class="receive-row-head">
-            <input type="checkbox" class="receive-on" data-i="${i}" ${r.qty !== '' ? 'checked' : ''}>
+            <input type="checkbox" class="receive-on" data-i="${i}" ${r.on ? 'checked' : ''}>
             <strong>${escapeHtml(r.mat.name)}</strong>
             <span class="form-hint">${r.onHand ? `במלאי: ${r.onHand} ${escapeHtml(r.unit)}` : ''}</span>
           </label>
           <div class="receive-row-fields">
             <div class="form-group"><label>כמות (${escapeHtml(r.unit)})</label>
-              <input type="number" step="0.001" min="0" class="receive-qty" data-i="${i}" value="${r.qty}"></div>
+              <input type="number" step="0.001" min="0" class="receive-qty" data-i="${i}" value="${escapeHtml(String(r.qty))}"></div>
             <div class="form-group"><label>מספר lot</label>
-              <input type="text" class="receive-lot" data-i="${i}" maxlength="80" placeholder="מהמדבקה"></div>
+              <input type="text" class="receive-lot" data-i="${i}" maxlength="80" placeholder="מהמדבקה" value="${escapeHtml(r.lot)}"></div>
+            <div class="form-group"><label>תאריך ייצור</label>
+              <input type="date" class="receive-prod" data-i="${i}" value="${escapeHtml(r.prod)}"></div>
             <div class="form-group"><label>תוקף</label>
-              <input type="date" class="receive-exp" data-i="${i}"></div>
+              <input type="date" class="receive-exp" data-i="${i}" value="${escapeHtml(r.exp)}"></div>
           </div>
-          <label class="btn btn-secondary btn-sm invoice-file-btn receive-label-btn">📷 צלם מדבקה (lot ותוקף)
+          <label class="btn btn-secondary btn-sm invoice-file-btn receive-label-btn">📷 צלם מדבקה (lot, ייצור ותוקף)
             <input type="file" class="receive-label-photo" data-i="${i}" accept="image/*" capture="environment" hidden></label>
           <span class="form-hint receive-label-status" data-i="${i}"></span>
           ${r.note ? `<p class="form-hint receive-note">${escapeHtml(r.note)}</p>` : ''}
-        </div>`).join('')}
+        </div>`)).join('')}
     </div>
-    <button type="button" class="btn btn-primary" id="receive-save" style="width:100%;margin-top:12px">קלוט למחסן</button>
-    <button type="button" class="btn btn-secondary" id="receive-skip" style="width:100%;margin-top:8px">בלי קליטה למחסן</button>`;
+    ${waiting ? '<button type="button" class="btn btn-primary" id="receive-save" style="width:100%;margin-top:12px">קלוט למחסן</button>' : ''}
+    <button type="button" class="btn btn-secondary" id="receive-skip" style="width:100%;margin-top:8px">${waiting ? 'בלי קליטה למחסן' : 'סגור'}</button>`;
   host.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  const doneRows = new Set(); // לא לקלוט פעמיים אם ניסיון חוזר אחרי שגיאה
-  host.querySelector('#receive-skip')?.addEventListener('click', () => onDone());
+
+  const val = (cls, i) => host.querySelector(`.${cls}[data-i="${i}"]`);
+  const saveDraft = () => {
+    const next = {};
+    rows.forEach((r, i) => {
+      if (r.received) return;
+      next[r.lineId] = {
+        on: !!val('receive-on', i)?.checked,
+        qty: val('receive-qty', i)?.value ?? '',
+        lot: val('receive-lot', i)?.value || '',
+        prod: val('receive-prod', i)?.value || '',
+        exp: val('receive-exp', i)?.value || '',
+      };
+    });
+    writeReceiveDraft(scanId, next);
+  };
+  host.querySelectorAll('.receive-on, .receive-qty, .receive-lot, .receive-prod, .receive-exp')
+    .forEach((el) => el.addEventListener('change', saveDraft));
+  host.querySelectorAll('.receive-lot, .receive-qty').forEach((el) => el.addEventListener('input', saveDraft));
+
+  host.querySelector('#receive-skip')?.addEventListener('click', async () => {
+    if (waiting) {
+      clearReceiveDraft(scanId);
+      if (scan.receiveStatus === 'pending') await setInvoiceScanReceiveStatus(scanId, 'skipped');
+    }
+    await onDone();
+  });
   host.querySelectorAll('.receive-label-photo').forEach((input) => input.addEventListener('change', async () => {
     const i = Number(input.dataset.i);
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    const status = host.querySelector(`.receive-label-status[data-i="${i}"]`);
+    const status = val('receive-label-status', i);
     if (status) status.textContent = 'קורא את המדבקה...';
     try {
-      const { parseLabelImage } = await import('../label-scan.js?v=718');
+      const { parseLabelImage } = await import('../label-scan.js?v=719');
       const label = await parseLabelImage(file);
-      const lotEl = host.querySelector(`.receive-lot[data-i="${i}"]`);
-      const expEl = host.querySelector(`.receive-exp[data-i="${i}"]`);
+      const lotEl = val('receive-lot', i);
+      const prodEl = val('receive-prod', i);
+      const expEl = val('receive-exp', i);
       if (label.lot && lotEl) lotEl.value = label.lot;
+      if (label.productionDate && prodEl) prodEl.value = label.productionDate;
       if (label.expiresAt && expEl) expEl.value = label.expiresAt;
+      saveDraft();
       if (status) {
-        status.textContent = label.lot || label.expiresAt
-          ? `נקרא: ${label.lot ? `lot ${label.lot}` : ''}${label.lot && label.expiresAt ? ' · ' : ''}${label.expiresAt ? `תוקף ${label.expiresAt.split('-').reverse().join('.')}` : ''} — בדוק לפני קליטה`
-          : 'לא הצלחתי לקרוא lot או תוקף — הזן ידנית';
+        const parts = [
+          label.lot ? `lot ${label.lot}` : '',
+          label.productionDate ? `ייצור ${shortIsoDate(label.productionDate)}` : '',
+          label.expiresAt ? `תוקף ${shortIsoDate(label.expiresAt)}` : '',
+        ].filter(Boolean);
+        status.textContent = parts.length
+          ? `נקרא: ${parts.join(' · ')} — בדוק לפני קליטה`
+          : 'לא הצלחתי לקרוא lot או תאריכים — הזן ידנית';
       }
     } catch (err) {
       if (status) status.textContent = err.message || 'קריאת המדבקה נכשלה';
@@ -1010,30 +1126,37 @@ async function renderReceivePanel(host, {
     let done = 0;
     try {
       for (let i = 0; i < rows.length; i += 1) {
-        if (doneRows.has(i)) continue;
-        if (!host.querySelector(`.receive-on[data-i="${i}"]`)?.checked) continue;
-        const qty = Number(host.querySelector(`.receive-qty[data-i="${i}"]`)?.value);
+        const r = rows[i];
+        if (r.received) continue;
+        if (!val('receive-on', i)?.checked) continue;
+        const qty = Number(val('receive-qty', i)?.value);
         if (!(qty > 0)) continue;
-        await receiveInventoryLot({
-          rawMaterialId: rows[i].mat.id,
+        const res = await receiveInventoryLot({
+          rawMaterialId: r.mat.id,
           qty,
-          unit: rows[i].unit,
-          packagingBatchNumber: host.querySelector(`.receive-lot[data-i="${i}"]`)?.value || '',
-          expiresAt: host.querySelector(`.receive-exp[data-i="${i}"]`)?.value || null,
+          unit: r.unit,
+          packagingBatchNumber: val('receive-lot', i)?.value || '',
+          productionDate: val('receive-prod', i)?.value || null,
+          expiresAt: val('receive-exp', i)?.value || null,
           supplierName,
           supplierId,
           invoiceNumber,
           invoiceDate,
           reason: `קליטה מחשבונית ${invoiceNumber || ''}`.trim(),
         });
-        doneRows.add(i);
-        host.querySelector(`.receive-row[data-i="${i}"]`)?.classList.add('is-received');
+        // מסמנים מיד — ניסיון חוזר אחרי שגיאה לא יקלוט את השורה הזו שוב
+        await markInvoiceScanLineReceived(r.lineId, { qty, unit: r.unit, lotId: res?.lotId });
+        r.received = { at: new Date().toISOString(), qty, unit: r.unit };
+        val('receive-row', i)?.classList.add('is-received');
         done += 1;
       }
+      clearReceiveDraft(scanId);
+      await setInvoiceScanReceiveStatus(scanId, 'done');
       requestAutoBackupNow().catch(() => {});
       showToast(done ? `נקלטו ${done} חומרים למחסן` : 'לא נקלט דבר');
       await onDone();
     } catch (err) {
+      saveDraft();
       btn.disabled = false;
       showToast(err.message || 'הקליטה נכשלה');
     }

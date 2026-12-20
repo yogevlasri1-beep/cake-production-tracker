@@ -1,4 +1,4 @@
-import { db, ValidationError } from './db.js?v=718';
+import { db, ValidationError } from './db.js?v=719';
 import {
   getRawMaterials,
   getSupplierCategories,
@@ -11,9 +11,9 @@ import {
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=718';
-import { localDateTimeISO, roundDecimal } from './utils.js?v=718';
-import { logAuditEvent } from './audit.js?v=718';
+} from './kitchen-db.js?v=719';
+import { localDateTimeISO, roundDecimal } from './utils.js?v=719';
+import { logAuditEvent } from './audit.js?v=719';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -25,7 +25,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 export async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=718');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=719');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
@@ -326,10 +326,11 @@ export async function adjustInventoryStock({
 /** קליטת חומר גלם עם מספר מנה — עוטף adjustInventoryStock ופותח שורת "מנה פעילה" אם ניתן מספר */
 export async function receiveInventoryLot({
   rawMaterialId, qty, unit = '', packagingBatchNumber = '', supplierName = '', reason = '',
-  expiresAt = null, supplierId = null, invoiceNumber = '', invoiceDate = null,
+  expiresAt = null, supplierId = null, invoiceNumber = '', invoiceDate = null, productionDate = null,
 }) {
   const pkg = String(packagingBatchNumber || '').trim().slice(0, 80);
   const expiry = sanitizeExpiryDate(expiresAt);
+  const produced = sanitizeExpiryDate(productionDate);
   const balance = await adjustInventoryStock({
     rawMaterialId,
     delta: qty,
@@ -338,7 +339,7 @@ export async function receiveInventoryLot({
     lotMeta: pkg ? { packagingBatchNumber: pkg } : null,
   });
   let lotId = null;
-  if (pkg || expiry) {
+  if (pkg || expiry || produced) {
     const qtyNum = sanitizeStockQty(qty, { allowNegative: false }) ?? 0;
     lotId = await db.activeLots.add({
       rawMaterialId: Number(rawMaterialId),
@@ -350,6 +351,7 @@ export async function receiveInventoryLot({
       supplierName: String(supplierName || '').trim().slice(0, 80),
       supplierId: supplierId != null && supplierId !== '' ? Number(supplierId) || null : null,
       expiresAt: expiry,
+      productionDate: produced,
       invoiceNumber: String(invoiceNumber || '').trim().slice(0, 40) || null,
       invoiceDate: sanitizeExpiryDate(invoiceDate),
       status: 'open',

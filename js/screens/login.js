@@ -1,5 +1,5 @@
-import { signIn, signUp, startGoogleSignIn } from '../auth.js?v=718';
-import { escapeHtml } from '../utils.js?v=718';
+import { signIn, signUp, startGoogleSignIn } from '../auth.js?v=719';
+import { escapeHtml } from '../utils.js?v=719';
 
 export function renderLoginGate(onSuccess, options = {}) {
   const overlay = document.createElement('div');
