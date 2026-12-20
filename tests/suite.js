@@ -342,6 +342,12 @@ export async function runAllTests() {
     assertOk(inferAllergensFromName('ביצים גדולות').includes('eggs'));
     assertOk(inferAllergensFromName('טחינה גולמית').includes('sesame'));
     assertEqual(inferAllergensFromName('סוכר לבן').length, 0);
+    assertEqual(inferAllergensFromName('מרגרינה מחמאה').includes('milk'), false, 'מחמאה אינה חמאה');
+    assertEqual(inferAllergensFromName('ממרח חלבה').includes('milk'), false, 'חלבה אינה חלב');
+    assertEqual(inferAllergensFromName('אבקת חלבון ביצה').includes('milk'), false, 'חלבון אינו חלב');
+    assertOk(inferAllergensFromName('אבקת חלבון ביצה').includes('eggs'));
+    assertOk(inferAllergensFromName('אבקת חלב').includes('milk'));
+    assertOk(inferAllergensFromName('חלבה עם חמאה').includes('milk'));
   });
 
   test('sanitizeProductAllergenIds / mode / label', () => {
