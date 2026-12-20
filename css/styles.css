@@ -15908,6 +15908,14 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .machine-val.machine-val { width: 58px; min-width: 0; min-height: 40px; margin: 0; padding: 4px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: inherit; font: inherit; text-align: center; text-align-last: center; }
 .machine-val.is-text { width: 150px; }
 .machine-col .machine-val { width: 100%; }
+/* שלבי ערבול: שורה לכל שלב — מהירות, זמן, מחיקה (גרסה 717) */
+.machine-steps-wrap { flex-basis: 100%; font-size: .86rem; }
+.machine-steps { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 2px; }
+.machine-step-row { display: flex; align-items: center; gap: 5px; }
+.machine-step-row input { width: 76px; min-width: 0; min-height: 40px; margin: 0; padding: 4px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: inherit; font: inherit; text-align: center; }
+.machine-step-row input.machine-step-time { width: 58px; }
+.machine-step-del, .machine-step-add { min-height: 40px; min-width: 40px; margin: 0; padding: 4px 10px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: inherit; font: inherit; cursor: pointer; }
+.machine-step-add { width: auto; }
 .edit-table th.machine-col.machine-col { width: 66px; text-align: center; }
 .edit-table td.machine-col { padding: 4px 3px; }
 .edit-table th.machine-col-count.machine-col-count { width: 66px; }
