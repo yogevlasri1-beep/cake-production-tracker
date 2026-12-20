@@ -1444,6 +1444,15 @@ export async function runIntegrationTests() {
     const res = K.resolveLabelAllergens(p, computed);
     assertEqual(res.ok, true);
     assertEqual(res.line, 'מכיל: גלוטן (חיטה), חלב, אגוזים', 'הפרלין לא מזוהה בשם — רק מהסימון');
+    // חומר שנבדק בלי אלרגנים גובר על ניחוש לפי השם
+    const butterish = await addRawMaterial({ supplierCategoryId: supCat, name: 'חמאה צמחית אלרגן', unit: 'ק"ג', unitPrice: 10 });
+    await addRecipeIngredient(r, { name: 'חמאה צמחית אלרגן', quantity: 1, unitKind: 'kg' });
+    computed = await K.computeProductAllergensFromComposition(prod);
+    assertOk(computed.allergenIds.includes('milk'));
+    await K.updateRawMaterial(nut, { allergens: ['tree_nuts'], allergensReviewedAt: new Date().toISOString() });
+    await K.updateRawMaterial(butterish, { allergens: [], allergensReviewedAt: new Date().toISOString() });
+    computed = await K.computeProductAllergensFromComposition(prod);
+    assertEqual(computed.allergenIds.includes('milk'), false, 'סימון ידני «אין אלרגנים» גובר על השם');
   });
 
   await testAsync('עלות מוצר מתעדכנת מיד כשמשנים משקל אריזה / מחיר אחרי עיבוד / שם נרדף של חומר גלם', async () => {
