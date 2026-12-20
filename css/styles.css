@@ -16275,3 +16275,7 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .machine-grid td.machine-col .machine-val.machine-val { width: 56px; }
 .machine-grid td.machine-col .machine-val.machine-val.is-text { width: 110px; }
 .machine-grid select.machine-val.machine-val { width: 56px; padding: 2px; }
+
+/* תנורים מפרופילי אפייה (גרסה 727) */
+.machine-oven-tag.machine-oven-tag { font-size: 11px; padding: 1px 6px; min-height: 0; background: #e0f2fe; color: #075985; border-color: #bae6fd; vertical-align: middle; }
+.machine-oven-off td { color: #94a3b8; background: #f8fafc; }

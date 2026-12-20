@@ -7,9 +7,10 @@ import {
   MACHINE_TARGET_PRODUCT, MACHINE_TARGET_CATEGORY, MACHINE_TARGET_GROUP, MACHINE_TARGET_RECIPE,
   getMachineUnitLabel, getRecipes, copyProductionMachineFields,
   loadMachineContext, machineFieldsText, getMachineSettingsForRecipe, getMachineSettingsForProduct,
-} from './kitchen-db.js?v=726';
-import { escapeHtml, showToast } from './utils.js?v=726';
-import { openModal, closeModal } from './modal.js?v=726';
+  getBakingProfiles, updateBakingProfile, buildProductBakingIndex,
+} from './kitchen-db.js?v=727';
+import { escapeHtml, showToast } from './utils.js?v=727';
+import { openModal, closeModal } from './modal.js?v=727';
 
 function machineUnitOptionsHTML(measureKind, selected) {
   const kind = MACHINE_UNIT_OPTIONS[measureKind] ? measureKind : MACHINE_MEASURE_WEIGHT;
@@ -317,7 +318,7 @@ async function saveFieldBox(box) {
 /** מכונה חדשה: הצעות מוכנות או שם חופשי */
 function newMachineBoxHTML(machines) {
   const names = new Set(machines.map((m) => m.name));
-  const free = MACHINE_TEMPLATES.filter((t) => !names.has(t.name));
+  const free = MACHINE_TEMPLATES.filter((t) => !names.has(t.name) && !PROFILE_OVEN_TEMPLATES.has(t.name));
   return `
     ${free.length ? `<span class="stock-sub">לחיצה מוסיפה מכונה עם ההגדרות שלה:</span>
     <div class="stock-chips">${free.map((t) => `<button type="button" class="stock-chip" data-act="template" data-name="${escapeHtml(t.name)}">${escapeHtml(t.name)}</button>`).join('')}</div>` : ''}
@@ -514,19 +515,7 @@ async function renderMachineDetail(container, machineId, productCatalog, rerende
     <div class="machine-box" data-target hidden><span class="stock-sub" data-target-note></span>${targetSelectHTML({ recipes, productCatalog, assignments })}</div>` : ''}`;
   container.replaceChildren(root);
   const values = bindValueInputs(root);
-  // Enter — לאותה הגדרה בשורה הבאה (כמו בגיליון); משבצת שמולאה מאבדת את הסימון «ריק»
-  root.addEventListener('keydown', (e) => {
-    const input = e.target.closest?.('.machine-val');
-    if (!input || e.key !== 'Enter' || e.isComposing) return;
-    e.preventDefault();
-    const all = [...root.querySelectorAll(`.machine-val[data-field="${input.dataset.field}"]`)];
-    const next = all[all.indexOf(input) + 1];
-    if (next) { next.focus(); next.select?.(); } else input.blur();
-  });
-  root.addEventListener('input', (e) => {
-    const input = e.target.closest?.('.machine-val');
-    input?.closest('td')?.classList.toggle('is-empty', !String(input.value).trim());
-  });
+  bindGridKeys(root, 'data-field');
   let copyFrom = null;
 
   const openTarget = (from) => {
@@ -619,14 +608,145 @@ async function countRecipesPerMachine(ctx) {
   return counts;
 }
 
+/**
+ * מגרסה 727: התנורים לא נרשמים פעמיים. «תנור סבבה» (קטן) ו«תנור מקאדמס» (גדול) במסך המכונות
+ * מציגים את פרופילי האפייה עצמם — עריכה כאן כותבת לפרופיל (updateBakingProfile), בלי רישום חדש.
+ */
+export const PROFILE_OVENS = [
+  { key: 'small', name: 'תנור סבבה', sub: 'תנור קטן' },
+  { key: 'large', name: 'תנור מקאדמס', sub: 'תנור גדול' },
+];
+const PROFILE_OVEN_TEMPLATES = new Set(['תנור סבבה (חלבי)', 'תנור מקאדמס']);
+const OVEN_COLS = [
+  ['BakeTempC', 'חום', '°'],
+  ['BakeTimeMinutes', 'זמן', 'ד׳'],
+  ['BakeSteamSeconds', 'אדים', 'ש׳'],
+  ['BakeDryMinutes', 'ייבוש', 'ד׳'],
+];
+const ovenEnabledKey = (key) => (key === 'small' ? 'ovenSmallEnabled' : 'ovenLargeEnabled');
+
+/** Enter — לאותה עמודה בשורה הבאה; משבצת שמולאה מאבדת את הסימון «ריק» */
+function bindGridKeys(root, colAttr) {
+  root.addEventListener('keydown', (e) => {
+    const input = e.target.closest?.('.machine-val');
+    if (!input || e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    const all = [...root.querySelectorAll(`.machine-val[${colAttr}="${input.getAttribute(colAttr)}"]`)];
+    const next = all[all.indexOf(input) + 1];
+    if (next) { next.focus(); next.select?.(); } else input.blur();
+  });
+  root.addEventListener('input', (e) => {
+    const input = e.target.closest?.('.machine-val');
+    input?.closest('td')?.classList.toggle('is-empty', !String(input.value).trim());
+  });
+}
+
+async function renderOvenDetail(container, ovenKey, rerender) {
+  const oven = PROFILE_OVENS.find((o) => o.key === ovenKey);
+  if (!oven) {
+    delete container.dataset.machineDetailId;
+    return rerender();
+  }
+  const [profiles, index] = await Promise.all([getBakingProfiles(), buildProductBakingIndex()]);
+  const enabledKey = ovenEnabledKey(ovenKey);
+  const on = profiles.filter((p) => p[enabledKey]);
+  const emptyCount = on.reduce((n, p) => n + OVEN_COLS.filter(([k]) => p[`${ovenKey}${k}`] == null).length, 0);
+  const cell = (p, k, label) => {
+    const v = p[`${ovenKey}${k}`];
+    return `<td class="machine-col${v == null ? ' is-empty' : ''}"><input class="machine-val" type="text" inputmode="decimal" autocomplete="off"
+      data-profile="${p.id}" data-key="${ovenKey}${k}" data-saved="${v == null ? '' : escapeHtml(String(v))}" value="${v == null ? '' : escapeHtml(String(v))}" aria-label="${escapeHtml(`${label} · ${p.name}`)}"></td>`;
+  };
+  const root = document.createElement('div');
+  root.className = 'card stock-card machine-detail machine-oven-detail';
+  root.innerHTML = `
+    <div class="machine-item-head">
+      <button type="button" class="btn btn-secondary" data-act="back">→ חזרה</button>
+      <strong>${escapeHtml(oven.name)}</strong>
+      <span class="stock-chip machine-oven-tag">מפרופילי אפייה</span>
+    </div>
+    <p class="stock-sub" style="margin:4px 0">${oven.sub} · עריכה כאן משנה את פרופיל האפייה עצמו (אותו רישום, לא עותק). כיבוי תנור לפרופיל — בעריכת הפרופיל במתכונים.</p>
+    ${profiles.length ? `
+    <p class="stock-sub machine-grid-meta">${on.length} פרופילים פעילים בתנור הזה${emptyCount ? ` · <span class="machine-grid-empty-count">${emptyCount} משבצות ריקות</span>` : on.length ? ' · הכול מלא ✓' : ''}</p>
+    <div class="machine-grid-scroll">
+    <table class="stock-table edit-table machine-table machine-grid">
+      <thead><tr><th class="machine-grid-name">פרופיל</th>${OVEN_COLS.map(([, label, unit]) => `<th class="machine-col">${label}<span class="stock-sub"><bdi>${unit}</bdi></span></th>`).join('')}<th class="machine-col">מוצרים</th></tr></thead>
+      <tbody>${[...on, ...profiles.filter((p) => !p[enabledKey])].map((p) => (p[enabledKey] ? `
+        <tr data-profile-row="${p.id}">
+          <td class="machine-grid-name"><span class="stock-name">${escapeHtml(p.name)}</span></td>
+          ${OVEN_COLS.map(([k, label]) => cell(p, k, label)).join('')}
+          <td class="stock-num">${index.countByProfileId.get(p.id) || '—'}</td>
+        </tr>` : `
+        <tr class="machine-oven-off" data-profile-row="${p.id}">
+          <td class="machine-grid-name"><span class="stock-name">${escapeHtml(p.name)}</span><span class="stock-sub">לא בתנור הזה</span></td>
+          <td colspan="${OVEN_COLS.length}"><button type="button" class="btn btn-secondary btn-sm" data-act="enable" data-id="${p.id}">+ גם בתנור הזה</button></td>
+          <td class="stock-num">${index.countByProfileId.get(p.id) || '—'}</td>
+        </tr>`)).join('')}</tbody>
+    </table>
+    </div>` : '<p class="stock-empty">עוד אין פרופילי אפייה — יוצרים אותם במתכונים ← פרופילי אפייה</p>'}`;
+  container.replaceChildren(root);
+  bindGridKeys(root, 'data-key');
+
+  let queue = Promise.resolve();
+  root.addEventListener('change', (e) => {
+    const input = e.target.closest('.machine-val');
+    if (!input) return;
+    const raw = String(input.value).trim().replace(',', '.');
+    if (raw && !Number.isFinite(Number(raw))) {
+      input.value = input.dataset.saved || '';
+      showToast('רק מספר');
+      return;
+    }
+    queue = queue.then(async () => {
+      try {
+        await updateBakingProfile(Number(input.dataset.profile), { [input.dataset.key]: raw === '' ? null : Number(raw) });
+        input.dataset.saved = raw;
+        showToast('נשמר בפרופיל ✓');
+      } catch (er) {
+        input.value = input.dataset.saved || '';
+        err(er);
+      }
+    });
+  });
+  root.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    try {
+      await queue;
+      if (btn.dataset.act === 'back') {
+        delete container.dataset.machineDetailId;
+      } else if (btn.dataset.act === 'enable') {
+        await updateBakingProfile(Number(btn.dataset.id), { [enabledKey]: true });
+        showToast('נוסף לתנור ✓');
+      }
+      await rerender();
+      if (btn.dataset.act === 'enable') container.querySelector(`[data-profile-row="${btn.dataset.id}"] .machine-val`)?.focus();
+    } catch (er) {
+      btn.disabled = false;
+      err(er);
+    }
+  });
+}
+
 export async function renderRecipesMachines(container, { productCatalog }) {
   const rerender = () => renderRecipesMachines(container, { productCatalog });
   const detailId = container.dataset.machineDetailId;
+  if (detailId?.startsWith('oven:')) return renderOvenDetail(container, detailId.slice(5), rerender);
   if (detailId) return renderMachineDetail(container, Number(detailId), productCatalog, rerender);
 
   const ctx = await loadMachineContext();
   const { machines } = ctx;
   const counts = await countRecipesPerMachine(ctx);
+  const profiles = await getBakingProfiles();
+  const ovenRows = profiles.length ? PROFILE_OVENS.map((o) => {
+    const n = profiles.filter((p) => p[ovenEnabledKey(o.key)]).length;
+    return `
+        <tr data-oven="${o.key}">
+          <td><button type="button" class="edit-open" data-act="open-oven"><span class="stock-name">${escapeHtml(o.name)} <span class="stock-chip machine-oven-tag">מפרופילי אפייה</span></span><span class="stock-sub">${o.sub} · ${n} פרופילים · חום · זמן · אדים · ייבוש</span></button></td>
+          <td class="stock-num">—</td>
+          <td class="edit-col-more"></td>
+        </tr>`;
+  }).join('') : '';
   const fieldsOf = (id) => ctx.fields.filter((f) => Number(f.machineId) === id)
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id).map((f) => f.name).join(' · ');
 
@@ -635,10 +755,10 @@ export async function renderRecipesMachines(container, { productCatalog }) {
   root.innerHTML = `
     <div class="machine-item-head"><strong>מכונות</strong>${machines.length ? '<button type="button" class="btn btn-primary" data-act="open-new">+ מכונה</button>' : ''}</div>
     <div class="machine-box" data-new${machines.length ? ' hidden' : ''}>${newMachineBoxHTML(machines)}</div>
-    ${machines.length ? `
+    ${machines.length || ovenRows ? `
     <table class="stock-table edit-table machine-table">
       <thead><tr><th>מכונה</th><th class="machine-col-count">מתכונים</th><th class="edit-col-more"></th></tr></thead>
-      <tbody>${machines.map((m) => `
+      <tbody>${ovenRows}${machines.map((m) => `
         <tr data-item data-machine="${m.id}">
           <td><button type="button" class="edit-open" data-act="open"><span class="stock-name">${escapeHtml(m.name)}</span><span class="stock-sub">${escapeHtml(fieldsOf(m.id) || 'עוד אין הגדרות')}</span></button></td>
           <td class="stock-num">${counts.get(m.id) || '—'}</td>
@@ -655,6 +775,11 @@ export async function renderRecipesMachines(container, { productCatalog }) {
     const id = Number(btn.closest('[data-for]')?.dataset.for || btn.closest('[data-machine]')?.dataset.machine);
     const machine = machines.find((m) => m.id === id);
     if (act === 'more') { toggleMenu(btn); return; }
+    if (act === 'open-oven') {
+      container.dataset.machineDetailId = `oven:${btn.closest('[data-oven]').dataset.oven}`;
+      await rerender();
+      return;
+    }
     if (act === 'open-new') {
       root.querySelector('[data-new]').hidden = false;
       btn.hidden = true;
