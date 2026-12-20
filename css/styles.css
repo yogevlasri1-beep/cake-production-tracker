@@ -16249,3 +16249,9 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .rov-detail p { margin: 0 0 4px; }
 .rov-detail-btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .rov-detail-btns .btn { width: auto; }
+
+/* תוכנית שבועית בסגנון «יום אחד» (גרסה 725) */
+.work-plan-week-day.is-today { border: 2px solid var(--primary, #2563eb); }
+.work-plan-week-day.is-past { opacity: .75; }
+.work-plan-week-products { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 8px; font-weight: 600; }
+.work-plan-week-product { white-space: nowrap; }
