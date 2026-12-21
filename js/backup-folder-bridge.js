@@ -1,8 +1,8 @@
 /**
  * API אחיד — בחירת תיקייה ב«קבצים» (iOS native) או Chrome/Mac
  */
-import { getSetting, setSetting } from './db.js?v=731';
-import { isProtectedBackupFileName } from './backup-guard.js?v=731';
+import { getSetting, setSetting } from './db.js?v=732';
+import { isProtectedBackupFileName } from './backup-guard.js?v=732';
 
 const SETTINGS_KEY = 'backupSettings';
 
@@ -36,7 +36,7 @@ async function getFolderAPI() {
     folderApi = registerPlugin('BackupFolder');
     return folderApi;
   }
-  const { default: BackupFolderWeb } = await import('./backup-folder-web.js?v=731');
+  const { default: BackupFolderWeb } = await import('./backup-folder-web.js?v=732');
   folderApi = new BackupFolderWeb();
   return folderApi;
 }

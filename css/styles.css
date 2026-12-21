@@ -15675,6 +15675,7 @@ button.home-stat .home-stat-num, button.home-stat .home-stat-label { color: var(
 .home-row:last-child { border-bottom: 0; }
 .home-run-row { cursor: pointer; min-height: 44px; }
 .home-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.home-run-line { flex-flow: row wrap; align-items: baseline; column-gap: 8px; }
 .home-row-name { font-weight: 650; font-size: 0.9rem; }
 .home-row-sub { font-size: 0.76rem; font-weight: 400; color: var(--text-muted); }
 .home-row-side { flex: 0 0 auto; font-size: 0.76rem; color: var(--text-muted); white-space: nowrap; }
