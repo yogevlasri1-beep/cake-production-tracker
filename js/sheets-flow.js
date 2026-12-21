@@ -10,9 +10,9 @@ import {
   openGoogleSheet,
   extractSheetId,
   sheetsSetupInstructions,
-} from './google-sheets.js?v=735';
-import { showToast, escapeHtml } from './utils.js?v=735';
-import { openModal, closeModal } from './modal.js?v=735';
+} from './google-sheets.js?v=736';
+import { showToast, escapeHtml } from './utils.js?v=736';
+import { openModal, closeModal } from './modal.js?v=736';
 
 export async function openSheetsSetupModal({ onSaved } = {}) {
   const cfg = await getSheetsConfig();

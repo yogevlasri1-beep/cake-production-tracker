@@ -4,9 +4,9 @@ import {
   escapeHtml,
   formatMoney,
   productPriceUnitLabel,
-} from './utils.js?v=735';
-import { isProductInCatalog } from './db.js?v=735';
-import { productAllergenLabel } from './kitchen-db.js?v=735';
+} from './utils.js?v=736';
+import { isProductInCatalog } from './db.js?v=736';
+import { productAllergenLabel } from './kitchen-db.js?v=736';
 
 export { isProductInCatalog };
 
