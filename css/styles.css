@@ -15244,6 +15244,16 @@ html.ss-open, html.ss-open body{overflow:hidden}
 .ps-missing { color: #b45309; border-top: 1px solid var(--border); padding-top: 8px; }
 [data-theme="dark"] .ps-missing { color: #ffb454; }
 
+.binder-group { margin: 14px 0 0; font-size: 1rem; }
+.binder-count { margin: 6px 0 0; }
+.binder-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 6px 2px; border: 0; border-top: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; word-break: normal; }
+.binder-row > span { flex: 1 1 50%; min-width: 0; }
+.binder-row small { flex: 0 1 auto; text-align: end; font-size: 0.8rem; }
+.binder-ok { color: #166534; }
+.binder-missing { color: #b45309; }
+[data-theme="dark"] .binder-ok { color: #86efac; }
+[data-theme="dark"] .binder-missing { color: #ffb454; }
+
 .rm-list { list-style: none; margin: 6px 0; padding: 0; }
 .rm-search { width: 100%; box-sizing: border-box; min-height: 40px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
 .rm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 0; border-top: 1px solid var(--border); }

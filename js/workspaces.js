@@ -53,6 +53,12 @@ export const WORKSPACES = {
     icon: '🧁',
     defaultScreen: 'productCatalog',
   },
+  binder: {
+    id: 'binder',
+    label: 'אוגדן',
+    icon: '📚',
+    defaultScreen: 'binder',
+  },
   finance: {
     id: 'finance',
     label: 'כספים',

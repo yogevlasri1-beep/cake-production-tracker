@@ -9,6 +9,7 @@ export const MANAGEABLE_WORKSPACES = [
   'lots',
   'inventory',
   'productCatalog',
+  'binder',
   'accounts',
   'finance',
   'plant',
@@ -23,12 +24,13 @@ const STAFF_WORKSPACES = [
   'lots',
   'inventory',
   'productCatalog',
+  'binder',
 ];
 const ALL_WORKSPACES = [...STAFF_WORKSPACES, 'accounts', 'finance', 'plant'];
 
 const WORKSPACE_ACCESS = {
-  production: ['production', 'recipes', 'haccp', 'lots', 'productCatalog'],
-  quality: ['production', 'suppliers', 'recipes', 'haccp', 'lots', 'inventory', 'productCatalog'],
+  production: ['production', 'recipes', 'haccp', 'lots', 'productCatalog', 'binder'],
+  quality: ['production', 'suppliers', 'recipes', 'haccp', 'lots', 'inventory', 'productCatalog', 'binder'],
   manager: ALL_WORKSPACES,
   admin: ALL_WORKSPACES,
 };
@@ -42,6 +44,7 @@ const WORKSPACE_LABELS = {
   lots: 'מעקב אצוות',
   inventory: 'מלאי',
   productCatalog: 'קטלוג מוצרים',
+  binder: 'אוגדן',
   accounts: 'חשבונות',
   finance: 'כספים',
   plant: 'שיפור המפעל',
