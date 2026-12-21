@@ -1,5 +1,5 @@
-import { APP_VERSION } from './version.js?v=730';
-import { canUpdateNow, watchActivity } from './update-quiet.js?v=730';
+import { APP_VERSION } from './version.js?v=731';
+import { canUpdateNow, watchActivity } from './update-quiet.js?v=731';
 
 const SW_URL = './sw.js';
 

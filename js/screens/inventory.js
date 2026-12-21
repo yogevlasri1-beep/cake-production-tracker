@@ -1,12 +1,13 @@
-import { openMaterialLabel } from '../material-label.js?v=730';
-import { escapeHtml, escapeAttr, showToast, formatDateTime, formatDecimal, weekStartISO, todayISO } from '../utils.js?v=730';
-import { openModal, closeModal } from '../modal.js?v=730';
-import { requestAutoBackupNow } from '../backup-service.js?v=730';
+import { openMaterialLabel } from '../material-label.js?v=731';
+import { escapeHtml, escapeAttr, showToast, formatDateTime, formatDecimal, weekStartISO, todayISO } from '../utils.js?v=731';
+import { openModal, closeModal } from '../modal.js?v=731';
+import { requestAutoBackupNow } from '../backup-service.js?v=731';
 import {
   getInventoryStockRows,
   getInventoryMovements,
   receiveInventoryLot,
   setInventoryMinQty,
+  convertStockToKg,
   findExpiringStockLots,
   addInventoryItemToShortages,
   inventoryMovementKindLabel,
@@ -14,11 +15,12 @@ import {
   formatWhatsAppGapOrderText,
   listActiveLots,
   applyStockCount,
-} from '../inventory-db.js?v=730';
-import { findRawMaterialsByBarcode } from '../kitchen-db.js?v=730';
-import { getCurrentUserRole } from '../auth.js?v=730';
-import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=730';
-import { openBarcodeScanner } from '../barcode-scan.js?v=730';
+} from '../inventory-db.js?v=731';
+import { KG_UNIT, bindPackRow, isCountUnit, isKgUnit, packRowHTML, packsToKg, suggestedPackKg } from '../pack-weight.js?v=731';
+import { findRawMaterialsByBarcode } from '../kitchen-db.js?v=731';
+import { getCurrentUserRole } from '../auth.js?v=731';
+import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=731';
+import { openBarcodeScanner } from '../barcode-scan.js?v=731';
 
 const TABS = [
   ['stock', 'מלאי', 'מה יש במחסן'],
@@ -104,6 +106,11 @@ function stockRowHtml(r, openId) {
     </tr>${isOpen ? `<tr class="stock-detail"><td colspan="3">${stockDetailHtml(r)}</td></tr>` : ''}`;
 }
 
+/** חומר גלם שיש ממנו במלאי ונספר ביחידות (לא אריזות וניקיון — אותם סופרים) */
+function canConvertToKg(r) {
+  return r.qtyOnHand > 0 && !r.isPackaging && !r.isCleaning && isCountUnit(r.unit);
+}
+
 function stockDetailHtml(r) {
   const allowAdjust = canAdjustInventory(getCurrentUserRole());
   const m = r.material;
@@ -123,6 +130,7 @@ function stockDetailHtml(r) {
       ${allowAdjust ? `
       <button type="button" class="btn btn-primary btn-sm" data-act="receive">＋ קליטה</button>
       <button type="button" class="btn btn-secondary btn-sm" data-act="fix">תיקון כמות</button>
+      ${canConvertToKg(r) ? '<button type="button" class="btn btn-secondary btn-sm" data-act="kg">⚖️ העבר לק״ג</button>' : ''}
       <button type="button" class="btn btn-secondary btn-sm" data-act="min">מינימום</button>` : ''}
       <button type="button" class="btn btn-secondary btn-sm" data-act="order">להזמין</button>
       <button type="button" class="btn btn-secondary btn-sm" data-act="log">יומן</button>
@@ -148,7 +156,7 @@ function movementRow(m) {
       <td><span class="stock-name">${escapeHtml(m.materialName || `חומר #${m.rawMaterialId}`)}</span>
         <span class="stock-sub">${bits.map((x) => `<bdi>${escapeHtml(x)}</bdi>`).join(' · ')}</span>
         ${reason ? `<span class="stock-sub">${escapeHtml(reason)}</span>` : ''}</td>
-      <td class="stock-num"><strong class="${d > 0 ? 'stock-in' : 'stock-out'}">${formatDelta(d, m.unit)}</strong>
+      <td class="stock-num">${d ? `<strong class="${d > 0 ? 'stock-in' : 'stock-out'}">${formatDelta(d, m.unit)}</strong>` : ''}
         <span class="stock-sub">נשאר ${formatQty(m.qtyAfter)}</span></td>
       <td class="stock-num">${shortDate(m.at)}<span class="stock-sub">${escapeHtml(String(m.at || '').slice(11, 16))}</span></td>
     </tr>`;
@@ -190,9 +198,26 @@ function openStockModal({ title, bodyHTML, saveLabel, onSave, onDone }) {
 
 /** קליטה: חומר, כמות, מנה ותוקף — במסך אחד. בלי חומר (הקלדה) — בוחרים אותו כאן. */
 async function openReceiveModal({ material = null, unit = '', scannedBarcode = '', rows = [] }, onDone) {
-  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=730');
+  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=731');
   let picked = material;
   let pickedUnit = unit || material?.unit || '';
+  let packKg = null;
+  /** שורת «שקים × ק״ג»: כשהמלאי בק״ג, או כשאין עדיין מלאי שנספר ביחידות */
+  const drawPacks = () => {
+    const host = document.getElementById('rcv-packs');
+    const row = picked && rows.find((r) => Number(r.material.id) === Number(picked.id));
+    packKg = null;
+    if (!host) return;
+    if (!row || row.isPackaging || row.isCleaning || !(isKgUnit(pickedUnit) || isCountUnit(pickedUnit))) { host.innerHTML = ''; return; }
+    if (canConvertToKg(row)) { host.innerHTML = '<p class="form-hint">נספר ביחידות. לקליטה בק״ג: קודם «⚖️ העבר לק״ג» בכרטיס החומר.</p>'; return; }
+    host.innerHTML = packRowHTML({ kgEach: suggestedPackKg(row.material, row.balance) || '' });
+    bindPackRow(host, (kg, { kgEach }) => {
+      packKg = kgEach;
+      pickedUnit = KG_UNIT;
+      document.getElementById('rcv-qty').value = String(kg);
+      document.getElementById('rcv-unit').textContent = `(${pickedUnit})`;
+    });
+  };
   openStockModal({
     title: material ? `קליטה — ${material.name}` : 'קליטה למחסן',
     saveLabel: 'קלוט',
@@ -215,6 +240,7 @@ async function openReceiveModal({ material = null, unit = '', scannedBarcode = '
           <input type="date" id="rcv-expiry">
         </div>
       </div>
+      <div id="rcv-packs"></div>
       <div class="form-group">
         <label for="rcv-lot">מספר מנה</label>
         ${renderLotPickerFieldHTML({ inputHtml: '<input type="text" id="rcv-lot" maxlength="80" autocomplete="off" placeholder="המספר שעל האריזה">' })}
@@ -231,12 +257,14 @@ async function openReceiveModal({ material = null, unit = '', scannedBarcode = '
         expiresAt: document.getElementById('rcv-expiry')?.value || null,
         supplierId: picked.supplierId || null,
         supplierName: rows.find((r) => Number(r.material.id) === Number(picked.id))?.supplierName || '',
+        kgPerUnit: packKg,
         reason: scannedBarcode ? 'קליטה מסריקת ברקוד' : 'קליטה ידנית',
       });
       return `${picked.name}: נקלטו ${formatDecimal(qty)} ${pickedUnit} ✓`;
     },
   });
   bindLotPickerFields(document.getElementById('modal-body'));
+  drawPacks();
   if (material) return;
   const input = document.getElementById('rcv-material');
   const results = document.getElementById('rcv-results');
@@ -256,6 +284,7 @@ async function openReceiveModal({ material = null, unit = '', scannedBarcode = '
     input.value = picked.name;
     results.innerHTML = '';
     document.getElementById('rcv-unit').textContent = pickedUnit ? `(${pickedUnit})` : '';
+    drawPacks();
     document.getElementById('rcv-qty')?.focus();
   });
 }
@@ -300,6 +329,33 @@ function openFixQtyModal(row, onDone) {
       return 'הכמות עודכנה ✓';
     },
   });
+}
+
+function openConvertKgModal(row, onDone) {
+  openStockModal({
+    title: `העבר לק״ג — ${row.material.name}`,
+    saveLabel: 'שמור',
+    onDone,
+    bodyHTML: `
+      <p class="form-hint">רשום עכשיו: <strong>${formatQty(row.qtyOnHand, row.unit)}</strong></p>
+      <div class="form-group">
+        <label for="kg-each">כמה ק״ג שוקלת כל יחידה</label>
+        <input type="number" id="kg-each" min="0" step="any" inputmode="decimal" dir="ltr" value="${escapeAttr(String(suggestedPackKg(row.material, row.balance) || ''))}">
+      </div>
+      <p class="stock-kg-total" id="kg-total"></p>
+      <p class="form-hint">המנות, התוקף והמחיר לא משתנים. המשקל נזכר לקליטה הבאה.</p>`,
+    onSave: async () => {
+      const res = await convertStockToKg(row.material.id, document.getElementById('kg-each')?.value);
+      return `${row.material.name}: ${formatDecimal(res.kg)} ק״ג ✓`;
+    },
+  });
+  const input = document.getElementById('kg-each');
+  const draw = () => {
+    const kg = packsToKg(row.qtyOnHand, input.value);
+    document.getElementById('kg-total').textContent = kg ? `${formatDecimal(row.qtyOnHand)} × ${formatDecimal(input.value)} = ${formatDecimal(kg)} ק״ג` : '';
+  };
+  input?.addEventListener('input', draw);
+  draw();
 }
 
 function openMinModal(row, onDone) {
@@ -378,7 +434,7 @@ function bindStockTab(container, rows) {
     if (!kind) return;
     toggleMenu(false);
     if (kind === 'labels') {
-      const { openLabelBurstScanner } = await import('./label-burst.js?v=730');
+      const { openLabelBurstScanner } = await import('./label-burst.js?v=731');
       openLabelBurstScanner({ onDone: reload });
     } else if (kind === 'barcode') scanBarcodeToReceive(rows, reload);
     else openReceiveModal({ rows }, reload).catch((err) => showToast(err.message || 'שגיאה'));
@@ -400,13 +456,14 @@ function bindStockTab(container, rows) {
     try {
       if (label) await openMaterialLabel({ lotId: label.dataset.lotId });
       else if (finish) {
-        const { openFinishLotDialog } = await import('./home-cards.js?v=730');
+        const { openFinishLotDialog } = await import('./home-cards.js?v=731');
         await openFinishLotDialog(finish.dataset.lotId, { onDone: reload });
       } else if (act) {
         const id = act.closest('.stock-actions').dataset.materialId;
         const row = rows.find((r) => String(r.material.id) === id);
         if (act.dataset.act === 'receive') await openReceiveModal({ material: row.material, unit: row.unit, rows }, reload);
         else if (act.dataset.act === 'fix') openFixQtyModal(row, reload);
+        else if (act.dataset.act === 'kg') openConvertKgModal(row, reload);
         else if (act.dataset.act === 'min') openMinModal(row, reload);
         else if (act.dataset.act === 'log') {
           container.dataset.invMoveMaterial = id;
@@ -619,7 +676,7 @@ function bindCountTab(container) {
       for (const en of entries) {
         if (en.raw === '') {
           // סומן «נגמר» בלי כמות — מה שנשאר ב-lot יורד מהמלאי
-          const { finishStockLot } = await import('../inventory-db.js?v=730');
+          const { finishStockLot } = await import('../inventory-db.js?v=731');
           for (const id of en.closeLotIds) await finishStockLot(id, { note: 'ספירת מלאי' });
         } else {
           await applyStockCount({

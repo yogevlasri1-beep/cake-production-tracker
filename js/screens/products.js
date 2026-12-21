@@ -1,4 +1,4 @@
-import { compareRecipesByCatalog } from '../catalog-order.js?v=730';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=731';
 import {
   getProductsCatalogLayout, getCategories, getCategoryGroups, addCategory, updateCategory, deleteCategory,
   addCategoryGroup, updateCategoryGroup, deleteCategoryGroup, setCategoriesInGroup,
@@ -8,7 +8,7 @@ import {
   getProductsWithEntryStats, mergeSelectedProducts,
   getLinkedFlowsForProduct, getCandidateFlowsForProduct, setProductFlowLinks,
   getPortionPresetsForProduct,
-} from '../db.js?v=730';
+} from '../db.js?v=731';
 import {
   getProductDetail,
   buildProductProfileCompleteness,
@@ -34,18 +34,18 @@ import {
   getPackagingMaterials, syncProductPackagingToMaterial, computePackagingCostPerProduct,
   getPackagingKindLabel, getSuppliers,
   portionMaterialDefaultWeightGrams,
-} from '../kitchen-db.js?v=730';
-import { formatMoney, showToast, escapeHtml, productUnitLabel, formatDecimal, formatDate, addDaysISO } from '../utils.js?v=730';
-import { priceHistoryRows, pickPriceFields, PRICE_CHANGE_FORWARD, PRICE_CHANGE_FIX } from '../product-price-history.js?v=730';
-import { openModal, closeModal, menuHTML, openActionsMenu } from '../modal.js?v=730';
+} from '../kitchen-db.js?v=731';
+import { formatMoney, showToast, escapeHtml, productUnitLabel, formatDecimal, formatDate, addDaysISO } from '../utils.js?v=731';
+import { priceHistoryRows, pickPriceFields, PRICE_CHANGE_FORWARD, PRICE_CHANGE_FIX } from '../product-price-history.js?v=731';
+import { openModal, closeModal, menuHTML, openActionsMenu } from '../modal.js?v=731';
 import {
   sanitizePackagingItems, computeProductPackaging, packagingUnitCost,
   setProductsPackagingItems, listProductsByCategoryForPackaging,
-} from '../product-packaging.js?v=730';
-import { renderMachineSection } from '../recipes-machines.js?v=730';
-import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=730';
-import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=730';
-import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=730';
+} from '../product-packaging.js?v=731';
+import { renderMachineSection } from '../recipes-machines.js?v=731';
+import { CATEGORY_COLOR_HEX, defaultColorForIndex } from '../chart.js?v=731';
+import { bindProductDragLists, bindCategoryDragList, bindCategoryGroupDragList } from '../product-drag.js?v=731';
+import { renderSheetsStatusHTML, bindSheetsStatusEvents } from '../sheets-flow.js?v=731';
 
 const EXPANDED_CATS_KEY = 'yitzurExpandedCategories';
 const EXPANDED_GROUPS_KEY = 'yitzurExpandedCategoryGroups';
@@ -108,7 +108,7 @@ function toggleCategoryCard(card) {
 }
 
 async function toastAfterMerge(result) {
-  const { runProductionAudit } = await import('../integrity.js?v=730');
+  const { runProductionAudit } = await import('../integrity.js?v=731');
   const audit = await runProductionAudit();
   const qty = result.qtyBefore ?? audit.totals.total;
   if (audit.ok) {
@@ -571,7 +571,7 @@ export async function renderProducts(container) {
       await renderProducts(container);
       container.scrollTop = 0;
     }
-    if (act === 'backup') (await import('../app.js?v=730')).navigate('backup');
+    if (act === 'backup') (await import('../app.js?v=731')).navigate('backup');
   });
 
   bindSheetsStatusEvents(container, {
@@ -588,7 +588,7 @@ export async function renderProducts(container) {
     if (!file) return;
     e.target.value = '';
     try {
-      const { parseImportFile, importParsedRows, previewText } = await import('../import.js?v=730');
+      const { parseImportFile, importParsedRows, previewText } = await import('../import.js?v=731');
       const parsed = await parseImportFile(file);
       const { sample, total, categories } = previewText(parsed);
       openModal({
@@ -635,7 +635,7 @@ export async function renderProducts(container) {
   });
 
   document.getElementById('template-btn')?.addEventListener('click', async () => {
-    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=730');
+    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=731');
     const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1836,8 +1836,8 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     const id = Number(recipeId);
     if (!id) return;
     try {
-      const { requestOpenRecipe } = await import('./recipes.js?v=730');
-      const { navigateToWorkspace } = await import('../app.js?v=730');
+      const { requestOpenRecipe } = await import('./recipes.js?v=731');
+      const { navigateToWorkspace } = await import('../app.js?v=731');
       requestOpenRecipe(id);
       closeModal();
       await navigateToWorkspace('recipes', 'recipes');
@@ -1856,7 +1856,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-share-baking')?.addEventListener('click', async () => {
     try {
-      const { shareBakingForProduct } = await import('./recipes.js?v=730');
+      const { shareBakingForProduct } = await import('./recipes.js?v=731');
       const method = await shareBakingForProduct(productId);
       if (method === 'cancelled') return;
       if (method === 'share') showToast('נפתח Share — אפשר לשלוח או להדפיס');
@@ -1878,7 +1878,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
 
   document.getElementById('product-allergens-recompute')?.addEventListener('click', async () => {
     try {
-      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=730');
+      const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=731');
       const computed = await computeProductAllergensFromComposition(productId);
       const ids = new Set(sanitizeProductAllergenIds(computed.allergenIds));
       document.querySelectorAll('.product-allergen-cb').forEach((cb) => {
@@ -1898,7 +1898,7 @@ function bindProductDetailModalEvents(container, productId, refreshModal) {
     let allergens = [...document.querySelectorAll('.product-allergen-cb:checked')].map((cb) => cb.value);
     try {
       if (mode === 'auto') {
-        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=730');
+        const { computeProductAllergensFromComposition } = await import('../kitchen-db.js?v=731');
         const computed = await computeProductAllergensFromComposition(productId);
         allergens = sanitizeProductAllergenIds(computed.allergenIds);
       } else {
