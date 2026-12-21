@@ -245,13 +245,44 @@ export function planInvoiceUnitsUpdate(line = {}, target = {}, { usePrice = true
  * @returns {{ qty: number, unit: string } | null}
  */
 export function invoiceLineReceiveQty(line = {}) {
+  const plan = invoiceReceivePlan(line);
+  return plan && { qty: plan.qty, unit: plan.unit };
+}
+
+/**
+ * כמו invoiceLineReceiveQty, עם ההסבר. המספר בחשבונית יכול להיות ק״ג או מספר אריזות, והסריקה לפעמים טועה ביניהם —
+ * לכן המחיר והסה״כ של השורה מכריעים: 3 × ₪225 לאריזה = ₪675 ← 3 אריזות, גם אם נכתב «3 ק״ג».
+ * alt: האפשרות השנייה, רק כשאין בחשבונית מחיר שמוכיח.
+ * @returns {{ qty: number, unit: string, how?: string, alt?: { qty: number, how: string } } | null}
+ */
+export function invoiceReceivePlan(line = {}) {
   const quantity = Number(String(line.quantity ?? '').replace(',', '.'));
   if (!(quantity > 0)) return null;
   const unit = looseInvoiceName(line.unit);
   const kgUnit = 'ק"ג';
-  if (/קג|קילו|kg/.test(unit)) return { qty: Math.round(quantity * 1000) / 1000, unit: kgUnit };
+  const isKg = /קג|קילו|kg/.test(unit);
   const packKg = Number(line.packageWeightKg) > 0 ? Number(line.packageWeightKg) : extractPackageKgFromName(line.name);
-  if (packKg) return { qty: Math.round(quantity * packKg * 1000) / 1000, unit: kgUnit };
+  const round = (n) => Math.round(n * 1000) / 1000;
+  if (packKg && packKg !== 1) {
+    const asKg = { qty: round(quantity), how: `${round(quantity)} ק״ג סה״כ` };
+    const asPacks = { qty: round(quantity * packKg), how: `${round(quantity)} אריזות × ${packKg} ק״ג` };
+    let pick = isKg ? asKg : asPacks;
+    let proven = false;
+    const price = Number(line.unitPrice);
+    const total = Number(line.lineTotal);
+    if (price > 0 && total > 0) {
+      const units = total / price; // כמה פעמים שולם המחיר
+      const kg = line.priceBasis === 'per_kg' ? units : units * packKg;
+      const near = (n) => Math.abs(kg - n) <= n * 0.03;
+      const hit = near(asKg.qty) ? asKg : (near(asPacks.qty) ? asPacks : null);
+      // «102 ק״ג» שמתחלק בדיוק לאריזות, עם מחיר שסומן «לאריזה»: אולי סוג המחיר נקרא לא נכון — לא מכריעים
+      const packs = quantity / packKg;
+      const doubtful = isKg && hit === asPacks && packs >= 1 && Math.abs(packs - Math.round(packs)) < 0.001;
+      if (hit && !doubtful) { pick = hit; proven = true; }
+    }
+    return { ...pick, unit: kgUnit, ...(proven ? {} : { alt: pick === asKg ? asPacks : asKg }) };
+  }
+  if (isKg || packKg) return { qty: round(quantity), unit: kgUnit };
   return { qty: quantity, unit: String(line.unit || "יח'").trim().slice(0, 24) };
 }
 
