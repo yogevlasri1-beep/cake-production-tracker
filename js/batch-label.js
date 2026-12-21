@@ -77,7 +77,10 @@ export function buildBatchLabels(run, { products = [], url = '', isProcess = fal
   const flowName = String(run?.flowName || (isProcess ? 'חומר בתהליך' : 'תזרים')).trim();
   const batch = String(run?.processBatchCode || run?.batchNumber || '').trim();
   const prodISO = String(run?.date || run?.startedAt || '').slice(0, 10);
-  const base = { flowName, batch, prodDate: labelDate(prodISO), url, linked, printed: labelDateTime(printedAt) };
+  const base = {
+    flowName, batch, prodDate: labelDate(prodISO), url, linked, printed: labelDateTime(printedAt),
+    numberTitle: isProcess ? 'מספר מנה' : 'מספר עגלה',
+  };
   if (isProcess || !products.length) {
     return [{ ...base, title: flowName, subtitle: '', expiry: labelDate(String(run?.expiresAt || '').slice(0, 10)) }];
   }
@@ -341,8 +344,17 @@ export function labelLayout(label) {
 
   const url = String(label.url || '').trim();
   const qr = url ? { x: left + 4, y: 92, size: QR_SIZE, data: url } : null;
-  const colX = qr ? qr.x + QR_SIZE + 16 : left;
+  const numberTitle = String(label.numberTitle || '').trim();
+  const colX = qr || numberTitle ? left + 4 + QR_SIZE + 16 : left;
   const colWidth = right - colX;
+  // מספר עגלה / מנה: במקום הריק מתחת לברקוד, כך ששום דבר אחר לא זז. המספר בתיבה נפרדת — ממלאים אותו ב-GoLabel.
+  if (numberTitle) {
+    const width = QR_SIZE + 8;
+    const top = 92 + QR_SIZE + 8;
+    const bottom = add('number-title', left + 4, top + 2, width - 8, { pt: 11, lines: 1 }, true, numberTitle, 'center');
+    const end = add('number', left + 4, bottom, width - 8, { pt: 20, lines: 1 }, true, '_____', 'center');
+    frames.push({ x: left, y: top, width, height: end - top + 2 });
+  }
   let y = 88;
   const line = (key, pt, bold, text) => {
     if (text) y = add(key, colX, y, colWidth, { pt, lines: 1 }, bold, text) + 2;
@@ -401,8 +413,15 @@ function materialLabelLayout(label) {
   return { texts, frames, qr };
 }
 
-/** קובץ ezpx למדבקה אחת — 100×80 מ״מ, נפתח ב-GoLabel. */
-export function buildEzpx(label) {
+export const MAX_BATCH_LABELS = 200;
+
+/** כמה מדבקות להדפיס: מספר שלם בין 1 ל-200 */
+export function labelCount(value) {
+  return Math.min(MAX_BATCH_LABELS, Math.max(1, Math.floor(Number(value)) || 1));
+}
+
+/** קובץ ezpx למדבקה — 100×80 מ״מ, נפתח ב-GoLabel. count = כמות ההדפסה שתופיע שם. */
+export function buildEzpx(label, { count = 1 } = {}) {
   const W = LABEL_WIDTH_MM * DOTS_PER_MM;
   const H = LABEL_HEIGHT_MM * DOTS_PER_MM;
   const { texts, frames, qr } = labelLayout(label);
@@ -440,7 +459,7 @@ export function buildEzpx(label) {
     '    <IntegratedSecurity>false</IntegratedSecurity>',
     '    <RowIndex>0</RowIndex>',
     '  </Label>',
-    `  <Setup bInfinityPrint="false" LabelLength="${LABEL_HEIGHT_MM}" LabelWidth="${LABEL_WIDTH_MM}" LeftMargin="0" TopMargin="0" LabelType="0" GapLength="3" FeedLength="0" ZSign="45" BlackMark="0" Position="0" Speed="4" Copy="1" bCopyDataBase="false" CopyField="None" Stripper="0" LabelsPerCut="0" Rotate180="255" Stop="12" Darkness="8" Number="1" bBatchCut="false" bNumberDataBase="false" NumberField="None" PageDirection="Portrait" PrintMode="0" PowerRFID="0" LengthRFID="-1" RetryRFID="1" DrawMode="0">`,
+    `  <Setup bInfinityPrint="false" LabelLength="${LABEL_HEIGHT_MM}" LabelWidth="${LABEL_WIDTH_MM}" LeftMargin="0" TopMargin="0" LabelType="0" GapLength="3" FeedLength="0" ZSign="45" BlackMark="0" Position="0" Speed="4" Copy="1" bCopyDataBase="false" CopyField="None" Stripper="0" LabelsPerCut="0" Rotate180="255" Stop="12" Darkness="8" Number="${labelCount(count)}" bBatchCut="false" bNumberDataBase="false" NumberField="None" PageDirection="Portrait" PrintMode="0" PowerRFID="0" LengthRFID="-1" RetryRFID="1" DrawMode="0">`,
     '    <Layout Shape="0" AcrossType="Copied" PageDirection="Portrait" HorAcross="1" VerAcross="1" HorGap="0" VerGap="0" HorAcrossMode1="1" VerAcrossMode1="1" LabelMode="0" HorGapMode1="0" VerGapMode1="0" BottomMargin="0" RightMargin="0" />',
     '    <Description />',
     '    <UnitType>Mm</UnitType>',
