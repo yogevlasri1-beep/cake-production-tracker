@@ -15224,6 +15224,26 @@ html.ss-open, html.ss-open body{overflow:hidden}
 [data-theme="dark"] .pm-pu-kg { color: #ffcf80; }
 [data-theme="dark"] .pm-auto-weight { background: #1f3a24; }
 
+.product-sheet { word-break: normal; line-height: 1.45; }
+.product-sheet h1 { font-size: 1.25rem; margin: 0; }
+.product-sheet h2 { font-size: 1rem; margin: 0; }
+.product-sheet p { margin: 2px 0; }
+.product-sheet ul, .product-sheet ol { margin: 2px 0; padding-inline-start: 20px; }
+.ps-nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center; margin-top: 8px; }
+.ps-nums > div { display: flex; flex-direction: column; white-space: nowrap; }
+.ps-sec { border-top: 1px solid var(--border); padding: 8px 0; margin-top: 8px; }
+.ps-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.ps-head .ps-edit { flex: 0 0 auto; width: auto; padding: 4px 10px; }
+.ps-comp { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.ps-comp span { white-space: nowrap; }
+.ps-ings { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 0.9rem; }
+.ps-ing b { font-weight: 600; white-space: nowrap; }
+.ps-fact { display: flex; gap: 8px; }
+.ps-fact span, .ps-none, .ps-params { color: var(--text-muted); }
+.ps-notes { white-space: pre-wrap; }
+.ps-missing { color: #b45309; border-top: 1px solid var(--border); padding-top: 8px; }
+[data-theme="dark"] .ps-missing { color: #ffb454; }
+
 .rm-list { list-style: none; margin: 6px 0; padding: 0; }
 .rm-search { width: 100%; box-sizing: border-box; min-height: 40px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
 .rm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 0; border-top: 1px solid var(--border); }
