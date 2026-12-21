@@ -16025,7 +16025,12 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .run-secs .run-checklist-title { flex: 1; }
 .run-sec-value { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; font-size: .84rem; color: #64748b; }
 .run-sec-value.is-warn { color: #8a4b00; font-weight: 700; }
-.run-step-done { flex: none; width: 44px; height: 36px; border: 0; border-radius: 9px; background: #15803d; color: #fff; font-size: 1.1rem; font-weight: 800; cursor: pointer; }
+.prep-steps { list-style: none; margin: 0; padding: 0; }
+.prep-step { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; line-height: 1.35; }
+.prep-step-num { flex: 0 0 1.4em; text-align: center; font-size: 0.8rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.prep-step-body { flex: 1 1 auto; min-width: 0; }
+.prep-step-name { font-size: 0.92rem; font-weight: 600; }
+.prep-step-trolleys { font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; }
 .run-sec[open] > summary > .flow-run-collapse-chevron::before { content: '▾'; }
 .run-secs .run-checklist > summary::after { content: '◂'; color: var(--text-muted, #64748b); font-size: .9rem; }
 .run-secs .run-checklist[open] > summary::after { content: '▾'; }
