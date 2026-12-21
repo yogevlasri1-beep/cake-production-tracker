@@ -6,13 +6,14 @@
  * - אין מספיק: יורד מה שיש, והחסר מוצג. הייצור לא נעצר.
  * - הרישום נשמר על האצווה (`stockIssue`) באותה טרנזקציה עם המלאי — לכן לא יורד פעמיים ולא יורד חלקית.
  */
-import { db, ValidationError } from './db.js?v=730';
-import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=730';
-import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=730';
-import { processStockNeeds, listProcessFlows } from './process-materials.js?v=730';
-import { isProcessRun } from './process-materials-math.js?v=730';
-import { localDateTimeISO, stockLotRef, todayISO } from './utils.js?v=730';
-import { logAuditEvent } from './audit.js?v=730';
+import { db, ValidationError } from './db.js?v=731';
+import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=731';
+import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=731';
+import { processStockNeeds, listProcessFlows } from './process-materials.js?v=731';
+import { isProcessRun } from './process-materials-math.js?v=731';
+import { localDateTimeISO, stockLotRef, todayISO } from './utils.js?v=731';
+import { isCountUnit, isKgUnit } from './pack-weight.js?v=731';
+import { logAuditEvent } from './audit.js?v=731';
 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 const EPS = 0.0005;
@@ -236,19 +237,22 @@ export async function reverseProcessStock(runId, { reason = 'ביטול הורד
       if (!mat) { missing.push(line.name); continue; } // החומר נמחק מהספקים — אין לאן להחזיר
       const bal = await db.inventoryBalances.where('rawMaterialId').equals(mat.id).first();
       const before = Number(bal?.qtyOnHand) || 0;
-      const after = round3(before + Number(line.qty));
-      const patch = { qtyOnHand: after, lastAdjustedAt: now, lastAdjustmentDelta: line.qty, lastAdjustmentReason: label, updatedAt: stamp };
+      // ירד ביחידות, ומאז המלאי עבר לק״ג — מחזירים בק״ג
+      const f = Number(bal?.unitKg) > 0 && isKgUnit(bal.unit) && isCountUnit(line.unit) ? Number(bal.unitKg) : 1;
+      const back = round3(Number(line.qty) * f);
+      const after = round3(before + back);
+      const patch = { qtyOnHand: after, lastAdjustedAt: now, lastAdjustmentDelta: back, lastAdjustmentReason: label, updatedAt: stamp };
       if (bal) await db.inventoryBalances.update(bal.id, patch);
       else await db.inventoryBalances.add({ rawMaterialId: mat.id, minQty: null, unit: line.unit || '', notes: '', ...patch });
       const mine = await db.activeLots.where('rawMaterialId').equals(mat.id).toArray();
       for (const use of line.lots || []) {
         const lot = mine.find((l) => l.id === use.lotId && (l.packagingBatchNumber || '') === (use.code || ''))
           || (use.code || use.ref ? mine.find((l) => stockLotRef(l) === (use.code || use.ref)) : null);
-        if (lot) await db.activeLots.update(lot.id, { qtyOnHand: round3((Number(lot.qtyOnHand) || 0) + Number(use.qty)), status: 'open', closedAt: null, closedOutcome: null, updatedAt: stamp });
+        if (lot) await db.activeLots.update(lot.id, { qtyOnHand: round3((Number(lot.qtyOnHand) || 0) + Number(use.qty) * f), status: 'open', closedAt: null, closedOutcome: null, updatedAt: stamp });
       }
       const move = {
-        rawMaterialId: mat.id, materialName: mat.name, at: now, kind: 'receive', delta: line.qty,
-        qtyBefore: before, qtyAfter: after, unit: line.unit || '', reason: label,
+        rawMaterialId: mat.id, materialName: mat.name, at: now, kind: 'receive', delta: back,
+        qtyBefore: before, qtyAfter: after, unit: f === 1 ? line.unit || '' : bal.unit, reason: label,
         userEmail: user.userEmail, userName: user.userName, productionRunId: rid, runBatchNumber: runCode(run),
       };
       moves.push([await db.inventoryMovements.add(move), move]);

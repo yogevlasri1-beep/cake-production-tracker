@@ -1,4 +1,4 @@
-import { db, ValidationError } from './db.js?v=730';
+import { db, ValidationError } from './db.js?v=731';
 import {
   getRawMaterials,
   getSupplierCategories,
@@ -11,9 +11,10 @@ import {
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=730';
-import { localDateTimeISO, roundDecimal } from './utils.js?v=730';
-import { logAuditEvent } from './audit.js?v=730';
+} from './kitchen-db.js?v=731';
+import { localDateTimeISO, roundDecimal } from './utils.js?v=731';
+import { logAuditEvent } from './audit.js?v=731';
+import { KG_UNIT, isCountUnit, isKgUnit, packsToKg } from './pack-weight.js?v=731';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -25,7 +26,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 export async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=730');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=731');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
@@ -211,7 +212,9 @@ export async function adjustInventoryStock({
 
   const now = localDateTimeISO();
   const note = String(reason || '').trim().slice(0, 200);
-  const unitVal = String(unit || existing?.unit || mat.unit || '').trim().slice(0, 24);
+  // מלאי שנספר בק״ג נשאר בק״ג: ניפוק ממנה מגיע לפעמים עם יחידת הקנייה (יח׳, שק), והיא לא משנה את המלאי
+  const keepKg = current > 0 && isKgUnit(existing?.unit) && isCountUnit(unit);
+  const unitVal = String((keepKg ? existing.unit : unit) || existing?.unit || mat.unit || '').trim().slice(0, 24);
   const user = await currentUserStamp();
 
   let nextMin = existing?.minQty ?? null;
@@ -326,8 +329,15 @@ export async function adjustInventoryStock({
 /** קליטת חומר גלם עם מספר מנה — עוטף adjustInventoryStock ופותח שורת "מנה פעילה" אם ניתן מספר */
 export async function receiveInventoryLot({
   rawMaterialId, qty, unit = '', packagingBatchNumber = '', supplierName = '', reason = '',
-  expiresAt = null, supplierId = null, invoiceNumber = '', invoiceDate = null, productionDate = null,
+  expiresAt = null, supplierId = null, invoiceNumber = '', invoiceDate = null, productionDate = null, kgPerUnit = null,
 }) {
+  const known = await getInventoryBalanceForMaterial(Number(rawMaterialId));
+  if (known && Number(known.qtyOnHand) > 0 && isKgUnit(known.unit) && isCountUnit(unit) && packsToKg(qty, known.unitKg)) {
+    // המלאי בק״ג והקליטה ביחידות — מתרגמים לפי המשקל שנשמר, ורושמים את זה ביומן
+    reason = `${reason || 'קליטה'} · ${qty} ${unit} × ${known.unitKg} ק״ג`;
+    qty = packsToKg(qty, known.unitKg);
+    unit = known.unit;
+  }
   const pkg = String(packagingBatchNumber || '').trim().slice(0, 80);
   const expiry = sanitizeExpiryDate(expiresAt);
   const produced = sanitizeExpiryDate(productionDate);
@@ -338,6 +348,9 @@ export async function receiveInventoryLot({
     reason: reason || (pkg ? `קליטה · מנה ${pkg}` : 'קליטה'),
     lotMeta: pkg ? { packagingBatchNumber: pkg } : null,
   });
+  if (Number(kgPerUnit) > 0 && balance?.id && Number(balance.unitKg) !== Number(kgPerUnit)) {
+    await db.inventoryBalances.update(balance.id, { unitKg: Number(kgPerUnit) });
+  }
   let lotId = null;
   if (pkg || expiry || produced) {
     const qtyNum = sanitizeStockQty(qty, { allowNegative: false }) ?? 0;
@@ -438,6 +451,50 @@ export async function reopenActiveLot(id) {
   const row = await db.activeLots.get(Number(id));
   if (!row) throw new ValidationError('מנה לא נמצאה');
   await db.activeLots.update(row.id, { status: 'open', closedAt: null });
+}
+
+/**
+ * «העבר לק״ג»: מלאי שנספר ביחידות (150 שקים) עובר לק״ג (× 10 = 1,500 ק״ג) — היתרה, המינימום והמנות הפתוחות,
+ * הכול ביחד או בכלל לא. מלאי שכבר בק״ג לא מוכפל שוב.
+ * @returns {Promise<{ from: number, unit: string, kg: number }>}
+ */
+export async function convertStockToKg(rawMaterialId, kgPerUnit) {
+  const mid = Number(rawMaterialId);
+  const each = Number(kgPerUnit);
+  if (!(each > 0) || each > 5000) throw new ValidationError('הזן כמה ק״ג שוקלת כל יחידה');
+  const user = await currentUserStamp();
+  const now = localDateTimeISO();
+  const stamp = new Date().toISOString();
+  let out = null;
+  let logged = null;
+  await db.transaction('rw', db.inventoryBalances, db.inventoryMovements, db.activeLots, db.rawMaterials, async () => {
+    const bal = await db.inventoryBalances.where('rawMaterialId').equals(mid).first();
+    const mat = await db.rawMaterials.get(mid);
+    if (!bal || !mat) throw new ValidationError('החומר לא נמצא במלאי');
+    const unit = bal.unit || mat.unit || '';
+    if (!isCountUnit(unit)) throw new ValidationError(`המלאי כבר נספר ב${unit || 'ק״ג'}`);
+    const from = Number(bal.qtyOnHand) || 0;
+    const kg = packsToKg(from, each) || 0;
+    const reason = `העברה לק״ג: ${from} ${unit} × ${each} ק״ג = ${kg} ק״ג`;
+    await db.inventoryBalances.update(bal.id, {
+      qtyOnHand: kg, unit: KG_UNIT, unitKg: each, minQty: bal.minQty != null ? packsToKg(bal.minQty, each) || 0 : null,
+      lastAdjustedAt: now, lastAdjustmentDelta: 0, lastAdjustmentReason: reason, updatedAt: stamp,
+    });
+    for (const lot of await db.activeLots.where('rawMaterialId').equals(mid).toArray()) {
+      if (lot.status === 'closed' || !isCountUnit(lot.unit || unit)) continue;
+      await db.activeLots.update(lot.id, {
+        qtyOnHand: packsToKg(lot.qtyOnHand, each) || 0, qtyReceived: packsToKg(lot.qtyReceived, each) || 0, unit: KG_UNIT, updatedAt: stamp,
+      });
+    }
+    const move = {
+      rawMaterialId: mid, materialName: mat.name || '', at: now, kind: 'set', delta: 0, qtyBefore: from, qtyAfter: kg, unit: KG_UNIT, reason,
+      userEmail: user.userEmail, userName: user.userName,
+    };
+    logged = [await db.inventoryMovements.add(move), move];
+    out = { from, unit, kg };
+  });
+  logAuditEvent({ entityTable: 'inventoryMovements', entityId: logged[0], action: 'create', snapshot: logged[1] });
+  return out;
 }
 
 export async function setInventoryMinQty(rawMaterialId, minQty) {

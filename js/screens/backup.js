@@ -23,19 +23,19 @@ import {
   readRestorePointData,
   backupKindLabel,
   formatCatalogHealth,
-} from '../backup-service.js?v=730';
-import { describeBackupRestorePreview, countBackupRuns, parseBackupFile } from '../backup.js?v=730';
-import { describeDownloadMethod } from '../download.js?v=730';
-import { showToast, escapeHtml } from '../utils.js?v=730';
-import { openModal, closeModal } from '../modal.js?v=730';
-import { APP_VERSION } from '../version.js?v=730';
-import { forceAppUpdate, checkForAppUpdate, detectRemoteVersion, isStandaloneApp } from '../sw-register.js?v=730';
-import { getCurrentUserEmail, getCurrentUserRole, userRoleLabel, signOut } from '../auth.js?v=730';
-import { canAccessBackupFull } from '../permissions.js?v=730';
-import { formatLiveSyncErrorForUi } from '../supabase-sync.js?v=730';
-import { getSetting } from '../db.js?v=730';
-import { CLOUD_CUTOVER_KEY, cloudCutoverMarkerPresent } from '../sync/cloud-first.js?v=730';
-import { planSupplierLinkRepair, applySupplierLinkRepair } from '../repair-supplier-links.js?v=730';
+} from '../backup-service.js?v=731';
+import { describeBackupRestorePreview, countBackupRuns, parseBackupFile } from '../backup.js?v=731';
+import { describeDownloadMethod } from '../download.js?v=731';
+import { showToast, escapeHtml } from '../utils.js?v=731';
+import { openModal, closeModal } from '../modal.js?v=731';
+import { APP_VERSION } from '../version.js?v=731';
+import { forceAppUpdate, checkForAppUpdate, detectRemoteVersion, isStandaloneApp } from '../sw-register.js?v=731';
+import { getCurrentUserEmail, getCurrentUserRole, userRoleLabel, signOut } from '../auth.js?v=731';
+import { canAccessBackupFull } from '../permissions.js?v=731';
+import { formatLiveSyncErrorForUi } from '../supabase-sync.js?v=731';
+import { getSetting } from '../db.js?v=731';
+import { CLOUD_CUTOVER_KEY, cloudCutoverMarkerPresent } from '../sync/cloud-first.js?v=731';
+import { planSupplierLinkRepair, applySupplierLinkRepair } from '../repair-supplier-links.js?v=731';
 
 function formatWhen(iso) {
   if (!iso) return '—';
@@ -525,8 +525,8 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const statusEl = document.getElementById('repair-supplier-links-status');
     const label = btn?.textContent;
     try {
-      const { db } = await import('../db.js?v=730');
-      const { getLiveSyncSettings } = await import('../supabase-sync.js?v=730');
+      const { db } = await import('../db.js?v=731');
+      const { getLiveSyncSettings } = await import('../supabase-sync.js?v=731');
       const live = await getLiveSyncSettings();
       if (live.enabled !== false) {
         showToast('כבה סנכרון חי ונסה שוב');
@@ -567,7 +567,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const statusEl = document.getElementById('wipe-cloud-status');
     const label = btn?.textContent;
     try {
-      const { getLiveSyncSettings, wipeKitchenCloudTables } = await import('../supabase-sync.js?v=730');
+      const { getLiveSyncSettings, wipeKitchenCloudTables } = await import('../supabase-sync.js?v=731');
       const live = await getLiveSyncSettings();
       if (live.enabled !== false) {
         showToast('כבה סנכרון חי ונסה שוב');
@@ -681,7 +681,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const label = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'מסנכרן...'; }
     try {
-      const { runManualLiveSync, formatManualLiveSyncToast } = await import('../supabase-sync.js?v=730');
+      const { runManualLiveSync, formatManualLiveSyncToast } = await import('../supabase-sync.js?v=731');
       const result = await runManualLiveSync();
       showToast(formatManualLiveSyncToast(result));
       renderBackup(container, { navigate });
@@ -697,7 +697,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     if (!box) return;
     box.textContent = 'בודק מול הענן...';
     try {
-      const { diagnoseCloudRuns } = await import('../supabase-sync.js?v=730');
+      const { diagnoseCloudRuns } = await import('../supabase-sync.js?v=731');
       const d = await diagnoseCloudRuns();
       if (!d.problems.length) {
         box.innerHTML = `✓ כל ${d.localRuns} האצוות במכשיר נמצאות בענן.`;
@@ -712,7 +712,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
         btn.disabled = true;
         btn.textContent = 'שולח...';
         try {
-          const { sendRunToCloud } = await import('../supabase-sync.js?v=730');
+          const { sendRunToCloud } = await import('../supabase-sync.js?v=731');
           const res = await sendRunToCloud(Number(btn.dataset.sendRun));
           showToast(res.sent ? `נשלח לענן (${res.queued} רשומות)` : 'לא נשלח');
           await renderRunsCheck();
@@ -733,7 +733,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     if (!box) return;
     box.textContent = 'בודק רישומי ייצור מול הענן...';
     try {
-      const { diagnoseCloudEntries } = await import('../supabase-sync.js?v=730');
+      const { diagnoseCloudEntries } = await import('../supabase-sync.js?v=731');
       const d = await diagnoseCloudEntries();
       if (!d.problems.length) {
         box.innerHTML = `✓ כל ${d.checked} רישומי הייצור במכשיר נמצאים בענן.`;
@@ -753,7 +753,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
         btn.disabled = true;
         btn.textContent = 'שולח...';
         try {
-          const { sendMissingEntriesToCloud } = await import('../supabase-sync.js?v=730');
+          const { sendMissingEntriesToCloud } = await import('../supabase-sync.js?v=731');
           const res = await sendMissingEntriesToCloud();
           showToast(`נשלחו לענן ${res.queued} רישומים${res.runsQueued ? ` + ${res.runsQueued} אצוות` : ''}`);
           await renderEntriesCheck();
@@ -773,7 +773,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     if (!box) return;
     box.textContent = 'משווה את המכשיר מול הענן... (עד דקה)';
     try {
-      const { diagnoseLocalLeftovers } = await import('../supabase-sync.js?v=730');
+      const { diagnoseLocalLeftovers } = await import('../supabase-sync.js?v=731');
       const d = await diagnoseLocalLeftovers({ onProgress: (label) => { box.textContent = `משווה מול הענן: ${label}...`; } });
       const skippedNote = d.skipped.length ? `<br><span style="color:var(--warning,#b45309)">לא נבדקו: ${d.skipped.map((x) => escapeHtml(x.collection)).join(', ')}</span>` : '';
       const newerNote = d.cloudNewer ? `<br>${d.cloudNewer} פריטים עודכנו בענן מאוחר יותר — לא נוגעים בהם.` : '';
@@ -803,7 +803,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
         btn.disabled = true;
         btn.textContent = 'שולח...';
         try {
-          const { pushLocalLeftovers } = await import('../supabase-sync.js?v=730');
+          const { pushLocalLeftovers } = await import('../supabase-sync.js?v=731');
           const res = await pushLocalLeftovers(chosen);
           showToast(`נשלחו לענן ${res.flushed || res.queued} שינויים`);
           await renderLeftoversCheck();
@@ -825,7 +825,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const label = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'שולח...'; }
     try {
-      const { sendSyncProbe } = await import('../supabase-sync.js?v=730');
+      const { sendSyncProbe } = await import('../supabase-sync.js?v=731');
       const email = getCurrentUserEmail() || '';
       const note = `בדיקה מ-${email || 'משתמש'} · ${new Date().toLocaleTimeString('he-IL')}`;
       const { value, pushed } = await sendSyncProbe({ note, email });
@@ -850,7 +850,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const label = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'בודק...'; }
     try {
-      const { refreshAndReadSyncProbe } = await import('../supabase-sync.js?v=730');
+      const { refreshAndReadSyncProbe } = await import('../supabase-sync.js?v=731');
       const { value, pulled } = await refreshAndReadSyncProbe();
       if (!value?.at) {
         if (status) {
@@ -885,7 +885,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const label = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'מעלה... אל תסגור'; }
     try {
-      const { pushCutoverSnapshot } = await import('../supabase-sync.js?v=730');
+      const { pushCutoverSnapshot } = await import('../supabase-sync.js?v=731');
       const result = await pushCutoverSnapshot({ confirm: true });
       if (!result?.pushed) {
         const why = (result?.blockers || []).join(' · ') || 'ההעלאה לא רצה';
@@ -913,7 +913,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const label = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'מעלה תיעוד... אל תסגור'; }
     try {
-      const { pushProductionHistoryFromCutover } = await import('../supabase-sync.js?v=730');
+      const { pushProductionHistoryFromCutover } = await import('../supabase-sync.js?v=731');
       const result = await pushProductionHistoryFromCutover({ confirm: true });
       if (!result?.pushed) {
         const why = (result?.blockers || []).join(' · ') || 'ההעלאה לא רצה';
@@ -947,7 +947,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
         saveLiveSyncSettings,
         stopLiveSync,
         startLiveSync,
-      } = await import('../supabase-sync.js?v=730');
+      } = await import('../supabase-sync.js?v=731');
       const result = await seedLocalDataToSupabase({ force: true });
       await saveLiveSyncSettings({ seedDone: true, holdPulls: false });
       await stopLiveSync();
@@ -969,7 +969,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     try {
       await saveSafetySnapshot('reset');
       if (btn) btn.textContent = 'מאפס...';
-      const { resetLocalSyncState } = await import('../supabase-sync.js?v=730');
+      const { resetLocalSyncState } = await import('../supabase-sync.js?v=731');
       await resetLocalSyncState();
       showToast('מצב הסנכרון אופס ✓ — לחץ «העלה את כל הדאטה המקומית»');
       renderBackup(container, { navigate });
@@ -988,7 +988,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     try {
       await saveSafetySnapshot('dedupe');
       if (btn) btn.textContent = 'מנקה...';
-      const { dedupeLocalSyncCollections, flushSyncQueue, pullAllCollections, saveLiveSyncSettings } = await import('../supabase-sync.js?v=730');
+      const { dedupeLocalSyncCollections, flushSyncQueue, pullAllCollections, saveLiveSyncSettings } = await import('../supabase-sync.js?v=731');
       const result = await dedupeLocalSyncCollections();
       await flushSyncQueue();
       await pullAllCollections({ full: true });
@@ -1081,7 +1081,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     if (btn) btn.disabled = true;
     try {
       showToast('מכין קובץ Excel...');
-      const { exportAllDataTablesExcel } = await import('../data-tables-export.js?v=730');
+      const { exportAllDataTablesExcel } = await import('../data-tables-export.js?v=731');
       const msg = await exportAllDataTablesExcel();
       showToast(msg);
     } catch (err) {
@@ -1350,7 +1350,7 @@ function confirmRestoreExternal(path, name, navigate) {
     let parsed;
     try {
       showToast('קורא את קובץ הגיבוי...');
-      const json = await (await import('../backup-folder-bridge.js?v=730')).readBackupJsonFromFolder(path);
+      const json = await (await import('../backup-folder-bridge.js?v=731')).readBackupJsonFromFolder(path);
       const file = new File([json], name || path, { type: 'application/json' });
       parsed = await parseBackupFile(file);
     } catch (err) {
