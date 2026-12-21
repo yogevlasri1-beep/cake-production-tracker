@@ -15224,6 +15224,22 @@ html.ss-open, html.ss-open body{overflow:hidden}
 [data-theme="dark"] .pm-pu-kg { color: #ffcf80; }
 [data-theme="dark"] .pm-auto-weight { background: #1f3a24; }
 
+.rm-list { list-style: none; margin: 6px 0; padding: 0; }
+.rm-search { width: 100%; box-sizing: border-box; min-height: 40px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+.rm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 0; border-top: 1px solid var(--border); }
+.rm-row:first-child { border-top: 0; }
+.rm-name { flex: 1 1 100px; min-width: 0; font-weight: 600; word-break: normal; }
+.rm-badge { background: #dcebfb; color: #0c447c; border-radius: 6px; padding: 1px 6px; font-size: 0.75rem; font-weight: 500; white-space: nowrap; }
+.rm-row input.rm-amount { flex: 0 0 72px; width: 72px; min-width: 0; text-align: center; padding: 6px 4px; }
+.rm-row select.rm-unit-select { flex: 0 0 auto; width: auto; max-width: 76px; padding: 6px 2px; }
+.rm-row .btn { flex: 0 0 auto; width: auto; margin: 0; }
+.rm-unit { white-space: nowrap; }
+.rm-sub { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: center; font-size: 0.82rem; }
+.rm-lot { background: none; border: 0; padding: 4px 0; color: var(--primary); font: inherit; cursor: pointer; }
+.rm-lot.is-missing, .rm-warn { color: #b45309; }
+[data-theme="dark"] .rm-badge { background: #0c447c; color: #dcebfb; }
+[data-theme="dark"] .rm-lot.is-missing, [data-theme="dark"] .rm-warn { color: #ffb454; }
+
 /* ── בית: סידור מחדש (פס תאריך קומפקטי, רווח גולמי, יעד בלי אדום, קטגוריות צפופות) ── */
 .home-period-bar {
   display: flex;
