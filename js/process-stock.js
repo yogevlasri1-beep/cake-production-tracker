@@ -6,13 +6,13 @@
  * - אין מספיק: יורד מה שיש, והחסר מוצג. הייצור לא נעצר.
  * - הרישום נשמר על האצווה (`stockIssue`) באותה טרנזקציה עם המלאי — לכן לא יורד פעמיים ולא יורד חלקית.
  */
-import { db, ValidationError } from './db.js?v=728';
-import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=728';
-import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=728';
-import { processStockNeeds, listProcessFlows } from './process-materials.js?v=728';
-import { isProcessRun } from './process-materials-math.js?v=728';
-import { localDateTimeISO, todayISO } from './utils.js?v=728';
-import { logAuditEvent } from './audit.js?v=728';
+import { db, ValidationError } from './db.js?v=729';
+import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=729';
+import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=729';
+import { processStockNeeds, listProcessFlows } from './process-materials.js?v=729';
+import { isProcessRun } from './process-materials-math.js?v=729';
+import { localDateTimeISO, stockLotRef, todayISO } from './utils.js?v=729';
+import { logAuditEvent } from './audit.js?v=729';
 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 const EPS = 0.0005;
@@ -90,7 +90,7 @@ export function planStockTake({ needs = [], materials = [], balances = [], lots 
     const balOf = (lot) => usable.find((b) => factor.has(b) && Number(b.rawMaterialId) === Number(lot.rawMaterialId));
     for (const rec of need.lots || []) {
       for (const lot of open) {
-        if (!codeKey(rec.code) || codeKey(lot.packagingBatchNumber) !== codeKey(rec.code)) continue;
+        if (!codeKey(rec.code) || codeKey(stockLotRef(lot)) !== codeKey(rec.code)) continue;
         const b = balOf(lot);
         const perKg = b && Number(rec.kg) > 0 ? stockUnitFactor('ק"ג', b.unit, matById.get(Number(b.rawMaterialId))?.kgPerLiter) : null;
         if (b) take(b, lot, perKg ? Number(rec.kg) * perKg : Infinity);
@@ -109,7 +109,12 @@ export function planStockTake({ needs = [], materials = [], balances = [], lots 
       if (t.lot) {
         const same = line.lots.find((l) => l.lotId === t.lot.id);
         if (same) same.qty = round3(same.qty + t.qty);
-        else line.lots.push({ lotId: t.lot.id, code: t.lot.packagingBatchNumber || '', qty: t.qty });
+        else {
+          // code נשאר ריק למנה בלי מספר (כך גם ההחזרה למלאי מזהה אותה); ref = התוקף, להצגה ולאיתור
+          const code = t.lot.packagingBatchNumber || '';
+          const ref = code ? '' : stockLotRef(t.lot);
+          line.lots.push({ lotId: t.lot.id, code, qty: t.qty, ...(ref ? { ref } : {}) });
+        }
       }
     }
     rows.push({
@@ -117,7 +122,7 @@ export function planStockTake({ needs = [], materials = [], balances = [], lots 
       qty: round3(takes.reduce((n, t) => n + t.qty, 0)),
       unit: takes[0].b.unit || 'ק"ג',
       left: round3([...factor.keys()].reduce((n, b) => n + b.left, 0)),
-      codes: [...new Set(takes.map((t) => t.lot?.packagingBatchNumber).filter(Boolean))],
+      codes: [...new Set(takes.map((t) => stockLotRef(t.lot)).filter(Boolean))],
       missing: missing > EPS ? missing : 0,
       missingUnit: need.unit || 'ק"ג',
     });
@@ -238,7 +243,7 @@ export async function reverseProcessStock(runId, { reason = 'ביטול הורד
       const mine = await db.activeLots.where('rawMaterialId').equals(mat.id).toArray();
       for (const use of line.lots || []) {
         const lot = mine.find((l) => l.id === use.lotId && (l.packagingBatchNumber || '') === (use.code || ''))
-          || (use.code ? mine.find((l) => l.packagingBatchNumber === use.code) : null);
+          || (use.code || use.ref ? mine.find((l) => stockLotRef(l) === (use.code || use.ref)) : null);
         if (lot) await db.activeLots.update(lot.id, { qtyOnHand: round3((Number(lot.qtyOnHand) || 0) + Number(use.qty)), status: 'open', closedAt: null, closedOutcome: null, updatedAt: stamp });
       }
       const move = {

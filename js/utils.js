@@ -1,9 +1,22 @@
-import { pct, pctDisplay, progressClass, progressBadge } from './calc.js?v=728';
+import { pct, pctDisplay, progressClass, progressBadge } from './calc.js?v=729';
 
 export function formatDate(iso) {
   if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '—';
   const [y, m, d] = iso.split('-');
   return `${d}/${m}/${y}`;
+}
+
+/**
+ * איך קוראים למנה ברישום: מספר המנה שעל האריזה, ואם אין — לפי התוקף (או תאריך הייצור).
+ * כך גם חומר בלי מספר (למשל תפוחים) אפשר לבחור מהמחסן, ולמצוא אחר כך בעקיבות ובהורדה מהמלאי.
+ */
+export function stockLotRef(lot) {
+  const code = String(lot?.packagingBatchNumber || '').trim();
+  if (code) return code;
+  const day = (iso) => String(iso).slice(0, 10).split('-').reverse().join('.');
+  if (lot?.expiresAt) return `תוקף ${day(lot.expiresAt)}`;
+  if (lot?.productionDate) return `ייצור ${day(lot.productionDate)}`;
+  return '';
 }
 
 export function formatDateHebrew(iso) {

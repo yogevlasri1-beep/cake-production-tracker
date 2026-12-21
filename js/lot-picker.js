@@ -1,5 +1,5 @@
-import { escapeHtml, escapeAttr, formatDecimal, showToast } from './utils.js?v=728';
-import { openBarcodeScanner } from './barcode-scan.js?v=728';
+import { escapeHtml, escapeAttr, formatDecimal, showToast, stockLotRef } from './utils.js?v=729';
+import { openBarcodeScanner } from './barcode-scan.js?v=729';
 
 let uid = 0;
 
@@ -32,21 +32,18 @@ export async function bindLotPickerFields(root) {
   const wrappers = [...root.querySelectorAll('.lot-picker-field')];
   if (!wrappers.length) return;
 
-  let listActiveLots = null;
-  const materialIds = wrappers
-    .map((w) => (w.dataset.rawMaterialId ? Number(w.dataset.rawMaterialId) : null))
-    .filter(Boolean);
-  if (materialIds.length) {
-    ({ listActiveLots } = await import('./inventory-db.js?v=728'));
+  let listLotsForMaterial = null;
+  if (wrappers.some((w) => w.dataset.rawMaterialId || w.dataset.materialName)) {
+    ({ listLotsForMaterial } = await import('./inventory-db.js?v=729'));
   }
 
   let recentIndex = null;
   try {
-    const { loadRecentLots } = await import('./recent-lots.js?v=728');
+    const { loadRecentLots } = await import('./recent-lots.js?v=729');
     recentIndex = await loadRecentLots();
   } catch { recentIndex = null; }
   let recentLotsFor = null;
-  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=728'));
+  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=729'));
 
   for (const wrap of wrappers) {
     const input = wrap.querySelector('input');
@@ -90,7 +87,7 @@ export async function bindLotPickerFields(root) {
     showLabelBtn();
     labelBtn?.addEventListener('click', async () => {
       try {
-        const { openMaterialLabel } = await import('./material-label.js?v=728');
+        const { openMaterialLabel } = await import('./material-label.js?v=729');
         await openMaterialLabel({
           rawMaterialId: wrap.dataset.rawMaterialId || null, name: labelName, code: input.value.trim(),
         });
@@ -103,24 +100,25 @@ export async function bindLotPickerFields(root) {
 
     const rawMaterialId = wrap.dataset.rawMaterialId ? Number(wrap.dataset.rawMaterialId) : null;
     const slot = wrap.querySelector('.lot-picker-active-select-slot');
-    if (!rawMaterialId || !slot || !listActiveLots) continue;
+    if (!(rawMaterialId || wrap.dataset.materialName) || !slot || !listLotsForMaterial) continue;
 
     try {
       // מסודר לפי תוקף — הקרוב ביותר ראשון
-      const lots = (await listActiveLots({ rawMaterialId }))
-        .filter((l) => String(l.packagingBatchNumber || '').trim());
+      // חומר בלי מספר מנה מופיע לפי התוקף שלו («תוקף 25.12.2026»)
+      const lots = (await listLotsForMaterial({ rawMaterialId, name: wrap.dataset.materialName }))
+        .filter((l) => stockLotRef(l));
       if (!lots.length) continue;
-      const expLabel = (l) => (l.expiresAt ? ` · תוקף ${l.expiresAt.split('-').reverse().join('.')}` : '');
+      const expLabel = (l) => (l.expiresAt && String(l.packagingBatchNumber || '').trim() ? ` · תוקף ${l.expiresAt.split('-').reverse().join('.')}` : '');
       const suggest = wrap.dataset.suggestEarliest === '1' && !String(input.value || '').trim() ? lots[0] : null;
       slot.innerHTML = `
         <select class="lot-picker-active-select">
           <option value="">בחר ממנות פעילות...</option>
-          ${lots.map((l) => `<option value="${escapeAttr(l.packagingBatchNumber)}" ${suggest === l ? 'selected' : ''}>${escapeHtml(l.packagingBatchNumber)}${expLabel(l)} · נותרו ${formatDecimal(l.qtyOnHand)}${l.unit ? ` ${escapeHtml(l.unit)}` : ''}${l.supplierName ? ` · ${escapeHtml(l.supplierName)}` : ''}</option>`).join('')}
+          ${lots.map((l) => `<option value="${escapeAttr(stockLotRef(l))}" ${suggest === l ? 'selected' : ''}>${escapeHtml(stockLotRef(l))}${expLabel(l)} · נותרו ${formatDecimal(l.qtyOnHand)}${l.unit ? ` ${escapeHtml(l.unit)}` : ''}${l.supplierName ? ` · ${escapeHtml(l.supplierName)}` : ''}</option>`).join('')}
         </select>
         ${suggest ? '<p class="form-hint lot-picker-suggest-hint">הוצע אוטומטית: התוקף הקרוב ביותר</p>' : ''}`;
       if (suggest) {
         // ברירת מחדל בלי לשמור מיד: נשמר רק כששומרים את השלב
-        input.value = suggest.packagingBatchNumber;
+        input.value = stockLotRef(suggest);
         input.classList.add('lot-suggested');
         showLabelBtn();
       }

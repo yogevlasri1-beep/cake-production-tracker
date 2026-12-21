@@ -2,8 +2,8 @@
  * מדבקת חומר גלם 100×80: כשמעבירים חומר מאריזה גדולה לכלים קטנים.
  * הדפסה בלבד — לא משנה מלאי ולא רושמת כלום. ה-QR = מספר המנה, כך שכפתור 📷 בשדה המנה ממלא אותו.
  */
-import { escapeHtml, escapeAttr, formatDecimal, showToast } from './utils.js?v=728';
-import { labelDate } from './batch-label.js?v=728';
+import { escapeHtml, escapeAttr, formatDecimal, showToast, stockLotRef } from './utils.js?v=729';
+import { labelDate } from './batch-label.js?v=729';
 
 export const MAX_MATERIAL_LABELS = 30;
 
@@ -59,7 +59,7 @@ export function findLabelLot({ lotId = null, rawMaterialId = null, name = '', co
   const ids = new Set(materials.filter((m) => names.has(key(m.name))).map((m) => Number(m.id)));
   if (own) ids.add(Number(own.id));
   return lots
-    .filter((l) => key(l.packagingBatchNumber) === wanted && ids.has(Number(l.rawMaterialId)))
+    .filter((l) => key(stockLotRef(l)) === wanted && ids.has(Number(l.rawMaterialId)))
     .sort((a, b) => (a.status === 'closed') - (b.status === 'closed') || Number(b.id) - Number(a.id))[0] || null;
 }
 
@@ -67,7 +67,7 @@ export function findLabelLot({ lotId = null, rawMaterialId = null, name = '', co
 export async function openMaterialLabel({ lotId = null, rawMaterialId = null, name = '', code = '', extra = {} } = {}) {
   if (document.querySelector('.material-label-overlay')) return;
   const [{ db }, labelLib, { createQrDataUrl }, { PRODUCT_ALLERGENS }] = await Promise.all([
-    import('./db.js?v=728'), import('./batch-label.js?v=728'), import('./app-qr.js?v=728'), import('./kitchen-db.js?v=728'),
+    import('./db.js?v=729'), import('./batch-label.js?v=729'), import('./app-qr.js?v=729'), import('./kitchen-db.js?v=729'),
   ]);
   const [lots, materials] = await Promise.all([db.activeLots.toArray(), db.rawMaterials.toArray()]);
   const found = findLabelLot({ lotId, rawMaterialId, name, code }, lots, materials);

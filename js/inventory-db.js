@@ -1,4 +1,4 @@
-import { db, ValidationError } from './db.js?v=728';
+import { db, ValidationError } from './db.js?v=729';
 import {
   getRawMaterials,
   getSupplierCategories,
@@ -11,9 +11,9 @@ import {
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=728';
-import { localDateTimeISO, roundDecimal } from './utils.js?v=728';
-import { logAuditEvent } from './audit.js?v=728';
+} from './kitchen-db.js?v=729';
+import { localDateTimeISO, roundDecimal } from './utils.js?v=729';
+import { logAuditEvent } from './audit.js?v=729';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -25,7 +25,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 export async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=728');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=729');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
@@ -363,6 +363,17 @@ export async function receiveInventoryLot({
 }
 
 /** מנות פעילות (ברירת מחדל: פתוחות בלבד) — לבחירה בתזרים/תצוגה */
+/** המנות הפתוחות של חומר: לפי המזהה, וגם אותו חומר בדיוק באותו שם אצל ספק אחר. תוקף קרוב ראשון. */
+export async function listLotsForMaterial({ rawMaterialId = null, name = '' } = {}) {
+  const norm = (v) => String(v || '').trim().toLocaleLowerCase('he').replace(/\s+/g, ' ');
+  const [lots, materials] = await Promise.all([listActiveLots(), db.rawMaterials.toArray()]);
+  const own = materials.find((m) => Number(m.id) === Number(rawMaterialId));
+  const names = new Set([norm(name), norm(own?.name)].filter(Boolean));
+  const ids = new Set(materials.filter((m) => names.has(norm(m.name))).map((m) => Number(m.id)));
+  if (rawMaterialId) ids.add(Number(rawMaterialId));
+  return lots.filter((l) => ids.has(Number(l.rawMaterialId)));
+}
+
 export async function listActiveLots({ rawMaterialId = null, includeClosed = false } = {}) {
   let rows = rawMaterialId
     ? await db.activeLots.where('rawMaterialId').equals(Number(rawMaterialId)).toArray()
