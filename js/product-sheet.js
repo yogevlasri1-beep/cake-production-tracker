@@ -2,17 +2,17 @@
  * עמוד מוצר — כל מה שמשויך למוצר בדף אחד, לקריאה ולהדפסה.
  * לא רושם כלום: «ערוך» מוביל למקום היחיד שבו כל נתון נרשם.
  */
-import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=738';
+import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=739';
 import {
   getProductDetail, getRawMaterials, getMachineSettingsForProduct, getMachineSettingsForRecipe, machineFieldsText,
-  buildProductProfileCompleteness, formatProcessParams, formatBakingProfileOvensSummary, formatKgWeight,
+  getRecipe, buildProductProfileCompleteness, formatProcessParams, formatBakingProfileOvensSummary, formatKgWeight,
   getMaterialPortionProductIds, productAllergenLabel, sanitizeProductAllergenIds, resolveProductShelfLifeFields,
   resolveProductStorageConditionId, formatProductShelfLife, productStorageConditionLabel,
-} from './kitchen-db.js?v=738';
-import { sanitizePackagingItems } from './product-packaging.js?v=738';
-import { isReadyLog } from './ready-materials.js?v=738';
-import { withFlowPrep } from './process-materials.js?v=738';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=738';
+} from './kitchen-db.js?v=739';
+import { sanitizePackagingItems } from './product-packaging.js?v=739';
+import { isReadyLog } from './ready-materials.js?v=739';
+import { withFlowPrep } from './process-materials.js?v=739';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=739';
 
 /** חומרים מוכנים של המוצר: משויכים אליו בפרופיל החומר, או נרשמו באצוות של התזרימים שלו */
 export function readyMaterialNames({ productId, materials = [], runs = [], flowIds = [], exclude = [] } = {}) {
@@ -32,11 +32,21 @@ export function readyMaterialNames({ productId, materials = [], runs = [], flowI
 export async function loadProductSheet(productId) {
   const detail = await getProductDetail(productId);
   const pid = detail.product.id;
+  // תוספת בהרכב = הבצק + התוספת, ולכן גם דרך ההכנה של הבצק שייכת לדף
+  const used = detail.components.filter((c) => c.kind === 'recipe').map((c) => c.recipe);
+  const usedIds = new Set(used.map((x) => Number(x.id)));
+  const allRecipes = [];
+  for (const recipe of used) {
+    const parentId = Number(recipe.parentRecipeId) || 0;
+    const parent = parentId && !usedIds.has(parentId) ? await getRecipe(parentId) : null;
+    if (parent) { usedIds.add(parentId); allRecipes.push(parent); }
+    allRecipes.push(recipe);
+  }
   const [flows, materials, presets, recipes] = await Promise.all([
     getLinkedFlowsForProduct(pid),
     getRawMaterials(),
     getPortionPresetsForProduct(pid),
-    withFlowPrep(detail.components.filter((c) => c.kind === 'recipe').map((c) => c.recipe)),
+    withFlowPrep(allRecipes),
   ]);
   const flowIds = flows.map((row) => Number(row.flow.id));
   const [runs, ...machineLists] = await Promise.all([

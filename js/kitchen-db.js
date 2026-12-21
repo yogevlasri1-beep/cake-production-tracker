@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=738';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=738';
+import { resolvePortionRefs } from './portion-resolve.js?v=739';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=739';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=738';
-import { withPriceHistory } from './product-price-history.js?v=738';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=738';
-import { logAuditEvent } from './audit.js?v=738';
-import { markMetaDeleted } from './sync/id-map.js?v=738';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=738';
+} from './validators.js?v=739';
+import { withPriceHistory } from './product-price-history.js?v=739';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=739';
+import { logAuditEvent } from './audit.js?v=739';
+import { markMetaDeleted } from './sync/id-map.js?v=739';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=739';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=738';
+} from './sync/recipe-catalog-repair.js?v=739';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -3645,6 +3645,29 @@ export async function getRecipeCostingIngredients(recipe) {
   return ingredients;
 }
 
+/**
+ * חומרי מתכון כרכיב בהרכב מוצר, כשהמשקל שנרשם הוא המסה הכוללת.
+ * - תוספת (מרגרינה שנכנסת אחרי המיקסר) היא חלק מהבצק: תוספת לבדה = מתכון הבסיס + התוספת.
+ * - שניהם רשומים בהרכב = חלוקה ידנית: כל אחד רק החומרים שלו, בלי לספור את התוספת פעמיים.
+ * @param {number[]} recipeIds כל המתכונים שבהרכב של אותו מוצר
+ */
+export async function getCompositionIngredients(recipe, recipeIds = []) {
+  if (!recipe) return [];
+  const inProduct = new Set(recipeIds.map(Number));
+  if (recipe.parentRecipeId) {
+    const own = [...(recipe.ingredients || [])];
+    if (inProduct.has(Number(recipe.parentRecipeId))) return own;
+    const base = await getRecipe(recipe.parentRecipeId);
+    return [...(base?.ingredients || []), ...own];
+  }
+  const ingredients = [...(recipe.ingredients || [])];
+  for (const addition of await getRecipeSubRecipes(recipe.id)) {
+    if (inProduct.has(Number(addition.id))) continue;
+    ingredients.push(...((await getRecipe(addition.id))?.ingredients || []));
+  }
+  return ingredients;
+}
+
 /** עלות חומרי גלם — אופציונלית רק מחירי ספק */
 export async function computeRecipeMaterialsCostFiltered(ingredients, materials, { supplierOnly = false } = {}) {
   const mats = materials || await getRawMaterials();
@@ -4117,7 +4140,7 @@ export async function computeProductAllergensFromComposition(productId) {
   for (const comp of recipeComps) {
     const recipe = await getRecipe(comp.recipeId);
     if (!recipe) continue;
-    const ings = await getRecipeCostingIngredients(recipe);
+    const ings = await getCompositionIngredients(recipe, recipeComps.map((c) => c.recipeId));
     for (const ing of ings) {
       const { mat } = resolveRecipeIngredientMaterial(ing, { matById, byNameKey });
       noteReview(mat, ing.name);
@@ -4393,7 +4416,7 @@ export async function computeProductCompositionCostTotals(productId) {
   for (const comp of recipeComponents) {
     const recipe = await getRecipe(comp.recipeId);
     if (!recipe) continue;
-    const costingIngredients = await getRecipeCostingIngredients(recipe);
+    const costingIngredients = await getCompositionIngredients(recipe, recipeComponents.map((c) => c.recipeId));
     const recipeTotalG = recipeTotalWeightGrams(costingIngredients);
     const targetG = comp.weightGrams != null && comp.weightGrams > 0 ? comp.weightGrams : recipeTotalG;
     const scaledIngredients = targetG > 0 && recipeTotalG > 0
@@ -7991,7 +8014,7 @@ async function collectProductUsageIngredients(productId, qty, cache, product = n
         cache.recipes.set(Number(comp.recipeId), recipe || null);
       }
       if (!recipe) continue;
-      const ings = await loadCostingIngredientsCached(recipe, cache);
+      const ings = await getCompositionIngredients(recipe, recipeComps.map((c) => c.recipeId));
       if (!ings.length) continue;
       const recipeTotalG = recipeTotalWeightGrams(ings);
       const perUnitG = resolveRecipeUsagePerUnitGrams({
