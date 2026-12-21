@@ -1,16 +1,16 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=734';
-import { db, getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=734';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=735';
+import { db, getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=735';
 import {
   getMachineUnitLabel, getProductionMachineFields, getProductionMachines, getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch,
-} from '../kitchen-db.js?v=734';
-import { markFieldsSaved } from '../update-quiet.js?v=734';
-import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=734';
+} from '../kitchen-db.js?v=735';
+import { markFieldsSaved } from '../update-quiet.js?v=735';
+import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=735';
 import {
   bindSetupList, openParts, setPartOpen, setupListHTML, setupPartHTML, setupTopHTML,
-} from './flow-setup.js?v=734';
-import { openActionsMenu } from '../modal.js?v=734';
-import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=734';
-import { deleteWithUndo } from '../undo-delete.js?v=734';
+} from './flow-setup.js?v=735';
+import { openActionsMenu } from '../modal.js?v=735';
+import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=735';
+import { deleteWithUndo } from '../undo-delete.js?v=735';
 import {
   addMissingRecipeMaterials,
   missingRecipeMaterials,
@@ -26,11 +26,11 @@ import {
   setProcessMaterialPull,
   repairProcessMaterialLinks,
   updateProcessStep,
-} from '../process-materials.js?v=734';
+} from '../process-materials.js?v=735';
 import {
   PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, isProcessFlow, formatStepParams, inferProcessStepType,
   processStepLabel, sanitizeStepMachine,
-} from '../process-materials-math.js?v=734';
+} from '../process-materials-math.js?v=735';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -229,11 +229,51 @@ function expiryChipHTML(run, flow, today) {
   return `<span class="run-open-chip${cls}"><span>${run.frozenAt ? '🧊 ' : ''}${word}</span> ${formatDate(run.expiresAt)}</span>`;
 }
 
-function materialRunRowHTML(run, sub, chip) {
+/** האצווה שהסתיימה עכשיו — מסומנת ברשימת «חומרים פעילים» לכמה דקות. */
+const JUST_FINISHED_MS = 10 * 60 * 1000;
+let justFinished = { id: null, at: 0 };
+
+/** אחרי «✓ סיים אצווה» של חומר: המסך הבא הוא רשימת החומרים הפעילים. */
+export function showFinishedMaterial(runId) {
+  justFinished = { id: Number(runId), at: Date.now() };
+  setOpenProcessEdit('');
+  try { sessionStorage.setItem(SCREEN_KEY, 'start'); } catch { /* ignore */ }
+}
+
+function isJustFinished(run) {
+  return Number(run.id) === justFinished.id && Date.now() - justFinished.at < JUST_FINISHED_MS;
+}
+
+/** חומרים פעילים = אצוות גמורות שנשאר מהן, מקובצות לפי חומר. החומר והאצווה עם התוקף הקרוב — ראשונים. */
+function groupActiveMaterials(runs, flowById) {
+  const expiry = (run) => String(run.expiresAt || '9999');
+  const sorted = [...runs].sort((a, b) => expiry(a).localeCompare(expiry(b)) || Number(a.id) - Number(b.id));
+  const byMaterial = new Map();
+  for (const run of sorted) {
+    const key = run.flowId ? Number(run.flowId) : `name:${run.flowName || ''}`;
+    if (!byMaterial.has(key)) byMaterial.set(key, { name: flowById.get(key)?.name || run.flowName || 'חומר', runs: [], totalKg: 0 });
+    const group = byMaterial.get(key);
+    group.runs.push(run);
+    group.totalKg += processRemainingKg(run) || 0;
+  }
+  return [...byMaterial.values()];
+}
+
+function activeMaterialState(run) {
+  const left = processRemainingKg(run);
+  if (left == null) return ['בלי משקל'];
+  const out = Number(run.outputKg);
+  if (left < out - 0.0005) return [`נשאר ${formatDecimal(left)} מתוך ${kgLabel(out)}`];
+  return [kgLabel(left), '<span class="nowrap-part">עוד לא נכנס למוצר</span>'];
+}
+
+function materialRunRowHTML(run, sub, chip, { inGroup = false } = {}) {
   const code = run.processBatchCode || run.batchNumber || '';
+  const fresh = isJustFinished(run) ? ' <span class="run-open-chip is-new">הסתיים עכשיו</span>' : '';
+  const title = inGroup ? `<bdi>${escapeHtml(code || 'אצווה')}</bdi>${fresh}` : escapeHtml(run.flowName || 'חומר');
   return `
     <tr class="edit-row pm-report-row" data-run-id="${run.id}" role="button" tabindex="0">
-      <td><span class="stock-name">${escapeHtml(run.flowName || 'חומר')}</span><span class="stock-sub">${[code ? `<bdi>${escapeHtml(code)}</bdi>` : '', ...sub].filter(Boolean).join(' · ')}</span></td>
+      <td><span class="stock-name">${title}</span><span class="stock-sub">${[code && !inGroup ? `<bdi>${escapeHtml(code)}</bdi>` : '', ...sub].filter(Boolean).join(' · ')}</span></td>
       <td class="run-col-open">${chip}</td>
       <td class="edit-col-more"><button type="button" class="edit-more pm-run-more" data-id="${run.id}" aria-label="פעולות לאצווה ${escapeHtml(code)}">⋯</button></td>
     </tr>`;
@@ -244,23 +284,21 @@ const kgLabel = (kg) => `${formatDecimal(kg)} ק״ג`;
 async function quickStartHTML({ flows, runs, categories, groups, steps, today }) {
   const flowById = new Map(flows.map((flow) => [Number(flow.id), flow]));
   const running = runs.filter(isRunningNow);
-  const ready = runs.filter((run) => isOpenRun(run) && !isRunningNow(run))
-    .sort((a, b) => String(a.expiresAt || '').localeCompare(String(b.expiresAt || '')) || Number(a.id) - Number(b.id));
+  const active = groupActiveMaterials(runs.filter((run) => isOpenRun(run) && !isRunningNow(run)), flowById);
   const runningRows = await Promise.all(running.map(async (run) => {
     const mult = Number(run.recipeMultiplier) || 1;
     const kg = Number(run.outputKg) > 0 ? Number(run.outputKg) : await processAutoWeightKg(run);
     return materialRunRowHTML(run, [mult !== 1 ? `×${formatDecimal(mult)}` : '', kg ? kgLabel(kg) : ''], runOpenChipHTML(run, today));
   }));
-  const readyRows = ready.map((run) => {
-    const left = processRemainingKg(run);
-    return materialRunRowHTML(run, [left != null ? kgLabel(left) : 'בלי משקל'], expiryChipHTML(run, flowById.get(Number(run.flowId)), today));
-  });
+  const activeRows = active.map((group) => `
+      <tr class="recipe-cat-row pm-active-head"><td colspan="3"><div><span>${escapeHtml(group.name)}</span>${group.totalKg > 0 ? `<span class="nowrap-part">סה״כ ${kgLabel(group.totalKg)}</span>` : ''}</div></td></tr>
+      ${group.runs.map((run) => materialRunRowHTML(run, activeMaterialState(run), expiryChipHTML(run, flowById.get(Number(run.flowId)), today), { inGroup: true })).join('')}`);
   const head = (text) => `<tr class="recipe-cat-row"><td colspan="3">${text}</td></tr>`;
   const buckets = groupFlows(flows, categories, groups);
   return `
-    ${running.length || ready.length ? runsTableHTML(`
-      ${running.length ? head(`בהכנה עכשיו · ${running.length}`) + runningRows.join('') : ''}
-      ${ready.length ? head(`מוכן לשימוש · ${ready.length} · לפי תוקף`) + readyRows.join('') : ''}`)
+    ${running.length || active.length ? `
+    ${running.length ? runsTableHTML(head(`בהכנה עכשיו · ${running.length}`) + runningRows.join('')) : ''}
+    ${active.length ? `<div class="pf-head"><h3>חומרים פעילים · ${active.length}</h3></div>${runsTableHTML(activeRows.join(''))}` : ''}`
     : '<p class="form-hint" style="text-align:center">אין חומר בהכנה או במקרר</p>'}
     <div class="pf-head"><h3>התחלת אצווה</h3></div>
     ${flows.length ? `
@@ -597,7 +635,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=734');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=735');
     const flowId = Number(host.dataset.flowId);
     const showCounts = () => {
       const n = (kind) => host.querySelectorAll(`[data-kind="${kind}"] .fcl-manage-item`).length;
@@ -804,7 +842,7 @@ export function bindProcessFlowBuilder(container, rerender) {
         return;
       }
       machineSelect.value = machineBefore;
-      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=734');
+      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=735');
       openMachineForm({ dataset: {} }, {
         starterFields: row.dataset.stepType === 'mix' ? MIXER_STARTER_FIELDS : [],
         onSaved: async (machineId) => setMachine((await getProductionMachines()).find((m) => m.id === machineId)?.name),
@@ -813,7 +851,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     row.querySelector('.pm-machine-field-add')?.addEventListener('click', async (event) => {
       const machineId = Number(event.currentTarget.dataset.machineId);
       await flush();
-      const { openMachineFieldForm } = await import('../recipes-machines.js?v=734');
+      const { openMachineFieldForm } = await import('../recipes-machines.js?v=735');
       openMachineFieldForm({ machineId, onSaved: rerender });
     });
 
