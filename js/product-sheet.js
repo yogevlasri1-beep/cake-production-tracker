@@ -2,17 +2,17 @@
  * עמוד מוצר — כל מה שמשויך למוצר בדף אחד, לקריאה ולהדפסה.
  * לא רושם כלום: «ערוך» מוביל למקום היחיד שבו כל נתון נרשם.
  */
-import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=739';
+import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=740';
 import {
   getProductDetail, getRawMaterials, getMachineSettingsForProduct, getMachineSettingsForRecipe, machineFieldsText,
   getRecipe, buildProductProfileCompleteness, formatProcessParams, formatBakingProfileOvensSummary, formatKgWeight,
   getMaterialPortionProductIds, productAllergenLabel, sanitizeProductAllergenIds, resolveProductShelfLifeFields,
   resolveProductStorageConditionId, formatProductShelfLife, productStorageConditionLabel,
-} from './kitchen-db.js?v=739';
-import { sanitizePackagingItems } from './product-packaging.js?v=739';
-import { isReadyLog } from './ready-materials.js?v=739';
-import { withFlowPrep } from './process-materials.js?v=739';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=739';
+} from './kitchen-db.js?v=740';
+import { sanitizePackagingItems } from './product-packaging.js?v=740';
+import { isReadyLog } from './ready-materials.js?v=740';
+import { withFlowPrep } from './process-materials.js?v=740';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=740';
 
 /** חומרים מוכנים של המוצר: משויכים אליו בפרופיל החומר, או נרשמו באצוות של התזרימים שלו */
 export function readyMaterialNames({ productId, materials = [], runs = [], flowIds = [], exclude = [] } = {}) {
@@ -29,8 +29,8 @@ export function readyMaterialNames({ productId, materials = [], runs = [], flowI
   return [...names].filter((n) => !skip.has(n)).sort((a, b) => a.localeCompare(b, 'he'));
 }
 
-export async function loadProductSheet(productId) {
-  const detail = await getProductDetail(productId);
+export async function loadProductSheet(productId, { persist = true } = {}) {
+  const detail = await getProductDetail(productId, { persist });
   const pid = detail.product.id;
   // תוספת בהרכב = הבצק + התוספת, ולכן גם דרך ההכנה של הבצק שייכת לדף
   const used = detail.components.filter((c) => c.kind === 'recipe').map((c) => c.recipe);
@@ -147,8 +147,10 @@ export function productSheetSections(data) {
   ];
 }
 
+/** numbers: null — בלי מחיר, עלות ורווח (אוגדן לעובדים) */
 export function productSheetHTML(data, numbers) {
-  const { detail, missing } = data;
+  const { detail } = data;
+  const missing = numbers ? data.missing : data.missing.filter((m) => m !== 'מחיר ללקוח');
   const num = (label, value) => `<div><span class="stock-sub">${label}</span><strong>${value}</strong></div>`;
   return `
     <article class="product-sheet">
@@ -156,9 +158,9 @@ export function productSheetHTML(data, numbers) {
         <h1>${escapeHtml(detail.product.name)}</h1>
         <p class="stock-sub">${escapeHtml(detail.category?.name || '')}${detail.product.active ? '' : ' · לא פעיל'}</p>
         <div class="ps-nums">
-          ${num(`מחיר${numbers.perKg ? ' לק״ג' : ''}`, numbers.noPrice ? '—' : formatMoney(numbers.price))}
+          ${!numbers ? '' : `${num(`מחיר${numbers.perKg ? ' לק״ג' : ''}`, numbers.noPrice ? '—' : formatMoney(numbers.price))}
           ${num('עלות', numbers.cost > 0 ? formatMoney(numbers.cost) : '—')}
-          ${num('רווח', numbers.profit == null ? '—' : formatMoney(numbers.profit))}
+          ${num('רווח', numbers.profit == null ? '—' : formatMoney(numbers.profit))}`}
           ${num('משקל', escapeHtml(formatKgWeight(detail.totalWeightGrams / 1000) || '—'))}
         </div>
       </header>

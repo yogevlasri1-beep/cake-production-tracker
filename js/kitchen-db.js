@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=739';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=739';
+import { resolvePortionRefs } from './portion-resolve.js?v=740';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=740';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=739';
-import { withPriceHistory } from './product-price-history.js?v=739';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=739';
-import { logAuditEvent } from './audit.js?v=739';
-import { markMetaDeleted } from './sync/id-map.js?v=739';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=739';
+} from './validators.js?v=740';
+import { withPriceHistory } from './product-price-history.js?v=740';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=740';
+import { logAuditEvent } from './audit.js?v=740';
+import { markMetaDeleted } from './sync/id-map.js?v=740';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=740';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=739';
+} from './sync/recipe-catalog-repair.js?v=740';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4308,7 +4308,8 @@ export function buildProductProfileCompleteness({
   };
 }
 
-export async function getProductDetail(productId) {
+/** persist: false — קריאה בלבד, בלי לשמור עלות / אלרגנים מחושבים */
+export async function getProductDetail(productId, { persist = true } = {}) {
   const pid = sanitizeProductId(productId);
   if (!pid) throw new ValidationError('מוצר לא תקין');
   const product = await lookupRecord(db.products, pid);
@@ -4342,7 +4343,7 @@ export async function getProductDetail(productId) {
     const stored = sanitizeMoney(product.rawMaterialsCost);
     if (stored !== recommendedCost) {
       const dated = withPriceHistory(product, { rawMaterialsCost: recommendedCost }, { today: todayISO() });
-      await db.products.update(resolvedId, dated);
+      if (persist) await db.products.update(resolvedId, dated);
       Object.assign(product, dated);
     }
   }
@@ -4355,7 +4356,7 @@ export async function getProductDetail(productId) {
     const prev = sanitizeProductAllergenIds(product.allergens).join(',');
     const next = allergenIds.join(',');
     if (prev !== next) {
-      await db.products.update(resolvedId, { allergens: allergenIds, allergensMode: 'auto' });
+      if (persist) await db.products.update(resolvedId, { allergens: allergenIds, allergensMode: 'auto' });
       product.allergens = allergenIds;
       product.allergensMode = 'auto';
     }
