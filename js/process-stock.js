@@ -6,14 +6,14 @@
  * - אין מספיק: יורד מה שיש, והחסר מוצג. הייצור לא נעצר.
  * - הרישום נשמר על האצווה (`stockIssue`) באותה טרנזקציה עם המלאי — לכן לא יורד פעמיים ולא יורד חלקית.
  */
-import { db, ValidationError } from './db.js?v=736';
-import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=736';
-import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=736';
-import { processStockNeeds, listProcessFlows } from './process-materials.js?v=736';
-import { isProcessRun } from './process-materials-math.js?v=736';
-import { localDateTimeISO, stockLotRef, todayISO } from './utils.js?v=736';
-import { isCountUnit, isKgUnit } from './pack-weight.js?v=736';
-import { logAuditEvent } from './audit.js?v=736';
+import { db, ValidationError } from './db.js?v=737';
+import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=737';
+import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=737';
+import { processStockNeeds, listProcessFlows } from './process-materials.js?v=737';
+import { isProcessRun } from './process-materials-math.js?v=737';
+import { localDateTimeISO, stockLotRef, todayISO } from './utils.js?v=737';
+import { isCountUnit, isKgUnit } from './pack-weight.js?v=737';
+import { logAuditEvent } from './audit.js?v=737';
 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 const EPS = 0.0005;
@@ -159,6 +159,78 @@ export async function previewProcessStock(runId, { doneAt = null } = {}) {
 
 const runCode = (run) => run?.processBatchCode || run?.batchNumber || '';
 
+/** כותב למלאי ולמנות את מה שתוכנן ב-planStockTake. חייב לרוץ בתוך טרנזקציה של הקורא. */
+export async function writeStockIssue(lines, { run, reason, user, now, stamp }) {
+  const moves = [];
+  for (const line of lines) {
+    const bal = await db.inventoryBalances.where('rawMaterialId').equals(line.rawMaterialId).first();
+    const before = Number(bal?.qtyOnHand) || 0;
+    if (!bal || before + EPS < line.qty) throw new ValidationError('המלאי השתנה בינתיים. פתחו שוב ונסו');
+    const after = Math.max(0, round3(before - line.qty));
+    await db.inventoryBalances.update(bal.id, {
+      qtyOnHand: after, lastAdjustedAt: now, lastAdjustmentDelta: -line.qty, lastAdjustmentReason: reason, updatedAt: stamp,
+    });
+    for (const use of line.lots) {
+      const lot = await db.activeLots.get(use.lotId);
+      if (!lot || lot.status === 'closed' || Number(lot.qtyOnHand) + EPS < use.qty) throw new ValidationError('המלאי השתנה בינתיים. פתחו שוב ונסו');
+      const left = Math.max(0, round3(Number(lot.qtyOnHand) - use.qty));
+      await db.activeLots.update(lot.id, {
+        qtyOnHand: left, updatedAt: stamp, ...(left <= 0 ? { status: 'closed', closedAt: now, closedOutcome: 'used' } : {}),
+      });
+    }
+    const codes = line.lots.map((l) => l.code).filter(Boolean);
+    const move = {
+      rawMaterialId: line.rawMaterialId, materialName: line.name, at: now, kind: 'issue', delta: -line.qty,
+      qtyBefore: before, qtyAfter: after, unit: line.unit, reason,
+      userEmail: user.userEmail, userName: user.userName,
+      productionRunId: run.id, runBatchNumber: runCode(run),
+      ...(codes.length ? { packagingBatchNumber: codes.join(', ').slice(0, 80) } : {}),
+    };
+    moves.push([await db.inventoryMovements.add(move), move]);
+  }
+  return moves;
+}
+
+/** מחזיר למלאי שורות שירדו, לאותן מנות. חייב לרוץ בתוך טרנזקציה של הקורא. */
+export async function writeStockReturn(lines, { run, reason: label, user, now, stamp }) {
+  const rid = Number(run.id);
+  const moves = [];
+  const missing = [];
+  for (const line of lines) {
+    // המספר המקומי יכול להיות שונה במכשיר אחר — מאמתים לפי השם
+    const sameName = (m) => String(m?.name || '').trim() === String(line.name || '').trim();
+    let mat = await db.rawMaterials.get(Number(line.rawMaterialId));
+    if (!sameName(mat)) {
+      const named = (await db.rawMaterials.toArray()).filter((m) => sameName(m) || (m.synonyms || []).some((s) => String(s).trim() === String(line.name).trim()));
+      const held = new Set((await db.inventoryBalances.toArray()).map((b) => Number(b.rawMaterialId)));
+      mat = named.find((m) => held.has(Number(m.id))) || named[0] || null;
+    }
+    if (!mat) { missing.push(line.name); continue; } // החומר נמחק מהספקים — אין לאן להחזיר
+    const bal = await db.inventoryBalances.where('rawMaterialId').equals(mat.id).first();
+    const before = Number(bal?.qtyOnHand) || 0;
+    // ירד ביחידות, ומאז המלאי עבר לק״ג — מחזירים בק״ג
+    const f = Number(bal?.unitKg) > 0 && isKgUnit(bal.unit) && isCountUnit(line.unit) ? Number(bal.unitKg) : 1;
+    const back = round3(Number(line.qty) * f);
+    const after = round3(before + back);
+    const patch = { qtyOnHand: after, lastAdjustedAt: now, lastAdjustmentDelta: back, lastAdjustmentReason: label, updatedAt: stamp };
+    if (bal) await db.inventoryBalances.update(bal.id, patch);
+    else await db.inventoryBalances.add({ rawMaterialId: mat.id, minQty: null, unit: line.unit || '', notes: '', ...patch });
+    const mine = await db.activeLots.where('rawMaterialId').equals(mat.id).toArray();
+    for (const use of line.lots || []) {
+      const lot = mine.find((l) => l.id === use.lotId && (l.packagingBatchNumber || '') === (use.code || ''))
+        || (use.code || use.ref ? mine.find((l) => stockLotRef(l) === (use.code || use.ref)) : null);
+      if (lot) await db.activeLots.update(lot.id, { qtyOnHand: round3((Number(lot.qtyOnHand) || 0) + Number(use.qty) * f), status: 'open', closedAt: null, closedOutcome: null, updatedAt: stamp });
+    }
+    const move = {
+      rawMaterialId: mat.id, materialName: mat.name, at: now, kind: 'receive', delta: back,
+      qtyBefore: before, qtyAfter: after, unit: f === 1 ? line.unit || '' : bal.unit, reason: label,
+      userEmail: user.userEmail, userName: user.userName, productionRunId: rid, runBatchNumber: runCode(run),
+    };
+    moves.push([await db.inventoryMovements.add(move), move]);
+  }
+  return { moves, missing };
+}
+
 /** מוריד מהמלאי. הכול ביחד או כלום; אצווה שכבר ירדה — שגיאה ושום דבר לא משתנה. */
 export async function issueProcessStock(runId) {
   const { run, lines, rows } = await previewProcessStock(runId);
@@ -173,32 +245,7 @@ export async function issueProcessStock(runId) {
     const fresh = await db.productionRuns.get(run.id);
     if (!fresh) throw new ValidationError('אצוות חומר לא נמצאה');
     if (fresh.stockIssue?.lines?.length) throw new ValidationError('החומרים של האצווה כבר ירדו מהמלאי');
-    for (const line of lines) {
-      const bal = await db.inventoryBalances.where('rawMaterialId').equals(line.rawMaterialId).first();
-      const before = Number(bal?.qtyOnHand) || 0;
-      if (!bal || before + EPS < line.qty) throw new ValidationError('המלאי השתנה בינתיים. פתחו שוב ונסו');
-      const after = Math.max(0, round3(before - line.qty));
-      await db.inventoryBalances.update(bal.id, {
-        qtyOnHand: after, lastAdjustedAt: now, lastAdjustmentDelta: -line.qty, lastAdjustmentReason: reason, updatedAt: stamp,
-      });
-      for (const use of line.lots) {
-        const lot = await db.activeLots.get(use.lotId);
-        if (!lot || lot.status === 'closed' || Number(lot.qtyOnHand) + EPS < use.qty) throw new ValidationError('המלאי השתנה בינתיים. פתחו שוב ונסו');
-        const left = Math.max(0, round3(Number(lot.qtyOnHand) - use.qty));
-        await db.activeLots.update(lot.id, {
-          qtyOnHand: left, updatedAt: stamp, ...(left <= 0 ? { status: 'closed', closedAt: now, closedOutcome: 'used' } : {}),
-        });
-      }
-      const codes = line.lots.map((l) => l.code).filter(Boolean);
-      const move = {
-        rawMaterialId: line.rawMaterialId, materialName: line.name, at: now, kind: 'issue', delta: -line.qty,
-        qtyBefore: before, qtyAfter: after, unit: line.unit, reason,
-        userEmail: user.userEmail, userName: user.userName,
-        productionRunId: run.id, runBatchNumber: runCode(run),
-        ...(codes.length ? { packagingBatchNumber: codes.join(', ').slice(0, 80) } : {}),
-      };
-      moves.push([await db.inventoryMovements.add(move), move]);
-    }
+    moves.push(...await writeStockIssue(lines, { run, reason, user, now, stamp }));
     await db.productionRuns.update(run.id, {
       stockIssue: {
         at: now,
@@ -225,38 +272,9 @@ export async function reverseProcessStock(runId, { reason = 'ביטול הורד
     const run = await db.productionRuns.get(rid);
     if (!run?.stockIssue?.lines?.length) return;
     const label = `${reason} · ${run.flowName || ''} · אצווה ${runCode(run)}`.slice(0, 200);
-    for (const line of run.stockIssue.lines) {
-      // המספר המקומי יכול להיות שונה במכשיר אחר — מאמתים לפי השם
-      const sameName = (m) => String(m?.name || '').trim() === String(line.name || '').trim();
-      let mat = await db.rawMaterials.get(Number(line.rawMaterialId));
-      if (!sameName(mat)) {
-        const named = (await db.rawMaterials.toArray()).filter((m) => sameName(m) || (m.synonyms || []).some((s) => String(s).trim() === String(line.name).trim()));
-        const held = new Set((await db.inventoryBalances.toArray()).map((b) => Number(b.rawMaterialId)));
-        mat = named.find((m) => held.has(Number(m.id))) || named[0] || null;
-      }
-      if (!mat) { missing.push(line.name); continue; } // החומר נמחק מהספקים — אין לאן להחזיר
-      const bal = await db.inventoryBalances.where('rawMaterialId').equals(mat.id).first();
-      const before = Number(bal?.qtyOnHand) || 0;
-      // ירד ביחידות, ומאז המלאי עבר לק״ג — מחזירים בק״ג
-      const f = Number(bal?.unitKg) > 0 && isKgUnit(bal.unit) && isCountUnit(line.unit) ? Number(bal.unitKg) : 1;
-      const back = round3(Number(line.qty) * f);
-      const after = round3(before + back);
-      const patch = { qtyOnHand: after, lastAdjustedAt: now, lastAdjustmentDelta: back, lastAdjustmentReason: label, updatedAt: stamp };
-      if (bal) await db.inventoryBalances.update(bal.id, patch);
-      else await db.inventoryBalances.add({ rawMaterialId: mat.id, minQty: null, unit: line.unit || '', notes: '', ...patch });
-      const mine = await db.activeLots.where('rawMaterialId').equals(mat.id).toArray();
-      for (const use of line.lots || []) {
-        const lot = mine.find((l) => l.id === use.lotId && (l.packagingBatchNumber || '') === (use.code || ''))
-          || (use.code || use.ref ? mine.find((l) => stockLotRef(l) === (use.code || use.ref)) : null);
-        if (lot) await db.activeLots.update(lot.id, { qtyOnHand: round3((Number(lot.qtyOnHand) || 0) + Number(use.qty) * f), status: 'open', closedAt: null, closedOutcome: null, updatedAt: stamp });
-      }
-      const move = {
-        rawMaterialId: mat.id, materialName: mat.name, at: now, kind: 'receive', delta: back,
-        qtyBefore: before, qtyAfter: after, unit: f === 1 ? line.unit || '' : bal.unit, reason: label,
-        userEmail: user.userEmail, userName: user.userName, productionRunId: rid, runBatchNumber: runCode(run),
-      };
-      moves.push([await db.inventoryMovements.add(move), move]);
-    }
+    const back = await writeStockReturn(run.stockIssue.lines, { run, reason: label, user, now, stamp });
+    moves.push(...back.moves);
+    missing.push(...back.missing);
     await db.productionRuns.update(rid, { stockIssue: null });
   });
   for (const [id, move] of moves) logAuditEvent({ entityTable: 'inventoryMovements', entityId: id, action: 'create', snapshot: move });

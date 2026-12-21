@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=736';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=736';
+import { resolvePortionRefs } from './portion-resolve.js?v=737';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=737';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=736';
-import { withPriceHistory } from './product-price-history.js?v=736';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=736';
-import { logAuditEvent } from './audit.js?v=736';
-import { markMetaDeleted } from './sync/id-map.js?v=736';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=736';
+} from './validators.js?v=737';
+import { withPriceHistory } from './product-price-history.js?v=737';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=737';
+import { logAuditEvent } from './audit.js?v=737';
+import { markMetaDeleted } from './sync/id-map.js?v=737';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=737';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=736';
+} from './sync/recipe-catalog-repair.js?v=737';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -6042,7 +6042,7 @@ export async function setRawMaterialAsPortion(materialId, {
 
   const rawIds = Array.isArray(productIds) && productIds.length ? productIds : [productId];
   const pids = [...new Set(rawIds.map(sanitizeProductId).filter(Boolean))];
-  if (!pids.length) throw new ValidationError('בחר לפחות מוצר אחד לשיוך המנה');
+  // בלי מוצרים = זמין בכל התזרימים (נרשם דרך «חומרים מוכנים»)
   for (const pid of pids) {
     const product = await db.products.get(pid);
     if (!product) throw new ValidationError('מוצר לא נמצא');
@@ -6053,7 +6053,7 @@ export async function setRawMaterialAsPortion(materialId, {
 
   await db.rawMaterials.update(mid, {
     isPortion: true,
-    portionProductId: pids[0],
+    portionProductId: pids[0] ?? null,
     portionProductIds: pids,
     portionWeightKg: w,
   });
