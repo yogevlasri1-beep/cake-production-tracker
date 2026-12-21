@@ -4,9 +4,9 @@
  * עלות למוצר = מחיר יחידת אריזה ÷ כמה מוצרים נכנסים בה. הסכום נשמר ב-packagingCost של המוצר,
  * כך שכל חישובי העלות והרווח הקיימים ממשיכים לעבוד בלי שינוי.
  */
-import { db } from './db.js?v=732';
-import { localDateTimeISO, todayISO } from './utils.js?v=732';
-import { withPriceHistory } from './product-price-history.js?v=732';
+import { db } from './db.js?v=733';
+import { localDateTimeISO, todayISO } from './utils.js?v=733';
+import { withPriceHistory } from './product-price-history.js?v=733';
 
 const MAX_ITEMS = 12;
 
