@@ -2078,21 +2078,28 @@ export async function runIntegrationTests() {
       assertEqual(arrived.length, 1, 'השורה מהמכשיר האחר הגיעה פעם אחת');
 
       // 4) עריכה מקומית שעוד לא נדחפה לא נדרסת ע״י הענן
+      // השעון חוזר להיות רגיל: עם שעון שמקדים, שורת הענן נראתה ישנה מהשורה כאן ונדחתה
+      // רק לפי הזמן — וההגנה על עריכה שמחכה בתור בכלל לא נבדקה.
+      cloud.clockOffsetMs = 0;
+      noteServerClock(new Date().toUTCString());
+      await wait(5);
       const meta = await getMetaByLocal('categoryGroups', String(ids[1]));
+      const row = cloud.tableOf('sync_category_groups').get(meta.syncId);
+      const oldInCloud = { ...row, payload: { ...row.payload, name: 'ישן מהענן' }, updated_at: cloud.serverNowISO() };
+      assertOk(shouldApplyRemote(meta.updatedAt, oldInCloud.updated_at), 'שורת הענן חדשה מהסנכרון האחרון כאן');
+      // קודם הענן ואחר כך העריכה: הדחיפה ברקע (200ms) יכולה לרוץ לפני המשיכה בשרת איטי.
+      // בסדר הזה העריכה תמיד מאוחרת יותר, ולכן היא חייבת לנצח בכל תזמון.
+      cloud.tableOf('sync_category_groups').set(meta.syncId, oldInCloud);
+      await wait(5);
       await db.categoryGroups.update(ids[1], { name: 'עריכה מקומית' });
-      // מחכים שהעריכה באמת נכנסה לתור (נכתבת דרך טיימר + IndexedDB) — המתנה קבועה של 30ms
-      // לא תמיד הספיקה בשרת איטי, והמשיכה דרסה את העריכה (בדיקה שנכשלה לפעמים).
+      // העריכה נכנסת לתור דרך טיימר + IndexedDB. או שהיא מחכה בתור, או שכבר נדחפה.
       for (let i = 0; i < 100; i++) {
         const queued = await db.syncQueue.where('status').equals('pending')
           .filter((op) => op.collection === 'categoryGroups' && String(op.localKey) === String(ids[1]))
           .count();
-        if (queued) break;
+        if (queued || cloud.tableOf('sync_category_groups').get(meta.syncId).payload.name === 'עריכה מקומית') break;
         await wait(20);
       }
-      const row = cloud.tableOf('sync_category_groups').get(meta.syncId);
-      cloud.tableOf('sync_category_groups').set(meta.syncId, {
-        ...row, payload: { ...row.payload, name: 'ישן מהענן' }, updated_at: cloud.serverNowISO(),
-      });
       await pullAllCollections({ full: true });
       await flushSyncQueue();
       assertEqual((await db.categoryGroups.get(ids[1])).name, 'עריכה מקומית');
@@ -3883,13 +3890,16 @@ await testAsync('סנכרון — רישום ייצור ידני שעוד לא �
     const row = () => q(`tr[data-run-id="${runId}"]`);
     const entries = async () => (await dbm.getRunProductionEntries(runId)).map((e) => `${e.quantity}${e.isWaste ? '-פחת' : ''}`).sort().join('|');
     const record = async (kind, qty) => {
-      q(`[data-run-add="${kind}"]`).click();
-      const product = q('.flow-prod-product');
-      product.value = String(pid);
-      q('.flow-prod-qty').value = qty;
+      // אין await בין מילוי הטופס לשליחה, ובסוף מחכים לטופס החדש: אחרי כל רישום המסך
+      // מתרענן ברקע, ובשרת איטי הרענון החליף את הטופס באמצע — והרישום הבא נשלח ריק.
       const before = await entries();
+      q(`[data-run-add="${kind}"]`).click();
+      const form = q('.flow-production-form');
+      q('.flow-prod-product').value = String(pid);
+      q('.flow-prod-qty').value = qty;
       q('.flow-prod-submit').click();
-      await until(async () => (await entries()) !== before && !q('.flow-prod-qty').value, `נרשם ${kind}`);
+      await until(async () => (await entries()) !== before, `נרשם ${kind}`);
+      await until(() => q('.flow-production-form') && q('.flow-production-form') !== form, `המסך התרענן אחרי ${kind}`);
     };
     try {
       await S.renderProductFlowsScreen(main);
