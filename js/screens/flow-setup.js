@@ -5,17 +5,18 @@
  */
 import {
   addFlowStepToFlow, addGroupPortionPreset, createFlow, db, deleteFlow, deleteFlowStep, deleteGroupPortionPreset,
+  flowDeletePlan,
   getAllFlowsOverview, getCandidateProductsForFlow, getFlowCleaningTasks, getFlowPreparations, getFlowStepsForFlow,
   getGroupPortionPresets, getLinkedProductsForFlow, idsEqual, moveFlowOrder, repairLocalChecklistDuplicates,
   setFlowProductLinks, setFlowStepOrderForFlow, updateFlow, updateFlowStep, updateGroupPortionPreset,
-} from '../db.js?v=735';
-import { requestAutoBackupNow } from '../backup-service.js?v=735';
-import { closeModal, openActionsMenu, openModal } from '../modal.js?v=735';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=735';
-import { getCurrentUserRole } from '../auth.js?v=735';
-import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=735';
-import { deleteWithUndo } from '../undo-delete.js?v=735';
-import { bindFlowChecklistsManage, flowChecklistsManageHTML } from './flow-checklists.js?v=735';
+} from '../db.js?v=736';
+import { requestAutoBackupNow } from '../backup-service.js?v=736';
+import { closeModal, openActionsMenu, openModal } from '../modal.js?v=736';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=736';
+import { getCurrentUserRole } from '../auth.js?v=736';
+import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=736';
+import { deleteWithUndo } from '../undo-delete.js?v=736';
+import { bindFlowChecklistsManage, flowChecklistsManageHTML } from './flow-checklists.js?v=736';
 
 /* ───────── מסגרת משותפת ───────── */
 
@@ -172,6 +173,18 @@ function bindModalForm(saveSel, inputSel, work) {
   });
 }
 
+function deleteFlowQuestion(flow, plan) {
+  const lines = [`למחוק את התזרים «${flow.name}»?`];
+  if (plan?.moveTo) {
+    const n = plan.movingCount;
+    lines.push(n === 0 ? `כל המוצרים שלו כבר משויכים לתזרים «${plan.moveTo.name}».`
+      : `${n === 1 ? 'מוצר אחד יעבור' : `${n} מוצרים יעברו`} לתזרים «${plan.moveTo.name}».`);
+  }
+  const runs = plan?.runsCount || 0;
+  lines.push(runs === 1 ? 'אצווה אחת שכבר נוצרה נשארת.' : runs ? `${runs} אצוות שכבר נוצרו נשארות.` : 'אצוות שכבר נוצרו נשארות.');
+  return lines.join('\n');
+}
+
 /** תפריט ⋯ של תזרים מוצר — אותו תפריט מהרשימה וממסך העריכה */
 export function openProductFlowMenu(flow, { rerender, openHistory, openDuplicate, onDeleted }) {
   const can = canManageFlows(getCurrentUserRole());
@@ -200,7 +213,7 @@ export function openProductFlowMenu(flow, { rerender, openHistory, openDuplicate
       if (!moved) { showToast(act === 'up' ? 'כבר ראשון' : 'כבר אחרון'); return; }
       showToast('הסדר עודכן ✓');
     } else if (act === 'delete') {
-      if (!confirm(`למחוק את התזרים «${flow.name}»? אצוות שכבר נוצרו נשארות.`)) return;
+      if (!confirm(deleteFlowQuestion(flow, await flowDeletePlan(flow.id)))) return;
       await deleteFlow(flow.id);
       showToast('התזרים נמחק');
       onDeleted?.();

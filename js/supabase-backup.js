@@ -1,13 +1,13 @@
-import { getSetting, setSetting } from './db.js?v=735';
-import { formatBackupSummary, restoreBackupPayload } from './backup.js?v=735';
-import { ValidationError } from './validators.js?v=735';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=735';
+import { getSetting, setSetting } from './db.js?v=736';
+import { formatBackupSummary, restoreBackupPayload } from './backup.js?v=736';
+import { ValidationError } from './validators.js?v=736';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=736';
 import {
   MAX_PINNED_BACKUPS,
   MAX_ROTATING_CLOUD,
   MAX_SAFETY_BACKUPS,
   selectBackupsToPrune,
-} from './backup-guard.js?v=735';
+} from './backup-guard.js?v=736';
 
 const SETTINGS_KEY = 'supabaseBackup';
 const DEVICE_ID_KEY = 'deviceId';
@@ -63,7 +63,7 @@ export function buildSupabaseHeaders(anonKey, extra = {}) {
 /** JWT של המשתמש המחובר — ל-RLS. דינמי כדי למנוע ייבוא מעגלי עם auth.js. */
 export async function resolveSupabaseUserAccessToken() {
   try {
-    const { getValidSession } = await import('./auth.js?v=735');
+    const { getValidSession } = await import('./auth.js?v=736');
     const session = await getValidSession();
     return session?.access_token || null;
   } catch {
@@ -199,7 +199,7 @@ export async function uploadBackupToSupabase(payload, kind = 'manual') {
     return { uploaded: false, reason: 'not_primary' };
   }
   // «צפייה בלבד» — לא מעלה גיבויים (הענן גם מסרב)
-  const { isCurrentUserReadOnly } = await import('./auth.js?v=735');
+  const { isCurrentUserReadOnly } = await import('./auth.js?v=736');
   if (isCurrentUserReadOnly()) {
     return { uploaded: false, reason: 'read_only' };
   }
