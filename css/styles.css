@@ -16046,6 +16046,8 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 
 /* ═════ חומרים בתהליך: אותה מסגרת כמו תזרימי מוצר (גרסה 709) ═════ */
 .run-open-chip.is-bad { background: #fde8e8; color: #991b1b; font-weight: 700; }
+.stock-name .run-open-chip.is-new { background: #e3f4e6; color: #17602b; font-weight: 700; margin-inline-start: 4px; }
+.pm-active-head > td > div { display: flex; justify-content: space-between; gap: 8px; }
 .run-num.is-warn b { color: #b91c1c; }
 .pm-start-table .recipe-cat-row td { font-size: .82rem; }
 .pm-station .pm-lots-head-row { display: none; }
