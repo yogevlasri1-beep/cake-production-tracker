@@ -42,9 +42,9 @@ export function categoryChartColor(category, index) {
 let chartInstance = null;
 let pieChartInstance = null;
 
-/** צבע הכתב בגרפים לפי מראה מסך הבית (בכהה הכתב האפור הרגיל לא נקרא) */
+/** צבע הכתב בגרפים לפי המראה שנבחר (בכהה הכתב האפור הרגיל לא נקרא) */
 function applyChartLook(Chart, canvas) {
-  const themed = document.documentElement.classList.contains('look-home');
+  const themed = document.documentElement.classList.contains('look-on');
   const css = themed ? getComputedStyle(canvas) : null;
   Chart.defaults.color = css?.getPropertyValue('--text-muted').trim() || '#666';
   return css?.getPropertyValue('--surface').trim() || '#ffffff';

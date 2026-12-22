@@ -10,10 +10,13 @@ NEXT=$((10#$CURRENT + 1))
 
 echo "גרסה $CURRENT → $NEXT"
 
+# הגרסה הכהה נגזרת מ-styles.css ו-theme-sky.css
+node scripts/build-night-css.mjs
+
 perl -pi -e "s/export const APP_VERSION = '\d+'/export const APP_VERSION = '$NEXT'/" js/version.js
 perl -pi -e "s/const VERSION = '\d+'/const VERSION = '$NEXT'/" sw.js
 perl -pi -e "s/window.__APP_BUILD__ = '\d+'/window.__APP_BUILD__ = '$NEXT'/" index.html
-perl -pi -e "s/styles\.css\?v=\d+/styles.css?v=$NEXT/; s/theme-sky\.css\?v=\d+/theme-sky.css?v=$NEXT/; s/theme-line\.css\?v=\d+/theme-line.css?v=$NEXT/" index.html
+perl -pi -e "s/styles\.css\?v=\d+/styles.css?v=$NEXT/; s/theme-sky\.css\?v=\d+/theme-sky.css?v=$NEXT/; s/theme-(line|night)\.css\?v=\d+/theme-\$1.css?v=$NEXT/g" index.html
 # עדכון ?v= בכל קבצי JS/HTML (בלי glob שבור שיכול לדלג בשקט)
 while IFS= read -r -d '' f; do
   perl -pi -e "s/\?v=\d+/?v=$NEXT/g" "$f"
