@@ -1,6 +1,6 @@
-import { escapeHtml, formatDateHebrew, localDateTimeISO } from './utils.js?v=742';
-import { printHtmlInFrame } from './print-frame.js?v=742';
-import { INK_SAVER_CSS } from './print-ink.js?v=742';
+import { escapeHtml, formatDateHebrew, localDateTimeISO } from './utils.js?v=743';
+import { printHtmlInFrame } from './print-frame.js?v=743';
+import { INK_SAVER_CSS } from './print-ink.js?v=743';
 import {
   HACCP_PLAN_STATUSES,
   haccpRoleLabel,
@@ -35,9 +35,9 @@ import {
   getHaccpVerificationProcs,
   getHaccpDocuments,
   getHaccpPrpControls,
-} from './haccp-db.js?v=742';
-import { getCategoryGroups } from './db.js?v=742';
-import { APP_VERSION } from './version.js?v=742';
+} from './haccp-db.js?v=743';
+import { getCategoryGroups } from './db.js?v=743';
+import { APP_VERSION } from './version.js?v=743';
 
 const HACCP_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
