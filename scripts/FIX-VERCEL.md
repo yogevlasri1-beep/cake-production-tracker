@@ -46,3 +46,10 @@
 ```
 https://yogevlasri1-beep.github.io/cake-production-tracker/?force-update=1
 ```
+
+---
+
+## כש-Vercel לא מתעדכן אחרי מיזוג (22.12)
+
+אם על הקומיט ב-main אין סטטוס «Vercel», ה-push לא הגיע ל-Vercel. מיזוג של שינוי קטן נוסף ל-main
+בדרך כלל מעיר אותו. בלוח של Vercel אין תמיד כפתור «Create Deployment».
