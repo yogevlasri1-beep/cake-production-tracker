@@ -1,5 +1,6 @@
-import { escapeHtml } from './utils.js?v=741';
-import { printHtmlInFrame } from './print-frame.js?v=741';
+import { escapeHtml } from './utils.js?v=742';
+import { printHtmlInFrame } from './print-frame.js?v=742';
+import { INK_SAVER_CSS } from './print-ink.js?v=742';
 
 const DAILY_PLAN_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -546,7 +547,8 @@ export function buildStandaloneDailyPlanHtml({ dateLabel, subtitle, bodyHtml, fl
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>תוכנית יומית · ${escapeHtml(dateLabel)}</title>
-  <style>${DAILY_PLAN_PRINT_CSS}</style>
+  <style>${DAILY_PLAN_PRINT_CSS}
+  @media print { ${INK_SAVER_CSS} }</style>
 </head>
 <body>
   <article class="plan-doc">

@@ -1,13 +1,13 @@
 /** 📚 אוגדן — חיפוש אחד לכל המוצרים והנהלים. לקריאה בלבד. */
-import { filterBinder, loadBinder } from '../binder.js?v=741';
-import { buildProductSheetPrintHtml, loadProductSheet, productSheetHTML } from '../product-sheet.js?v=741';
-import { buildWorkProceduresPrintHtml, loadCleaningTasksByFlow } from '../work-procedures.js?v=741';
-import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=741';
-import { canAccessWorkspace, canEditRecipes } from '../permissions.js?v=741';
-import { MANAGER_TAB_KEY } from '../workspaces.js?v=741';
-import { closeModal, openModal } from '../modal.js?v=741';
-import { printHtmlInFrame } from '../print-frame.js?v=741';
-import { escapeHtml, showToast } from '../utils.js?v=741';
+import { filterBinder, loadBinder } from '../binder.js?v=742';
+import { buildProductSheetPrintHtml, loadProductSheet, productSheetHTML } from '../product-sheet.js?v=742';
+import { buildWorkProceduresPrintHtml, loadCleaningTasksByFlow } from '../work-procedures.js?v=742';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=742';
+import { canAccessWorkspace, canEditRecipes } from '../permissions.js?v=742';
+import { MANAGER_TAB_KEY } from '../workspaces.js?v=742';
+import { closeModal, openModal } from '../modal.js?v=742';
+import { printHtmlInFrame } from '../print-frame.js?v=742';
+import { escapeHtml, showToast } from '../utils.js?v=742';
 
 let search = '';
 
@@ -20,7 +20,7 @@ const canOpen = (workspace) => !isCurrentUserReadOnly()
 
 async function goTo(workspace, screen) {
   closeModal();
-  const { navigateToWorkspace } = await import('../app.js?v=741');
+  const { navigateToWorkspace } = await import('../app.js?v=742');
   await navigateToWorkspace(workspace, screen);
 }
 
@@ -70,7 +70,7 @@ async function openProduct(productId) {
     if (!(recipeId ? editRecipe : editProduct)) { btn.remove(); return; }
     btn.addEventListener('click', async () => {
       if (recipeId) {
-        const { requestOpenRecipe } = await import('./recipes.js?v=741');
+        const { requestOpenRecipe } = await import('./recipes.js?v=742');
         requestOpenRecipe(recipeId);
         await goTo('recipes', 'recipes');
         return;

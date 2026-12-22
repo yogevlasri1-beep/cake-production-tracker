@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <script>window.__APP_BUILD__ = '741';</script>
+  <script>window.__APP_BUILD__ = '742';</script>
   <script>
     (function earlyVersionGate() {
       if (/force-update=1/.test(location.search)) return;
@@ -42,8 +42,16 @@
         .catch(function () { /* ignore */ });
     })();
   </script>
-  <link rel="stylesheet" href="css/styles.css?v=741">
-  <link rel="stylesheet" href="css/theme-sky.css?v=741">
+  <link rel="stylesheet" href="css/styles.css?v=742">
+  <link rel="stylesheet" href="css/theme-sky.css?v=742">
+  <link rel="stylesheet" href="css/theme-line.css?v=742">
+  <script>
+    (function earlyLook() { // לפני הציור הראשון, כדי שלא יהבהב מבהיר לכהה (js/look.js)
+      var look = 'night';
+      try { look = localStorage.getItem('yitzurLook') || look; } catch (e) { /* ברירת מחדל */ }
+      document.documentElement.dataset.look = look;
+    })();
+  </script>
   <script type="importmap">
   {
     "imports": {
@@ -164,6 +172,7 @@
           </button>
           </div>
           <div class="workspace-drawer-footer">
+            <div class="look-switch-row"><span>מראה הבית</span><div class="look-switch" id="look-switch" role="group" aria-label="מראה מסך הבית"></div></div>
             <button type="button" class="workspace-menu-sign-out" id="workspace-menu-sign-out">
               התנתק
             </button>
@@ -178,23 +187,23 @@
 
     <nav class="bottom-nav" aria-label="ניווט ראשי">
       <button class="nav-btn active" data-screen="home" aria-label="בית">
-        <span class="nav-icon">🏠</span>
+        <span class="nav-icon"><span class="ic-old">🏠</span><svg class="ic-new" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM10 21v-6h4v6"/></svg></span>
         <span class="nav-label">בית</span>
       </button>
       <button class="nav-btn" data-screen="process" aria-label="תזרים יצור">
-        <span class="nav-icon">⚡</span>
+        <span class="nav-icon"><span class="ic-old">⚡</span><svg class="ic-new" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M12 19h4.5a3.5 3.5 0 0 0 0-7h-8a3.5 3.5 0 0 1 0-7H12"/></svg></span>
         <span class="nav-label">תזרים מוצר</span>
       </button>
       <button class="nav-btn" data-screen="materials" aria-label="חומרים בתהליך">
-        <span class="nav-icon">🥣</span>
+        <span class="nav-icon"><span class="ic-old">🥣</span><svg class="ic-new" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11h18a9 9 0 0 1-5 8H8a9 9 0 0 1-5-8zM14 7l4-4"/></svg></span>
         <span class="nav-label">חומרים</span>
       </button>
       <button class="nav-btn" data-screen="products" aria-label="מוצרים">
-        <span class="nav-icon">📦</span>
+        <span class="nav-icon"><span class="ic-old">📦</span><svg class="ic-new" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></span>
         <span class="nav-label">מוצרים</span>
       </button>
       <button class="nav-btn" data-screen="reports" aria-label="דוחות">
-        <span class="nav-icon">📊</span>
+        <span class="nav-icon"><span class="ic-old">📊</span><svg class="ic-new" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10M3 20h18"/></svg></span>
         <span class="nav-label">דוחות</span>
       </button>
     </nav>
@@ -401,6 +410,6 @@
       showBootError(msg);
     });
   </script>
-  <script src="js/vendor/dexie.min.js?v=741"></script>
+  <script src="js/vendor/dexie.min.js?v=742"></script>
 </body>
 </html>

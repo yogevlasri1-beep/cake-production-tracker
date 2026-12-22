@@ -42,6 +42,14 @@ export function categoryChartColor(category, index) {
 let chartInstance = null;
 let pieChartInstance = null;
 
+/** צבע הכתב בגרפים לפי מראה מסך הבית (בכהה הכתב האפור הרגיל לא נקרא) */
+function applyChartLook(Chart, canvas) {
+  const themed = document.documentElement.classList.contains('look-home');
+  const css = themed ? getComputedStyle(canvas) : null;
+  Chart.defaults.color = css?.getPropertyValue('--text-muted').trim() || '#666';
+  return css?.getPropertyValue('--surface').trim() || '#ffffff';
+}
+
 async function loadChartJS() {
   if (window.Chart) return window.Chart;
   await new Promise((resolve, reject) => {
@@ -199,6 +207,7 @@ export async function renderProductionChart(canvas, summaryEl, period, entries, 
   if (!canvas) return;
 
   const Chart = await loadChartJS();
+  applyChartLook(Chart, canvas);
   if (chartInstance) {
     chartInstance.destroy();
     chartInstance = null;
@@ -242,7 +251,7 @@ export async function renderProductionChart(canvas, summaryEl, period, entries, 
           beginAtZero: true,
           ticks: { stepSize: 1 },
           grid: { color: 'rgba(37, 99, 235, 0.08)' },
-          title: { display: true, text: 'יחידות', color: '#64748b' },
+          title: { display: true, text: 'יחידות' },
         },
       },
     },
@@ -253,6 +262,7 @@ export async function renderCategoryPieChart(canvas, summaryEl, totals, categori
   if (!canvas) return;
 
   const Chart = await loadChartJS();
+  const surface = applyChartLook(Chart, canvas);
   if (pieChartInstance) {
     pieChartInstance.destroy();
     pieChartInstance = null;
@@ -283,7 +293,7 @@ export async function renderCategoryPieChart(canvas, summaryEl, totals, categori
         data: slices.map((s) => s.qty),
         backgroundColor: slices.map((s) => s.color),
         borderWidth: 2,
-        borderColor: '#ffffff',
+        borderColor: surface,
       }],
     },
     options: {
