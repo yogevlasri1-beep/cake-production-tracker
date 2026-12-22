@@ -62,270 +62,92 @@ async function loadChartJS() {
   return window.Chart;
 }
 
-function addDays(iso, n) {
-  const d = new Date(iso + 'T12:00:00');
-  d.setDate(d.getDate() + n);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+const parseRgb = (text) => {
+  const v = /^#/.test(text) ? [1, 3, 5].map((i) => parseInt(text.slice(i, i + 2), 16)) : (text.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+  return v.length === 3 && v.every(Number.isFinite) ? v : [37, 99, 235];
+};
+const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const mix = (a, b, t) => a.map((n, i) => Math.round(n + (b[i] - n) * t));
 
-function dayLabel(iso) {
-  const d = new Date(iso + 'T12:00:00');
-  return d.toLocaleDateString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric' });
-}
-
-function monthShort(year, month) {
-  const d = new Date(year, month - 1, 1);
-  return d.toLocaleDateString('he-IL', { month: 'short' });
-}
-
-function sumEntries(entries) {
-  return entries.reduce((s, e) => s + e.quantity, 0);
-}
-
-function qtyForCategoryOnDate(entries, productMap, categoryId, dateIso) {
-  return entries
-    .filter((e) => e.date === dateIso)
-    .reduce((sum, e) => {
-      const p = productMap.get(e.productId);
-      return p?.categoryId === categoryId ? sum + e.quantity : sum;
-    }, 0);
-}
-
-function buildCategoryDatasets(entries, categories, productMap, slots) {
-  return categories.map((cat, i) => ({
-    label: cat.name,
-    data: slots.map((slot) =>
-      slot.dates.reduce((s, iso) => s + qtyForCategoryOnDate(entries, productMap, cat.id, iso), 0)
-    ),
-    backgroundColor: categoryChartColor(cat, i),
-    borderRadius: 4,
-    borderSkipped: false,
+/** צבע הקטגוריה, מותאם לגרף: לא נבלע ברקע, ושתי קטגוריות באותו צבע נבדלות זו מזו. */
+export function chartColors(shown, categories, surface) {
+  const bg = parseRgb(surface);
+  const toward = bg[0] + bg[1] + bg[2] < 380 ? [255, 255, 255] : [0, 0, 0];
+  const used = [];
+  return new Map(shown.map((cat) => {
+    let rgb = parseRgb(categoryChartColor(cat, categories.indexOf(cat)));
+    for (let i = 0; i < 8 && (far(rgb, bg) < 130 || used.some((u) => far(u, rgb) < 45)); i += 1) rgb = mix(rgb, toward, 0.2);
+    used.push(rgb);
+    return [Number(cat.id), `rgb(${rgb.join(', ')})`];
   }));
 }
 
-function todayIsoLocal() {
-  const today = new Date();
-  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-}
-
-function anchorParts(anchorIso) {
-  if (anchorIso && /^\d{4}-\d{2}-\d{2}$/.test(anchorIso)) {
-    const d = new Date(anchorIso + 'T12:00:00');
-    return { iso: anchorIso, year: d.getFullYear(), month: d.getMonth() + 1 };
-  }
-  const today = new Date();
-  return {
-    iso: todayIsoLocal(),
-    year: today.getFullYear(),
-    month: today.getMonth() + 1,
-  };
-}
-
-function buildDayData(entries, categories, productMap, anchorIso) {
-  const { iso: dateIso } = anchorParts(anchorIso);
-  const dayEntries = entries.filter((e) => e.date === dateIso);
-  const labels = categories.map((c) => c.name);
-  const data = categories.map((cat) => qtyForCategoryOnDate(dayEntries, productMap, cat.id, dateIso));
-
-  return {
-    labels,
-    datasets: [{
-      label: 'כמות ייצור',
-      data,
-      backgroundColor: categories.map((cat, i) => categoryChartColor(cat, i)),
-      borderRadius: 8,
-    }],
-    summary: `${dayLabel(dateIso)}: ${sumEntries(dayEntries)} יחידות`,
-    showLegend: true,
-    stacked: false,
-  };
-}
-
-function buildWeekData(entries, categories, productMap, anchorIso) {
-  const { iso: todayIso } = anchorParts(anchorIso);
-  const slots = [];
-  for (let i = 6; i >= 0; i--) {
-    const iso = addDays(todayIso, -i);
-    slots.push({ label: dayLabel(iso), dates: [iso] });
-  }
-  const total = slots.reduce(
-    (s, slot) => s + sumEntries(entries.filter((e) => e.date === slot.dates[0])),
-    0
-  );
-  return {
-    labels: slots.map((s) => s.label),
-    datasets: buildCategoryDatasets(entries, categories, productMap, slots),
-    summary: `7 ימים אחרונים: ${total} יחידות`,
-    showLegend: categories.length > 1,
-    stacked: true,
-  };
-}
-
-function buildMonthData(entries, categories, productMap, anchorIso) {
-  const { year, month } = anchorParts(anchorIso);
-  const lastDay = new Date(year, month, 0).getDate();
-  const prefix = `${year}-${String(month).padStart(2, '0')}`;
-  const slots = [];
-  for (let d = 1; d <= lastDay; d++) {
-    const iso = `${prefix}-${String(d).padStart(2, '0')}`;
-    slots.push({ label: String(d), dates: [iso] });
-  }
-  const total = sumEntries(entries.filter((e) => e.date.startsWith(prefix)));
-  const monthName = new Date(year, month - 1, 1).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
-  return {
-    labels: slots.map((s) => s.label),
-    datasets: buildCategoryDatasets(entries, categories, productMap, slots),
-    summary: `${monthName}: ${total} יחידות`,
-    showLegend: categories.length > 1,
-    stacked: true,
-  };
-}
-
-function buildYearData(entries, categories, productMap, anchorIso) {
-  const { year } = anchorParts(anchorIso);
-  const slots = [];
-  for (let m = 1; m <= 12; m++) {
-    const prefix = `${year}-${String(m).padStart(2, '0')}`;
-    const days = new Date(year, m, 0).getDate();
-    const dates = Array.from({ length: days }, (_, d) =>
-      `${prefix}-${String(d + 1).padStart(2, '0')}`
-    );
-    slots.push({ label: monthShort(year, m), dates });
-  }
-
-  const total = sumEntries(entries.filter((e) => e.date.startsWith(String(year))));
-  return {
-    labels: slots.map((s) => s.label),
-    datasets: buildCategoryDatasets(entries, categories, productMap, slots),
-    summary: `${year}: ${total} יחידות`,
-    showLegend: categories.length > 1,
-    stacked: true,
-  };
-}
-
-export async function renderProductionChart(canvas, summaryEl, period, entries, productMap, categories, anchorDate) {
-  if (!canvas) return;
-
+/** עמודות: שבוע / חודש / שנה בערימה לפי קטגוריה, ויום בודד — עמודה אופקית לכל מוצר. מימין לשמאל, כמו הגרף הקטן למעלה. */
+export async function drawProductionBars(canvas, model, { fmt, categories, onPick, stale = () => false }) {
   const Chart = await loadChartJS();
-  applyChartLook(Chart, canvas);
-  if (chartInstance) {
-    chartInstance.destroy();
-    chartInstance = null;
-  }
-
-  const activeCategories = categories.length ? categories : [{ id: 0, name: 'כללי' }];
-
-  let chartData;
-  if (period === 'day') chartData = buildDayData(entries, activeCategories, productMap, anchorDate);
-  else if (period === 'month') chartData = buildMonthData(entries, activeCategories, productMap, anchorDate);
-  else if (period === 'year') chartData = buildYearData(entries, activeCategories, productMap, anchorDate);
-  else chartData = buildWeekData(entries, activeCategories, productMap, anchorDate);
-
-  if (summaryEl) summaryEl.textContent = chartData.summary;
-
-  const hasData = chartData.datasets.some((ds) => ds.data.some((v) => v > 0));
-  if (!hasData && summaryEl) {
-    summaryEl.textContent += ' · אין נתונים — התחל אצווה ורשום בה ייצור';
-  }
-
+  if (!canvas?.isConnected || stale()) return;
+  const surface = applyChartLook(Chart, canvas);
+  chartInstance?.destroy();
+  const shown = model.categories.map((c) => c.cat);
+  const colors = chartColors(shown, categories, surface);
+  const isDay = model.period === 'day';
+  const datasets = isDay
+    ? [{ data: model.rows.map((r) => r.value), backgroundColor: model.rows.map((r) => colors.get(r.categoryId)), borderRadius: 5, maxBarThickness: 24 }]
+    : shown.map((cat) => ({ label: cat.name, data: model.slots.map((s) => s.byCategory[Number(cat.id)] || 0), backgroundColor: colors.get(Number(cat.id)), borderRadius: 2, maxBarThickness: 34 }));
+  const grid = { color: 'rgba(127, 150, 180, 0.18)' };
+  const valueAxis = { stacked: !isDay, beginAtZero: true, reverse: isDay, grid, border: { display: false }, ticks: { maxTicksLimit: 5, callback: (v) => fmt(v) } };
+  const labelAxis = { stacked: !isDay, grid: { display: false }, ticks: { maxRotation: 0, autoSkipPadding: 6 } };
   chartInstance = new Chart(canvas, {
     type: 'bar',
-    data: {
-      labels: chartData.labels,
-      datasets: chartData.datasets,
-    },
+    data: { labels: isDay ? model.rows.map((r) => r.label) : model.slots.map((s) => s.label), datasets },
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      animation: { duration: 350 },
+      indexAxis: isDay ? 'y' : 'x',
+      interaction: { mode: 'index', axis: isDay ? 'y' : 'x', intersect: false },
+      onClick: (_e, items) => { const slot = !isDay && items.length ? model.slots[items[0].index] : null; if (slot && Object.keys(slot.byCategory).length) onPick?.(slot.drill); },
+      scales: isDay
+        ? { x: valueAxis, y: { ...labelAxis, position: 'right', ticks: { ...labelAxis.ticks, autoSkip: false } } }
+        : { x: { ...labelAxis, reverse: true }, y: { ...valueAxis, position: 'right' } },
       plugins: {
-        legend: {
-          display: chartData.showLegend,
-          position: 'bottom',
-          labels: { boxWidth: 12, padding: 10, font: { size: 11 } },
-        },
-      },
-      scales: {
-        x: { stacked: chartData.stacked },
-        y: {
-          stacked: chartData.stacked,
-          beginAtZero: true,
-          ticks: { stepSize: 1 },
-          grid: { color: 'rgba(37, 99, 235, 0.08)' },
-          title: { display: true, text: 'יחידות' },
-        },
-      },
-    },
-  });
-}
-
-export async function renderCategoryPieChart(canvas, summaryEl, totals, categories) {
-  if (!canvas) return;
-
-  const Chart = await loadChartJS();
-  const surface = applyChartLook(Chart, canvas);
-  if (pieChartInstance) {
-    pieChartInstance.destroy();
-    pieChartInstance = null;
-  }
-
-  const activeCategories = categories.length ? categories : [{ id: 0, name: 'כללי' }];
-  const slices = activeCategories
-    .map((cat, i) => ({
-      name: cat.name,
-      qty: totals.byCategory[cat.id] || 0,
-      color: categoryChartColor(cat, i),
-    }))
-    .filter((s) => s.qty > 0);
-
-  const total = slices.reduce((s, x) => s + x.qty, 0);
-
-  if (summaryEl) {
-    summaryEl.textContent = total > 0
-      ? `סה"כ ${total} יחידות · ${slices.length} קטגוריות`
-      : 'אין נתונים — התחל אצווה ורשום בה ייצור';
-  }
-
-  pieChartInstance = new Chart(canvas, {
-    type: 'pie',
-    data: {
-      labels: slices.map((s) => s.name),
-      datasets: [{
-        data: slices.map((s) => s.qty),
-        backgroundColor: slices.map((s) => s.color),
-        borderWidth: 2,
-        borderColor: surface,
-      }],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: {
-          display: slices.length > 0,
-          position: 'bottom',
-          labels: { boxWidth: 12, padding: 10, font: { size: 11 } },
-        },
+        legend: { display: false },
         tooltip: {
-          callbacks: {
-            label(ctx) {
-              const val = ctx.raw || 0;
-              const pctVal = total > 0 ? Math.round((val / total) * 100) : 0;
-              return `${ctx.label}: ${val} יח' (${pctVal}%)`;
-            },
-          },
+          rtl: true,
+          textDirection: 'rtl',
+          filter: (item) => Number(item.raw) > 0,
+          callbacks: { label: (ctx) => (isDay ? fmt(ctx.raw) : `${ctx.dataset.label}: ${fmt(ctx.raw)}`) },
         },
       },
     },
   });
 }
 
-export function destroyChart() {
-  if (chartInstance) {
-    chartInstance.destroy();
-    chartInstance = null;
-  }
-  if (pieChartInstance) {
-    pieChartInstance.destroy();
-    pieChartInstance = null;
-  }
+/** חלוקה לקטגוריות של אותה תקופה. המקרא כאן משמש גם את העמודות. */
+export async function drawCategoryPie(canvas, model, { fmt, categories, stale = () => false }) {
+  const Chart = await loadChartJS();
+  if (!canvas?.isConnected || stale()) return;
+  const surface = applyChartLook(Chart, canvas);
+  pieChartInstance?.destroy();
+  const shown = model.categories.map((c) => c.cat);
+  const colors = chartColors(shown, categories, surface);
+  const sum = model.categories.reduce((s, c) => s + c.value, 0);
+  const pct = (v) => { const n = (v / sum) * 100; return n < 1 ? 'פחות מ-1%' : `${Math.round(n)}%`; };
+  pieChartInstance = new Chart(canvas, {
+    type: 'doughnut',
+    data: {
+      labels: model.categories.map((c) => `${c.cat.name} · ${pct(c.value)}`),
+      datasets: [{ data: model.categories.map((c) => c.value), backgroundColor: shown.map((c) => colors.get(Number(c.id))), borderWidth: 2, borderColor: surface }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 350 },
+      cutout: '55%',
+      plugins: {
+        legend: { position: 'bottom', rtl: true, textDirection: 'rtl', labels: { boxWidth: 12, padding: 10, font: { size: 12 } } },
+        tooltip: { rtl: true, textDirection: 'rtl', callbacks: { label: (ctx) => fmt(ctx.raw) } },
+      },
+    },
+  });
 }

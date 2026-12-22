@@ -2,17 +2,17 @@
  * עמוד מוצר — כל מה שמשויך למוצר בדף אחד, לקריאה ולהדפסה.
  * לא רושם כלום: «ערוך» מוביל למקום היחיד שבו כל נתון נרשם.
  */
-import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=743';
+import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=744';
 import {
   getProductDetail, getRawMaterials, getMachineSettingsForProduct, getMachineSettingsForRecipe, machineFieldsText,
   getRecipe, buildProductProfileCompleteness, formatProcessParams, formatBakingProfileOvensSummary, formatKgWeight,
   getMaterialPortionProductIds, productAllergenLabel, sanitizeProductAllergenIds, resolveProductShelfLifeFields,
   resolveProductStorageConditionId, formatProductShelfLife, productStorageConditionLabel,
-} from './kitchen-db.js?v=743';
-import { sanitizePackagingItems } from './product-packaging.js?v=743';
-import { isReadyLog } from './ready-materials.js?v=743';
-import { withFlowPrep } from './process-materials.js?v=743';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=743';
+} from './kitchen-db.js?v=744';
+import { sanitizePackagingItems } from './product-packaging.js?v=744';
+import { isReadyLog } from './ready-materials.js?v=744';
+import { withFlowPrep } from './process-materials.js?v=744';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=744';
 
 /** חומרים מוכנים של המוצר: משויכים אליו בפרופיל החומר, או נרשמו באצוות של התזרימים שלו */
 export function readyMaterialNames({ productId, materials = [], runs = [], flowIds = [], exclude = [] } = {}) {

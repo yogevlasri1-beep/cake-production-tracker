@@ -3,39 +3,40 @@ import {
   getProductionTotals, getTarget, getEntriesInRange, getProcessLogsForDate,
   getProcessLogsForMonth, getCategoryGroups,
   getActiveProductionRuns, getSetting,
-} from '../db.js?v=743';
+} from '../db.js?v=744';
 import {
   pct, formatMoney, currentMonth, monthLabel,
   todayISO, formatDateHebrew, escapeHtml, showToast, formatProductQuantity,
   todayDateButtonHTML, bindTodayDateButtons,
   formatPortionCount, formatDecimal,
-} from '../utils.js?v=743';
-import { finishDeleteIfLeft } from '../undo-delete.js?v=743';
-import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=743';
+} from '../utils.js?v=744';
+import { finishDeleteIfLeft } from '../undo-delete.js?v=744';
+import { defaultColorForIndex } from '../chart.js?v=744';
+import { bindHomeCharts, homeChartsHTML } from './home-charts.js?v=744';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue,
   productProductionCost, productCountsForProfit, productHasCost,
-} from '../calc.js?v=743';
-import { isProcessRun } from '../process-materials-math.js?v=743';
-import { listExpiryNotices } from '../process-materials.js?v=743';
+} from '../calc.js?v=744';
+import { isProcessRun } from '../process-materials-math.js?v=744';
+import { listExpiryNotices } from '../process-materials.js?v=744';
 import {
   expiryCardHTML, groupOpenRuns, homeFold, openBatchesCardHTML, openFinishLotDialog, runCode,
-} from './home-cards.js?v=743';
-import { lookIcon } from '../look.js?v=743';
-import { getCurrentUserRole } from '../auth.js?v=743';
-import { canAdjustInventory } from '../permissions.js?v=743';
+} from './home-cards.js?v=744';
+import { lookIcon } from '../look.js?v=744';
+import { getCurrentUserRole } from '../auth.js?v=744';
+import { canAdjustInventory } from '../permissions.js?v=744';
 import {
   computeHomeMaterialUsage,
   formatMaterialUsageQty,
-} from '../kitchen-db.js?v=743';
+} from '../kitchen-db.js?v=744';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
   dismissOrderReminderForCurrentWeek,
-} from '../order-reminder.js?v=743';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=743';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=743';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=743';
+} from '../order-reminder.js?v=744';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=744';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=744';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=744';
 
 /** שם לשורה: שם התזרים, ובמוצר גם המוצר / הקטגוריה אם הם לא כבר בשם. */
 /** שם התזרים בלבד. מה שמשויך אליו (מוצר, קטגוריה) מוצג רק כשלאצווה אין שם תזרים. */
@@ -51,8 +52,8 @@ export function homeRunTitle(run, catMap, productMap, groupMap) {
 
 /** חומרי גלם במחסן שהתוקף שלהם עבר או מתקרב + שמות ומק״טים */
 async function loadStockExpiry(today) {
-  const { findExpiringStockLots } = await import('../inventory-db.js?v=743');
-  const { db } = await import('../db.js?v=743');
+  const { findExpiringStockLots } = await import('../inventory-db.js?v=744');
+  const { db } = await import('../db.js?v=744');
   if (!db.activeLots) return { stock: [], materialsById: new Map() };
   const [lots, materials] = await Promise.all([db.activeLots.toArray(), db.rawMaterials.toArray()]);
   return {
@@ -63,7 +64,7 @@ async function loadStockExpiry(today) {
 
 /** יום הייצור האחרון לפני התאריך שמוצג (ליום בלי ייצור). */
 async function lastProductionDayBefore(iso) {
-  const { db } = await import('../db.js?v=743');
+  const { db } = await import('../db.js?v=744');
   const row = await db.productionEntries.where('date').below(iso).reverse()
     .filter((e) => !e.isWaste && Number(e.quantity) > 0).first();
   return row?.date || '';
@@ -85,7 +86,7 @@ async function sparkHTML(day, productMap, products, categories) {
 
 /** מספרי האצוות של כל מוצר ברישומי התקופה. */
 async function batchCodesByProduct(entries) {
-  const { db } = await import('../db.js?v=743');
+  const { db } = await import('../db.js?v=744');
   const ids = [...new Set((entries || []).map((e) => Number(e.runId)).filter(Boolean))];
   const runs = new Map((await db.productionRuns.bulkGet(ids)).filter(Boolean).map((r) => [Number(r.id), runCode(r)]));
   const out = new Map();
@@ -150,7 +151,7 @@ function productsForHomeCards(allProducts, byProduct) {
 
 async function pullProductionHistoryForHome() {
   try {
-    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=743');
+    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=744');
     await ensureProductionHistoryPull();
     return await pullRecentProductionHistory({ notify: true, force: false });
   } catch (err) {
@@ -197,7 +198,7 @@ function bindDateBar(container) {
       const next = tab.dataset.view;
       if (next === (isDay ? 'day' : 'month')) return;
       container.dataset.homeViewMode = next;
-      container.dataset.chartPeriod = next === 'day' ? 'day' : 'month';
+      delete container.dataset.chartPeriod;
       if (next === 'month' && !container.dataset.homeMonth) container.dataset.homeMonth = monthFromDay(selectedDay);
       renderHome(container);
     });
@@ -427,7 +428,7 @@ export async function renderHome(container) {
   await finishDeleteIfLeft();
   scheduleHomeCloudRefresh(container);
   // עגלות שנרשמו במכשיר אחר — הסכום היומי מתיישר לפני שמציגים
-  await import('../trolleys.js?v=743').then((m) => m.reconcileRecentTrolleys()).catch((err) => console.warn('עגלות', err));
+  await import('../trolleys.js?v=744').then((m) => m.reconcileRecentTrolleys()).catch((err) => console.warn('עגלות', err));
 
   const today = todayISO();
   const { year: curY, month: curM } = currentMonth();
@@ -437,9 +438,6 @@ export async function renderHome(container) {
   const selectedDay = container.dataset.homeDay || today;
   const selectedMonth = parseMonthValue(container.dataset.homeMonth || monthFromDay(selectedDay) || defaultMonth);
 
-  const defaultChartPeriod = viewMode === 'day' ? 'day' : 'month';
-  const chartPeriod = container.dataset.chartPeriod || defaultChartPeriod;
-
   const isDay = viewMode === 'day';
   const periodLabel = isDay
     ? formatDateHebrew(selectedDay)
@@ -448,7 +446,7 @@ export async function renderHome(container) {
   const dateInputValue = isDay ? selectedDay : selectedMonth.iso;
 
   if (container.dataset.homeProductionList === '1') {
-    const { renderProductionLog } = await import('./production-log.js?v=743');
+    const { renderProductionLog } = await import('./production-log.js?v=744');
     return renderProductionLog(container, {
       period: { isDay, day: selectedDay, monthIso: selectedMonth.iso, dateBarHTML: dateBarHTML(isDay, dateInputValue) },
       linkEntries: linkHomeEntries,
@@ -505,7 +503,7 @@ export async function renderHome(container) {
   const processSection = buildProcessSection(processLogs, catMap, viewMode, periodLabel);
   let staleDays;
   try {
-    staleDays = await (await import('../db.js?v=743')).getStaleAlertDays();
+    staleDays = await (await import('../db.js?v=744')).getStaleAlertDays();
   } catch {
     staleDays = undefined;
   }
@@ -595,33 +593,7 @@ export async function renderHome(container) {
 
     ${processSection}
 
-    <details class="card home-charts-collapse"${container.dataset.homeChartsOpen === '1' ? ' open' : ''}>
-      <summary class="home-charts-summary">
-        <span class="home-charts-summary-title">גרפים</span>
-      </summary>
-      <div class="home-charts-body">
-        <div class="home-charts-block">
-          <div class="card-title">גרף ייצור מוצרים · ${periodLabel}</div>
-          <div class="tabs tabs-wrap" id="chart-tabs">
-            <button type="button" class="tab ${chartPeriod === 'day' ? 'active' : ''}" data-period="day">יום</button>
-            <button type="button" class="tab ${chartPeriod === 'week' ? 'active' : ''}" data-period="week">שבוע</button>
-            <button type="button" class="tab ${chartPeriod === 'month' ? 'active' : ''}" data-period="month">חודש</button>
-            <button type="button" class="tab ${chartPeriod === 'year' ? 'active' : ''}" data-period="year">שנה</button>
-          </div>
-          <div class="chart-wrap">
-            <canvas id="production-chart"></canvas>
-          </div>
-          <p id="chart-summary" class="chart-summary"></p>
-        </div>
-        <div class="home-charts-block">
-          <div class="card-title">דיאגרמת עוגה · ${periodLabel}</div>
-          <div class="chart-wrap chart-wrap-pie">
-            <canvas id="category-pie-chart"></canvas>
-          </div>
-          <p id="pie-chart-summary" class="chart-summary"></p>
-        </div>
-      </div>
-    </details>`;
+    ${homeChartsHTML(container.dataset.homeChartsOpen === '1')}`;
 
   bindCategoryHistory(container);
   bindFolds(container);
@@ -640,7 +612,7 @@ export async function renderHome(container) {
 
   container.querySelector('[data-order-reminder-go]')?.addEventListener('click', async () => {
     sessionStorage.setItem('yitzurSupplierTab', 'order');
-    const { navigateToWorkspace } = await import('../app.js?v=743');
+    const { navigateToWorkspace } = await import('../app.js?v=744');
     navigateToWorkspace('suppliers', 'suppliers');
   });
   container.querySelector('[data-order-reminder-dismiss]')?.addEventListener('click', () => {
@@ -661,7 +633,7 @@ export async function renderHome(container) {
     if (btnOrCard.dataset.runDate) main.dataset.selectedDate = btnOrCard.dataset.runDate;
     main.dataset.view = 'run';
     main.dataset.runId = runId;
-    const { navigate } = await import('../app.js?v=743');
+    const { navigate } = await import('../app.js?v=744');
     navigate('process');
   };
 
@@ -671,7 +643,7 @@ export async function renderHome(container) {
       if (btn.disabled) return;
       btn.disabled = true;
       try {
-        const { openFinishBatchForRun } = await import('./process.js?v=743');
+        const { openFinishBatchForRun } = await import('./process.js?v=744');
         await openFinishBatchForRun(Number(btn.dataset.runId), () => renderHome(container));
       } catch (err) {
         showToast(err.message || 'שגיאה');
@@ -695,76 +667,16 @@ export async function renderHome(container) {
 
   bindDateBar(container);
   container.querySelector('#home-stale-days-edit')?.addEventListener('click', async () => {
-    (await import('./stale-days-ui.js?v=743')).openStaleDaysEditor({ onSaved: () => renderHome(container) });
+    (await import('./stale-days-ui.js?v=744')).openStaleDaysEditor({ onSaved: () => renderHome(container) });
   });
-  const anchorDate = isDay
-    ? selectedDay
-    : `${selectedMonth.year}-${String(selectedMonth.month).padStart(2, '0')}-01`;
-
-  let chartFrom;
-  let chartTo;
-  if (chartPeriod === 'year') {
-    const y = isDay ? new Date(selectedDay + 'T12:00:00').getFullYear() : selectedMonth.year;
-    chartFrom = `${y}-01-01`;
-    chartTo = `${y}-12-31`;
-  } else if (chartPeriod === 'month' || (!isDay && chartPeriod !== 'week' && chartPeriod !== 'day')) {
-    chartFrom = `${selectedMonth.year}-${String(selectedMonth.month).padStart(2, '0')}-01`;
-    chartTo = monthEndIso(selectedMonth.year, selectedMonth.month);
-  } else if (chartPeriod === 'week') {
-    chartTo = isDay ? selectedDay : (monthEndIso(selectedMonth.year, selectedMonth.month) > today
-      ? today
-      : monthEndIso(selectedMonth.year, selectedMonth.month));
-    chartFrom = addDays(chartTo, -6);
-  } else {
-    chartTo = isDay
-      ? selectedDay
-      : (() => {
-          const end = monthEndIso(selectedMonth.year, selectedMonth.month);
-          return end > today ? today : end;
-        })();
-    chartFrom = chartTo;
-  }
-
-  if (chartTo > today) chartTo = today;
-  if (chartFrom > chartTo) chartFrom = chartTo;
-
-  const paintCharts = async (entries) => {
-    await renderProductionChart(
-      document.getElementById('production-chart'),
-      document.getElementById('chart-summary'),
-      chartPeriod,
-      entries,
-      productMap,
-      categories,
-      anchorDate
-    );
-
-    await renderCategoryPieChart(
-      document.getElementById('category-pie-chart'),
-      document.getElementById('pie-chart-summary'),
-      totals,
-      categories
-    );
-  };
-
-  const loadAndPaintCharts = async () => {
-    const entries = await getEntriesInRange(chartFrom, chartTo);
-    await paintCharts(entries);
-  };
-
-  const chartsCollapse = container.querySelector('.home-charts-collapse');
-  chartsCollapse?.addEventListener('toggle', () => {
-    container.dataset.homeChartsOpen = chartsCollapse.open ? '1' : '0';
-    if (chartsCollapse.open) loadAndPaintCharts();
-  });
-  if (chartsCollapse?.open) await loadAndPaintCharts();
-
-  container.querySelectorAll('#chart-tabs .tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      container.dataset.chartPeriod = tab.dataset.period;
-      container.dataset.homeChartsOpen = '1';
-      renderHome(container);
-    });
+  await bindHomeCharts(container, {
+    baseDate: isDay ? selectedDay : monthEndIso(selectedMonth.year, selectedMonth.month),
+    defaultPeriod: isDay ? 'week' : 'month',
+    today,
+    productMap,
+    categories,
+    link: (rows) => linkHomeEntries(rows, allProducts, categories),
+    lastProductionDay: lastProductionDayBefore,
   });
 }
 
