@@ -5850,7 +5850,8 @@ table.report-table tfoot td {
   border-inline-start: 3px solid #fcd34d;
 }
 
-.recipe-parent-block + .recipe-parent-block {
+.recipe-parent-block + .recipe-parent-block,
+.recipe-list > .recipe-list-item + .recipe-list-item {
   margin-top: 6px;
 }
 
