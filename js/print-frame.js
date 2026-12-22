@@ -3,6 +3,8 @@
  * לא פותחים חלון חדש: window.open עם 'noopener' תמיד מחזיר null (לפי התקן), ולכן ההדפסה נכשלה תמיד.
  * גם באייפון (אפליקציה במסך הבית) חלון חדש לא נפתח כמו בדפדפן.
  */
+import { withInkSaver } from './print-ink.js?v=742';
+
 export function printHtmlInFrame(html, frameId = 'html-print-frame') {
   const old = document.getElementById(frameId);
   if (old) old.remove();
@@ -20,7 +22,7 @@ export function printHtmlInFrame(html, frameId = 'html-print-frame') {
     return false;
   }
   doc.open();
-  doc.write(html);
+  doc.write(withInkSaver(html));
   doc.close();
   // לא מוחקים את ה-iframe אחרי ההדפסה: באייפון חלון ההדפסה נשאר פתוח אחרי שהפונקציה חוזרת.
   // ה-iframe הקודם נמחק בהדפסה הבאה.

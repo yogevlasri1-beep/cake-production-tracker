@@ -3,38 +3,39 @@ import {
   getProductionTotals, getTarget, getEntriesInRange, getProcessLogsForDate,
   getProcessLogsForMonth, getCategoryGroups,
   getActiveProductionRuns, getSetting,
-} from '../db.js?v=741';
+} from '../db.js?v=742';
 import {
   pct, formatMoney, currentMonth, monthLabel,
   todayISO, formatDateHebrew, escapeHtml, showToast, formatProductQuantity,
   todayDateButtonHTML, bindTodayDateButtons,
   formatPortionCount, formatDecimal,
-} from '../utils.js?v=741';
-import { finishDeleteIfLeft } from '../undo-delete.js?v=741';
-import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=741';
+} from '../utils.js?v=742';
+import { finishDeleteIfLeft } from '../undo-delete.js?v=742';
+import { renderProductionChart, renderCategoryPieChart, defaultColorForIndex } from '../chart.js?v=742';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue,
   productProductionCost, productCountsForProfit, productHasCost,
-} from '../calc.js?v=741';
-import { isProcessRun } from '../process-materials-math.js?v=741';
-import { listExpiryNotices } from '../process-materials.js?v=741';
+} from '../calc.js?v=742';
+import { isProcessRun } from '../process-materials-math.js?v=742';
+import { listExpiryNotices } from '../process-materials.js?v=742';
 import {
   expiryCardHTML, groupOpenRuns, homeFold, openBatchesCardHTML, openFinishLotDialog, runCode,
-} from './home-cards.js?v=741';
-import { getCurrentUserRole } from '../auth.js?v=741';
-import { canAdjustInventory } from '../permissions.js?v=741';
+} from './home-cards.js?v=742';
+import { lookIcon, setHomeLook } from '../look.js?v=742';
+import { getCurrentUserRole } from '../auth.js?v=742';
+import { canAdjustInventory } from '../permissions.js?v=742';
 import {
   computeHomeMaterialUsage,
   formatMaterialUsageQty,
-} from '../kitchen-db.js?v=741';
+} from '../kitchen-db.js?v=742';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
   dismissOrderReminderForCurrentWeek,
-} from '../order-reminder.js?v=741';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=741';
-import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=741';
-import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=741';
+} from '../order-reminder.js?v=742';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=742';
+import { inspectLocalCatalogHealth, formatCatalogDuplicateWarning } from '../data-health.js?v=742';
+import { formatRestoreModeWarning } from '../sync/restore-lock.js?v=742';
 
 /** שם לשורה: שם התזרים, ובמוצר גם המוצר / הקטגוריה אם הם לא כבר בשם. */
 /** שם התזרים בלבד. מה שמשויך אליו (מוצר, קטגוריה) מוצג רק כשלאצווה אין שם תזרים. */
@@ -50,8 +51,8 @@ export function homeRunTitle(run, catMap, productMap, groupMap) {
 
 /** חומרי גלם במחסן שהתוקף שלהם עבר או מתקרב + שמות ומק״טים */
 async function loadStockExpiry(today) {
-  const { findExpiringStockLots } = await import('../inventory-db.js?v=741');
-  const { db } = await import('../db.js?v=741');
+  const { findExpiringStockLots } = await import('../inventory-db.js?v=742');
+  const { db } = await import('../db.js?v=742');
   if (!db.activeLots) return { stock: [], materialsById: new Map() };
   const [lots, materials] = await Promise.all([db.activeLots.toArray(), db.rawMaterials.toArray()]);
   return {
@@ -62,15 +63,29 @@ async function loadStockExpiry(today) {
 
 /** יום הייצור האחרון לפני התאריך שמוצג (ליום בלי ייצור). */
 async function lastProductionDayBefore(iso) {
-  const { db } = await import('../db.js?v=741');
+  const { db } = await import('../db.js?v=742');
   const row = await db.productionEntries.where('date').below(iso).reverse()
     .filter((e) => !e.isWaste && Number(e.quantity) > 0).first();
   return row?.date || '';
 }
 
+/** 6 הימים האחרונים בעמודות קטנות (רק במראה החדש). אותו חישוב של «יח׳ ביום». */
+async function sparkHTML(day, productMap, products, categories) {
+  const days = Array.from({ length: 6 }, (_, i) => addDays(day, i - 5));
+  const entries = linkHomeEntries(await getEntriesInRange(days[0], day), products, categories);
+  const sums = await Promise.all(days.map(async (d) => (
+    (await getProductionTotals(entries.filter((e) => e.date === d), productMap)).total)));
+  const max = Math.max(...sums);
+  if (!(max > 0)) return '';
+  return `<span class="home-spark look-only" aria-hidden="true">
+          <span class="home-spark-bars">${sums.map((n, i) => `<i class="${i === 5 ? 'is-now' : ''}" style="height:${Math.round((n / max) * 100)}%"></i>`).join('')}</span>
+          <span class="home-spark-days">${days.map((d) => `<span>${Number(d.slice(8))}</span>`).join('')}</span>
+        </span>`;
+}
+
 /** מספרי האצוות של כל מוצר ברישומי התקופה. */
 async function batchCodesByProduct(entries) {
-  const { db } = await import('../db.js?v=741');
+  const { db } = await import('../db.js?v=742');
   const ids = [...new Set((entries || []).map((e) => Number(e.runId)).filter(Boolean))];
   const runs = new Map((await db.productionRuns.bulkGet(ids)).filter(Boolean).map((r) => [Number(r.id), runCode(r)]));
   const out = new Map();
@@ -86,7 +101,7 @@ async function batchCodesByProduct(entries) {
 
 function categoryChipStyle(color, id) {
   const c = color || defaultColorForIndex((Number(id) || 1) - 1);
-  return `background:color-mix(in srgb, ${c} 14%, white);color:${c};border:1px solid color-mix(in srgb, ${c} 28%, transparent)`;
+  return `background:color-mix(in srgb, ${c} 14%, var(--chip-base, white));color:color-mix(in srgb, ${c} var(--chip-ink, 100%), white);border:1px solid color-mix(in srgb, ${c} 28%, transparent)`;
 }
 
 function parseMonthValue(value) {
@@ -135,7 +150,7 @@ function productsForHomeCards(allProducts, byProduct) {
 
 async function pullProductionHistoryForHome() {
   try {
-    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=741');
+    const { ensureProductionHistoryPull, pullRecentProductionHistory } = await import('../supabase-sync.js?v=742');
     await ensureProductionHistoryPull();
     return await pullRecentProductionHistory({ notify: true, force: false });
   } catch (err) {
@@ -379,7 +394,7 @@ function buildMaterialsUsageSection(usage, { materialsById, openKeys }) {
     : '';
   return `
     <div class="card home-materials-card">
-      ${homeFold('materials', openKeys, `📦 חומרי גלם בשימוש (${items.length})`, `${body}${skipNote}`)}
+      ${homeFold('materials', openKeys, `<span>${lookIcon('box', '📦')} חומרי גלם בשימוש (${items.length})</span>`, `${body}${skipNote}`)}
     </div>`;
 }
 
@@ -412,7 +427,7 @@ export async function renderHome(container) {
   await finishDeleteIfLeft();
   scheduleHomeCloudRefresh(container);
   // עגלות שנרשמו במכשיר אחר — הסכום היומי מתיישר לפני שמציגים
-  await import('../trolleys.js?v=741').then((m) => m.reconcileRecentTrolleys()).catch((err) => console.warn('עגלות', err));
+  await import('../trolleys.js?v=742').then((m) => m.reconcileRecentTrolleys()).catch((err) => console.warn('עגלות', err));
 
   const today = todayISO();
   const { year: curY, month: curM } = currentMonth();
@@ -432,8 +447,11 @@ export async function renderHome(container) {
   const targetPeriod = isDay ? 'daily' : 'monthly';
   const dateInputValue = isDay ? selectedDay : selectedMonth.iso;
 
+  // רשימת הייצור נפתחת בתוך הבית אבל נשארת במראה הרגיל
+  if (container.classList.contains('home-screen')) setHomeLook(container.dataset.homeProductionList !== '1');
+
   if (container.dataset.homeProductionList === '1') {
-    const { renderProductionLog } = await import('./production-log.js?v=741');
+    const { renderProductionLog } = await import('./production-log.js?v=742');
     return renderProductionLog(container, {
       period: { isDay, day: selectedDay, monthIso: selectedMonth.iso, dateBarHTML: dateBarHTML(isDay, dateInputValue) },
       linkEntries: linkHomeEntries,
@@ -472,6 +490,7 @@ export async function renderHome(container) {
   ]);
   const activeProducts = productsForHomeCards(allProducts, totals.byProduct);
 
+  const spark = isDay ? await sparkHTML(selectedDay, productMap, allProducts, categories) : '';
   const totalTarget = await getTarget('total', null, targetPeriod);
   const profit = computeHomeProfit(allProducts, totals.byProduct, totals.money);
   const profitValue = profit.profit;
@@ -489,7 +508,7 @@ export async function renderHome(container) {
   const processSection = buildProcessSection(processLogs, catMap, viewMode, periodLabel);
   let staleDays;
   try {
-    staleDays = await (await import('../db.js?v=741')).getStaleAlertDays();
+    staleDays = await (await import('../db.js?v=742')).getStaleAlertDays();
   } catch {
     staleDays = undefined;
   }
@@ -545,6 +564,7 @@ export async function renderHome(container) {
       <button type="button" class="home-stat" id="home-open-prod-list" title="לרשימת הייצור">
         <span class="home-stat-num">${formatDecimal(totals.total)}</span>
         <span class="home-stat-label">יח' ${isDay ? 'ביום' : 'בחודש'} ›</span>
+        ${spark}
       </button>
       <div class="home-stat">
         <span class="home-stat-num">${formatMoney(Math.round(Number(totals.totalValue) || 0))}</span>
@@ -623,7 +643,7 @@ export async function renderHome(container) {
 
   container.querySelector('[data-order-reminder-go]')?.addEventListener('click', async () => {
     sessionStorage.setItem('yitzurSupplierTab', 'order');
-    const { navigateToWorkspace } = await import('../app.js?v=741');
+    const { navigateToWorkspace } = await import('../app.js?v=742');
     navigateToWorkspace('suppliers', 'suppliers');
   });
   container.querySelector('[data-order-reminder-dismiss]')?.addEventListener('click', () => {
@@ -644,7 +664,7 @@ export async function renderHome(container) {
     if (btnOrCard.dataset.runDate) main.dataset.selectedDate = btnOrCard.dataset.runDate;
     main.dataset.view = 'run';
     main.dataset.runId = runId;
-    const { navigate } = await import('../app.js?v=741');
+    const { navigate } = await import('../app.js?v=742');
     navigate('process');
   };
 
@@ -654,7 +674,7 @@ export async function renderHome(container) {
       if (btn.disabled) return;
       btn.disabled = true;
       try {
-        const { openFinishBatchForRun } = await import('./process.js?v=741');
+        const { openFinishBatchForRun } = await import('./process.js?v=742');
         await openFinishBatchForRun(Number(btn.dataset.runId), () => renderHome(container));
       } catch (err) {
         showToast(err.message || 'שגיאה');
@@ -678,7 +698,7 @@ export async function renderHome(container) {
 
   bindDateBar(container);
   container.querySelector('#home-stale-days-edit')?.addEventListener('click', async () => {
-    (await import('./stale-days-ui.js?v=741')).openStaleDaysEditor({ onSaved: () => renderHome(container) });
+    (await import('./stale-days-ui.js?v=742')).openStaleDaysEditor({ onSaved: () => renderHome(container) });
   });
   const anchorDate = isDay
     ? selectedDay

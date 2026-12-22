@@ -6,12 +6,13 @@
  * אם יש תכנית HACCP — עובדים על הרשומות שלה (הראשונה); אם אין — על רשומות כלליות בלי תכנית.
  * כל עוד נוהל לא נשמר — מוצג טקסט מוצע בלבד (לא נכתב כלום למסד).
  */
-import { db } from './db.js?v=741';
+import { INK_SAVER_CSS } from './print-ink.js?v=742';
+import { db } from './db.js?v=742';
 import {
   HACCP_PRP_TOPICS, HACCP_PRP_STATUSES, haccpPrpStatusLabel, haccpRoleLabel, updateHaccpPrpControl,
-} from './haccp-db.js?v=741';
-import { escapeHtml, todayISO, formatDateHebrew } from './utils.js?v=741';
-import { APP_VERSION } from './version.js?v=741';
+} from './haccp-db.js?v=742';
+import { escapeHtml, todayISO, formatDateHebrew } from './utils.js?v=742';
+import { APP_VERSION } from './version.js?v=742';
 
 export const WORK_PROCEDURES = [
   {
@@ -353,6 +354,7 @@ export function buildWorkProceduresPrintHtml(procedures, { cleaningByFlow = [], 
   .sign { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 22px; padding-top: 10px; border-top: 1px solid #999; }
   @media screen { body { padding: 16px; max-width: 820px; margin: 0 auto; } }
   .footer { margin-top: 18px; font-size: 10px; color: #666; text-align: center; }
+  @media print { ${INK_SAVER_CSS} }
 </style>
 </head>
 <body>

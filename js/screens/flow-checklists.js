@@ -18,9 +18,9 @@ import {
   setFlowCleaningTaskOrder,
   setRunPreparationChecked,
   setRunCleaningChecked,
-} from '../db.js?v=741';
-import { escapeHtml, showToast } from '../utils.js?v=741';
-import { requestAutoBackupNow } from '../backup-service.js?v=741';
+} from '../db.js?v=742';
+import { escapeHtml, showToast } from '../utils.js?v=742';
+import { requestAutoBackupNow } from '../backup-service.js?v=742';
 
 const KINDS = {
   prep: { icon: '✅', title: 'צ׳קליסט הכנות', placeholder: 'למשל: להוציא חמאה מהמקרר', empty: 'אין עדיין הכנות ברשימה' },

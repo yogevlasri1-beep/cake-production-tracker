@@ -1,0 +1,92 @@
+/*
+ * מסך הבית במראה החדש «לוח מחוונים» (כהה / בהיר). רק מראה.
+ * חל רק על html.look-home, כלומר במסך הבית וכשלא נבחר «קודם» בתפריט הצד (js/look.js).
+ * @media screen — כדי שהדפסה תישאר תמיד על לבן.
+ */
+.ic-new, .look-only { display: none; }
+
+/* בורר המראה בתפריט הצד */
+.look-switch-row { display: flex; align-items: center; gap: 10px; padding: 0 4px 8px; font-size: 0.88rem; font-weight: 600; color: var(--text-muted); }
+.look-switch { flex: 1; display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: #eef2f6; }
+.look-switch button { flex: 1; min-height: 40px; border: 0; border-radius: 8px; background: none; font: inherit; color: var(--text); white-space: nowrap; cursor: pointer; }
+.look-switch button[aria-pressed="true"] { background: #fff; color: var(--primary-dark); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.15); }
+
+@media screen {
+  html:not([data-look="classic"]) .ic-new { display: inline-block; flex: 0 0 auto; vertical-align: -4px; }
+  html:not([data-look="classic"]) .ic-old { display: none; }
+  html:not([data-look="classic"]) .nav-btn .nav-icon { filter: none; opacity: 1; line-height: 0; }
+  html:not([data-look="classic"]) .nav-btn .ic-new { width: 22px; height: 22px; vertical-align: 0; }
+
+  html.look-home { --lk-bg: #eef3f7; --lk-card: #ffffff; --lk-text: #0d2436; --lk-muted: #50677a; --lk-line: #d5dfe7; --lk-accent: #00798c; --lk-on: #ffffff; --lk-soft: #dff1f4; --lk-bad: #b0124b; --lk-bad-soft: #fde6ee; --lk-bar: #c3d3de; }
+  html.look-home[data-look="night"] { --lk-bg: #0a1220; --lk-card: #121e31; --lk-text: #eaf2fb; --lk-muted: #93a6bd; --lk-line: #24364f; --lk-accent: #4fd8eb; --lk-on: #062a33; --lk-soft: #143347; --lk-bad: #ff9dbb; --lk-bad-soft: #3a1c35; --lk-bar: #2f4665; }
+
+  html.look-home, html.look-home body, html.look-home #app { background: var(--lk-bg) !important; }
+  html.look-home .app-header, html.look-home #main-content, html.look-home .bottom-nav {
+    --bg: var(--lk-bg); --surface: var(--lk-card); --text: var(--lk-text); --text-muted: var(--lk-muted); --border: var(--lk-line);
+    --primary: var(--lk-accent); --primary-light: var(--lk-accent); --primary-dark: var(--lk-accent); --primary-soft: var(--lk-soft); --accent: var(--lk-accent);
+    --danger: var(--lk-bad); --shadow: none; --radius: 14px;
+    color: var(--lk-text);
+  }
+  /* תפריט הצד והחלונות הקופצים נשארים בהירים, כמו בשאר המסכים */
+  html.look-home .workspace-drawer {
+    --surface: #ffffff; --text: #0f172a; --text-muted: #64748b; --border: #e6ebf1; --primary: #0284c7; --primary-dark: #0369a1;
+    --primary-soft: #e0f2fe; --danger: #dc2626; color: #0f172a;
+  }
+  html.look-home[data-look="night"] #main-content { color-scheme: dark; --chip-base: #121e31; --chip-ink: 45%; }
+
+  html.look-home .app-header .app-version { color: var(--lk-muted); }
+  html.look-home .header-menu-btn, html.look-home .home-date-step, html.look-home #main-content .btn-secondary {
+    background: var(--lk-card); color: var(--lk-text); border: 1px solid var(--lk-line);
+  }
+  html.look-home #main-content .btn-primary { background: var(--lk-accent); color: var(--lk-on); }
+  html.look-home #main-content input { border-radius: 10px; background: var(--lk-bg); color: var(--lk-text); border: 1px solid var(--lk-line); }
+  html.look-home #main-content .date-today-btn { background: var(--lk-bg); color: var(--lk-accent); border-color: var(--lk-line); }
+  html.look-home #main-content .tabs { background: var(--lk-bg); }
+  html.look-home #main-content .tab { color: var(--lk-muted); }
+  html.look-home #main-content .tab.active { background: var(--lk-soft); color: var(--lk-text); box-shadow: none; }
+  html.look-home .bottom-nav { background: var(--lk-card); }
+  html.look-home #main-content .order-reminder-banner { background: var(--lk-card); border-color: var(--lk-line); color: var(--lk-text); }
+
+  /* המספרים: יחידות גדול עם גרף הימים, ומתחת ערך ורווח */
+  html.look-home .home-stats { grid-template-columns: 1fr 1fr; gap: 8px; background: none; border: 0; border-radius: 0; overflow: visible; }
+  html.look-home .home-stat { background: var(--lk-card); border: 1px solid var(--lk-line); border-radius: 14px; padding: 10px 14px; text-align: start; color: var(--lk-text); }
+  html.look-home .home-stat .home-stat-label { order: -1; font-size: 0.8rem; }
+  html.look-home .home-stat-num { font-weight: 600; }
+  html.look-home #home-open-prod-list { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 18px; }
+  html.look-home #home-open-prod-list .home-stat-num { grid-area: 2 / 1; font-size: 2.3rem; line-height: 1.1; color: var(--lk-accent); }
+  html.look-home #home-open-prod-list .home-stat-label { grid-area: 1 / 1; }
+  html.look-home .home-spark { grid-area: 1 / 2 / 3 / 3; justify-self: end; width: 100%; max-width: 150px; display: block; }
+  .home-spark-bars { display: flex; align-items: flex-end; gap: 6px; height: 44px; }
+  .home-spark-bars i { flex: 1; min-height: 3px; border-radius: 3px; background: var(--lk-bar); transform-origin: bottom; }
+  .home-spark-bars i.is-now { background: var(--lk-accent); }
+  .home-spark-days { display: flex; gap: 6px; margin-top: 3px; font-size: 0.68rem; color: var(--lk-muted); }
+  .home-spark-days span { flex: 1; text-align: center; }
+  html.look-home .home-stats-note { border-top: 0; padding: 0 4px; }
+
+  html.look-home .home-card-head h3 .ic-new, html.look-home .home-fold > summary .ic-new { color: var(--lk-accent); }
+  html.look-home .home-card-head h3 { font-weight: 600; }
+  html.look-home .home-row-name { font-weight: 600; }
+  html.look-home .home-tag { background: var(--lk-soft); color: var(--lk-text); }
+  html.look-home .home-tag.is-expired { background: var(--lk-bad-soft); color: var(--lk-bad); }
+  html.look-home .home-expiry-card.has-expired { border-color: var(--lk-line); }
+  html.look-home .home-cat-target.is-done { color: var(--lk-accent); }
+
+  /* אצווה שפתוחה יותר מדי זמן: פס לפי מספר הימים, ונקודה מהבהבת */
+  html.look-home .home-run-row.is-stale { position: relative; padding-bottom: 12px; }
+  html.look-home .home-stale-bar { display: block; position: absolute; inset-inline: 0; bottom: 4px; height: 4px; border-radius: 2px; background: var(--lk-line); }
+  .home-stale-bar i { display: block; height: 100%; border-radius: 2px; background: var(--lk-accent); transform-origin: right; }
+  html.look-home .home-stale-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--lk-accent); flex: 0 0 auto; }
+
+  html.look-home #main-content button { transition: transform 0.12s, background-color 0.2s; }
+  html.look-home #main-content button:active { transform: scale(0.95); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html.look-home .home-stale-dot { animation: lk-pulse 1.8s ease-in-out infinite; }
+    /* רק בכניסה למסך, לא בכל רענון מהענן */
+    html.look-home .home-enter .home-spark-bars i { animation: lk-up 0.6s ease-out backwards; }
+    html.look-home .home-enter .home-stale-bar i { animation: lk-wide 0.7s ease-out backwards; }
+  }
+}
+@keyframes lk-pulse { 50% { opacity: 0.25; } }
+@keyframes lk-up { from { transform: scaleY(0); } }
+@keyframes lk-wide { from { transform: scaleX(0); } }

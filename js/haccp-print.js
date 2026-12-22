@@ -1,5 +1,6 @@
-import { escapeHtml, formatDateHebrew, localDateTimeISO } from './utils.js?v=741';
-import { printHtmlInFrame } from './print-frame.js?v=741';
+import { escapeHtml, formatDateHebrew, localDateTimeISO } from './utils.js?v=742';
+import { printHtmlInFrame } from './print-frame.js?v=742';
+import { INK_SAVER_CSS } from './print-ink.js?v=742';
 import {
   HACCP_PLAN_STATUSES,
   haccpRoleLabel,
@@ -34,9 +35,9 @@ import {
   getHaccpVerificationProcs,
   getHaccpDocuments,
   getHaccpPrpControls,
-} from './haccp-db.js?v=741';
-import { getCategoryGroups } from './db.js?v=741';
-import { APP_VERSION } from './version.js?v=741';
+} from './haccp-db.js?v=742';
+import { getCategoryGroups } from './db.js?v=742';
+import { APP_VERSION } from './version.js?v=742';
 
 const HACCP_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -432,7 +433,8 @@ export function buildHaccpPlanPrintHtml(data) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>תכנית HACCP · ${escapeHtml(plan.name || '')}</title>
-  <style>${HACCP_PRINT_CSS}</style>
+  <style>${HACCP_PRINT_CSS}
+  @media print { ${INK_SAVER_CSS} }</style>
 </head>
 <body>
   <header>

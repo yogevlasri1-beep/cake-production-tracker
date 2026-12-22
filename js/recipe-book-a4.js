@@ -3,11 +3,12 @@
  * כמה גרסאות → טבלה אחת עם עמודה לכל גרסה (ברירת המחדל עם ★), חומר שחסר בגרסה = משבצת ריקה.
  * גודל הכתב נבחר לפי כמות השורות, כדי שהעמוד לא יגלוש.
  */
+import { INK_SAVER_CSS, withInkSaver } from './print-ink.js?v=742';
 import {
   formatRecipeQuantity, formatRecipeIngredientsTotal, getRecipeProductYieldInfo, formatSubdivisionWeight,
   resolveRecipeBaking, formatOvenBakeParamsLine, getRecipeOvenLabel,
   computeBakerPercents, bakerPercentFor, formatBakerPercent, formatProcessParams,
-} from './kitchen-db.js?v=741';
+} from './kitchen-db.js?v=742';
 
 function esc(str) {
   return String(str ?? '')
@@ -251,7 +252,8 @@ export function buildRecipeBookA4Document(pages, { title = 'ספר מתכוני�
   return `<!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}</title>
-<style>${RECIPE_BOOK_A4_CSS}</style></head>
+<style>${RECIPE_BOOK_A4_CSS}</style>
+<style data-ink-saver>${INK_SAVER_CSS}</style></head>
 <body>
 ${withToc && pages.length > 1 ? tocHTML(pages, title) : ''}
 ${pages.map(renderRecipePageHTML).join('')}
@@ -372,7 +374,8 @@ export async function collectRecipeBookPages({
 }
 
 /** הדפסה דרך iframe נסתר — העמוד מודפס בדיוק בגודל A4, בלי שאר האפליקציה */
-export function printRecipeBookDocument(html) {
+export function printRecipeBookDocument(sourceHtml) {
+  const html = withInkSaver(sourceHtml);
   const old = document.getElementById('rb-print-frame');
   if (old) old.remove();
   const frame = document.createElement('iframe');

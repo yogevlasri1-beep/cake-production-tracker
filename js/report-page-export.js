@@ -1,3 +1,4 @@
+import { INK_SAVER_CSS } from './print-ink.js?v=742';
 const REPORT_PAGE_CSS = `
   :root {
     --bg: #f0f4f8;
@@ -84,7 +85,8 @@ export function buildStandaloneReportHtml({ appTitle, subtitle, bodyHtml, export
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${appTitle}</title>
-  <style>${REPORT_PAGE_CSS}</style>
+  <style>${REPORT_PAGE_CSS}
+  @media print { ${INK_SAVER_CSS} }</style>
 </head>
 <body>
   <header class="report-doc-header">
@@ -145,7 +147,7 @@ export function printReportElement(rootEl) {
   const wrapper = document.createElement('div');
   wrapper.id = 'report-print-root';
   wrapper.className = 'report-print-root';
-  wrapper.innerHTML = rootEl.innerHTML;
+  wrapper.innerHTML = `<style>@media print { ${INK_SAVER_CSS} }</style>${rootEl.innerHTML}`;
   document.body.appendChild(wrapper);
 
   const cleanup = () => {
