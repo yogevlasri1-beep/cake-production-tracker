@@ -16340,3 +16340,20 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 /* תנורים מפרופילי אפייה (גרסה 727) */
 .machine-oven-tag.machine-oven-tag { font-size: 11px; padding: 1px 6px; min-height: 0; background: #e0f2fe; color: #075985; border-color: #bae6fd; vertical-align: middle; }
 .machine-oven-off td { color: #94a3b8; background: #f8fafc; }
+
+/* ── בית: גרפים (גרסה 744) ── */
+.home-charts-body { gap: 10px; }
+.home-chart-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.home-chart-nav strong { font-size: 0.95rem; white-space: nowrap; }
+.home-chart-nav .home-date-step { width: 40px; height: 40px; }
+.home-chart-nav .home-date-step:disabled { opacity: 0.35; cursor: default; }
+.home-chart-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.home-chart-total { font-size: 1.45rem; font-weight: 700; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.home-chart-note { margin: 2px 0 0; font-size: 0.78rem; line-height: 1.4; color: var(--text-muted); }
+.home-chart-note b { color: var(--text); white-space: nowrap; }
+.home-chart-metric { flex: 0 0 auto; margin: 0; }
+.home-chart-metric .tab { min-width: 58px; white-space: nowrap; }
+.home-chart-hint { margin: 0 0 6px; font-size: 0.74rem; text-align: center; color: var(--text-muted); }
+.home-chart-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 0; color: var(--text-muted); }
+.home-chart-empty .btn { width: auto; white-space: nowrap; }
+.home-chart-empty[hidden] { display: none; }

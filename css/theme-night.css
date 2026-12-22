@@ -1805,6 +1805,10 @@
   :where(html.look-on[data-look="night"]) .machine-grid-kind td { background: #19273d; }
   :where(html.look-on[data-look="night"]) .machine-oven-tag.machine-oven-tag { background: #19374b; color: #5abdf2; border-color: #30637e; }
   :where(html.look-on[data-look="night"]) .machine-oven-off td { color: #94a3b8; background: #19273d; }
+  :where(html.look-on[data-look="night"]) .home-chart-note { color: var(--text-muted); }
+  :where(html.look-on[data-look="night"]) .home-chart-note b { color: var(--text); }
+  :where(html.look-on[data-look="night"]) .home-chart-hint { color: var(--text-muted); }
+  :where(html.look-on[data-look="night"]) .home-chart-empty { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) body,
   :where(html.look-on[data-look="night"]) #app { background: var(--bg) !important; }
   :where(html.look-on[data-look="night"]) .app-header { background: var(--bg); color: var(--text); box-shadow: none; border-bottom: 1px solid transparent; }
