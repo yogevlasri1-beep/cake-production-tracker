@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <script>window.__APP_BUILD__ = '766';</script>
+  <script>window.__APP_BUILD__ = '767';</script>
   <script>
     (function earlyVersionGate() {
       if (/force-update=1/.test(location.search)) return;
@@ -42,10 +42,10 @@
         .catch(function () { /* ignore */ });
     })();
   </script>
-  <link rel="stylesheet" href="css/styles.css?v=766">
-  <link rel="stylesheet" href="css/theme-sky.css?v=766">
-  <link rel="stylesheet" href="css/theme-night.css?v=766">
-  <link rel="stylesheet" href="css/theme-line.css?v=766">
+  <link rel="stylesheet" href="css/styles.css?v=767">
+  <link rel="stylesheet" href="css/theme-sky.css?v=767">
+  <link rel="stylesheet" href="css/theme-night.css?v=767">
+  <link rel="stylesheet" href="css/theme-line.css?v=767">
   <script>
     (function earlyLook() { // לפני הציור הראשון, כדי שלא יהבהב מבהיר לכהה (js/look.js)
       var look = 'night';
@@ -142,13 +142,6 @@
               <small class="workspace-menu-hint">תצוגה לפי קטגוריות · תמונות וייצוא</small>
             </span>
           </button>
-          <button type="button" class="workspace-menu-item" data-workspace="accounts">
-            <span class="workspace-menu-icon">👥</span>
-            <span class="workspace-menu-label">
-              חשבונות
-              <small class="workspace-menu-hint">יצירת חשבונות והרשאות עמדות</small>
-            </span>
-          </button>
           <button type="button" class="workspace-menu-item" data-workspace="finance">
             <span class="workspace-menu-icon">₪</span>
             <span class="workspace-menu-label">
@@ -170,6 +163,13 @@
             <span class="workspace-menu-label">
               הזנת דאטה
               <small class="workspace-menu-hint">מה עוד חסר באפליקציה, ואיפה להזין</small>
+            </span>
+          </button>
+          <button type="button" class="workspace-menu-item" data-workspace="accounts">
+            <span class="workspace-menu-icon">👥</span>
+            <span class="workspace-menu-label">
+              חשבונות
+              <small class="workspace-menu-hint">יצירת חשבונות והרשאות עמדות</small>
             </span>
           </button>
           <button type="button" class="workspace-menu-item" id="workspace-menu-backup">
@@ -419,6 +419,6 @@
       showBootError(msg);
     });
   </script>
-  <script src="js/vendor/dexie.min.js?v=766"></script>
+  <script src="js/vendor/dexie.min.js?v=767"></script>
 </body>
 </html>
