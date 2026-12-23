@@ -7,9 +7,9 @@ import {
   RECIPE_PROCESS_FIELDS, normalizeMaterialKey, getMaterialSynonyms, sanitizeProcessParams, sanitizePrepSteps,
   findOrCreateImportMaterialsCategory, ensureRawMaterialByName, findRecipeByImportName,
   addRecipe, addRecipeIngredient, updateRecipe, deleteRecipe,
-} from './kitchen-db.js?v=764';
-import { suggestMaterialMatches } from './invoice-match.js?v=764';
-import { ValidationError, sanitizeName, sanitizeRecipeQuantity } from './validators.js?v=764';
+} from './kitchen-db.js?v=765';
+import { suggestMaterialMatches } from './invoice-match.js?v=765';
+import { ValidationError, sanitizeName, sanitizeRecipeQuantity } from './validators.js?v=765';
 
 /** חייב להיות זהה ל-RECIPE_PROMPT ב-api/parse-invoice.js */
 export function recipeParsePrompt() {
@@ -176,7 +176,7 @@ export async function saveScannedRecipe(d) {
 
 /** קובץ → טיוטות מתכונים לבדיקה */
 export async function parseRecipeFile(file, { materials = [], categories = [], onStatus } = {}) {
-  const { parseDocumentWithAi } = await import('./spec-scan.js?v=764');
+  const { parseDocumentWithAi } = await import('./spec-scan.js?v=765');
   const raw = await parseDocumentWithAi(file, {
     mode: 'recipe',
     resultKey: 'recipe',

@@ -1856,6 +1856,11 @@
   :where(html.look-on[data-look="night"]) .qf-inputs select { border: 1px solid var(--border, #6280a5); }
   :where(html.look-on[data-look="night"]) .qf-error { color: var(--danger, #ee9090); }
   :where(html.look-on[data-look="night"]) .qf-row.is-saved .qf-name::before { color: #47d270; }
+  :where(html.look-on[data-look="night"]) .de-single { border-top: 1px solid var(--border, #4a6485); }
+  :where(html.look-on[data-look="night"]) .de-single:first-child { border-top: 0; }
+  :where(html.look-on[data-look="night"]) .de-single .de-task { border-top: 0; }
+  :where(html.look-on[data-look="night"]) .de-skip { border: 0; background: none; color: inherit; }
+  :where(html.look-on[data-look="night"]) .de-skipped { border-top: 1px dashed var(--border, #4a6485); }
   :where(html.look-on[data-look="night"]) body,
   :where(html.look-on[data-look="night"]) #app { background: var(--bg) !important; }
   :where(html.look-on[data-look="night"]) .app-header { background: var(--bg); color: var(--text); box-shadow: none; border-bottom: 1px solid transparent; }

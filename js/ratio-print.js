@@ -1,5 +1,5 @@
-import { escapeHtml } from './utils.js?v=764';
-import { printHtmlInFrame } from './print-frame.js?v=764';
+import { escapeHtml } from './utils.js?v=765';
+import { printHtmlInFrame } from './print-frame.js?v=765';
 
 const RATIO_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }

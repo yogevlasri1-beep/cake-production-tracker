@@ -1,9 +1,9 @@
 /** עמודים משותפים בספר: רשימה לפי שם, והוספה / הסרה של מתכונים בכל עמוד. */
-import { openModal, closeModal } from '../modal.js?v=764';
-import { escapeHtml, showToast } from '../utils.js?v=764';
+import { openModal, closeModal } from '../modal.js?v=765';
+import { escapeHtml, showToast } from '../utils.js?v=765';
 import {
   hasPrep, listSharedPages, sharedPageLead, sharedPageMembers, saveSharedPage, removeSharedPage,
-} from '../recipe-book-share.js?v=764';
+} from '../recipe-book-share.js?v=765';
 
 const recipesOf = (cats) => cats.flatMap((c) => c.recipes);
 

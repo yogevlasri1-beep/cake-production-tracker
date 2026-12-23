@@ -9,14 +9,14 @@ import {
   getAllFlowsOverview, getCandidateProductsForFlow, getFlowCleaningTasks, getFlowPreparations, getFlowStepsForFlow,
   getGroupPortionPresets, getLinkedProductsForFlow, idsEqual, moveFlowOrder, repairLocalChecklistDuplicates,
   setFlowProductLinks, setFlowStepOrderForFlow, updateFlow, updateFlowStep, updateGroupPortionPreset,
-} from '../db.js?v=764';
-import { requestAutoBackupNow } from '../backup-service.js?v=764';
-import { closeModal, openActionsMenu, openModal } from '../modal.js?v=764';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=764';
-import { getCurrentUserRole } from '../auth.js?v=764';
-import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=764';
-import { deleteWithUndo } from '../undo-delete.js?v=764';
-import { bindFlowChecklistsManage, flowChecklistsManageHTML } from './flow-checklists.js?v=764';
+} from '../db.js?v=765';
+import { requestAutoBackupNow } from '../backup-service.js?v=765';
+import { closeModal, openActionsMenu, openModal } from '../modal.js?v=765';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=765';
+import { getCurrentUserRole } from '../auth.js?v=765';
+import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=765';
+import { deleteWithUndo } from '../undo-delete.js?v=765';
+import { bindFlowChecklistsManage, flowChecklistsManageHTML } from './flow-checklists.js?v=765';
 
 /* ───────── מסגרת משותפת ───────── */
 
