@@ -16497,3 +16497,15 @@ button.spec-row { cursor: pointer; }
 .qf-row.is-saved .qf-name::before { content: '✓ '; color: #1e7b3a; font-weight: 700; }
 .qf-save { position: sticky; bottom: 0; padding: 6px 0; }
 .qf-save .btn { width: 100%; min-height: 50px; margin: 0; }
+
+/* ─── הזנת דאטה: «לא רלוונטי» ─── */
+.de-single { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--border, #e2e8f0); }
+.de-single:first-child { border-top: 0; }
+.de-single .de-task { border-top: 0; }
+.de-skip { flex: none; min-height: 40px; margin: 0; padding: 4px 8px; border: 0; background: none; color: inherit; font: inherit; font-size: .84rem; text-decoration: underline; cursor: pointer; }
+.de-list > .de-skip { margin-bottom: 6px; }
+.de-mark { display: flex; gap: 8px; padding-bottom: 10px; }
+.de-mark .btn { margin: 0; min-height: 44px; }
+.de-mark .btn-primary { flex: 1; }
+.de-skipped { padding-top: 6px; border-top: 1px dashed var(--border, #e2e8f0); }
+.de-skipped small { display: block; margin-bottom: 4px; font-size: .8rem; }

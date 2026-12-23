@@ -1,17 +1,17 @@
 /**
- * «הזנת דאטה» — מה עוד חסר בבנייה של האפליקציה, לפי עמדות. לקריאה בלבד.
- * לא רושם כלום: כל שורה פותחת את המקום היחיד שבו הנתון נרשם.
+ * «הזנת דאטה» — מה עוד חסר בבנייה של האפליקציה, לפי עמדות.
+ * לא רושם נתונים: כל שורה פותחת את המקום היחיד שבו הנתון נרשם. רק הסימון «לא רלוונטי» נשמר כאן.
  * לא כולל את התיעוד היומי (אצוות, מנות, ניקיונות, יומן ניטור).
  */
-import { db, getSetting } from './db.js?v=764';
+import { db, getSetting, setSetting } from './db.js?v=765';
 import {
   buildMaterialsByNameKey, formatProductShelfLife, getMaterialEffectivePricePerKg, getRecipe, resolveRecipeIngredientMaterial,
-} from './kitchen-db.js?v=764';
-import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=764';
-import { withFlowPrep } from './process-materials.js?v=764';
-import { PLANT_SETTING_KEY } from './plant-db.js?v=764';
-import { loadBinder } from './binder.js?v=764';
-import { monthLabel, stockLotRef, todayISO } from './utils.js?v=764';
+} from './kitchen-db.js?v=765';
+import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=765';
+import { withFlowPrep } from './process-materials.js?v=765';
+import { PLANT_SETTING_KEY } from './plant-db.js?v=765';
+import { loadBinder } from './binder.js?v=765';
+import { monthLabel, stockLotRef, todayISO } from './utils.js?v=765';
 
 const text = (v) => String(v || '').trim();
 const num = (v) => Number(v) || 0;
@@ -23,12 +23,37 @@ export const materialHasPrice = (m) => m?.isFree === true || num(m?.unitPrice) >
 /** מה כדאי להשלים קודם — לפי מה שמשפיע הכי הרבה */
 const FIRST = ['material-price', 'composition', 'product-price', 'material-allergens', 'lot-ref', 'packaging-price', 'flow-shelf', 'product-shelf', 'procedures', 'haccp-steps'];
 
+/** בטיחות ועקיבות: תמיד חובה, אי אפשר להסתיר */
+const ALWAYS_NEEDED = new Set(['material-allergens', 'lot-ref', 'haccp-steps', 'haccp-prp', 'haccp-plan']);
+export const canSkipGap = (taskId) => !ALWAYS_NEEDED.has(taskId);
+
+/**
+ * «לא רלוונטי»: הגדרה אחת לכל נושא, רשימת שמות. לפי שם ולא לפי מספר, כי המספר המקומי שונה בין מכשירים.
+ * הנתון עצמו לא משתנה, רק לא נספר כחסר.
+ */
+const SKIP_PREFIX = 'dataNotRelevant.';
+
+export async function setGapNotRelevant(taskId, names, skip) {
+  if (!canSkipGap(taskId)) throw new Error('הנתון הזה חובה, אי אפשר לסמן אותו כלא רלוונטי');
+  const key = SKIP_PREFIX + taskId;
+  await db.transaction('rw', db.settings, async () => {
+    const set = new Set(await getSetting(key) || []);
+    for (const name of names.map(text).filter(Boolean)) { if (skip) set.add(name); else set.delete(name); }
+    await setSetting(key, [...set]);
+  });
+}
+
+async function loadNotRelevant() {
+  const rows = await db.settings.where('key').startsWith(SKIP_PREFIX).toArray();
+  return Object.fromEntries(rows.map((r) => [r.key.slice(SKIP_PREFIX.length), Array.isArray(r.value) ? r.value : []]));
+}
+
 /** חישוב טהור מתוך הרשומות. go = לאן הלחיצה פותחת (ראו js/screens/data-entry.js) */
 export function buildDataGaps({
   products = [], categories = [], binder = new Map(), flows = [], flowSteps = [], flowLinks = [], cleaningTasks = [],
   recipes = [], linkedRecipeIds = new Set(), usedMaterials = [], packagingMaterials = [], suppliers = [], materials = [],
   machines = [], machineFields = [], machineLinks = [], lots = [], employees = [], targets = [], cleaningLists = [],
-  procedures = [], haccp = null, haccpTopics = [], reports = null, maintenance = 0,
+  procedures = [], haccp = null, haccpTopics = [], reports = null, maintenance = 0, notRelevant = {},
 }) {
   const task = (id, title, why, rows, isMissing, toItem, extra = {}) => {
     const missing = rows.filter(isMissing).map((r) => ({ id: r.id, label: r.name, ...toItem(r) }));
@@ -137,7 +162,11 @@ export function buildDataGaps({
     },
   ].map((s) => {
     // רשימה ריקה (למשל אין עדיין תזרימי חומר) — אין מה להשלים, לא מציגים
-    const tasks = s.tasks.filter((t) => t.total > 0)
+    const tasks = s.tasks.filter((t) => t.total > 0).map((t) => {
+      const names = new Set(canSkipGap(t.id) ? notRelevant[t.id] || [] : []);
+      const skipped = t.missing.filter((m) => names.has(text(m.label)));
+      return { ...t, single: t.total === 1, total: t.total - skipped.length, missing: t.missing.filter((m) => !skipped.includes(m)), skipped };
+    })
       .map((t) => (s.id === 'production' ? { ...t, group: t.id.startsWith('flow-') ? 'תזרימים' : 'מוצרים' } : t));
     const total = tasks.reduce((n, t) => n + t.total, 0);
     const missing = tasks.reduce((n, t) => n + t.missing.length, 0);
@@ -151,6 +180,7 @@ export function buildDataGaps({
     stations,
     total,
     missing,
+    skipped: stations.reduce((n, s) => n + s.tasks.reduce((k, t) => k + t.skipped.length, 0), 0),
     percent: total ? Math.floor(((total - missing) / total) * 100) : 100,
     first: FIRST.map((id) => all.find((t) => t.id === id)).filter((t) => t?.missing.length).slice(0, 3),
   };
@@ -163,14 +193,14 @@ export async function loadDataGaps() {
   const [
     products, categories, flows, flowSteps, flowLinks, cleaningTasks, recipeRows, components, portions, recipeLinks, categoryLinks,
     groupLinks, materials, suppliers, machines, machineFields, machineLinks, lots, employees, targets, cleaningLists, prp, imports, plans,
-    plant, planSetting,
+    plant, planSetting, notRelevant,
   ] = await Promise.all([
     ...['products', 'categories', 'flows', 'flowSteps', 'productFlowLinks', 'flowCleaningTasks', 'recipes', 'productRecipeComponents',
       'productPortionComponents', 'recipeProductLinks', 'recipeProductCategoryLinks', 'recipeProductGroupLinks', 'rawMaterials', 'suppliers',
       'productionMachines', 'productionMachineFields', 'productionMachineProducts', 'activeLots', 'managerEmployees', 'targets',
       'departmentCleaningLists', 'haccpPrpControls', 'financeImports', 'haccpPlans'].map(table),
     // לא loadPlant: היא יוצרת מפת ברירת מחדל כשאין
-    getSetting(PLANT_SETTING_KEY), getSetting('haccpActivePlanId'),
+    getSetting(PLANT_SETTING_KEY), getSetting('haccpActivePlanId'), loadNotRelevant(),
   ]);
 
   const recipes = await withFlowPrep((await Promise.all(recipeRows.map((r) => getRecipe(r.id)))).filter(Boolean));
@@ -206,6 +236,7 @@ export async function loadDataGaps() {
   const report = (type) => imports.some((i) => i.reportType === type && String(i.periodStart || '').slice(0, 7) <= key && String(i.periodEnd || i.periodStart || '').slice(0, 7) >= key);
 
   return buildDataGaps({
+    notRelevant,
     products, categories, flows, flowSteps, flowLinks, cleaningTasks, recipes, linkedRecipeIds, materials, suppliers,
     machines, machineFields, machineLinks, lots, employees, targets, cleaningLists, haccp, haccpTopics,
     binder: new Map(binderData.groups.flatMap((g) => g.products).map((p) => [p.id, p.missing])),
