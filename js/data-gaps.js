@@ -3,15 +3,15 @@
  * לא רושם נתונים: כל שורה פותחת את המקום היחיד שבו הנתון נרשם. רק הסימון «לא רלוונטי» נשמר כאן.
  * לא כולל את התיעוד היומי (אצוות, מנות, ניקיונות, יומן ניטור).
  */
-import { db, getSetting, setSetting } from './db.js?v=772';
+import { db, getSetting, setSetting } from './db.js?v=773';
 import {
   buildMaterialsByNameKey, formatProductShelfLife, getMaterialEffectivePricePerKg, getRecipe, resolveRecipeIngredientMaterial,
-} from './kitchen-db.js?v=772';
-import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=772';
-import { withFlowPrep } from './process-materials.js?v=772';
-import { PLANT_SETTING_KEY } from './plant-db.js?v=772';
-import { loadBinder } from './binder.js?v=772';
-import { monthLabel, stockLotRef, todayISO } from './utils.js?v=772';
+} from './kitchen-db.js?v=773';
+import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=773';
+import { withFlowPrep } from './process-materials.js?v=773';
+import { PLANT_SETTING_KEY } from './plant-db.js?v=773';
+import { loadBinder } from './binder.js?v=773';
+import { monthLabel, stockLotRef, todayISO } from './utils.js?v=773';
 
 const text = (v) => String(v || '').trim();
 const num = (v) => Number(v) || 0;
@@ -98,6 +98,7 @@ export function buildDataGaps({
         task('product-storage', 'תנאי אחסון', 'למדבקה ולמפרט', active, (p) => !p.storageConditionId && !text(p.storageConditions), product('shelf')),
         task('product-baking', 'פרופיל אפייה', 'טמפרטורה וזמן לעובדים', active, lacks('אפייה'), product('baking')),
         task('product-flow', 'שיוך לתזרים', 'בלי תזרים אי אפשר לפתוח אצווה', active, (p) => !inFlow(p), product('flows')),
+        task('product-prep', 'הוראות הכנה למוצר', 'מה עושים במוצר: מילוי, אפייה, קירור', active, (p) => !p.prepGuideId, product('guide')),
         task('flow-steps', 'שלבים בתזרים מוצר', 'מה העובד מסמן', productFlows, (f) => !has(flowSteps, 'flowId', f.id), flow),
         task('flow-cleaning', 'משימות ניקיון בתזרים מוצר', 'לתיעוד ניקיון אחרי אצווה', productFlows, (f) => !has(cleaningTasks, 'flowId', f.id), flow),
         task('flow-recipe', 'מתכון או חומרים בתזרים חומר', 'למשקל ולעלות', materialFlows, (f) => !f.recipeId && !(f.materials || []).length, materialFlow),

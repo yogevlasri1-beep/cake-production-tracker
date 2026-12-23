@@ -3,8 +3,9 @@
  * דף = הגדרה אחת `prepGuide.<מזהה>` (מסתנכרן ומגובה כמו כל הגדרה). מוצר = prepGuideId + prepChanges.
  * המזהים קבועים ולא מספר מקומי, כי המספר המקומי שונה בין מכשירים.
  */
-import { db, getFlowStepsForFlow, updateProduct } from './db.js?v=772';
-import { PROCESS_STEP_PARAM_FIELDS } from './process-materials-math.js?v=772';
+import { db, getFlowStepsForFlow, updateProduct } from './db.js?v=773';
+import { formatBakingProfileOvensSummary, getProductBakingProfileLink } from './kitchen-db.js?v=773';
+import { formatStepParams, inferProcessStepType, PROCESS_STEP_PARAM_FIELDS } from './process-materials-math.js?v=773';
 
 const PREFIX = 'prepGuide.';
 const newId = () => crypto.randomUUID();
@@ -34,7 +35,13 @@ export function cleanPrepStep(raw = {}) {
   };
 }
 
-const sameStep = (a, b) => PREP_FIELDS.every((f) => (a[f] || null) === (b[f] || null));
+/** after: מזהה שלב, 'first' להתחלה, או ריק / שלב שכבר לא קיים = בסוף */
+function insertAfter(steps, after, step) {
+  const at = after === 'first' ? 0 : steps.findIndex((s) => s.id === after) + 1 || steps.length;
+  return [...steps.slice(0, at), step, ...steps.slice(at)];
+}
+
+const sameStep = (a, b) => [...PREP_FIELDS, 'bakingText'].every((f) => (a[f] || null) === (b[f] || null));
 
 /* ───────── דפים ───────── */
 
@@ -140,17 +147,87 @@ export function changesFor(product, guide) {
 export function resolvePrepSteps(guide, product, { withHidden = false } = {}) {
   if (!guide) return [];
   const { edited, hidden, added } = changesFor(product, guide);
-  const steps = guide.steps.map((s) => {
+  let steps = guide.steps.map((s) => {
     const patch = edited[s.id] || {};
     const changed = PREP_FIELDS.filter((f) => f in patch && (patch[f] || null) !== (s[f] || null));
     return { ...s, ...patch, id: s.id, changed, own: false, hidden: hidden.includes(s.id) };
   });
   for (const { after, ...step } of added) {
-    const at = steps.findIndex((s) => s.id === after);
-    steps.splice(at < 0 ? steps.length : at + 1, 0, { ...step, changed: [], own: true, hidden: false });
+    steps = insertAfter(steps, after, { ...step, changed: [], own: true, hidden: false });
   }
   return withHidden ? steps : steps.filter((s) => !s.hidden);
 }
+
+/** «165° · 40 דק׳». שלב אפייה בלי חום וזמן מקבל אותם מפרופיל האפייה של המוצר */
+export const prepStepParams = (step) => [formatStepParams(step), step.bakingText].filter(Boolean).join(' · ');
+
+export function withBakingText(steps, bakingText) {
+  if (!bakingText) return steps;
+  return steps.map((s) => (s.tempC == null && s.minutes == null && inferProcessStepType(s.name) === 'bake' ? { ...s, bakingText } : s));
+}
+
+/** כל מה שצריך כדי להציג או לערוך הוראות של מוצר. shared — כמה מוצרים משתמשים בדף */
+export async function loadProductPrep(productId) {
+  const product = await db.products.get(Number(productId));
+  if (!product) throw new Error('המוצר לא נמצא');
+  const guide = await getPrepGuide(product.prepGuideId);
+  const profile = guide ? (await getProductBakingProfileLink(product.id))?.profile : null;
+  const all = withBakingText(resolvePrepSteps(guide, product, { withHidden: true }), profile ? formatBakingProfileOvensSummary(profile) : '');
+  return {
+    product, guide, all, steps: all.filter((s) => !s.hidden),
+    shared: guide ? (await db.products.toArray()).filter((p) => p.prepGuideId === guide.id).length : 0,
+  };
+}
+
+/* ───────── שינוי במוצר אחד ───────── */
+
+async function changeProduct(productId, change) {
+  const product = await db.products.get(Number(productId));
+  const guide = await getPrepGuide(product?.prepGuideId);
+  if (!guide) throw new Error('למוצר אין דף הוראות');
+  const changes = changesFor(product, guide);
+  change(changes, guide);
+  await updateProduct(product.id, { prepChanges: changes });
+}
+
+/** after — אחרי איזה שלב (לשלב חדש או לשלב של המוצר בלבד). נשמר רק מה ששונה מהדף */
+export async function saveProductStep(productId, raw, after) {
+  const step = cleanPrepStep(raw);
+  await changeProduct(productId, (c, guide) => {
+    const base = guide.steps.find((s) => s.id === step.id);
+    if (base) {
+      const diff = Object.fromEntries(PREP_FIELDS.filter((f) => (step[f] || null) !== (base[f] || null)).map((f) => [f, step[f]]));
+      if (Object.keys(diff).length) c.edited[step.id] = diff; else delete c.edited[step.id];
+      return;
+    }
+    const at = c.added.findIndex((s) => s.id === step.id);
+    const row = { ...step, after: after === step.id ? c.added[at]?.after ?? null : after || null };
+    if (at < 0) c.added.push(row); else c.added[at] = row;
+  });
+}
+
+/** שינוי לכל המוצרים של הדף. מה ששונה בשלב הזה במוצר עצמו מתאפס, כי עכשיו זה הערך המשותף */
+export async function saveSharedStep(productId, guideId, raw, after) {
+  const step = cleanPrepStep(raw);
+  await changeGuide(guideId, ({ steps }) => {
+    if (steps.some((s) => s.id === step.id)) return { steps: steps.map((s) => (s.id === step.id ? step : s)) };
+    return { steps: insertAfter(steps, after, step) };
+  });
+  await changeProduct(productId, (c) => { delete c.edited[step.id]; });
+}
+
+export const hideProductStep = (productId, stepId, hidden) => changeProduct(productId, (c) => {
+  c.hidden = c.hidden.filter((id) => id !== stepId);
+  if (hidden) c.hidden.push(stepId);
+});
+
+/** שלב של הדף חוזר למשותף; שלב של המוצר בלבד נמחק, ומי שהיה אחריו נשאר במקומו */
+export const resetProductStep = (productId, stepId) => changeProduct(productId, (c) => {
+  delete c.edited[stepId];
+  const gone = c.added.find((s) => s.id === stepId);
+  if (!gone) return;
+  c.added = c.added.filter((s) => s !== gone).map((s) => (s.after === stepId ? { ...s, after: gone.after } : s));
+});
 
 /** מוצרים עם אותן הוראות בדיוק → כרטיס אחד. rows: [{ name, steps }] */
 export function groupSamePrep(rows) {
