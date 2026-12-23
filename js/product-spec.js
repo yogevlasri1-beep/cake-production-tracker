@@ -5,8 +5,8 @@
 import {
   buildMaterialsByNameKey, resolveRecipeIngredientMaterial, normalizeRecipeUnitKind, getMaterialSkuLines,
   sanitizeProductAllergenIds, inferAllergensFromName, computeProductCompositionCostTotals, getRawMaterials,
-} from './kitchen-db.js?v=752';
-import { escapeHtml } from './utils.js?v=752';
+} from './kitchen-db.js?v=753';
+import { escapeHtml } from './utils.js?v=753';
 
 const clean = (s) => String(s ?? '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
 const plain = (s) => clean(s).replace(/["״'׳.]/g, '').toLowerCase();

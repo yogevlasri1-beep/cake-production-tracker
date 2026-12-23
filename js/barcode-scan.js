@@ -1,6 +1,6 @@
-import { lotFromScan } from './lot-link.js?v=752';
-import { openModal, closeModal } from './modal.js?v=752';
-import { showToast } from './utils.js?v=752';
+import { lotFromScan } from './lot-link.js?v=753';
+import { openModal, closeModal } from './modal.js?v=753';
+import { showToast } from './utils.js?v=753';
 
 let zxingLoadPromise = null;
 
@@ -9,7 +9,7 @@ export function loadZXing() {
   if (!zxingLoadPromise) {
     zxingLoadPromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = './js/vendor/zxing.min.js?v=752';
+      script.src = './js/vendor/zxing.min.js?v=753';
       script.onload = () => (window.ZXing ? resolve(window.ZXing) : reject(new Error('ZXing לא נטען')));
       script.onerror = () => reject(new Error('טעינת ספריית הסריקה נכשלה'));
       document.head.appendChild(script);

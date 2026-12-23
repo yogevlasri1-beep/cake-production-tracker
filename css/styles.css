@@ -16379,3 +16379,10 @@ button.spec-row { cursor: pointer; }
 /* סימון אלרגנים ידני שלא תואם לחומרי הגלם */
 .product-allergen-diff { border: 1px solid #d08a1d; border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
 .product-allergen-diff p { margin: 0 0 6px; }
+
+/* עמוד משותף בספר המתכונים */
+#bp-search { width: 100%; min-height: 42px; margin-bottom: 8px; padding: 6px 12px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; }
+.bp-cat { margin-bottom: 8px; }
+.bp-row { display: flex; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px solid var(--border, #d5dde5); }
+.bp-row[hidden], .bp-cat[hidden] { display: none; }
+#recipe-selection-bar { flex-wrap: wrap; }

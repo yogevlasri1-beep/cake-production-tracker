@@ -1,14 +1,14 @@
 import {
   KG_UNIT, bindPackRow, isCountUnit, isKgUnit, packRowHTML, packsToKg, suggestedPackKg,
-} from '../pack-weight.js?v=752';
+} from '../pack-weight.js?v=753';
 import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight, findMaterialSkuLineForInvoice, sanitizeSkuVariants,
   updateSupplier, isPackagingSupplierCategory, isCleaningSupplierCategory,
-} from '../kitchen-db.js?v=752';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=752';
-import { openModal, closeModal } from '../modal.js?v=752';
+} from '../kitchen-db.js?v=753';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=753';
+import { openModal, closeModal } from '../modal.js?v=753';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
@@ -16,14 +16,14 @@ import {
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
   guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate, planInvoicePackUpdate, planInvoiceUnitsUpdate, sanitizeInvoiceUnitsPerPackage, isNewSkuForMaterial, invoiceReceivePlan,
   findDuplicateInvoiceScan, defaultInvoicePriceUpdate, planSupplierUpdateFromInvoice,
-} from '../invoice-match.js?v=752';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=752';
+} from '../invoice-match.js?v=753';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=753';
 import {
   listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice,
   updateInvoiceScan, detachInvoiceNameFromMaterial,
   setInvoiceScanReceiveStatus, markInvoiceScanLineReceived, listInvoiceScanReceiveLines,
-} from '../invoice-scan-db.js?v=752';
-import { requestAutoBackupNow } from '../backup-service.js?v=752';
+} from '../invoice-scan-db.js?v=753';
+import { requestAutoBackupNow } from '../backup-service.js?v=753';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -125,7 +125,7 @@ export function markPackagingMaterials(materials = [], categories = []) {
 
 /** 🔍 בדיקה מול החשבוניות — רשימת אי-התאמות עם «תקן» לכל שורה ו«תקן הכל» */
 async function openScanAuditModal(container) {
-  const { loadScanAudit, applyScanAuditIssue } = await import('../invoice-scan-audit.js?v=752');
+  const { loadScanAudit, applyScanAuditIssue } = await import('../invoice-scan-audit.js?v=753');
   let issues = await loadScanAudit();
   const kindLabel = { fix: '', 'fill-sku': 'מק״ט חסר בחומר', 'add-sku': 'מק״ט חדש — להוסיף?', 'dup-material': 'כפילות' };
   const rowHTML = (it, i) => `
@@ -915,7 +915,7 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=752');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=753');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
@@ -997,8 +997,8 @@ export function stockReceivePlan(line, mat, bal, { isPack = false } = {}) {
 }
 
 export async function renderReceivePanel(host, { scanId, onDone }) {
-  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=752');
-  const { db } = await import('../db.js?v=752');
+  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=753');
+  const { db } = await import('../db.js?v=753');
   const data = await listInvoiceScanReceiveLines(scanId);
   if (!data) {
     showToast('הסריקה לא נמצאה');
@@ -1150,7 +1150,7 @@ export async function renderReceivePanel(host, { scanId, onDone }) {
     const status = val('receive-label-status', i);
     if (status) status.textContent = 'קורא את המדבקה...';
     try {
-      const { parseLabelImage } = await import('../label-scan.js?v=752');
+      const { parseLabelImage } = await import('../label-scan.js?v=753');
       const label = await parseLabelImage(file);
       const lotEl = val('receive-lot', i);
       const prodEl = val('receive-prod', i);

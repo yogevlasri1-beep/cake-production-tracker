@@ -2,15 +2,15 @@
  * מתכונים — מצב מטבח (מסך מלא לטאבלט) ודף ליקוט יומי.
  * שום דבר כאן לא נשמר בדאטה: סימונים והכמויות לליקוט נשמרים רק במכשיר.
  */
-import { compareRecipesByCatalog } from '../catalog-order.js?v=752';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=753';
 import {
   getRecipe, getRecipes, getRecipeSubRecipes, getMachineSettingsForRecipe, machineLinesForPrep, formatRecipeQuantity,
   formatProcessParams, scaleFactorFromFlour, recipeScaleRatioForProductCount,
   recipeTotalWeightGrams, weightAfterBakeKg, pickListRecords, computePortionMaterialUsage,
-} from '../kitchen-db.js?v=752';
-import { withFlowPrep } from '../process-materials.js?v=752';
-import { escapeHtml, showToast } from '../utils.js?v=752';
-import { openModal, closeModal } from '../modal.js?v=752';
+} from '../kitchen-db.js?v=753';
+import { withFlowPrep } from '../process-materials.js?v=753';
+import { escapeHtml, showToast } from '../utils.js?v=753';
+import { openModal, closeModal } from '../modal.js?v=753';
 
 const round = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
@@ -35,6 +35,10 @@ export async function openRecipeKitchenMode(recipeArg) {
   let recipe = recipeArg?.ingredients ? recipeArg : await getRecipe(recipeArg.id);
   if (recipe) [recipe] = await withFlowPrep([recipe]);
   if (!recipe) { showToast('המתכון לא נמצא'); return; }
+  if (recipe.bookPageId) {
+    const shared = await (await import('../recipe-book-share.js?v=753')).sharedPrepFor(recipe);
+    if (shared) recipe = { ...recipe, prepSteps: shared.prepSteps, notes: shared.notes, processParams: recipe.processParams || shared.processParams };
+  }
   const subRows = recipe.parentRecipeId ? [] : await getRecipeSubRecipes(recipe.id);
   const subs = (await Promise.all(subRows.map((r) => getRecipe(r.id)))).filter(Boolean);
   const ings = recipe.ingredients || [];
@@ -230,7 +234,7 @@ export async function openRecipePickList() {
   });
   document.getElementById('pick-print')?.addEventListener('click', async () => {
     if (!last) { showToast('בחרו קודם מתכונים'); return; }
-    const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=752');
+    const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=753');
     printRecipeBookDocument(pickPrintHTML(last.result, last.records));
   });
   recalc();
