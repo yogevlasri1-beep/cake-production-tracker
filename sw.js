@@ -1,5 +1,5 @@
 /* Service Worker — offline: מטמון קודם ל-shell, רשת ברקע לעדכונים */
-const VERSION = '760';
+const VERSION = '761';
 const CACHE = `yitzur-v${VERSION}`;
 
 function v(path) {
@@ -134,6 +134,8 @@ const SCREENS = [
   v('./js/ratio-print.js'),
   v('./js/product-sheet.js'),
   v('./js/binder.js'),
+  v('./js/data-gaps.js'),
+  v('./js/screens/data-entry.js'),
   v('./js/binder-print.js'),
   v('./js/screens/binder.js'),
   v('./js/recipe-book-a4.js'),

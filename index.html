@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <script>window.__APP_BUILD__ = '760';</script>
+  <script>window.__APP_BUILD__ = '761';</script>
   <script>
     (function earlyVersionGate() {
       if (/force-update=1/.test(location.search)) return;
@@ -42,10 +42,10 @@
         .catch(function () { /* ignore */ });
     })();
   </script>
-  <link rel="stylesheet" href="css/styles.css?v=760">
-  <link rel="stylesheet" href="css/theme-sky.css?v=760">
-  <link rel="stylesheet" href="css/theme-night.css?v=760">
-  <link rel="stylesheet" href="css/theme-line.css?v=760">
+  <link rel="stylesheet" href="css/styles.css?v=761">
+  <link rel="stylesheet" href="css/theme-sky.css?v=761">
+  <link rel="stylesheet" href="css/theme-night.css?v=761">
+  <link rel="stylesheet" href="css/theme-line.css?v=761">
   <script>
     (function earlyLook() { // לפני הציור הראשון, כדי שלא יהבהב מבהיר לכהה (js/look.js)
       var look = 'night';
@@ -164,7 +164,14 @@
             </span>
           </button>
           <div class="workspace-drawer-divider" role="separator"></div>
-          <div class="workspace-drawer-title">גיבוי</div>
+          <div class="workspace-drawer-title">ניהול האפליקציה</div>
+          <button type="button" class="workspace-menu-item" id="workspace-menu-data">
+            <span class="workspace-menu-icon">📝</span>
+            <span class="workspace-menu-label">
+              הזנת דאטה
+              <small class="workspace-menu-hint">מה עוד חסר באפליקציה, ואיפה להזין</small>
+            </span>
+          </button>
           <button type="button" class="workspace-menu-item" id="workspace-menu-backup">
             <span class="workspace-menu-icon">💾</span>
             <span class="workspace-menu-label">
@@ -412,6 +419,6 @@
       showBootError(msg);
     });
   </script>
-  <script src="js/vendor/dexie.min.js?v=760"></script>
+  <script src="js/vendor/dexie.min.js?v=761"></script>
 </body>
 </html>
