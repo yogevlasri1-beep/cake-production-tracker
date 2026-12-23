@@ -16509,3 +16509,25 @@ button.spec-row { cursor: pointer; }
 .de-mark .btn-primary { flex: 1; }
 .de-skipped { padding-top: 6px; border-top: 1px dashed var(--border, #e2e8f0); }
 .de-skipped small { display: block; margin-bottom: 4px; font-size: .8rem; }
+
+/* ─── 📷 תמונות ברצף ─── */
+.photo-run { display: grid; gap: 8px; }
+.photo-run .card { margin: 0; }
+.photo-run .run-top-name p { margin: 0; }
+.pr-now { display: grid; gap: 10px; text-align: center; }
+.pr-now h3 { margin: 6px 0; font-size: 1.3rem; }
+.pr-now .btn { margin: 0; min-height: 50px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.pr-now .btn-primary { min-height: 76px; font-size: 1.15rem; }
+.pr-now .pr-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pr-now .pr-row .btn { min-height: 44px; }
+.pr-last { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+.pr-last img { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+.pr-last span { flex: 1; min-width: 0; }
+.pr-last small, .pr-last b { display: block; font-size: .86rem; }
+.pr-last .btn { flex: none; margin: 0; min-height: 44px; }
+
+/* ─── בית: תזכורת גיבוי ─── */
+.home-backup-alert { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-color: var(--danger, #b91c1c); }
+.home-backup-alert span { flex: 1; min-width: 0; }
+.home-backup-alert b, .home-backup-alert small { display: block; }
+#main-content .home-backup-alert .btn { flex: 0 0 auto; width: auto; margin: 0; min-height: 44px; }

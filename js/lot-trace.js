@@ -2,7 +2,7 @@
  * מעקב אצוות / Lot traceability — חיפוש דו-כיווני:
  * אצוות ייצור ומספרי מנה על אריזות חומרי גלם.
  */
-import { stockLotRef } from './utils.js?v=765';
+import { stockLotRef } from './utils.js?v=766';
 import {
   db,
   getAllProductionRuns,
@@ -11,8 +11,8 @@ import {
   getProducts,
   getCategories,
   isWasteProductionEntry,
-} from './db.js?v=765';
-import { buildTraceGraph } from './trace-chain.js?v=765';
+} from './db.js?v=766';
+import { buildTraceGraph } from './trace-chain.js?v=766';
 
 function norm(s) {
   return String(s || '').trim().toLocaleLowerCase('he');
