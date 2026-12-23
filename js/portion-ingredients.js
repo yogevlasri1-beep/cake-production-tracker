@@ -1,7 +1,7 @@
 import {
   getPortionPresetIngredientsFormData,
   savePortionPresetIngredientSettings,
-} from './kitchen-db.js?v=779';
+} from './kitchen-db.js?v=780';
 import {
   saveRunPortionIngredientBatches,
   saveRunStepPortionIngredientBatches,
@@ -10,11 +10,11 @@ import {
   getStepPortionBatches,
   getSuggestedPackagingBatchNumbers,
   lookupPackagingBatchSuggestion,
-} from './db.js?v=779';
-import { escapeHtml, showToast, formatDecimal } from './utils.js?v=779';
-import { openModal, closeModal } from './modal.js?v=779';
-import { requestAutoBackupNow } from './backup-service.js?v=779';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from './lot-picker.js?v=779';
+} from './db.js?v=780';
+import { escapeHtml, showToast, formatDecimal } from './utils.js?v=780';
+import { openModal, closeModal } from './modal.js?v=780';
+import { requestAutoBackupNow } from './backup-service.js?v=780';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from './lot-picker.js?v=780';
 
 function supplierFieldHTML(row, index) {
   const { supplierOptions, rawMaterialId } = row;
@@ -270,7 +270,7 @@ export async function openRunPortionIngredientBatchesModal({
   const rid = Number(runId);
   // המספר נשמר במכשיר שרשם; כאן מוודאים לפי שם שזו אותה מנה
   try {
-    const { resolvePortionEntry } = await import('./kitchen-db.js?v=779');
+    const { resolvePortionEntry } = await import('./kitchen-db.js?v=780');
     const refs = await resolvePortionEntry({ name: portionName, presetId: pid });
     if (refs.presetId) pid = refs.presetId;
   } catch { /* נשאר עם המספר המקורי */ }
@@ -388,7 +388,7 @@ export async function openRunPortionIngredientBatchesModal({
         await saveRunPortionIngredientBatches(rid, lid, payload);
       }
       requestAutoBackupNow().catch(() => {});
-      import('./recent-lots.js?v=779').then((m) => m.clearRecentLotsCache()).catch(() => {});
+      import('./recent-lots.js?v=780').then((m) => m.clearRecentLotsCache()).catch(() => {});
       closeModal();
       showToast('רשימת מנות נשמרה ✓');
       onSaved?.();

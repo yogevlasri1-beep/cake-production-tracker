@@ -1,8 +1,8 @@
 /** תזכורת בבית כשאין גיבוי בענן כבר יומיים. קוראת בלבד; הגיבוי עצמו נשאר ב-backup-service.js. */
-import { getSupabaseBackupConfig, isPrimaryBackupDevice } from './supabase-backup.js?v=779';
-import { getCurrentUserRole, isCurrentUserReadOnly } from './auth.js?v=779';
-import { canAccessBackupFull } from './permissions.js?v=779';
-import { showToast } from './utils.js?v=779';
+import { getSupabaseBackupConfig, isPrimaryBackupDevice } from './supabase-backup.js?v=780';
+import { getCurrentUserRole, isCurrentUserReadOnly } from './auth.js?v=780';
+import { canAccessBackupFull } from './permissions.js?v=780';
+import { showToast } from './utils.js?v=780';
 
 const DAY = 86400000;
 export const BACKUP_REMINDER_DAYS = 2;
@@ -45,7 +45,7 @@ export async function showBackupReminder(slot, { waitMs = 20000 } = {}) {
     e.target.disabled = true;
     e.target.textContent = 'מגבה…';
     try {
-      const { runBackup } = await import('./backup-service.js?v=779');
+      const { runBackup } = await import('./backup-service.js?v=780');
       const result = await runBackup({ kind: 'auto' });
       if (!result.supabase) throw new Error(result.supabaseError || 'השמירה בענן כבויה. לבדוק במסך «גיבוי ושחזור»');
       slot.innerHTML = '';
