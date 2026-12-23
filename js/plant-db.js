@@ -1,5 +1,5 @@
-import { getSetting, setSetting } from './db.js?v=769';
-import { addDaysISO, todayISO } from './utils.js?v=769';
+import { getSetting, setSetting } from './db.js?v=770';
+import { addDaysISO, todayISO } from './utils.js?v=770';
 
 /** נשמר כהגדרה אחת שכבר מסתנכרנת בין המכשירים — בלי לגעת בטבלאות הייצור. */
 export const PLANT_SETTING_KEY = 'plantImprovement';

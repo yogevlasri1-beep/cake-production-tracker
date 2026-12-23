@@ -1,4 +1,4 @@
-import { INK_SAVER_CSS } from './print-ink.js?v=769';
+import { INK_SAVER_CSS } from './print-ink.js?v=770';
 const REPORT_PAGE_CSS = `
   :root {
     --bg: #f0f4f8;

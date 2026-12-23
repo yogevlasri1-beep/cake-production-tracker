@@ -1,5 +1,5 @@
-import { signIn, signUp, startGoogleSignIn } from '../auth.js?v=769';
-import { escapeHtml } from '../utils.js?v=769';
+import { signIn, signUp, startGoogleSignIn } from '../auth.js?v=770';
+import { escapeHtml } from '../utils.js?v=770';
 
 export function renderLoginGate(onSuccess, options = {}) {
   const overlay = document.createElement('div');
@@ -10,6 +10,7 @@ export function renderLoginGate(onSuccess, options = {}) {
 
   overlay.innerHTML = `
     <div class="card login-gate-card">
+      <img class="login-gate-logo" src="icons/myfactory-192.png" width="84" height="84" alt="MY factory">
       <div class="card-title">כניסה למערכת</div>
       <div class="login-gate-tabs" role="tablist">
         <button type="button" class="login-gate-tab ${initialMode === 'login' ? 'active' : ''}" data-mode="login">כניסה</button>
