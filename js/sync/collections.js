@@ -575,7 +575,8 @@ export function rowFingerprint(collection, row) {
     case 'checklistTasks':
       return n ? `${collection}|${n}|${row.categoryGroupId ?? ''}|${row.categoryId ?? ''}` : '';
     case 'flowChecklistItems':
-      return row.flowId != null ? `${collection}|${row.flowId}|${row.checklistTaskId ?? ''}` : '';
+      // בלי משימה (עוד לא תורגמה מהענן) אין טביעת אצבע: אחרת כל המשימות של התזרים נראות כפילויות
+      return row.flowId != null && row.checklistTaskId ? `${collection}|${row.flowId}|${row.checklistTaskId}` : '';
     case 'flowCleaningTasks':
       return row.flowId != null ? `${collection}|${row.flowId}|${n}` : '';
     case 'productPreparations':
