@@ -1840,6 +1840,14 @@
   :where(html.look-on[data-look="night"]) .de-pill button { border: 0; border-inline-start: 1px solid rgba(255, 255, 255, 0.3); background: none; color: #ffffff; }
   :where(html.look-on[data-look="night"]) .de-pill button:first-child { border-inline-start: 0; }
   :where(html.look-on[data-look="night"]) .de-group { color: #6eb2e8; }
+  :where(html.look-on[data-look="night"]) .bk-status > div { border-top: 1px solid var(--border, #4a6485); }
+  :where(html.look-on[data-look="night"]) .bk-status > div:first-child { border-top: 0; }
+  :where(html.look-on[data-look="night"]) .bk-status b { color: #47d270; }
+  :where(html.look-on[data-look="night"]) .bk-status b.is-warn { color: #dab13e; }
+  :where(html.look-on[data-look="night"]) .bk-status small { color: #dce6f1; }
+  :where(html.look-on[data-look="night"]) .bk-alerts { border-inline-start: 4px solid #b91c1c; }
+  :where(html.look-on[data-look="night"]) .bk-sub { border-top: 1px solid var(--border, #4a6485); }
+  :where(html.look-on[data-look="night"]) .bk-sub:first-child { border-top: 0; }
   :where(html.look-on[data-look="night"]) body,
   :where(html.look-on[data-look="night"]) #app { background: var(--bg) !important; }
   :where(html.look-on[data-look="night"]) .app-header { background: var(--bg); color: var(--text); box-shadow: none; border-bottom: 1px solid transparent; }
