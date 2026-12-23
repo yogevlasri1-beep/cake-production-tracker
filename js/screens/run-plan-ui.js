@@ -1,11 +1,11 @@
 /** «מייצרים» באצווה: המוצרים המסומנים, וכרטיס הוראות לכל קבוצת מוצרים עם אותן הוראות */
-import { closeModal, openModal } from '../modal.js?v=776';
-import { groupSamePrep, prepStepParams } from '../prep-guides.js?v=776';
-import { changeRunPlan, refreshRunPlan } from '../run-plan.js?v=776';
-import { requestAutoBackupNow } from '../backup-service.js?v=776';
-import { canManageProductCatalog } from '../permissions.js?v=776';
-import { getCurrentUserRole } from '../auth.js?v=776';
-import { escapeHtml, showToast } from '../utils.js?v=776';
+import { closeModal, openModal } from '../modal.js?v=777';
+import { groupSamePrep, prepStepParams } from '../prep-guides.js?v=777';
+import { changeRunPlan, refreshRunPlan } from '../run-plan.js?v=777';
+import { requestAutoBackupNow } from '../backup-service.js?v=777';
+import { canManageProductCatalog } from '../permissions.js?v=777';
+import { getCurrentUserRole } from '../auth.js?v=777';
+import { escapeHtml, showToast } from '../utils.js?v=777';
 
 const canEditPrep = () => canManageProductCatalog(getCurrentUserRole());
 
@@ -95,7 +95,7 @@ export function bindRunPlan(container, run, plan, { products, rerender }) {
   });
   container.querySelectorAll('[data-rp-add]').forEach((btn) => btn.addEventListener('click', async () => {
     const id = Number(btn.dataset.rpAdd);
-    const { openProductPrep } = await import('./prep-guides-ui.js?v=776');
+    const { openProductPrep } = await import('./prep-guides-ui.js?v=777');
     await openProductPrep(id, { onDone: () => refresh([id]) }).catch((err) => showToast(err.message || 'שגיאה'));
   }));
   // פירוט ארוך מקוצר לשתי שורות; לחיצה פותחת

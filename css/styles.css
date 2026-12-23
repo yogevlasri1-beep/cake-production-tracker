@@ -16584,6 +16584,13 @@ button.spec-row { cursor: pointer; }
 .pg-cat { margin-top: 10px; }
 .pg-cat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pg-cat-head .btn { flex: none; width: auto; }
+.pg-x { flex: none; width: 36px; height: 44px; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; }
+.pg-pull-btns { display: grid; gap: 8px; margin: 6px 0; }
+.pg-pull-title { margin: 12px 0 4px; font-size: .95rem; }
+.pg-pull-group { margin-bottom: 8px; border-bottom: 1px solid var(--border, #e2e8f0); }
+.pg-pull-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px; min-height: 44px; font-size: .9rem; line-height: 1.25; }
+.pg-pull-row select { width: 100%; min-width: 0; height: 40px; padding: 0 8px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; background: #fff; color: inherit; font: inherit; font-size: 16px; }
+.pg-pull-flows { margin-bottom: 10px; }
 .pg-other { display: block; font-size: .78rem; color: var(--text-muted); }
 
 /* ─── חשבונות: רשימה צפופה ─── */

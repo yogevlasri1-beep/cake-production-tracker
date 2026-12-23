@@ -1871,6 +1871,9 @@
   :where(html.look-on[data-look="night"]) .rp-params { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .rp-card small { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .prep-diff { color: #dab13e; }
+  :where(html.look-on[data-look="night"]) .pg-x { border: 0; background: none; color: var(--text-muted); }
+  :where(html.look-on[data-look="night"]) .pg-pull-group { border-bottom: 1px solid var(--border, #4a6485); }
+  :where(html.look-on[data-look="night"]) .pg-pull-row select { border: 1px solid var(--border, #4a6485); background: #1d2d44; color: inherit; }
   :where(html.look-on[data-look="night"]) .pg-other { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .acc-row + .acc-row { border-top: 1px solid var(--border, #4a6485); }
   :where(html.look-on[data-look="night"]) .acc-name input { border: 1px solid var(--border, #6280a5); }

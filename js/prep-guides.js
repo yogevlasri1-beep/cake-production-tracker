@@ -3,9 +3,10 @@
  * דף = הגדרה אחת `prepGuide.<מזהה>` (מסתנכרן ומגובה כמו כל הגדרה). מוצר = prepGuideId + prepChanges.
  * המזהים קבועים ולא מספר מקומי, כי המספר המקומי שונה בין מכשירים.
  */
-import { db, getFlowStepsForFlow, updateProduct } from './db.js?v=776';
-import { formatBakingProfileOvensSummary, getProductBakingProfileLink } from './kitchen-db.js?v=776';
-import { formatStepParams, inferProcessStepType, PROCESS_STEP_PARAM_FIELDS } from './process-materials-math.js?v=776';
+import { db, getFlow, getFlowStepsForFlow, resolveFlowsForProduct, updateProduct } from './db.js?v=777';
+import { formatBakingProfileOvensSummary, getProductBakingProfileLink } from './kitchen-db.js?v=777';
+import { formatStepParams, inferProcessStepType, PROCESS_STEP_PARAM_FIELDS } from './process-materials-math.js?v=777';
+import { ensureSyncId } from './sync/id-map.js?v=777';
 
 const PREFIX = 'prepGuide.';
 const newId = () => crypto.randomUUID();
@@ -66,9 +67,9 @@ async function cleanGuideName(name, exceptId) {
   return clean;
 }
 
-/** steps — העתקה מתזרים או מדף אחר. מקבלים מזהים חדשים */
-export async function createPrepGuide(name, steps = []) {
-  const guide = { id: newId(), name: await cleanGuideName(name), steps: steps.map((s) => cleanPrepStep({ ...s, id: null })) };
+/** steps — העתקה מתזרים או מדף אחר. מקבלים מזהים חדשים. flowSid — מאיזה תזרים נמשך */
+export async function createPrepGuide(name, steps = [], flowSid = null) {
+  const guide = { id: newId(), name: await cleanGuideName(name), steps: steps.map((s) => cleanPrepStep({ ...s, id: null })), ...(flowSid ? { flowSid } : {}) };
   await db.settings.put({ key: PREFIX + guide.id, value: guide });
   return guide;
 }
@@ -131,6 +132,75 @@ export async function assignPrepGuide(guideId, productIds, on) {
   }
 }
 
+/* ───────── משיכה מהתזרים ───────── */
+
+/** התזרימים של המוצר שיש מה למשוך מהם: [{ flow, steps }] */
+export async function pullableFlows(productId) {
+  const out = [];
+  for (const flow of await resolveFlowsForProduct(productId)) {
+    if (flow.flowKind === 'process') continue;
+    const steps = await stepsFromFlow(flow.id);
+    if (steps.length) out.push({ flow, steps });
+  }
+  return out;
+}
+
+/** הדף שכבר נמשך מהתזרים, או דף שנכתב ביד עם אותו שם. שינוי שם של הדף לא מנתק אותו */
+async function guideOfFlow(flow, guides) {
+  const flowSid = await ensureSyncId('flows', flow.id);
+  return { flowSid, guide: guides.find((g) => g.flowSid === flowSid) || guides.find((g) => !g.flowSid && g.name === text(flow.name, 60)) || null };
+}
+
+/** מה אפשר למשוך: כל מוצר פעיל בלי הוראות, והתזרימים שלו */
+export async function loadPullPlan(products) {
+  const guides = await loadPrepGuides();
+  const open = products.filter((p) => !guides.some((g) => g.id === p.prepGuideId));
+  const flows = new Map();
+  const rows = [];
+  for (const product of open) {
+    const found = await pullableFlows(product.id);
+    for (const { flow, steps } of found) {
+      if (!flows.has(flow.id)) flows.set(flow.id, { id: flow.id, name: flow.name, stepCount: steps.length, guideName: (await guideOfFlow(flow, guides)).guide?.name || '' });
+    }
+    if (found.length) rows.push({ product, flowIds: found.map((x) => x.flow.id) });
+  }
+  return { flows: [...flows.values()], rows, done: products.length - open.length, noFlow: open.length - rows.length };
+}
+
+let pulling = Promise.resolve();
+
+/**
+ * עותק של שלבי התזרים → דף הוראות אחד לתזרים, והמוצרים משויכים אליו. התזרים עצמו לא משתנה.
+ * תזרים שכבר נמשך — מצטרפים לדף שלו. מוצר שכבר יש לו הוראות לא משתנה. אחד אחרי השני, כדי שלחיצה כפולה לא תיצור שני דפים.
+ */
+export function pullFromFlow(flowId, productIds) {
+  const work = async () => {
+    const flow = await getFlow(flowId);
+    if (!flow) throw new Error('התזרים לא נמצא');
+    const guides = await loadPrepGuides();
+    const ids = [];
+    for (const id of productIds) {
+      const product = await db.products.get(Number(id));
+      if (product && !guides.some((g) => g.id === product.prepGuideId)) ids.push(product.id);
+    }
+    if (!ids.length) return { guide: null, created: false, count: 0 };
+    const { flowSid, guide: found } = await guideOfFlow(flow, guides);
+    let guide = found;
+    if (!guide) {
+      const steps = await stepsFromFlow(flow.id);
+      if (!steps.length) throw new Error(`בתזרים «${flow.name}» אין שלבים`);
+      let name = text(flow.name, 60) || 'תזרים';
+      for (let n = 2; guides.some((g) => g.name === name); n += 1) name = `${text(flow.name, 55)} ${n}`;
+      guide = await createPrepGuide(name, steps, flowSid);
+    }
+    await assignPrepGuide(guide.id, ids, true);
+    return { guide, created: !found, count: ids.length };
+  };
+  const result = pulling.then(work);
+  pulling = result.catch(() => {});
+  return result;
+}
+
 /* ───────── הוראות סופיות של מוצר ───────── */
 
 /** שינויים שנרשמו מול דף אחר לא חלים */
@@ -175,6 +245,7 @@ export async function loadProductPrep(productId) {
   const all = withBakingText(resolvePrepSteps(guide, product, { withHidden: true }), profile ? formatBakingProfileOvensSummary(profile) : '');
   return {
     product, guide, all, steps: all.filter((s) => !s.hidden),
+    flows: guide ? [] : (await pullableFlows(product.id)).map(({ flow, steps }) => ({ id: flow.id, name: flow.name, stepCount: steps.length })),
     shared: guide ? (await db.products.toArray()).filter((p) => p.prepGuideId === guide.id).length : 0,
   };
 }
