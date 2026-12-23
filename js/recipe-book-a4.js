@@ -3,15 +3,15 @@
  * כמה גרסאות → טבלה אחת עם עמודה לכל גרסה (ברירת המחדל עם ★), חומר שחסר בגרסה = משבצת ריקה.
  * גודל הכתב נבחר לפי כמות השורות, כדי שהעמוד לא יגלוש.
  */
-import { INK_SAVER_CSS, withInkSaver } from './print-ink.js?v=755';
+import { INK_SAVER_CSS, withInkSaver } from './print-ink.js?v=756';
 import {
   formatRecipeQuantity, formatRecipeIngredientsTotal, getRecipeProductYieldInfo, formatSubdivisionWeight,
   resolveRecipeBaking, formatOvenBakeParamsLine, getRecipeOvenLabel,
   computeBakerPercents, bakerPercentFor, formatBakerPercent, formatProcessParams,
-} from './kitchen-db.js?v=755';
+} from './kitchen-db.js?v=756';
 import {
-  cardsLineCount, hasPrep, sharedPageLead, sharedPageMembers, splitCards,
-} from './recipe-book-share.js?v=755';
+  cardColumns, cardsLineCount, hasPrep, sharedPageLead, sharedPageMembers, splitCards,
+} from './recipe-book-share.js?v=756';
 
 function esc(str) {
   return String(str ?? '')
@@ -70,7 +70,17 @@ export function recipePageFontTier(lineCount) {
 export function cardLineCount(card) {
   const table = (m) => m.rows.reduce((n, x) => n + (x.name.length > 24 ? 1.7 : 1), 0) + 2;
   return 1.5 + table(card.matrix) + (card.subs || []).reduce((n, x) => n + 1.5 + table(x.matrix), 0)
-    + (card.info?.length || 0) * 0.8 + (card.allergens ? 1.2 : 0);
+    + (card.info?.length || 0) * 0.8 + (card.allergens ? 1.2 : 0) + cardPrepLineCount(card);
+}
+
+/** ההוראות של המתכון עצמו, בחצי רוחב עמוד (כ-38 תווים בשורה) */
+function cardPrepLineCount({ steps = [], notes = '', params = [], machines = [] }) {
+  const text = (t) => String(t).split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 38)) * 0.8, 0);
+  let n = steps.length ? 1 + steps.reduce((s, t) => s + 0.15 + text(t), 0) : 0;
+  if (String(notes).trim()) n += 1 + text(String(notes).trim());
+  if (params.length) n += Math.ceil(params.length / 2);
+  if (machines.length) n += 1 + machines.reduce((s, m) => s + text(`${m.name}: ${m.text || ''}`), 0);
+  return n;
 }
 
 /** כמה «שורות» תופס העמוד — לבחירת גודל הכתב */
@@ -92,6 +102,16 @@ function cellHTML(cell) {
   if (!cell) return '<td class="rb-qty rb-empty"></td>';
   const pct = cell.pct != null ? `<span class="rb-pct">${esc(formatBakerPercent(cell.pct))}</span>` : '';
   return `<td class="rb-qty"><strong>${esc(formatRecipeQuantity(cell.quantity))}</strong> <span class="rb-unit">${esc(cell.unit)}</span>${pct}</td>`;
+}
+
+/** הגדרות תהליך, מכונות, שלבים ודרך הכנה — של עמוד שלם או של מתכון אחד בעמוד משותף */
+function prepHTML({ params, machines, steps, notes }) {
+  const text = String(notes || '').trim();
+  return `
+      ${params?.length ? `<div class="rb-params">${params.map((c) => `<span>${esc(c.label)} <strong>${esc(c.value)}</strong></span>`).join('')}</div>` : ''}
+      ${machines?.length ? `<div class="rb-machines"><h2>מכונות</h2>${machines.map((m) => `<p><strong>${esc(m.name)}</strong>${m.text ? `: ${esc(m.text)}` : ''}</p>`).join('')}</div>` : ''}
+      ${steps?.length ? `<div class="rb-steps"><h2>שלבי הכנה</h2><ol>${steps.map((t) => `<li><span class="rb-check"></span>${esc(t)}</li>`).join('')}</ol></div>` : ''}
+      ${text ? `<div class="rb-notes"><h2>${steps?.length ? 'הערות' : 'דרך הכנה / הערות'}</h2><p>${esc(text)}</p></div>` : ''}`;
 }
 
 function matrixTableHTML(matrix, { small = false } = {}) {
@@ -120,14 +140,20 @@ function cardHTML(card) {
       ${matrixTableHTML(card.matrix)}
       ${(card.subs || []).map((x) => `<h3>תוספת לאחר הכנה: ${esc(x.name)}</h3>${matrixTableHTML(x.matrix)}`).join('')}
       ${card.info.map((x) => `<p class="rb-card-info">${esc(x.label)}: <strong>${esc(x.value)}</strong></p>`).join('')}
+      ${prepHTML(card)}
     </article>`;
+}
+
+function cardsHTML(cards) {
+  if (cards.length === 1) return `<div class="rb-cards rb-cards-one">${cardHTML(cards[0])}</div>`;
+  return `<div class="rb-cards">${cardColumns(cards.map(cardLineCount)).map((col) => `
+    <div class="rb-cards-col">${col.cards.map((i) => cardHTML(cards[i])).join('')}</div>`).join('')}</div>`;
 }
 
 /** עמוד A4 אחד */
 export function renderRecipePageHTML(page) {
   const tier = recipePageFontTier(recipePageLineCount(page));
   const info = (page.info || []).filter((x) => x && x.value);
-  const notes = String(page.notes || '').trim();
   return `
     <section class="rb-page ${tier.cls}" style="--rb-base:${tier.base}pt">
       <header class="rb-head">
@@ -140,14 +166,11 @@ export function renderRecipePageHTML(page) {
       </header>
       ${page.allergens ? `<div class="rb-allergens">${esc(page.allergens)}</div>` : ''}
       ${info.length ? `<div class="rb-info">${info.map((x) => `<div class="rb-chip"><span>${esc(x.label)}</span><strong>${esc(x.value)}</strong></div>`).join('')}</div>` : ''}
-      ${page.cards ? `<div class="rb-cards">${page.cards.map(cardHTML).join('')}</div>` : matrixTableHTML(page.matrix)}
+      ${page.cards ? cardsHTML(page.cards) : matrixTableHTML(page.matrix)}
       ${(page.subs || []).map((s) => `
         <h2 class="rb-sub-title">תוספת לאחר הכנה: ${esc(s.name)}</h2>
         ${matrixTableHTML(s.matrix, { small: true })}`).join('')}
-      ${page.params?.length ? `<div class="rb-params">${page.params.map((c) => `<span>${esc(c.label)} <strong>${esc(c.value)}</strong></span>`).join('')}</div>` : ''}
-      ${page.machines?.length ? `<div class="rb-machines"><h2>מכונות</h2>${page.machines.map((m) => `<p><strong>${esc(m.name)}</strong>${m.text ? `: ${esc(m.text)}` : ''}</p>`).join('')}</div>` : ''}
-      ${page.steps?.length ? `<div class="rb-steps"><h2>שלבי הכנה</h2><ol>${page.steps.map((t) => `<li><span class="rb-check"></span>${esc(t)}</li>`).join('')}</ol></div>` : ''}
-      ${notes ? `<div class="rb-notes"><h2>${page.steps?.length ? 'הערות' : 'דרך הכנה / הערות'}</h2><p>${esc(notes)}</p></div>` : ''}
+      ${prepHTML(page)}
       <div class="rb-lines"><span>הערות</span></div>
       <footer class="rb-foot"><span>ספר מתכונים</span><span>${esc(page.printedAt || '')}</span><span>מתכון ${page.number}</span></footer>
     </section>`;
@@ -206,6 +229,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Ne
 .rb-num { width: 2.2em; color: #94a3b8; text-align: center !important; font-size: 0.8em; }
 .rb-name { font-weight: 600; }
 .rb-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; align-items: start; margin-top: 3mm; }
+.rb-cards-col { display: grid; gap: 4mm; min-width: 0; }
+.rb-cards-one { grid-template-columns: 1fr; }
 .rb-card { min-width: 0; border: 1.5px solid #2563eb; border-radius: 3mm; padding: 2mm 2.5mm; font-size: 0.86em; break-inside: avoid; }
 .rb-card h2 { margin: 0 0 1mm; font-size: 1.2em; line-height: 1.2; }
 .rb-card h3 { margin: 1.5mm 0 0.5mm; font-size: 0.9em; }
@@ -264,6 +289,10 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Ne
   .rb-page, .rb-toc { margin: 0 auto 6mm; background: #fff; box-shadow: 0 2px 10px rgba(15,23,42,.15); }
   .rb-toc { min-height: 297mm; }
 }
+.rb-card .rb-params, .rb-card .rb-machines, .rb-card .rb-steps, .rb-card .rb-notes { margin-top: 1.5mm; }
+.rb-card .rb-machines h2, .rb-card .rb-steps h2, .rb-card .rb-notes h2 { font-size: 0.95em; margin: 0 0 0.5mm; }
+.rb-card .rb-steps li { margin-bottom: 0.5mm; }
+.rb-card .rb-notes { padding: 0.5mm 2mm; }
 `;
 
 /** בטחון: אם עמוד בכל זאת גולש — מקטינים כתב בשלבים עד שהוא נכנס בעמוד אחד */
@@ -313,8 +342,9 @@ function totalText(ingredients, recipe) {
 /**
  * עמוד משותף: טבלה מלאה לכל מתכון, וההוראות מהמתכון המוביל. מחזיר עמוד אחד, או כמה כשלא הכול נכנס.
  * פרט שזהה בכל המתכונים מופיע פעם אחת למעלה; פרט שונה — בתוך המתכון. ההוראות חוזרות בכל עמוד המשך.
+ * own: מתכונים רגילים — ההוראות, המכונות וההגדרות של כל מתכון נשארות בתוך המתכון.
  */
-export function mergeSharedPage(built, leadPage, title) {
+export function mergeSharedPage(built, leadPage, title, { own = false } = {}) {
   const infoKey = (x) => `${x.label}|${x.value}`;
   const inAll = (x) => built.every((p) => p.info.some((y) => infoKey(y) === infoKey(x)));
   const sameAllergens = new Set(built.map((p) => p.allergens)).size === 1;
@@ -325,6 +355,7 @@ export function mergeSharedPage(built, leadPage, title) {
     subs: p.subs,
     info: p.info.filter((x) => !inAll(x)),
     allergens: sameAllergens ? '' : (p.allergens || 'אלרגנים לא נבדקו'),
+    ...(own ? { steps: p.steps, notes: p.notes, params: p.params, machines: p.machines } : {}),
   }));
   const base = {
     ...leadPage,
@@ -338,14 +369,16 @@ export function mergeSharedPage(built, leadPage, title) {
     info: built[0].info.filter(inAll),
     allergens: sameAllergens ? built[0].allergens : '',
     machines: [...machines.values()],
+    // קוד QR מוביל למתכון אחד, ולכן לא מתאים לעמוד של מתכונים שונים
+    ...(own ? { steps: [], notes: '', params: [], machines: [], qr: '' } : {}),
   };
-  const parts = splitCards(cards.map(cardLineCount), recipePageLineCount({ ...base, cards: [] }));
+  const parts = splitCards(cards.map(cardLineCount), recipePageLineCount({ ...base, cards: [] }), { alwaysPair: !own });
   return parts.map((part, i) => ({
     ...base,
     name: parts.length > 1 ? `${base.name} (${i + 1} מתוך ${parts.length})` : base.name,
     part: i,
     cards: part.map((k) => cards[k]),
-    entries: part.map((k) => ({ name: built[k].name, group: built[k].group, sub: built[k].sub })),
+    entries: part.map((k) => ({ id: built[k].id, name: built[k].name, group: built[k].group, sub: built[k].sub })),
   }));
 }
 
@@ -375,7 +408,7 @@ export async function collectRecipeBookPages({
   });
 
   // מתכון בעמוד משותף בלי הוראות משלו — מקבל את של המתכון המוביל, גם כשמדפיסים אותו לבד
-  const leadOf = (r) => (r.bookPageId ? sharedPageLead(sharedPageMembers(all, r.bookPageId)) : null);
+  const leadOf = (r) => (r.bookPageId && !r.bookPageOwnPrep ? sharedPageLead(sharedPageMembers(all, r.bookPageId)) : null);
   const buildPage = async (r) => {
     const versions = await listRecipeVersions(r.id);
     const vData = [];
@@ -453,7 +486,7 @@ export async function collectRecipeBookPages({
     const lead = leadOf(r);
     const leadPage = lead && (built.find((p) => p.id === lead.id) || await buildPage(lead));
     if (built.length > 1) {
-      for (const page of mergeSharedPage(built, leadPage, r.bookPageTitle)) pages.push({ ...page, number: pages.length + 1 });
+      for (const page of mergeSharedPage(built, leadPage, r.bookPageTitle, { own: !!r.bookPageOwnPrep })) pages.push({ ...page, number: pages.length + 1 });
       continue;
     }
     const [page] = built;
@@ -463,6 +496,30 @@ export async function collectRecipeBookPages({
     pages.push({ ...page, number: pages.length + 1 });
   }
   return pages;
+}
+
+/**
+ * מודד את העמודים כמו בהדפסה, במסגרת נסתרת: גודל הכתב שנבחר (base), והאם העמוד גולש לדף נוסף (long).
+ */
+export async function measureRecipeBookPages(pages) {
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.tabIndex = -1;
+  frame.style.cssText = 'position:fixed;top:0;right:0;width:820px;height:1160px;border:0;visibility:hidden;pointer-events:none;z-index:-1';
+  try {
+    await new Promise((resolve) => {
+      frame.onload = resolve;
+      frame.srcdoc = withInkSaver(buildRecipeBookA4Document(pages, { withToc: false }));
+      document.body.appendChild(frame);
+    });
+    const doc = frame.contentDocument;
+    await doc.fonts?.ready;
+    return [...doc.querySelectorAll('.rb-page')].map((el) => ({
+      base: parseFloat(el.style.getPropertyValue('--rb-base')), long: el.classList.contains('rb-long'),
+    }));
+  } finally {
+    frame.remove();
+  }
 }
 
 /** הדפסה דרך iframe נסתר — העמוד מודפס בדיוק בגודל A4, בלי שאר האפליקציה */
