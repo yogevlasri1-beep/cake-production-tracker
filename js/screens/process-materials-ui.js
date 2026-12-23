@@ -1,7 +1,7 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=760';
-import { getRecipes } from '../kitchen-db.js?v=760';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=760';
-import { deleteWithUndo } from '../undo-delete.js?v=760';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=761';
+import { getRecipes } from '../kitchen-db.js?v=761';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=761';
+import { deleteWithUndo } from '../undo-delete.js?v=761';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -37,12 +37,12 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=760';
-import { addDaysToISO, expiryStatus, frozenExpiry, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=760';
-import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=760';
-import { openActionsMenu, openModal, closeModal } from '../modal.js?v=760';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=760';
-import { bindProcessFlowBuilder, goToProcessEdit, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, showFinishedMaterial, workspaceCategoryId } from './process-flow-workspace.js?v=760';
+} from '../process-materials.js?v=761';
+import { addDaysToISO, expiryStatus, frozenExpiry, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=761';
+import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=761';
+import { openActionsMenu, openModal, closeModal } from '../modal.js?v=761';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=761';
+import { bindProcessFlowBuilder, goToProcessEdit, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, showFinishedMaterial, workspaceCategoryId } from './process-flow-workspace.js?v=761';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -328,7 +328,7 @@ export function bindMaterialsWorkspace(container, rerender, { onFinish, onDelete
       ], async (act) => {
         if (act === 'open') openRun(run.id);
         else if (act === 'finish') await onFinish?.(run);
-        else if (act === 'report') (await import('./trace-report.js?v=760')).openBatchReport(run.id);
+        else if (act === 'report') (await import('./trace-report.js?v=761')).openBatchReport(run.id);
         else if (act === 'delete') await onDelete?.(run);
         else await runProcessAction(act, run.id, rerender);
       });
@@ -997,7 +997,7 @@ export function bindProcessSlot(container, run, rerender) {
   });
 
   root.querySelector('.pm-fill-last')?.addEventListener('click', async () => {
-    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=760');
+    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=761');
     const index = await loadRecentLots({ fresh: true });
     let filled = 0;
     let none = 0;
@@ -1015,7 +1015,7 @@ export function bindProcessSlot(container, run, rerender) {
         ? `מולאו ${filled} חומרים${none ? ` · ל־${none} אין רישום קודם` : ''}`
         : (none ? 'אין רישום קודם לחומרים החסרים' : 'כל החומרים כבר מולאו'));
       if (filled) {
-        const { clearRecentLotsCache } = await import('../recent-lots.js?v=760');
+        const { clearRecentLotsCache } = await import('../recent-lots.js?v=761');
         clearRecentLotsCache();
         rerender();
       }
@@ -1038,7 +1038,7 @@ export function bindProcessSlot(container, run, rerender) {
     }));
     try {
       await saveAllMaterialLots(run.id, groups);
-      (await import('../recent-lots.js?v=760')).clearRecentLotsCache();
+      (await import('../recent-lots.js?v=761')).clearRecentLotsCache();
       const filled = groups.filter((g) => g.lots.some((l) => String(l.code || '').trim())).length;
       showToast(`מספרי המנה נשמרו · ${filled}/${groups.length} חומרים ✓`);
       rerender();

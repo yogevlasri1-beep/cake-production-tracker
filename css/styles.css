@@ -16427,3 +16427,30 @@ button.spec-row { cursor: pointer; }
 .lot-picker-exp-btn:focus-within { outline: 2px solid var(--primary, #2563eb); outline-offset: 1px; }
 .pm-lots-tr .lot-picker-exp-btn { min-width: 24px; width: 24px; min-height: 34px; padding: 0; flex: 0 0 24px; font-size: 0.82rem; }
 .pm-lots-tr input.pm-lot-code { font-size: 0.78rem; padding-inline: 3px; }
+
+/* ─── 📝 הזנת דאטה ─── */
+.data-entry { display: grid; gap: 10px; }
+.de-head { padding: 10px 12px; margin: 0; }
+.de-head-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.de-head-row b { font-size: 1.15rem; }
+.de-bar { height: 8px; margin-top: 8px; border-radius: 4px; background: #e2e8f0; overflow: hidden; }
+.de-bar i { display: block; height: 100%; background: #1e7b3a; }
+.de-task { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 0; padding: 6px 2px; border: 0; border-top: 1px solid var(--border, #e2e8f0); background: none; color: inherit; font: inherit; text-align: right; cursor: pointer; list-style: none; }
+.de-task::-webkit-details-marker { display: none; }
+.de-task > span:first-child { flex: 1; min-width: 0; }
+.de-task b { display: block; font-size: .92rem; }
+.de-task small { display: block; font-size: .8rem; color: #5b6472; }
+.de-task.is-done { min-height: 34px; cursor: default; }
+.de-task.is-done b { font-weight: 500; color: #5b6472; }
+.de-count { flex: none; font-size: .82rem; color: #1e7b3a; white-space: nowrap; }
+.de-count.is-missing { color: #8a4b00; font-weight: 700; }
+.run-sec-body > .de-task:first-child, .run-sec-body > .de-list:first-child > .de-task { border-top: 0; }
+.de-items { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 10px; }
+.de-items .stock-chip { white-space: normal; text-align: right; min-height: 38px; }
+.de-bulk { width: 100%; margin: 0 0 8px; }
+.de-pill { position: fixed; bottom: calc(var(--nav-height, 60px) + var(--safe-bottom, 0px) + 10px); left: 50%; transform: translateX(-50%); z-index: 60; display: flex; max-width: calc(100vw - 20px); border: 1px solid #14507f; border-radius: 22px; background: #14507f; box-shadow: 0 4px 14px rgba(15, 23, 42, .3); overflow: hidden; }
+.de-pill button { min-height: 44px; padding: 6px 14px; border: 0; border-inline-start: 1px solid rgba(255, 255, 255, .3); background: none; color: #fff; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.de-pill button:first-child { border-inline-start: 0; }
+.de-pill button:disabled { opacity: .5; }
+.de-group { margin: 10px 0 2px; font-size: .95rem; color: #14507f; }
+.de-group:first-child { margin-top: 0; }
