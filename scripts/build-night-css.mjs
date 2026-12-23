@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SOURCES = ['css/styles.css', 'css/theme-sky.css'];
 const OUT = 'css/theme-night.css';
-const CARD = [18, 30, 49];
+const CARD = [29, 45, 68];
 const COLOR_PROP = /^(background(-.*)?|color|border(?!.*(radius|collapse|spacing|image)).*|outline(-color)?|box-shadow|fill|stroke|accent-color|caret-color|text-decoration-color)$/;
 // נייר נשאר לבן: מדבקות, קודי QR ותצוגה מקדימה של דף מודפס
 const PAPER = /label-img|label-burst-(thumb|card-img)|run-qr|a4-preview|report-print-root/;
@@ -69,31 +69,31 @@ function nightBg({ rgb, a }) {
   // כחול של כפתור / לשונית פעילה → הגוון העמוק של המראה החדש (כתב לבן נקרא עליו)
   if (c.h > 193 && c.h < 246 && c.c > 0.35 && c.l > 0.3 && c.l < 0.62) return { rgb: [11, 114, 133], a };
   if (c.l < 0.62) return { rgb, a };
-  if (warm(c)) return { rgb: [32, 48, 73], a }; // בלי רקעים חומים / כתומים — ההדגשה בכתב
-  if (neutral(c)) return { rgb: c.l > 0.93 ? [25, 39, 61] : c.l > 0.86 ? [32, 48, 73] : [44, 63, 92], a };
-  return { rgb: fromHsl(c.h, clamp(c.s, 0.3, 0.5), clamp(0.17 + (1 - c.l) * 0.4, 0.17, 0.32)), a };
+  if (warm(c)) return { rgb: [43, 64, 94], a }; // בלי רקעים חומים / כתומים — ההדגשה בכתב
+  if (neutral(c)) return { rgb: c.l > 0.93 ? [34, 52, 78] : c.l > 0.86 ? [43, 64, 94] : [58, 83, 117], a };
+  return { rgb: fromHsl(c.h, clamp(c.s, 0.3, 0.5), clamp(0.24 + (1 - c.l) * 0.4, 0.24, 0.36)), a };
 }
 function nightBorder({ rgb, a }) {
   const c = toHsl(rgb);
   if (a < 1) return c.l < 0.3 ? { rgb: [160, 185, 215], a: Math.min(0.3, a * 1.5) } : { rgb, a };
-  if (neutral(c)) return { rgb: c.l > 0.8 ? [36, 54, 79] : c.l > 0.5 ? [62, 85, 117] : [98, 123, 155], a };
-  if (warm(c)) return { rgb: [98, 123, 155], a };
-  if (c.l > 0.62) return { rgb: fromHsl(c.h, Math.min(c.s, 0.45), 0.34), a };
-  return { rgb: c.l < 0.35 ? fromHsl(c.h, Math.min(c.s, 0.7), 0.5) : rgb, a };
+  if (neutral(c)) return { rgb: c.l > 0.8 ? [74, 100, 133] : c.l > 0.5 ? [98, 128, 165] : [125, 152, 185], a };
+  if (warm(c)) return { rgb: [125, 152, 185], a };
+  if (c.l > 0.62) return { rgb: fromHsl(c.h, Math.min(c.s, 0.45), 0.48), a };
+  return { rgb: c.l < 0.35 ? fromHsl(c.h, Math.min(c.s, 0.7), 0.6) : rgb, a };
 }
 function nightText({ rgb, a }, bg) {
   const c = toHsl(rgb);
   if (a < 1 || contrast(rgb, bg) >= 4.6) return { rgb, a };
   if (lum(bg) > 0.2) return { rgb, a }; // רקע בהיר שנשאר — הכתב הכהה המקורי מתאים
   if (neutral(c)) {
-    const steps = c.l < 0.27 ? [[234, 242, 251]] : c.l < 0.42 ? [[195, 208, 223], [234, 242, 251]] : [[147, 166, 189], [195, 208, 223], [234, 242, 251]];
+    const steps = c.l < 0.27 ? [[255, 255, 255]] : c.l < 0.42 ? [[220, 230, 241], [255, 255, 255]] : [[195, 210, 227], [220, 230, 241], [255, 255, 255]];
     return { rgb: steps.find((s) => contrast(s, bg) >= 4.6) || steps.at(-1), a };
   }
   for (let l = Math.max(c.l, 0.55); l <= 0.95; l += 0.02) {
     const next = warm(c) ? fromHsl(44, 0.68, l) : fromHsl(c.h, Math.min(c.s, 0.85), l);
     if (contrast(next, bg) >= 5.8) return { rgb: next, a };
   }
-  return { rgb: [234, 242, 251], a };
+  return { rgb: [255, 255, 255], a };
 }
 
 // ── ערכים ──
