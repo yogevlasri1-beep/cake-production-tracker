@@ -1,4 +1,4 @@
-import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=748';
+import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=749';
 import {
   getCategories, getProducts, getEntriesForDate, getEntriesForMonth,
   getEntriesInRange, getProductionTotals, getProcessLogsInRange,
@@ -12,36 +12,36 @@ import {
   getManagerShiftNotes, getManagerEmployees, getManagerResponsibilityAreas,
   getDepartmentCleaningLists, getDepartmentCleaningTasks, getTargets,
   getFlowAliasLookup, canonicalFlowIdForRun,
-} from '../db.js?v=748';
+} from '../db.js?v=749';
 import {
   todayISO, formatDate, formatDateHebrew, formatMoney, currentMonth,
   showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatDecimal, formatDuration, runDurationMs, stepDurationMs, formatDateTime, formatProductQuantity,
   addDaysISO,
-} from '../utils.js?v=748';
+} from '../utils.js?v=749';
 import {
   exportProductionExcel, exportProcessExcel, exportCombinedExcel,
   summarizeProcessLogs, monthRange, weekRange,
-} from '../export.js?v=748';
-import { openModal, closeModal } from '../modal.js?v=748';
+} from '../export.js?v=749';
+import { openModal, closeModal } from '../modal.js?v=749';
 import {
   renderSheetsStatusHTML, bindSheetsStatusEvents, exportReportToSheets,
   openSheetsSetupModal,
-} from '../sheets-flow.js?v=748';
-import { isSheetsConfigured } from '../google-sheets.js?v=748';
+} from '../sheets-flow.js?v=749';
+import { isSheetsConfigured } from '../google-sheets.js?v=749';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, productProductionCost,
   mapGetById, sortProductsForReport, compareReportProducts,
   productUnitCost, productLineValue, productAtDate, entryQuantityForProduct, productCountsForProfit, productHasCost,
   metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT, shownSteps,
-} from '../calc.js?v=748';
-import { defaultColorForIndex } from '../chart.js?v=748';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=748';
-import { bindSetupParts, setupPartHTML } from './flow-setup.js?v=748';
-import { renderReportsOverviewHTML, bindReportsOverview } from './reports-overview.js?v=748';
-import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=748';
+} from '../calc.js?v=749';
+import { defaultColorForIndex } from '../chart.js?v=749';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=749';
+import { bindSetupParts, setupPartHTML } from './flow-setup.js?v=749';
+import { renderReportsOverviewHTML, bindReportsOverview } from './reports-overview.js?v=749';
+import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=749';
 import {
   getPurchaseCategories, getPurchaseItems, PURCHASE_STATUS_LABELS,
-} from '../purchasing-db.js?v=748';
+} from '../purchasing-db.js?v=749';
 
 const MANAGER_PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const MANAGER_TASK_STATUS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
@@ -2185,8 +2185,8 @@ async function bindProfitCostFix(container) {
   const ids = String(host.dataset.ids || '').split(',').map(Number).filter(Boolean);
   if (!ids.length) return;
   try {
-    const { db } = await import('../db.js?v=748');
-    const kd = await import('../kitchen-db.js?v=748');
+    const { db } = await import('../db.js?v=749');
+    const kd = await import('../kitchen-db.js?v=749');
     const [rc, pc] = await Promise.all([
       db.productRecipeComponents ? db.productRecipeComponents.toArray() : [],
       db.productPortionComponents ? db.productPortionComponents.toArray() : [],
@@ -3836,8 +3836,8 @@ export async function renderReports(container) {
   });
 
   document.getElementById('reports-template-btn')?.addEventListener('click', async () => {
-    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=748');
-    const { downloadBlob } = await import('../download.js?v=748');
+    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=749');
+    const { downloadBlob } = await import('../download.js?v=749');
     const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
     await downloadBlob(blob, 'dugma-yitzur.csv');
     showToast('קובץ דוגמה — שמור או שתף');
@@ -3847,7 +3847,7 @@ export async function renderReports(container) {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
-    const { handleProductionImportFile } = await import('../import-flow.js?v=748');
+    const { handleProductionImportFile } = await import('../import-flow.js?v=749');
     await handleProductionImportFile(file, {
       onComplete: async () => renderReports(container),
     });
@@ -3859,7 +3859,7 @@ export async function renderReports(container) {
     btn.disabled = true;
     btn.textContent = 'בודק...';
     try {
-      const { runProductionAudit, formatAuditIssue } = await import('../integrity.js?v=748');
+      const { runProductionAudit, formatAuditIssue } = await import('../integrity.js?v=749');
       const audit = await runProductionAudit();
       if (audit.ok) {
         resultsEl.innerHTML = `
