@@ -1862,6 +1862,8 @@
   :where(html.look-on[data-look="night"]) .de-skip { border: 0; background: none; color: inherit; }
   :where(html.look-on[data-look="night"]) .de-skipped { border-top: 1px dashed var(--border, #4a6485); }
   :where(html.look-on[data-look="night"]) .home-backup-alert { border-color: var(--danger, #b91c1c); }
+  :where(html.look-on[data-look="night"]) .pc-target { border-top: 1px solid var(--border, #4a6485); }
+  :where(html.look-on[data-look="night"]) .acc-row + .acc-row { border-top: 1px solid var(--border, #4a6485); }
   :where(html.look-on[data-look="night"]) body,
   :where(html.look-on[data-look="night"]) #app { background: var(--bg) !important; }
   :where(html.look-on[data-look="night"]) .app-header { background: var(--bg); color: var(--text); box-shadow: none; border-bottom: 1px solid transparent; }

@@ -5,16 +5,16 @@
 import {
   db, getCategories, getProducts, getEntriesForDate, getEntriesForMonth, getProductionTotals,
   isWasteProductionEntry, updateProductionEntry, deleteProductionEntryFully,
-} from '../db.js?v=766';
+} from '../db.js?v=767';
 import {
   escapeHtml, showToast, formatMoney, formatDecimal, formatDateHebrew, formatProductQuantity,
   monthLabel, productRecordUsesKg,
-} from '../utils.js?v=766';
-import { deleteWithUndo, isDeletePending } from '../undo-delete.js?v=766';
-import { buildProductMap, mapGetById, compareReportProducts, productAtDate, productProductionValue } from '../calc.js?v=766';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=766';
-import { requestAutoBackupNow } from '../backup-service.js?v=766';
-import { runCode } from './home-cards.js?v=766';
+} from '../utils.js?v=767';
+import { deleteWithUndo, isDeletePending } from '../undo-delete.js?v=767';
+import { buildProductMap, mapGetById, compareReportProducts, productAtDate, productProductionValue } from '../calc.js?v=767';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=767';
+import { requestAutoBackupNow } from '../backup-service.js?v=767';
+import { runCode } from './home-cards.js?v=767';
 
 const shortDay = (iso) => {
   const [, m, d] = String(iso).split('-').map(Number);
@@ -67,7 +67,7 @@ async function openRun(run) {
   if (run.date) main.dataset.selectedDate = run.date;
   main.dataset.view = 'run';
   main.dataset.runId = run.id;
-  const { navigate } = await import('../app.js?v=766');
+  const { navigate } = await import('../app.js?v=767');
   await navigate('process');
 }
 

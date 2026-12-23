@@ -16531,3 +16531,40 @@ button.spec-row { cursor: pointer; }
 .home-backup-alert span { flex: 1; min-width: 0; }
 .home-backup-alert b, .home-backup-alert small { display: block; }
 #main-content .home-backup-alert .btn { flex: 0 0 auto; width: auto; margin: 0; min-height: 44px; }
+
+/* ─── ⧉ העתקה ממוצר דומה ─── */
+.pcopy { display: grid; gap: 8px; }
+.pcopy .card { margin: 0; }
+.pcopy .run-top-name p { margin: 0; white-space: normal; }
+.pcopy select { width: 100%; min-height: 46px; margin: 6px 0 0; font-size: 16px; }
+.pcopy .pc-fields { padding: 10px 0 0; }
+.pc-target { display: flex; align-items: center; gap: 10px; min-height: 48px; margin: 0; padding: 6px 0; border-top: 1px solid var(--border, #e2e8f0); cursor: pointer; }
+.pc-target input { flex: none; width: 22px; height: 22px; margin: 0; }
+.pc-target b, .pc-target small { display: block; font-size: .92rem; }
+.pc-target small { font-size: .8rem; opacity: .85; }
+
+/* ─── חשבונות: רשימה צפופה ─── */
+.acc-list { padding: 2px 12px; margin: 0 0 8px; }
+.acc-row + .acc-row { border-top: 1px solid var(--border, #e2e8f0); }
+.acc-line { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 5px 0; list-style: none; }
+summary.acc-line { cursor: pointer; }
+.acc-line::-webkit-details-marker { display: none; }
+.acc-line > b { flex: 1; }
+.acc-who { flex: 1; min-width: 0; }
+.acc-who b, .acc-who small { display: block; line-height: 1.35; }
+.acc-who b { font-size: .95rem; overflow-wrap: anywhere; }
+.acc-who small { font-size: .8rem; opacity: .85; overflow-wrap: anywhere; }
+.acc-tag { flex: none; font-size: .8rem; white-space: nowrap; }
+.acc-row[open] { padding-bottom: 12px; }
+.accounts-create-card { padding-block: 0; margin: 0 0 8px; }
+.accounts-create-card[open] { padding-bottom: 12px; }
+.acc-rejected > summary { cursor: pointer; }
+.acc-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.acc-foot .btn { margin: 0; min-height: 44px; }
+.acc-filter { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 12px; margin: 8px 0; }
+.acc-filter input, .acc-filter .form-hint { grid-column: 1 / -1; margin: 0; }
+.acc-filter input, .acc-filter select { min-width: 0; width: 100%; min-height: 44px; font-size: 16px; margin: 0; }
+.acc-events { margin: 0; padding: 0 16px 0 0; font-size: .86rem; line-height: 1.45; }
+.acc-events li { margin-bottom: 4px; }
+.acc-row[open] > summary .flow-run-collapse-chevron::before, .accounts-create-card[open] > summary .flow-run-collapse-chevron::before { content: '▾'; }
+.acc-row:not([open]) > summary .flow-run-collapse-chevron::before, .accounts-create-card:not([open]) > summary .flow-run-collapse-chevron::before { content: '◂'; }
