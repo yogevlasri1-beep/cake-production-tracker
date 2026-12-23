@@ -1,4 +1,4 @@
-import { INK_SAVER_CSS } from './print-ink.js?v=774';
+import { INK_SAVER_CSS } from './print-ink.js?v=775';
 const REPORT_PAGE_CSS = `
   :root {
     --bg: #f0f4f8;
@@ -147,7 +147,8 @@ export function printReportElement(rootEl) {
   const wrapper = document.createElement('div');
   wrapper.id = 'report-print-root';
   wrapper.className = 'report-print-root';
-  wrapper.innerHTML = `<style>@media print { ${INK_SAVER_CSS} }</style>${rootEl.innerHTML}`;
+  // רק הדוח מודפס, בלי המסך והחלון שמאחוריו
+  wrapper.innerHTML = `<style>@media print { body > :not(#report-print-root) { display: none !important; } ${INK_SAVER_CSS} }</style>${rootEl.innerHTML}`;
   document.body.appendChild(wrapper);
 
   const cleanup = () => {

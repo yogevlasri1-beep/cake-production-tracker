@@ -4,10 +4,10 @@
  * ההוראות הן עותק מרגע הסימון, כדי שאצווה ישנה לא תשתנה כשמתקנים דף הוראות.
  * המוצר מזוהה ב-productSid (קבוע בכל המכשירים), וגם id = productSid, כדי ששני מכשירים שסימנו אותו מוצר לא יכפילו.
  */
-import { db } from './db.js?v=774';
-import { groupSamePrep, loadProductPrep } from './prep-guides.js?v=774';
-import { ensureSyncId } from './sync/id-map.js?v=774';
-import { resolveProductId } from './trolleys.js?v=774';
+import { db } from './db.js?v=775';
+import { groupSamePrep, loadProductPrep } from './prep-guides.js?v=775';
+import { ensureSyncId } from './sync/id-map.js?v=775';
+import { resolveProductId } from './trolleys.js?v=775';
 
 const copyStep = ({ id, name, detail, minutes, tempC, machineName, bakingText, changed, own }) => ({
   id, name, detail: detail || '', minutes: minutes ?? null, tempC: tempC ?? null, machineName: machineName || null,
@@ -52,6 +52,19 @@ export function changeRunPlan(runId, { add = [], remove = [] }) {
       return [...kept, ...fresh.filter((x) => !kept.some((k) => k.id === x.id))];
     });
   });
+}
+
+/** נרשם ייצור למוצר שלא סומן → מצטרף ל«מייצרים». אצווה בלי סימון נשארת בלי סימון */
+export async function joinRunPlan(runId, productId) {
+  const run = await db.productionRuns.get(Number(runId));
+  if (!run?.plannedProducts?.length) return;
+  try { await changeRunPlan(run.id, { add: [Number(productId)] }); } catch (err) { console.warn('הוספה ל«מייצרים» נכשלה', err); }
+}
+
+/** המסומנים ראשונים, השאר בסדר שהיו */
+export function plannedFirst(products, plannedIds) {
+  const planned = products.filter((p) => plannedIds.has(Number(p.id)));
+  return [...planned, ...products.filter((p) => !planned.includes(p))];
 }
 
 const sameSteps = (a, b) => a.length === b.length && groupSamePrep([{ steps: a }, { steps: b }]).length === 1;

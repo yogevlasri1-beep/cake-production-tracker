@@ -2,12 +2,14 @@
 import {
   TROLLEY_KINDS, TROLLEY_STAGES, trolleyHistory, liveTrolleys, openTrolleys, trolleyStageSummary,
   trolleyNumbers, productTrolleyKinds, addTrolley, moveTrolley, undoTrolleyStage, setTrolleyUnits, cancelTrolley, manualUnitsFree,
-} from '../trolleys.js?v=774';
-import { escapeHtml, showToast, formatDate, todayISO, productRecordUsesKg } from '../utils.js?v=774';
-import { openModal, closeModal } from '../modal.js?v=774';
-import { requestAutoBackupNow } from '../backup-service.js?v=774';
-import { getCurrentUserRole } from '../auth.js?v=774';
-import { canManageProductCatalog } from '../permissions.js?v=774';
+} from '../trolleys.js?v=775';
+import { joinRunPlan, plannedFirst } from '../run-plan.js?v=775';
+import { planOptionsHTML } from './run-plan-ui.js?v=775';
+import { escapeHtml, showToast, formatDate, todayISO, productRecordUsesKg } from '../utils.js?v=775';
+import { openModal, closeModal } from '../modal.js?v=775';
+import { requestAutoBackupNow } from '../backup-service.js?v=775';
+import { getCurrentUserRole } from '../auth.js?v=775';
+import { canManageProductCatalog } from '../permissions.js?v=775';
 
 const num = (n) => Number(n || 0).toLocaleString('he-IL');
 
@@ -57,8 +59,8 @@ function listHTML(list, numbers) {
     <ul class="trolley-list">${rows.map((t) => rowHTML(t, numbers.get(t.id))).join('')}</ul>`).join('');
 }
 
-export function trolleyPanelHTML(run, { products = [], selectedId = '', canAdd = true } = {}) {
-  const list = trolleyProducts(products);
+export function trolleyPanelHTML(run, { products = [], selectedId = '', canAdd = true, plannedIds = new Set() } = {}) {
+  const list = plannedFirst(trolleyProducts(products), plannedIds);
   const all = liveTrolleys(run);
   if (!list.length && !all.length) return '';
   const product = list.find((p) => String(p.id) === String(selectedId)) || list[0];
@@ -75,7 +77,7 @@ export function trolleyPanelHTML(run, { products = [], selectedId = '', canAdd =
         ${all.length ? `<span class="trolley-total">${all.length} · ${num(all.reduce((s, t) => s + Number(t.units || 0), 0))} יח׳</span>` : ''}
       </div>
       ${canAdd && product ? `
-        ${list.length > 1 ? `<select class="trolley-product" aria-label="מוצר">${list.map((p) => `<option value="${p.id}"${p === product ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}</select>`
+        ${list.length > 1 ? `<select class="trolley-product" aria-label="מוצר">${planOptionsHTML(list, plannedIds, product.id)}</select>`
     : `<input type="hidden" class="trolley-product" value="${product.id}"><div class="trolley-single">${escapeHtml(product.name)}</div>`}
         <div class="trolley-buttons">${addButtonsHTML(product)}</div>` : ''}
       ${summary.length ? `<div class="trolley-summary">${summary.map((s) => `<span class="trolley-stage trolley-stage--${s.stage}">${TROLLEY_STAGES[s.stage].icon} ${s.label} ${s.count} · ${num(s.units)}</span>`).join('')}</div>` : ''}
@@ -133,6 +135,7 @@ function openOtherTrolley(run, product, entries, done) {
         fromManual: manual.checked,
         remember: !!document.getElementById('trolley-remember')?.checked,
       });
+      await joinRunPlan(run.id, product.id);
       closeModal();
       done('העגלה נרשמה ✓');
     } catch (err) {
@@ -233,6 +236,7 @@ export function bindTrolleyPanel(container, run, { products = [], entries = [], 
     panel.querySelectorAll('.trolley-add').forEach((btn) => btn.addEventListener('click', () => guarded(buttons, async () => {
       if (!okToAdd(run, entries, byId(select.value))) { buttons.forEach((b) => { b.disabled = false; }); return; }
       await addTrolley(run.id, { productId: select.value, kind: btn.dataset.kind, units: btn.dataset.units });
+      await joinRunPlan(run.id, select.value);
       done(`נרשמה עגלה · ${num(btn.dataset.units)} יח׳ ✓`);
     })));
     panel.querySelector('.trolley-other')?.addEventListener('click', () => openOtherTrolley(run, byId(select.value), entries, done));

@@ -1,13 +1,13 @@
 /** 📋 הוראות הכנה, בתוך עמדת המוצרים: רשימת הדפים, ועריכת דף — שלבים ומוצרים משויכים. */
-import { getAllFlowsOverview, getProductsCatalogLayout } from '../db.js?v=774';
-import { getProductionMachines } from '../kitchen-db.js?v=774';
-import { closeModal, openActionsMenu, openModal } from '../modal.js?v=774';
+import { getAllFlowsOverview, getProductsCatalogLayout } from '../db.js?v=775';
+import { getProductionMachines } from '../kitchen-db.js?v=775';
+import { closeModal, openActionsMenu, openModal } from '../modal.js?v=775';
 import {
   assignPrepGuide, createPrepGuide, deletePrepGuide, deletePrepStep, hideProductStep, insertPrepStep, loadPrepGuides, loadProductPrep,
   orderPrepSteps, prepStepParams, renamePrepGuide, resetProductStep, savePrepStep, saveProductStep, saveSharedStep, stepsFromFlow,
-} from '../prep-guides.js?v=774';
-import { escapeHtml, showToast } from '../utils.js?v=774';
-import { askName, bindModalForm, bindSetupParts, bindStepDrag, setupPartHTML, setupTopHTML } from './flow-setup.js?v=774';
+} from '../prep-guides.js?v=775';
+import { escapeHtml, showToast } from '../utils.js?v=775';
+import { askName, bindModalForm, bindSetupParts, bindStepDrag, setupPartHTML, setupTopHTML } from './flow-setup.js?v=775';
 
 let openId = '';
 let removed = null; // { guideId, step, index } — להחזרה

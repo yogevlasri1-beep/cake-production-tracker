@@ -1,17 +1,25 @@
 /** «מייצרים» באצווה: המוצרים המסומנים, וכרטיס הוראות לכל קבוצת מוצרים עם אותן הוראות */
-import { closeModal, openModal } from '../modal.js?v=774';
-import { groupSamePrep, prepStepParams } from '../prep-guides.js?v=774';
-import { changeRunPlan, refreshRunPlan } from '../run-plan.js?v=774';
-import { requestAutoBackupNow } from '../backup-service.js?v=774';
-import { canManageProductCatalog } from '../permissions.js?v=774';
-import { getCurrentUserRole } from '../auth.js?v=774';
-import { escapeHtml, showToast } from '../utils.js?v=774';
+import { closeModal, openModal } from '../modal.js?v=775';
+import { groupSamePrep, prepStepParams } from '../prep-guides.js?v=775';
+import { changeRunPlan, refreshRunPlan } from '../run-plan.js?v=775';
+import { requestAutoBackupNow } from '../backup-service.js?v=775';
+import { canManageProductCatalog } from '../permissions.js?v=775';
+import { getCurrentUserRole } from '../auth.js?v=775';
+import { escapeHtml, showToast } from '../utils.js?v=775';
 
 const canEditPrep = () => canManageProductCatalog(getCurrentUserRole());
 
 /** רשימת סימון של מוצרים — במסך ההתחלה ובחלון של האצווה */
 export function planChecksHTML(products, checked) {
   return `<div class="fs-checks">${products.map((p) => `<label class="fs-check"><input type="checkbox" class="rp-product" value="${p.id}"${checked.has(Number(p.id)) ? ' checked' : ''}><span>${escapeHtml(p.name)}</span></label>`).join('')}</div>`;
+}
+
+/** אפשרויות לבחירת מוצר: המסומנים למעלה, השאר תחת «עוד מוצרים» */
+export function planOptionsHTML(products, plannedIds, selectedId) {
+  const options = (list) => list.map((p) => `<option value="${p.id}"${String(p.id) === String(selectedId || '') ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('');
+  const planned = products.filter((p) => plannedIds.has(Number(p.id)));
+  if (!planned.length || planned.length === products.length) return options(products);
+  return `<optgroup label="מייצרים">${options(planned)}</optgroup><optgroup label="עוד מוצרים">${options(products.filter((p) => !planned.includes(p)))}</optgroup>`;
 }
 
 export const readPlanChecks = (root) => [...root.querySelectorAll('.rp-product:checked')].map((el) => Number(el.value));
@@ -23,10 +31,11 @@ export function planRowHTML(plan, { canEdit }) {
     ${canEdit ? '<button type="button" class="btn btn-secondary btn-sm" data-rp="pick">＋ מוצר / שינוי</button>' : ''}</div>`;
 }
 
-export function prepCardsHTML(plan) {
+/** full — בדוח ובהדפסה, בלי קיצור של פירוט ארוך */
+export function prepCardsHTML(plan, { full = false } = {}) {
   const groups = groupSamePrep(plan.filter((x) => x.steps.length).map((x) => ({ name: x.productName, steps: x.steps })));
   if (!groups.length) return '';
-  return `<div class="rp-cards${groups.length === 1 ? ' rp-one' : ''}">${groups.map((g) => `
+  return `<div class="rp-cards${groups.length === 1 ? ' rp-one' : ''}${full ? ' rp-full' : ''}">${groups.map((g) => `
     <article class="rp-card"><h4>${g.rows.map((r) => escapeHtml(r.name)).join(' · ')}</h4>
       <ol>${g.steps.map((s) => {
     const params = prepStepParams(s);
@@ -86,7 +95,7 @@ export function bindRunPlan(container, run, plan, { products, rerender }) {
   });
   container.querySelectorAll('[data-rp-add]').forEach((btn) => btn.addEventListener('click', async () => {
     const id = Number(btn.dataset.rpAdd);
-    const { openProductPrep } = await import('./prep-guides-ui.js?v=774');
+    const { openProductPrep } = await import('./prep-guides-ui.js?v=775');
     await openProductPrep(id, { onDone: () => refresh([id]) }).catch((err) => showToast(err.message || 'שגיאה'));
   }));
   // פירוט ארוך מקוצר לשתי שורות; לחיצה פותחת
