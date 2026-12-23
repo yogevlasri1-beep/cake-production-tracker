@@ -10,11 +10,11 @@
  *
  * עגלה שבוטלה נשארת ברשימה עם deleted — כדי שמכשיר שעוד לא עודכן לא יחזיר אותה.
  */
-import { db, getProductionRun, addRunStepProductionEntry, updateProduct } from './db.js?v=773';
-import { ValidationError, sanitizeProductId, isValidISODate, productNameKey } from './validators.js?v=773';
-import { todayISO, localDateTimeISO, productRecordUsesKg } from './utils.js?v=773';
-import { isCurrentUserReadOnly } from './auth.js?v=773';
-import { ensureSyncId, getMetaBySyncId } from './sync/id-map.js?v=773';
+import { db, getProductionRun, addRunStepProductionEntry, updateProduct } from './db.js?v=774';
+import { ValidationError, sanitizeProductId, isValidISODate, productNameKey } from './validators.js?v=774';
+import { todayISO, localDateTimeISO, productRecordUsesKg } from './utils.js?v=774';
+import { isCurrentUserReadOnly } from './auth.js?v=774';
+import { ensureSyncId, getMetaBySyncId } from './sync/id-map.js?v=774';
 
 export const TROLLEY_KINDS = [
   { id: 'bake', label: 'עגלת אפייה', short: 'אפייה', field: 'trolleyBakeUnits' },
@@ -216,7 +216,8 @@ export function cancelTrolley(runId, trolleyId) {
   });
 }
 
-async function resolveProductId(trolley) {
+/** המוצר המקומי לפי המזהה הקבוע שלו (productSid), ואם אין — לפי השם */
+export async function resolveProductId(trolley) {
   const meta = await getMetaBySyncId(trolley.productSid);
   if (meta?.collection === 'products') {
     const product = await db.products.get(Number(meta.localKey));
