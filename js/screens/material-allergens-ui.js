@@ -2,12 +2,12 @@
  * סימון אלרגנים לחומרי גלם — פעם אחת לכל חומר. הצעה לפי השם, ואישור ידני לכל שורה.
  * חומר שאושר (גם בלי אלרגנים) נחשב «נבדק», ורק אז המדבקה מדפיסה «מכיל:».
  */
-import { openModal, closeModal } from '../modal.js?v=758';
-import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=758';
-import { db } from '../db.js?v=758';
+import { openModal, closeModal } from '../modal.js?v=759';
+import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=759';
+import { db } from '../db.js?v=759';
 import {
   PRODUCT_ALLERGENS, inferAllergensFromName, sanitizeProductAllergenIds, updateRawMaterial,
-} from '../kitchen-db.js?v=758';
+} from '../kitchen-db.js?v=759';
 
 const SHORT = {
   gluten: 'גלוטן', milk: 'חלב', eggs: 'ביצים', peanuts: 'בוטנים', tree_nuts: 'אגוזים', sesame: 'שומשום',
@@ -19,7 +19,7 @@ const SHORT = {
 export function materialAllergenDraft(mat) {
   if (mat?.allergensReviewedAt) return { ids: sanitizeProductAllergenIds(mat.allergens), suggested: false };
   const saved = sanitizeProductAllergenIds(mat?.allergens);
-  const ids = [...new Set([...saved, ...inferAllergensFromName(mat?.name)])];
+  const ids = [...new Set([...saved, ...[mat?.name, ...(mat?.synonyms || [])].flatMap((n) => inferAllergensFromName(n))])];
   return { ids, suggested: ids.length > 0 };
 }
 

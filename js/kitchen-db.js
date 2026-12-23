@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=758';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=758';
+import { resolvePortionRefs } from './portion-resolve.js?v=759';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=759';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=758';
-import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=758';
-import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=758';
-import { logAuditEvent } from './audit.js?v=758';
-import { markMetaDeleted } from './sync/id-map.js?v=758';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=758';
+} from './validators.js?v=759';
+import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=759';
+import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=759';
+import { logAuditEvent } from './audit.js?v=759';
+import { markMetaDeleted } from './sync/id-map.js?v=759';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=759';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=758';
+} from './sync/recipe-catalog-repair.js?v=759';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4145,10 +4145,10 @@ export async function computeProductAllergensFromComposition(productId) {
   };
 
   // חומר שנבדק (allergensReviewedAt) — רק מה שסומן בו נחשב, בלי ניחוש לפי השם
-  const addFromName = (label, name, extraIds = [], { reviewed = false } = {}) => {
+  const addFromName = (label, name, extraIds = [], { reviewed = false, aliases = [] } = {}) => {
     const inferred = [...new Set([
       ...sanitizeProductAllergenIds(extraIds),
-      ...(reviewed ? [] : inferAllergensFromName(name)),
+      ...(reviewed ? [] : [name, ...aliases].flatMap((n) => inferAllergensFromName(n))),
     ])];
     if (!inferred.length) return;
     for (const id of inferred) found.add(id);
@@ -4163,7 +4163,7 @@ export async function computeProductAllergensFromComposition(productId) {
       const { mat } = resolveRecipeIngredientMaterial(ing, { matById, byNameKey });
       noteReview(mat, ing.name);
       const matAllergens = sanitizeProductAllergenIds(mat?.allergens);
-      addFromName(recipe.name, ing.name || mat?.name, matAllergens, { reviewed: !!mat?.allergensReviewedAt });
+      addFromName(recipe.name, ing.name || mat?.name, matAllergens, { reviewed: !!mat?.allergensReviewedAt, aliases: getMaterialSynonyms(mat) });
     }
   }
 
@@ -5964,6 +5964,15 @@ export async function updateRawMaterial(id, patch) {
     );
     Object.assign(data, packaging);
   }
+  if ('name' in data && data.name) {
+    // שינוי שם: השם הישן נשאר ככינוי, כדי שמתכונים, מלאי וחשבוניות שרשום בהם השם הישן לא יתנתקו
+    const current = await db.rawMaterials.get(mid);
+    const was = sanitizeName(current?.name || '', 80);
+    if (was && normalizeMaterialKey(was) !== normalizeMaterialKey(data.name)) {
+      data.synonyms = sanitizeMaterialSynonyms([was, ...(data.synonyms || getMaterialSynonyms(current))])
+        .filter((s) => normalizeMaterialKey(s) !== normalizeMaterialKey(data.name));
+    }
+  }
   data.updatedAt = localDateTimeISO();
   if (Object.keys(data).length) {
     await db.rawMaterials.update(mid, data);
@@ -5976,6 +5985,29 @@ export async function updateRawMaterial(id, patch) {
     const after = await db.rawMaterials.get(mid);
     if (after?.isPortion) await syncRawMaterialPortionPreset(mid);
   }
+}
+
+/**
+ * אחרי שינוי שם חומר: גם שורות המתכון שכתוב בהן השם הישן מקבלות את החדש. הכמויות לא משתנות.
+ * לא נוגעים אם עוד חומר נקרא בשם הישן, או במתכון שכבר יש בו שורה בשם החדש (היו נראות ככפילות).
+ */
+export async function renameMaterialInRecipes(oldName, newName) {
+  const from = normalizeMaterialKey(oldName);
+  const to = normalizeMaterialKey(newName);
+  const name = sanitizeName(newName, 80);
+  if (!from || !to || from === to || !name) return 0;
+  let count = 0;
+  await db.transaction('rw', db.rawMaterials, db.recipeIngredients, async () => {
+    if ((await db.rawMaterials.toArray()).some((m) => normalizeMaterialKey(m.name) === from)) return;
+    const rows = await db.recipeIngredients.toArray();
+    const taken = new Set(rows.filter((r) => normalizeMaterialKey(r.name) === to).map((r) => Number(r.recipeId)));
+    for (const row of rows) {
+      if (normalizeMaterialKey(row.name) !== from || taken.has(Number(row.recipeId))) continue;
+      await db.recipeIngredients.update(row.id, { name });
+      count += 1;
+    }
+  });
+  return count;
 }
 
 export async function deleteRawMaterial(id) {

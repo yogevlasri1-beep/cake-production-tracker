@@ -1,13 +1,13 @@
 /**
  * סריקת מדבקות ברצף: מצלמים כמה חומרי גלם, ובסוף מאשרים כל אחד בנפרד → קליטה למחסן עם lot ותוקף.
  */
-import { openModal, closeModal } from '../modal.js?v=758';
-import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=758';
-import { getRawMaterials, updateRawMaterial, findRawMaterialsByBarcode, sanitizeBarcode } from '../kitchen-db.js?v=758';
-import { readLabel, defaultLabelReceiveQty } from '../label-scan.js?v=758';
-import { receiveInventoryLot } from '../inventory-db.js?v=758';
-import { materialLabelButtonHTML, openMaterialLabel } from '../material-label.js?v=758';
-import { requestAutoBackupNow } from '../backup-service.js?v=758';
+import { openModal, closeModal } from '../modal.js?v=759';
+import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=759';
+import { getRawMaterials, updateRawMaterial, findRawMaterialsByBarcode, sanitizeBarcode } from '../kitchen-db.js?v=759';
+import { readLabel, defaultLabelReceiveQty } from '../label-scan.js?v=759';
+import { receiveInventoryLot } from '../inventory-db.js?v=759';
+import { materialLabelButtonHTML, openMaterialLabel } from '../material-label.js?v=759';
+import { requestAutoBackupNow } from '../backup-service.js?v=759';
 
 const MAX_PHOTOS = 20;
 
@@ -160,6 +160,13 @@ export async function openLabelBurstScanner({ onDone } = {}) {
       const qtyEl = card.querySelector('.lb-qty');
       const qty = Number(qtyEl?.value);
       if (!(qty > 0)) { showToast('הזן כמות'); return; }
+      if (!card.querySelector('.lb-lot')?.value.trim() && !card.querySelector('.lb-exp')?.value && !mat.packagingKind && !r.noLotOk) {
+        r.noLotOk = true;
+        b.textContent = 'קלוט בלי תוקף';
+        card.querySelector('.lb-exp')?.focus();
+        showToast('חסר תוקף. אם אין מספר מנה, מזהים לפי התוקף.');
+        return;
+      }
       b.disabled = true;
       try {
         const received = await receiveInventoryLot({

@@ -1,11 +1,11 @@
 import {
   escapeHtml, formatDate, formatDateTime, showToast,
-} from '../utils.js?v=758';
-import { searchLotTrace } from '../lot-trace.js?v=758';
+} from '../utils.js?v=759';
+import { searchLotTrace } from '../lot-trace.js?v=759';
 import {
   bindBatchReportButtons, recentTraceNodes, renderTraceQueryHTML, runTraceQuery,
-} from './trace-report.js?v=758';
-import { printReportElement } from '../report-page-export.js?v=758';
+} from './trace-report.js?v=759';
+import { printReportElement } from '../report-page-export.js?v=759';
 
 export function lotsMeta() {
   return {
@@ -22,7 +22,7 @@ function inventoryCard(hit) {
       <div class="card-title" style="margin-bottom:4px">${escapeHtml(hit.materialName)}</div>
       <p class="form-hint" style="margin:0">
         ניפוק מלאי · <strong dir="ltr">${escapeHtml(deltaText)}</strong>
-        ${hit.packagingBatchNumber ? ` · מנה <span dir="ltr">${escapeHtml(hit.packagingBatchNumber)}</span>` : ''}
+        ${hit.packagingBatchNumber ? ` · מנה <bdi>${escapeHtml(hit.packagingBatchNumber)}</bdi>` : ''}
         ${hit.runBatchNumber ? ` · אצווה <span dir="ltr">${escapeHtml(hit.runBatchNumber)}</span>` : ''}
       </p>
       ${hit.reason ? `<p class="form-hint">${escapeHtml(hit.reason)}</p>` : ''}
@@ -39,7 +39,7 @@ function activeLotCard(hit) {
     <div class="card lots-card">
       <div class="accounts-card-head">
         <div>
-          <div class="card-title" style="margin-bottom:4px">מנה <span dir="ltr">${escapeHtml(hit.packagingBatchNumber)}</span></div>
+          <div class="card-title" style="margin-bottom:4px">מנה <bdi>${escapeHtml(hit.packagingBatchNumber)}</bdi></div>
           <p class="form-hint" style="margin:0">${escapeHtml(hit.materialName)}${hit.supplierName ? ` · ${escapeHtml(hit.supplierName)}` : ''}</p>
           <p class="form-hint" style="margin:4px 0 0">נותרו: <strong>${escapeHtml(String(hit.qtyOnHand ?? ''))}</strong>${hit.unit ? ` ${escapeHtml(hit.unit)}` : ''}
             · ${isOpen ? 'פעילה במחסן' : 'סגורה'} · התקבלה ${escapeHtml(formatDateTime(hit.receivedAt))}</p>
@@ -158,7 +158,7 @@ function bindResultActions(container, resultsEl) {
         main.dataset.runId = String(runId);
       }
       try {
-        const { navigateToWorkspace } = await import('../app.js?v=758');
+        const { navigateToWorkspace } = await import('../app.js?v=759');
         await navigateToWorkspace('production', 'process');
       } catch (err) {
         showToast(err.message || 'לא ניתן לפתוח תזרים');
@@ -168,7 +168,7 @@ function bindResultActions(container, resultsEl) {
   resultsEl.querySelectorAll('.lots-close-lot').forEach((btn) => {
     btn.addEventListener('click', async () => {
       try {
-        const { finishStockLot } = await import('../inventory-db.js?v=758');
+        const { finishStockLot } = await import('../inventory-db.js?v=759');
         await finishStockLot(btn.dataset.lotId);
         showToast('המנה נסגרה וירדה מהמלאי ✓');
         const input = container.querySelector('#lots-query');
@@ -210,7 +210,7 @@ export async function renderLots(container) {
     const host = container.querySelector('#mock-recall-card');
     if (!host) return;
     try {
-      const ui = await import('./mock-recall-ui.js?v=758');
+      const ui = await import('./mock-recall-ui.js?v=759');
       host.innerHTML = await ui.renderMockRecallHistoryHTML();
       host.querySelector('#mock-recall-start')?.addEventListener('click', () => ui.openMockRecall({ onSaved: paintRecall }));
     } catch (err) {
