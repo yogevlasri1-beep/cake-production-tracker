@@ -9,11 +9,11 @@
  */
 import {
   mapGetById, productAtDate, productLineValue, entryQuantityForProduct, isWasteProductionRecord, productCountsForProfit, productHasCost, productUnitCost,
-} from './calc.js?v=759';
-import { roundMoney } from './validators.js?v=759';
+} from './calc.js?v=760';
+import { roundMoney } from './validators.js?v=760';
 import {
   FINANCE_CATEGORIES, FINANCE_CATEGORY_LABELS, isIncomeCategory, isExpenseCategory, isIgnoredCategory,
-} from './finance-db.js?v=759';
+} from './finance-db.js?v=760';
 
 /** קטגוריות הוצאה לפי סדר התצוגה בלוח */
 export const PROFIT_EXPENSE_ORDER = [
@@ -238,7 +238,7 @@ export function expenseCategoryLabel(category) {
 
 /** טוען הכול מהמכשיר ומחזיר שורות חודשיות */
 export async function loadMonthlyProfitability() {
-  const { db } = await import('./db.js?v=759');
+  const { db } = await import('./db.js?v=760');
   const [entries, products, imports, lines, accounts] = await Promise.all([
     db.productionEntries.toArray(),
     db.products.toArray(),

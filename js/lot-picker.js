@@ -1,20 +1,22 @@
-import { escapeHtml, escapeAttr, formatDecimal, showToast, stockLotRef } from './utils.js?v=759';
-import { openBarcodeScanner } from './barcode-scan.js?v=759';
-import { lotFromScan } from './lot-link.js?v=759';
+import { escapeHtml, escapeAttr, formatDecimal, showToast, stockLotRef, todayISO } from './utils.js?v=760';
+import { openBarcodeScanner } from './barcode-scan.js?v=760';
+import { lotFromScan } from './lot-link.js?v=760';
 
 let uid = 0;
 
 /**
  * עוטף input קיים (מועבר כ-HTML מוכן, לא נבנה כאן) בכפתור סריקה, ואם יש rawMaterialId —
  * גם ב"בחר ממנות פעילות" (מאוכלס אח"כ ע"י bindLotPickerFields). לא נוגע בזהות/class/data של ה-input עצמו.
+ * expiry — כפתור «תוקף» לחומר בלי מספר מנה: בוחרים תאריך ונרשם «תוקף 25.12.2026», בדיוק כמו במחסן.
  */
-export function renderLotPickerFieldHTML({ inputHtml, rawMaterialId = null, materialName = '', suggestEarliest = false }) {
+export function renderLotPickerFieldHTML({ inputHtml, rawMaterialId = null, materialName = '', suggestEarliest = false, expiry = false }) {
   const wid = `lot-picker-${++uid}`;
   return `
     <div class="lot-picker-field" data-lot-picker-id="${wid}" data-raw-material-id="${rawMaterialId ?? ''}" data-material-name="${escapeAttr(materialName || '')}"${suggestEarliest ? ' data-suggest-earliest="1"' : ''}>
       <div class="lot-picker-input-row">
         ${inputHtml}
         <button type="button" class="btn btn-secondary btn-sm btn-icon lot-picker-scan-btn" title="סרוק מספר מנה">📷</button>
+        ${expiry ? `<span class="btn btn-secondary btn-sm btn-icon lot-picker-exp-btn" title="אין מספר מנה? רשום תוקף">📅<input type="date" class="lot-picker-exp-date" aria-label="תוקף במקום מספר מנה${materialName ? ` — ${escapeAttr(materialName)}` : ''}"></span>` : ''}
         <button type="button" class="btn btn-secondary btn-sm btn-icon lot-picker-label-btn" title="הדפס מדבקה לכלי" aria-label="הדפס מדבקה" hidden>🏷</button>
       </div>
       <div class="lot-picker-active-select-slot"></div>
@@ -28,6 +30,32 @@ function setInputValue(input, value) {
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+/** תאריך ← מה שנרשם בשדה המנה, ובחזרה (כדי שהלוח ייפתח על התוקף הרשום) */
+const expiryOf = (text) => {
+  const m = /^תוקף (\d{2})\.(\d{2})\.(\d{4})$/.exec(String(text || '').trim());
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+};
+
+function bindExpiryDate(wrap, input) {
+  const date = wrap.querySelector('.lot-picker-exp-date');
+  if (!date) return;
+  let picked = '';
+  date.addEventListener('focus', () => { date.value = expiryOf(input.value); picked = ''; });
+  // במחשב לחיצה על התאריך לא פותחת לוח לבד
+  date.addEventListener('click', () => { try { date.showPicker?.(); } catch { /* נפתח לבד באייפון */ } });
+  ['input', 'change'].forEach((type) => date.addEventListener(type, (e) => {
+    e.stopPropagation();
+    if (!date.value || date.value === picked) return;
+    // שנה שעדיין מוקלדת (0002) לא נרשמת
+    if (Number(date.value.slice(0, 4)) < 2000) return;
+    picked = date.value;
+    setInputValue(input, stockLotRef({ expiresAt: picked }));
+  }));
+  date.addEventListener('blur', () => {
+    if (picked && picked < todayISO()) showToast('שים לב: התוקף שנבחר כבר עבר');
+  });
+}
+
 /** מחווט כפתורי סריקה + טוען מנות פעילות (אם יש rawMaterialId) לכל שדות lot-picker-field בתוך root */
 export async function bindLotPickerFields(root) {
   const wrappers = [...root.querySelectorAll('.lot-picker-field')];
@@ -35,16 +63,16 @@ export async function bindLotPickerFields(root) {
 
   let listLotsForMaterial = null;
   if (wrappers.some((w) => w.dataset.rawMaterialId || w.dataset.materialName)) {
-    ({ listLotsForMaterial } = await import('./inventory-db.js?v=759'));
+    ({ listLotsForMaterial } = await import('./inventory-db.js?v=760'));
   }
 
   let recentIndex = null;
   try {
-    const { loadRecentLots } = await import('./recent-lots.js?v=759');
+    const { loadRecentLots } = await import('./recent-lots.js?v=760');
     recentIndex = await loadRecentLots();
   } catch { recentIndex = null; }
   let recentLotsFor = null;
-  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=759'));
+  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=760'));
 
   for (const wrap of wrappers) {
     const input = wrap.querySelector('input');
@@ -90,9 +118,10 @@ export async function bindLotPickerFields(root) {
       if (e.target === input && lotFromScan(input.value) !== input.value.trim()) input.value = lotFromScan(input.value);
     }, true);
     showLabelBtn();
+    bindExpiryDate(wrap, input);
     labelBtn?.addEventListener('click', async () => {
       try {
-        const { openMaterialLabel } = await import('./material-label.js?v=759');
+        const { openMaterialLabel } = await import('./material-label.js?v=760');
         await openMaterialLabel({
           rawMaterialId: wrap.dataset.rawMaterialId || null, name: labelName, code: input.value.trim(),
         });
