@@ -3,10 +3,10 @@
  * עמוד עם הוראות משותפות: הן נכתבות במקום אחד — במתכון שמסומן bookPageLead. הוראות של שאר המתכונים לא נמחקות.
  * עמוד של מתכונים רגילים (bookPageOwnPrep): לכל מתכון ההוראות שלו.
  */
-import { db } from './db.js?v=762';
-import { getRecipe } from './kitchen-db.js?v=762';
-import { withFlowPrep } from './process-materials.js?v=762';
-import { ValidationError, sanitizeName } from './validators.js?v=762';
+import { db } from './db.js?v=763';
+import { getRecipe } from './kitchen-db.js?v=763';
+import { withFlowPrep } from './process-materials.js?v=763';
+import { ValidationError, sanitizeName } from './validators.js?v=763';
 
 export const hasPrep = (r) => !!(String(r?.notes || '').trim() || (r?.prepSteps || []).some((s) => String(s || '').trim()));
 

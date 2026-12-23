@@ -1,16 +1,16 @@
-import { compareProductsByCatalog } from './catalog-order.js?v=762';
+import { compareProductsByCatalog } from './catalog-order.js?v=763';
 import {
   getPortionPresetsCatalog, updatePortionPresetLink, setPortionPresetCatalogOrder,
   PORTION_LINK_PRODUCT, PORTION_LINK_CATEGORY, PORTION_LINK_GROUP,
-} from './db.js?v=762';
+} from './db.js?v=763';
 import {
   formatRecipeQuantity, syncAllRecipePortionPresets, getRecipesCatalogLayout,
-} from './kitchen-db.js?v=762';
-import { escapeHtml, showToast } from './utils.js?v=762';
-import { openModal, closeModal } from './modal.js?v=762';
+} from './kitchen-db.js?v=763';
+import { escapeHtml, showToast } from './utils.js?v=763';
+import { openModal, closeModal } from './modal.js?v=763';
 
 function wirePortionIngredientsButtons(root, { onSaved } = {}) {
-  import('./portion-ingredients.js?v=762').then(({ bindPortionIngredientsButtons }) => {
+  import('./portion-ingredients.js?v=763').then(({ bindPortionIngredientsButtons }) => {
     bindPortionIngredientsButtons(root, { onSaved });
   }).catch((err) => {
     console.warn('portion-ingredients load failed', err);
