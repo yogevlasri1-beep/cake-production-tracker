@@ -5,7 +5,7 @@
  */
 export const LOOK_KEY = 'yitzurLook';
 export const LOOKS = [
-  { id: 'night', label: 'כהה', themeColor: '#0a1220' },
+  { id: 'night', label: 'כהה', themeColor: '#0b1420' },
   { id: 'day', label: 'בהיר', themeColor: '#eef3f7' },
   { id: 'classic', label: 'קודם', themeColor: '#f5f7fa' },
 ];
