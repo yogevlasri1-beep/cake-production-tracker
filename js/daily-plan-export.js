@@ -1,6 +1,6 @@
-import { escapeHtml } from './utils.js?v=747';
-import { printHtmlInFrame } from './print-frame.js?v=747';
-import { INK_SAVER_CSS } from './print-ink.js?v=747';
+import { escapeHtml } from './utils.js?v=748';
+import { printHtmlInFrame } from './print-frame.js?v=748';
+import { INK_SAVER_CSS } from './print-ink.js?v=748';
 
 const DAILY_PLAN_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
