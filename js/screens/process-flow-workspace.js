@@ -1,16 +1,16 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=768';
-import { db, getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=768';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=769';
+import { db, getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=769';
 import {
   getMachineUnitLabel, getProductionMachineFields, getProductionMachines, getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch,
-} from '../kitchen-db.js?v=768';
-import { markFieldsSaved } from '../update-quiet.js?v=768';
-import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=768';
+} from '../kitchen-db.js?v=769';
+import { markFieldsSaved } from '../update-quiet.js?v=769';
+import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=769';
 import {
   bindSetupList, openParts, setPartOpen, setupListHTML, setupPartHTML, setupTopHTML,
-} from './flow-setup.js?v=768';
-import { openActionsMenu } from '../modal.js?v=768';
-import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=768';
-import { deleteWithUndo } from '../undo-delete.js?v=768';
+} from './flow-setup.js?v=769';
+import { openActionsMenu } from '../modal.js?v=769';
+import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=769';
+import { deleteWithUndo } from '../undo-delete.js?v=769';
 import {
   addMissingRecipeMaterials,
   missingRecipeMaterials,
@@ -26,11 +26,11 @@ import {
   setProcessMaterialPull,
   repairProcessMaterialLinks,
   updateProcessStep,
-} from '../process-materials.js?v=768';
+} from '../process-materials.js?v=769';
 import {
   PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, isProcessFlow, formatStepParams, inferProcessStepType,
   processStepLabel, sanitizeStepMachine,
-} from '../process-materials-math.js?v=768';
+} from '../process-materials-math.js?v=769';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -635,7 +635,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=768');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=769');
     const flowId = Number(host.dataset.flowId);
     const showCounts = () => {
       const n = (kind) => host.querySelectorAll(`[data-kind="${kind}"] .fcl-manage-item`).length;
@@ -842,7 +842,7 @@ export function bindProcessFlowBuilder(container, rerender) {
         return;
       }
       machineSelect.value = machineBefore;
-      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=768');
+      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=769');
       openMachineForm({ dataset: {} }, {
         starterFields: row.dataset.stepType === 'mix' ? MIXER_STARTER_FIELDS : [],
         onSaved: async (machineId) => setMachine((await getProductionMachines()).find((m) => m.id === machineId)?.name),
@@ -851,7 +851,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     row.querySelector('.pm-machine-field-add')?.addEventListener('click', async (event) => {
       const machineId = Number(event.currentTarget.dataset.machineId);
       await flush();
-      const { openMachineFieldForm } = await import('../recipes-machines.js?v=768');
+      const { openMachineFieldForm } = await import('../recipes-machines.js?v=769');
       openMachineFieldForm({ machineId, onSaved: rerender });
     });
 
