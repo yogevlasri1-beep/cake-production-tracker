@@ -16454,3 +16454,23 @@ button.spec-row { cursor: pointer; }
 .de-pill button:disabled { opacity: .5; }
 .de-group { margin: 10px 0 2px; font-size: .95rem; color: #14507f; }
 .de-group:first-child { margin-top: 0; }
+
+/* ─── 💾 גיבוי ושחזור: מצב, שישה כפתורים, והשאר סגור ─── */
+.bk-screen { display: grid; gap: 10px; }
+.bk-screen > .card { margin: 0; }
+.bk-status { display: grid; gap: 0; padding: 4px 12px; }
+.bk-status > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 0 8px; padding: 7px 0; border-top: 1px solid var(--border, #e2e8f0); }
+.bk-status > div:first-child { border-top: 0; }
+.bk-status span { font-size: .9rem; }
+.bk-status b { font-size: .92rem; color: #1e7b3a; }
+.bk-status b.is-warn { color: #8a4b00; }
+.bk-status small { grid-column: 2; font-size: .8rem; color: #5b6472; }
+.bk-alerts { padding: 8px 12px; border-inline-start: 4px solid #b91c1c; }
+.bk-alerts p { margin: 4px 0; font-size: .9rem; line-height: 1.45; }
+.bk-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bk-tiles .btn { width: 100%; min-height: 58px; margin: 0; padding: 6px 8px; font-size: .95rem; }
+.bk-tiles-hint { margin: 0; }
+.bk-sub { margin: 14px 0 6px; padding-top: 10px; border-top: 1px solid var(--border, #e2e8f0); font-size: .95rem; }
+.bk-sub:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.bk-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.bk-row .btn { flex: 1 1 auto; width: auto; margin: 0; }

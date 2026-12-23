@@ -17,30 +17,30 @@ import {
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=761';
+} from '../db.js?v=762';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
   weekStartISO, weekDayLabels, addDaysISO, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=761';
-import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=761';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=761';
-import { loadManagerAttention } from '../manager-attention.js?v=761';
-import { loadWorkProcedures } from '../work-procedures.js?v=761';
-import { renderTargets } from './targets.js?v=761';
-import { renderPurchasingInManager } from './purchasing.js?v=761';
-import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=761';
-import { forceAppUpdate } from '../sw-register.js?v=761';
-import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=761';
-import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=761';
+} from '../utils.js?v=762';
+import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=762';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=762';
+import { loadManagerAttention } from '../manager-attention.js?v=762';
+import { loadWorkProcedures } from '../work-procedures.js?v=762';
+import { renderTargets } from './targets.js?v=762';
+import { renderPurchasingInManager } from './purchasing.js?v=762';
+import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=762';
+import { forceAppUpdate } from '../sw-register.js?v=762';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=762';
+import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=762';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=761';
+} from '../daily-plan-export.js?v=762';
 import {
   listFlowsForPlanProduct, addProductWorkToDailyPlan, loadDailyWorkPlanModel,
   renderDailyWorkPlanHTML, buildDailyWorkPlanPrintHtml,
   loadWeeklyWorkPlan, copyDailyPlanDay, buildWeeklyWorkPlanPrintHtml,
-} from '../daily-work-plan.js?v=761';
+} from '../daily-work-plan.js?v=762';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();
@@ -143,7 +143,7 @@ async function openRunFromManager(ref) {
   if (ref.date) main.dataset.selectedDate = ref.date;
   main.dataset.view = 'run';
   main.dataset.runId = ref.id;
-  const { navigateToWorkspace } = await import('../app.js?v=761');
+  const { navigateToWorkspace } = await import('../app.js?v=762');
   await navigateToWorkspace('production', 'process');
 }
 
@@ -153,7 +153,7 @@ async function openAttention(container, item) {
     renderManager(container);
   } else if (item.products) {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
-    const { navigateToWorkspace } = await import('../app.js?v=761');
+    const { navigateToWorkspace } = await import('../app.js?v=762');
     await navigateToWorkspace('production', 'products');
   } else if (item.runs.length === 1) {
     await openRunFromManager(item.runs[0]);

@@ -2,13 +2,13 @@
  * 📝 הזנת דאטה — מה חסר בכל עמדה, ולחיצה שפותחת את המקום שבו רושמים.
  * המסך הזה לא שומר נתונים: לכל נתון נשאר מקום אחד.
  */
-import { loadDataGaps } from '../data-gaps.js?v=761';
-import { getCurrentUserRole, isCurrentUserReadOnly } from '../auth.js?v=761';
-import { canAccessBackupFull } from '../permissions.js?v=761';
-import { MANAGER_TAB_KEY } from '../workspaces.js?v=761';
-import { closeModal } from '../modal.js?v=761';
-import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=761';
-import { openParts, setPartOpen } from './flow-setup.js?v=761';
+import { loadDataGaps } from '../data-gaps.js?v=762';
+import { getCurrentUserRole, isCurrentUserReadOnly } from '../auth.js?v=762';
+import { canAccessBackupFull } from '../permissions.js?v=762';
+import { MANAGER_TAB_KEY } from '../workspaces.js?v=762';
+import { closeModal } from '../modal.js?v=762';
+import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=762';
+import { openParts, setPartOpen } from './flow-setup.js?v=762';
 
 const SHOW = 12;
 
@@ -17,7 +17,7 @@ export function dataEntryMeta() {
 }
 
 const remember = (key, value) => { try { sessionStorage.setItem(key, String(value)); } catch { /* ignore */ } };
-const app = () => import('../app.js?v=761');
+const app = () => import('../app.js?v=762');
 const main = () => document.getElementById('main-content');
 
 /** פותח את המקום שבו הנתון נרשם */
@@ -33,19 +33,19 @@ async function openTarget(go) {
       remember('yitzurProcessListMode', 'build');
       return navigateToWorkspace('production', 'process');
     case 'materialFlow': {
-      const { goToProcessEdit } = await import('./process-flow-workspace.js?v=761');
+      const { goToProcessEdit } = await import('./process-flow-workspace.js?v=762');
       goToProcessEdit(go.id);
       return navigateToWorkspace('production', 'materials');
     }
     case 'material':
     case 'supplier': {
-      const m = await import('./suppliers.js?v=761');
+      const m = await import('./suppliers.js?v=762');
       if (go.to === 'material') m.requestOpenSupplierMaterial(go.id); else m.requestOpenSupplier(go.id);
       if (el) el.dataset.supplierTab = 'browse';
       return navigateToWorkspace('suppliers', 'suppliers');
     }
     case 'recipe': {
-      const { requestOpenRecipe } = await import('./recipes.js?v=761');
+      const { requestOpenRecipe } = await import('./recipes.js?v=762');
       requestOpenRecipe(go.id);
       if (el) el.dataset.recipeTab = 'browse';
       return navigateToWorkspace('recipes', 'recipes');
@@ -131,7 +131,7 @@ async function openItem(taskId, item) {
 
 async function openBulk(kind, rerender) {
   if (kind === 'allergens') {
-    const { openMaterialAllergenReview } = await import('./material-allergens-ui.js?v=761');
+    const { openMaterialAllergenReview } = await import('./material-allergens-ui.js?v=762');
     await openMaterialAllergenReview();
     const overlay = document.getElementById('modal-overlay');
     // כשהחלון נסגר — הרשימה מתעדכנת
@@ -141,7 +141,7 @@ async function openBulk(kind, rerender) {
     if (overlay) seen.observe(overlay, { attributes: true, attributeFilter: ['class'] });
     return;
   }
-  const { openSpecBatch } = await import('./spec-batch.js?v=761');
+  const { openSpecBatch } = await import('./spec-batch.js?v=762');
   openSpecBatch({ onDone: rerender });
 }
 

@@ -23,19 +23,19 @@ import {
   readRestorePointData,
   backupKindLabel,
   formatCatalogHealth,
-} from '../backup-service.js?v=761';
-import { describeBackupRestorePreview, countBackupRuns, parseBackupFile } from '../backup.js?v=761';
-import { describeDownloadMethod } from '../download.js?v=761';
-import { showToast, escapeHtml } from '../utils.js?v=761';
-import { openModal, closeModal } from '../modal.js?v=761';
-import { APP_VERSION } from '../version.js?v=761';
-import { forceAppUpdate, checkForAppUpdate, detectRemoteVersion, isStandaloneApp } from '../sw-register.js?v=761';
-import { getCurrentUserEmail, getCurrentUserRole, userRoleLabel, signOut } from '../auth.js?v=761';
-import { canAccessBackupFull } from '../permissions.js?v=761';
-import { formatLiveSyncErrorForUi } from '../supabase-sync.js?v=761';
-import { getSetting } from '../db.js?v=761';
-import { CLOUD_CUTOVER_KEY, cloudCutoverMarkerPresent } from '../sync/cloud-first.js?v=761';
-import { planSupplierLinkRepair, applySupplierLinkRepair } from '../repair-supplier-links.js?v=761';
+} from '../backup-service.js?v=762';
+import { describeBackupRestorePreview, countBackupRuns, parseBackupFile } from '../backup.js?v=762';
+import { describeDownloadMethod } from '../download.js?v=762';
+import { showToast, escapeHtml } from '../utils.js?v=762';
+import { openModal, closeModal } from '../modal.js?v=762';
+import { APP_VERSION } from '../version.js?v=762';
+import { forceAppUpdate, checkForAppUpdate, detectRemoteVersion, isStandaloneApp } from '../sw-register.js?v=762';
+import { getCurrentUserEmail, getCurrentUserRole, userRoleLabel, signOut } from '../auth.js?v=762';
+import { canAccessBackupFull } from '../permissions.js?v=762';
+import { formatLiveSyncErrorForUi } from '../supabase-sync.js?v=762';
+import { getSetting } from '../db.js?v=762';
+import { CLOUD_CUTOVER_KEY, cloudCutoverMarkerPresent } from '../sync/cloud-first.js?v=762';
+import { planSupplierLinkRepair, applySupplierLinkRepair } from '../repair-supplier-links.js?v=762';
 
 function formatWhen(iso) {
   if (!iso) return '—';
@@ -68,11 +68,11 @@ const BACKUP_SECTIONS_KEY = 'backup-sections-open';
 function getBackupOpenSections() {
   try {
     const raw = sessionStorage.getItem(BACKUP_SECTIONS_KEY);
-    if (raw == null) return new Set(['hero', 'restore-points', 'tables']);
+    if (raw == null) return new Set();
     const parsed = JSON.parse(raw);
     return new Set(Array.isArray(parsed) ? parsed : []);
   } catch {
-    return new Set(['hero', 'tables']);
+    return new Set();
   }
 }
 
@@ -153,134 +153,90 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     return;
   }
 
-  const appUpdateBody = `
-      <p class="form-hint">גרסה מותקנת: <strong>${APP_VERSION}</strong>${isStandaloneApp() ? ' · מהאייקון במסך הבית' : ''}</p>
-      <p class="form-hint" id="backup-remote-version" style="margin-top:4px"></p>
-      <p class="form-hint" style="margin-top:6px;color:var(--danger)">
-        <strong>yogevcakee תקוע על 153?</strong>
-        Redeploy לא עוזר — צור Deploy Hook ב-Vercel והרץ
-        <a href="https://github.com/yogevlasri1-beep/cake-production-tracker/actions/workflows/vercel-deploy-manual.yml" target="_blank" rel="noopener">Deploy Vercel (Manual)</a>
-        · או
-        <a href="https://yogevlasri1-beep.github.io/cake-production-tracker/?force-update=1" target="_blank" rel="noopener">GitHub Pages</a>
-      </p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-        <button type="button" class="btn btn-primary btn-sm" id="check-app-update">בדוק עדכון</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="force-app-update">נקה מטמון ועדכן</button>
-      </div>
-      <p class="form-hint" style="margin-top:8px">אם לא רואה «מנהל» בתפריט — לחץ «נקה מטמון ועדכן» (פעם אחת עם Wi‑Fi)</p>`;
+  const ls = liveSync || {};
+  const off = supabaseConfigured ? '' : 'disabled';
+  const syncError = formatLiveSyncErrorForUi(ls);
+  const syncTip = {
+    pending: 'מנהל מאשר משתמשים בעמדת «חשבונות».', rls: 'מנהל מאשר משתמשים בעמדת «חשבונות».', auth: 'רענן את הדף והתחבר מחדש.',
+  }[ls.lastErrorKind] || '';
+  const lastBackup = [settings.lastManualAt, settings.lastAutoAt, supabaseConfig.lastSyncAt].filter(Boolean).sort().pop();
+  const alerts = [
+    syncError && `<strong>סנכרון:</strong> ${escapeHtml(syncError)} ${escapeHtml(syncTip)}`,
+    supabaseConfig.lastSyncError && `<strong>גיבוי לענן:</strong> ${escapeHtml(supabaseConfig.lastSyncError)}`,
+    restoreModeWarning && `<strong>מצב שחזור.</strong> ${escapeHtml(restoreModeWarning)}`,
+    duplicateWarning && `<strong>התראת תקלה.</strong> ${escapeHtml(duplicateWarning)}`,
+    driftWarning && escapeHtml(driftWarning),
+    Math.abs(Number(ls.clockSkewMs) || 0) >= 60000
+      && `⚠️ שעון המכשיר ${Number(ls.clockSkewMs) > 0 ? 'מאחר' : 'מקדים'} בכ-${Math.round(Math.abs(Number(ls.clockSkewMs)) / 60000)} דקות. כוון אותו בהגדרות המכשיר.`,
+  ].filter(Boolean);
+  const syncState = !supabaseConfigured ? 'לא מחובר לענן'
+    : ls.online === false ? 'אין אינטרנט. עובדים מהמכשיר'
+      : ls.pendingCount ? `${ls.pendingCount} שינויים מחכים לעלות`
+        : syncError ? 'יש שגיאה' : ls.lastPushAt || ls.lastPullAt ? '✓ הכל בענן' : 'עוד לא סונכרן';
 
-  const heroBody = (iosPwa ? `
-        <div class="backup-ios-notice">
-          <p><strong>איפה הגיבוי נשמר באייפון?</strong></p>
-          <p class="form-hint" style="margin-bottom:8px">הגיבוי כולל את כל האפליקציה — מוצרים, מתכונים, ספקים, תזרימי יצור והגדרות.</p>
-          <ul class="backup-ios-list">
-            <li><strong>קובץ JSON ב«קבצים»</strong> — הגיבוי האמיתי (דרך Share → שמירה לקבצים)</li>
-            <li><strong>פנימי באפליקציה</strong> — גיבוי מהיר לשחזור, <em>נמחק עם האפליקציה</em></li>
-          </ul>
-        </div>
-        <button type="button" class="btn btn-primary" id="backup-now-btn" style="width:100%;margin-bottom:8px">
-          💾 גיבוי — שמור קובץ JSON לקבצים
-        </button>
-        ${snapshots.length ? `
-          <button type="button" class="btn btn-secondary" id="backup-redownload-btn" style="width:100%;margin-bottom:8px">
-            📥 הורד שוב את קובץ הגיבוי האחרון
-          </button>
-        ` : ''}
-        <p class="form-hint">אחרי לחיצה → בחר <strong>שמירה לקבצים</strong> → בחר תיקייה (למשל Yitzur)</p>
-      ` : `
-        <p class="backup-lead">
-          הגיבוי כולל <strong>את כל תוכן האפליקציה</strong>: קטגוריות וקטגוריות כלליות (קבוצות),
-          מוצרים (מחירים, סדר), <strong>מתכונים</strong> (קטגוריות, חומרים, קישור למוצרים),
-          <strong>ספקים וחומרי גלם</strong>, רישומי ייצור, יעדים, תיעוד הכנות,
-          <strong>תבניות תזרים יצור</strong> (שמות, שלבים) ו<strong>תהליכי יצור פעילים/הושלמו</strong>, והגדרות.
-          <strong>לאחר מחיקת האפליקציה</strong> — התקן מחדש וייבא את קובץ הגיבוי.
-        </p>
-        <button type="button" class="btn btn-primary" id="backup-now-btn" style="width:100%;margin-bottom:8px">
-          💾 גיבוי ידני עכשיו
-        </button>
-        <button type="button" class="btn btn-secondary" id="backup-share-btn" style="width:100%;margin-bottom:8px">
-          📤 שמור קובץ גיבוי (Share / הורדה)
-        </button>`) + `
-      <button type="button" class="btn btn-secondary" id="backup-history-btn" style="width:100%">
-        📜 היסטוריית גיבויים
-      </button>
-      <button type="button" class="btn btn-secondary" id="open-finance-import" style="width:100%;margin-top:8px">
-        ₪ ייבוא דוחות כספים
-      </button>`;
+  const statusHTML = `
+    <div class="card bk-status">
+      <div><span>☁️ סנכרון</span><b class="${syncError || ls.pendingCount || ls.online === false ? 'is-warn' : ''}">${escapeHtml(syncState)}</b><small>עלה: ${formatWhen(ls.lastPushAt)}</small></div>
+      <div><span>💾 גיבוי אחרון</span><b>${formatWhen(lastBackup)}</b><small>${escapeHtml(formatCatalogHealth(catalogHealth))}</small></div>
+      <div><span>📱 גרסה</span><b>${APP_VERSION}</b><small id="backup-remote-version"></small></div>
+    </div>
+    ${alerts.length ? `<div class="card bk-alerts">${alerts.map((x) => `<p>${x}</p>`).join('')}</div>` : ''}`;
 
-  const supabaseBody = `
-      <p class="form-hint" style="margin-bottom:10px">
-        כל הגיבויים (ידני + אוטומטי) נשמרים בענן — גם אחרי מחיקת האפליקציה אפשר לשחזר.
-        מזהה גיבוי: <code style="font-size:0.78rem">${escapeHtml(backupScopeId || 'yitzur')}</code>
-        · מכשיר: <code style="font-size:0.78rem">${escapeHtml(deviceId || '—')}</code>
-      </p>
-      <label class="backup-toggle-row" style="margin-bottom:6px">
-        <span>מכשיר ראשי — גיבוי לענן</span>
-        <input type="checkbox" id="supabase-primary-device" ${isPrimaryDevice ? 'checked' : ''}>
-      </label>
-      <p class="form-hint" style="margin-bottom:10px">
-        ${isPrimaryDevice
-          ? '<strong>מכשיר ראשי:</strong> מעלה גיבויים ל-Supabase (ידני ואוטומטי).'
-          : '<strong>מכשיר משני:</strong> רק מקבל ומשחזר מענן — לא מעלה גיבויים.'}
-        בכל מכשיר נוסף — כבה את המתג.
-      </p>
-      <div class="form-group">
-        <label for="supabase-url">כתובת Supabase (Project URL)</label>
-        <input type="url" id="supabase-url" placeholder="https://xxxx.supabase.co"
-          value="${escapeHtml(supabaseConfig.supabaseUrl || '')}">
-      </div>
-      <div class="form-group">
-        <label for="supabase-anon-key">מפתח anon / publishable</label>
-        <input type="password" id="supabase-anon-key" placeholder="eyJ... או sb_publishable_..."
-          value="${escapeHtml(supabaseConfig.anonKey || '')}" autocomplete="off">
-      </div>
-      <label class="backup-toggle-row" style="margin-bottom:10px">
-        <span>שמירה אוטומטית ל-Supabase</span>
-        <input type="checkbox" id="supabase-enabled" ${supabaseConfig.enabled !== false ? 'checked' : ''}>
-      </label>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-        <button type="button" class="btn btn-secondary btn-sm" id="supabase-save-config">שמור הגדרות</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="supabase-test">בדוק חיבור</button>
-        <button type="button" class="btn btn-primary btn-sm" id="supabase-sync-now" ${supabaseConfigured && isPrimaryDevice ? '' : 'disabled'}>
-          ☁️ גיבוי לענן עכשיו
-        </button>
-      </div>
-      <p class="backup-meta">
-        גיבוי אחרון לענן: ${formatWhen(supabaseConfig.lastSyncAt)}${supabaseConfig.lastSyncKind ? ` (${kindLabel(supabaseConfig.lastSyncKind)})` : ''}<br>
-        ${supabaseConfig.lastSyncError
-          ? `<span style="color:var(--danger)">שגיאה אחרונה: ${escapeHtml(supabaseConfig.lastSyncError)}</span>`
-          : !isPrimaryDevice && supabaseConfigured
-            ? '✓ מחובר — מכשיר משני: שחזור מענן בלבד, ללא העלאה'
-            : supabaseConfigured ? '✓ מחובר — מכשיר ראשי: גיבויים נשמרים אוטומטית פעם ביום' : 'הזן כתובת ומפתח ולחץ «בדוק חיבור»'}
-      </p>
-      ${supabaseConfigured ? `
-        <p class="form-hint" style="margin-top:8px">
-          ${supabaseBackups.length ? `${supabaseBackups.length} גיבויים בענן · ` : ''}
-          <button type="button" class="btn btn-secondary btn-sm" id="supabase-open-history">צפה בהיסטוריה</button>
-        </p>
-      ` : ''}`;
+  // באייפון «גיבוי עכשיו» לא פותח חלון שיתוף; הקובץ בכפתור נפרד
+  const tilesHTML = `
+    <div class="bk-tiles">
+      <button type="button" class="btn btn-primary" id="live-sync-now" ${off}>🔄 סנכרן עם הענן</button>
+      <button type="button" class="btn btn-primary" id="${iosPwa ? 'supabase-sync-now' : 'backup-now-btn'}">💾 גיבוי עכשיו</button>
+      <button type="button" class="btn btn-secondary" id="save-good-point-btn">⭐ שמור נקודה טובה</button>
+      <button type="button" class="btn btn-secondary" id="${iosPwa ? 'backup-now-btn' : 'backup-share-btn'}">📤 גיבוי לקובץ</button>
+      <button type="button" class="btn btn-secondary" id="backup-history-btn">📜 שחזור מגיבוי</button>
+      <button type="button" class="btn btn-secondary" id="backup-export-tables">📊 הורד Excel</button>
+    </div>
+    <p class="form-hint bk-tiles-hint" id="save-good-point-status">«סנכרן» מעלה ומוריד שינויים. «נקודה טובה» היא גיבוי שלא נמחק, לשמור כשהכל נראה נכון.</p>`;
 
-  const autoBody = `
-      <label class="backup-toggle-row">
-        <span>הפעל גיבוי אוטומטי</span>
-        <input type="checkbox" id="backup-auto-enabled" ${settings.autoEnabled ? 'checked' : ''}>
-      </label>
-      <div class="form-group" style="margin-top:12px">
-        <label for="backup-auto-hours">תדירות</label>
-        <select id="backup-auto-hours">
-          ${[24, 12, 6, 3, 1].map((h) =>
-            `<option value="${h}" ${Number(settings.autoIntervalHours) === h ? 'selected' : ''}>${h === 24 ? 'פעם ביום (24 שעות)' : `כל ${h} שעות`}</option>`
-          ).join('')}
-        </select>
+  const pointsBody = `
+      <h4 class="bk-sub">⭐ נקודות טובות</h4>
+      ${goodPoints.length ? restorePointRowsHTML(goodPoints, 'restore-good-point') : '<p class="report-empty">אין עדיין נקודה טובה</p>'}
+      ${safetyPoints.length ? `<h4 class="bk-sub">צילום אוטומטי לפני פעולה מסוכנת</h4>${restorePointRowsHTML(safetyPoints.slice(0, 5), 'restore-good-point')}` : ''}
+      <h4 class="bk-sub">📱 גיבוי שעל המכשיר</h4>
+      ${snapshots.length ? `<div class="backup-snapshot-list">${snapshots.map((s) => `
+            <div class="backup-snapshot-item">
+              <div class="backup-snapshot-info">
+                <strong>${formatWhen(s.createdAt)}</strong>
+                <span class="backup-snapshot-meta">${kindLabel(s.kind)} · ${escapeHtml(s.summary)}</span>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm restore-local-backup" data-id="${s.id}">שחזר</button>
+            </div>`).join('')}</div>` : '<p class="report-empty">אין עדיין גיבוי מקומי</p>'}
+      <h4 class="bk-sub">📂 קובץ</h4>
+      <div class="bk-row">
+        <label class="btn btn-secondary btn-sm backup-file-label" for="backup-restore-file">שחזר מקובץ
+          <input type="file" id="backup-restore-file" accept=".json,application/json">
+        </label>
+        ${snapshots.length ? '<button type="button" class="btn btn-secondary btn-sm" id="backup-redownload-btn">הורד שוב את האחרון</button>' : ''}
+        <button type="button" class="btn btn-secondary btn-sm" id="prune-old-backups">🗑 מחק ישנים</button>
       </div>
-      <p class="backup-meta">
-        גיבוי אחרון אוטומטי: ${formatWhen(settings.lastAutoAt)}<br>
-        גיבוי אחרון ידני: ${formatWhen(settings.lastManualAt)}<br>
-        גיבוי אחרון לתיקייה: ${formatWhen(settings.lastExternalAt)}
-      </p>
-      <p class="form-hint">${iosPwa
-        ? 'באייפון: גיבוי אוטומטי פעם ביום — פנימי + Supabase (אם מוגדר). לקובץ ב«קבצים» — לחץ «גיבוי — שמור קובץ».'
-        : 'גיבוי אוטומטי פעם ביום — על המכשיר, ל-Supabase (אם מוגדר), ולתיקיית ברירת המחדל (אם נבחרה). קובץ JSON כולל מטא-דאטה של Supabase.'}</p>`;
+      <details class="card" style="margin:10px 0 0;padding:10px 12px">
+        <summary style="cursor:pointer;font-weight:600">כללי זהב — כדי שהנתונים לא יישברו</summary>
+        <ol class="form-hint" style="margin:8px 0 0;padding-inline-start:1.2rem;line-height:1.55">
+          <li>שחזור מקובץ JSON רק במחשב אחד. האייפון חייב להיות סגור לגמרי.</li>
+          <li>אחרי שחזור: קודם «סנכרן עכשיו» במכשיר הישן. בלי «העלה שוב» ובלי «שחזר» שוב.</li>
+          <li>אם מופיעה התראת כפילות — לא מתחילים תהליך חדש. סנכרון בלבד.</li>
+          <li>האפליקציה חוסמת שחזור אם האייפון היה פעיל בדקה האחרונה, ועוצרת דחיפה ממנו בזמן השחזור.</li>
+        </ol>
+      </details>`;
+
+  const checksBody = `
+      <p class="form-hint">אם משהו שהזנת לא מופיע במכשיר אחר: הבדיקה מראה מה לא עלה, ומציעה לשלוח.</p>
+      <div class="bk-row">
+        <button type="button" class="btn btn-secondary btn-sm" id="live-sync-runs-check" ${off}>🔎 אצוות</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="live-sync-entries-check" ${off}>🔎 רישומי ייצור</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="live-sync-leftovers-check" ${off}>🔎 כל השאר</button>
+      </div>
+      <div id="live-sync-runs-result" class="form-hint"></div>
+      <div id="live-sync-entries-result" class="form-hint"></div>
+      <div id="live-sync-leftovers-result" class="form-hint"></div>
+      ${ls.productionSelfCheck?.at ? `<p class="form-hint" style="margin:6px 0 0">בדיקה עצמית אחרונה: ${formatWhen(ls.productionSelfCheck.at)}${ls.productionSelfCheck.entriesQueued ? ` · נשלחו ${ls.productionSelfCheck.entriesQueued} רישומים שחסרו` : ' · הכול בענן ✓'}</p>` : ''}
+`;
 
   const folderBody = `
       <p class="form-hint" style="margin-bottom:10px">
@@ -305,42 +261,33 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
       ` : ''}
       ${isNativeApp ? `<p class="form-hint" style="margin-top:8px">אפליקציה מותקנת — בחירת תיקייה דרך «קבצים»</p>` : ''}`;
 
-  const localBody = `
-      <p class="form-hint">נשמר <strong>עותק אחרון אחד</strong> שמתחלף. נקודות טובות וצילומי ביטחון נשארים בנפרד ולא נמחקים מכאן.</p>
-      ${snapshots.length === 0
-        ? '<p class="report-empty">אין עדיין גיבוי מקומי</p>'
-        : `<div class="backup-snapshot-list">${snapshots.map((s) => `
-            <div class="backup-snapshot-item">
-              <div class="backup-snapshot-info">
-                <strong>${formatWhen(s.createdAt)}</strong>
-                <span class="backup-snapshot-meta">${kindLabel(s.kind)} · ${escapeHtml(s.summary)}</span>
-              </div>
-              <button type="button" class="btn btn-secondary btn-sm restore-local-backup" data-id="${s.id}">שחזר</button>
-            </div>`).join('')}
-        </div>`}
-      <button type="button" class="btn btn-secondary btn-sm" id="prune-old-backups" style="width:100%;margin-top:10px">
-        🗑 מחק גיבויים ישנים — השאר רק האחרון
-      </button>`;
+  const settingsBody = `
+      <label class="backup-toggle-row">
+        <span>גיבוי אוטומטי</span>
+        <input type="checkbox" id="backup-auto-enabled" ${settings.autoEnabled ? 'checked' : ''}>
+      </label>
+      <div class="form-group">
+        <label for="backup-auto-hours">תדירות</label>
+        <select id="backup-auto-hours">
+          ${[24, 12, 6, 3, 1].map((h) =>
+            `<option value="${h}" ${Number(settings.autoIntervalHours) === h ? 'selected' : ''}>${h === 24 ? 'פעם ביום (24 שעות)' : `כל ${h} שעות`}</option>`
+          ).join('')}
+        </select>
+      </div>
+      <label class="backup-toggle-row">
+        <span>המכשיר הזה מעלה גיבויים לענן (מכשיר ראשי)</span>
+        <input type="checkbox" id="supabase-primary-device" ${isPrimaryDevice ? 'checked' : ''}>
+      </label>
+      <h4 class="bk-sub">📁 תיקייה לגיבויים</h4>
+      ${folderBody}
+      <h4 class="bk-sub">🔄 עדכון אפליקציה</h4>
+      <div class="bk-row">
+        <button type="button" class="btn btn-secondary btn-sm" id="check-app-update">בדוק עדכון</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="force-app-update">נקה מטמון ועדכן</button>
+      </div>
+      <h4 class="bk-sub">👤 חשבון</h4>
+      ${accountBody}`;
 
-  const tablesBody = `
-      <p class="form-hint" style="margin-bottom:10px;line-height:1.5">
-        קובץ Excel עם <strong>כל טבלאות הנתונים</strong> — גיליון נפרד לכל טבלה
-        (מוצרים, מתכונים, ספקים, ייצור, מלאי, HACCP ועוד).
-      </p>
-      <p class="form-hint" style="margin-bottom:12px">
-        לקריאה ב-Excel / Numbers. זה <strong>לא גיבוי לשחזור</strong> — לשחזור השתמשו בקובץ JSON.
-      </p>
-      <button type="button" class="btn btn-primary" id="backup-export-tables" style="width:100%">
-        📥 הורד את כל הטבלאות (Excel)
-      </button>`;
-
-  const importBody = `
-      <label class="btn btn-primary btn-sm backup-file-label" for="backup-restore-file" style="width:100%">
-        📂 ייבא גיבוי מקובץ JSON
-        <input type="file" id="backup-restore-file" accept=".json,application/json">
-      </label>`;
-
-  setBackupSectionOpen('cloud-cutover', true);
   const cutoverMarker = await getSetting(CLOUD_CUTOVER_KEY);
   const cutoverDoneHere = liveSync?.cutoverDevice === true;
   const cutoverDoneElsewhere = cloudCutoverMarkerPresent(cutoverMarker) && !cutoverDoneHere;
@@ -366,111 +313,6 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
       ` : ''}
       <p class="form-hint" id="cloud-cutover-status" style="margin-top:8px;line-height:1.5">${escapeHtml(cutoverStatus)}</p>`;
 
-  const ls = liveSync || {};
-  const liveSyncOn = ls.enabled !== false;
-  const liveSyncBody = `
-      <p class="form-hint" style="margin-bottom:10px;line-height:1.5">
-        המכשיר שומר עותק אחרון ונפתח ממנו מיד. שינוי אמיתי נדחף לענן.
-        רישום היום נמשך כל 5 שניות, שאר הנתונים כל כ־45 שניות.
-        בלי אינטרנט עובדים מהעותק שעל המכשיר.
-        מטבח: <code style="font-size:0.78rem">${escapeHtml(ls.kitchenId || backupScopeId || 'yitzur')}</code>
-      </p>
-      <label class="backup-toggle-row" style="margin-bottom:10px">
-        <span>סנכרון חי בין מכשירים</span>
-        <input type="checkbox" id="live-sync-enabled" checked disabled>
-      </label>
-      <p class="form-hint" style="margin:-4px 0 10px;line-height:1.5">
-        פועל תמיד, לכל המשתמשים. כדי לחסום מישהו: עמדת חשבונות ← דחה.
-      </p>
-      <p class="backup-meta">
-        מצב: ${ls.online === false ? 'אופליין' : (liveSyncOn ? 'פעיל' : 'כבוי')}
-        ${ls.pendingCount ? ` · ${ls.pendingCount} בתור` : ''}
-        <br>
-        משיכה אחרונה: ${formatWhen(ls.lastPullAt)}
-        <br>
-        דחיפה אחרונה: ${formatWhen(ls.lastPushAt)}
-        ${Math.abs(Number(ls.clockSkewMs) || 0) >= 60000 ? `<br><span style="color:var(--warning, #b45309)">⚠️ שעון המכשיר ${Number(ls.clockSkewMs) > 0 ? 'מאחר' : 'מקדים'} בכ-${Math.round(Math.abs(Number(ls.clockSkewMs)) / 60000)} דק׳ ביחס לשרת. הסנכרון מתקן זאת אוטומטית, אבל מומלץ להגדיר תאריך ושעה אוטומטיים במכשיר.</span>` : ''}
-        ${(() => {
-    const msg = formatLiveSyncErrorForUi(ls);
-    if (!msg) return '';
-    const kind = ls.lastErrorKind || '';
-    const tip = kind === 'pending' || kind === 'rls'
-      ? '<br><span class="form-hint">טיפ: מנהל מאשר משתמשים בעמדת «חשבונות».</span>'
-      : kind === 'auth'
-        ? '<br><span class="form-hint">רענן את הדף והתחבר מחדש.</span>'
-        : '';
-    return `<br><span style="color:var(--danger)">${kind === 'pending' || kind === 'rls' ? '⚠️ ' : 'שגיאה: '}${escapeHtml(msg)}</span>${tip}`;
-  })()}
-        ${ls.seedDone ? '<br>✓ סנכרון ראשוני בוצע' : '<br>ממתין לסנכרון ראשוני...'}
-      </p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-        <button type="button" class="btn btn-primary btn-sm" id="live-sync-now" ${supabaseConfigured ? '' : 'disabled'}>
-          סנכרן עכשיו
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm" id="live-sync-probe-send" ${supabaseConfigured ? '' : 'disabled'}>
-          שלח אות בדיקה
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm" id="live-sync-probe-check" ${supabaseConfigured ? '' : 'disabled'}>
-          בדוק אות מהענן
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm" id="live-sync-runs-check" ${supabaseConfigured ? '' : 'disabled'}>
-          🔎 אצוות שלא בענן
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm" id="live-sync-entries-check" ${supabaseConfigured ? '' : 'disabled'}>
-          🔎 רישומי ייצור שלא בענן
-        </button>
-        <button type="button" class="btn btn-secondary btn-sm" id="live-sync-leftovers-check" ${supabaseConfigured ? '' : 'disabled'}>
-          🔎 שינויים שנשארו רק במכשיר
-        </button>
-      </div>
-      <div id="live-sync-leftovers-result" class="form-hint" style="margin-top:8px;line-height:1.55"></div>
-      <div id="live-sync-runs-result" class="form-hint" style="margin-top:8px;line-height:1.55"></div>
-      <div id="live-sync-entries-result" class="form-hint" style="margin-top:8px;line-height:1.55"></div>
-      ${ls.productionSelfCheck?.at ? `<p class="form-hint" style="margin:6px 0 0">בדיקה עצמית אחרונה: ${formatWhen(ls.productionSelfCheck.at)}${ls.productionSelfCheck.entriesQueued ? ` · נשלחו ${ls.productionSelfCheck.entriesQueued} רישומים שחסרו` : ' · הכול בענן ✓'}</p>` : ''}
-      <details class="card" style="margin:10px 0 0;padding:10px 12px">
-        <summary style="cursor:pointer;font-weight:600">כללי זהב — כדי שהנתונים לא יישברו</summary>
-        <ol class="form-hint" style="margin:8px 0 0;padding-inline-start:1.2rem;line-height:1.55">
-          <li>שחזור מקובץ JSON רק במחשב אחד. האייפון חייב להיות סגור לגמרי.</li>
-          <li>אחרי שחזור: קודם «סנכרן עכשיו» במכשיר הישן. בלי «העלה שוב» ובלי «שחזר» שוב.</li>
-          <li>אם מופיעה התראת כפילות — לא מתחילים תהליך חדש. סנכרון בלבד.</li>
-          <li>האפליקציה חוסמת שחזור אם האייפון היה פעיל בדקה האחרונה, ועוצרת דחיפה ממנו בזמן השחזור.</li>
-        </ol>
-      </details>
-      <p class="form-hint" style="margin:10px 0 0;line-height:1.45">
-        במחשב חדש לחצו «סנכרן עכשיו» — זה מושך את כל הנתונים מהענן.
-        אפשר גם למשוך את המסך למטה בכל עמדה (כמו באינסטגרם) — דחיפה ואז משיכה, בלי להעלות את כל הדאטה.
-        פעולות מסוכנות (העלאה מלאה, ניקוי כפילויות, ריקון) נמצאות למטה, סגורות.
-      </p>
-      <div id="live-sync-probe-status" class="form-hint" style="margin-top:8px;line-height:1.5">
-        בדיקת סנכרון: במשתמש המשני לחץ «שלח אות בדיקה», אצלך לחץ «בדוק אות מהענן».
-      </div>
-      <p class="form-hint" style="margin-top:10px">
-        גיבוי JSON בענן (למעלה) נשאר כרשת ביטחון. סנכרון חי לא דורש «מכשיר ראשי».
-      </p>`;
-
-  const restorePointsBody = `
-      <p class="form-hint" style="line-height:1.5;margin-bottom:10px">
-        אחרי שהנתונים נראים נכון — שמור נקודה טובה. אם מחר יש כפילויות או רשימה ריקה, חוזרים לכאן.
-        הנקודה לא נמחקת עם הגיבוי היומי.
-      </p>
-      <p class="backup-meta" style="margin-bottom:10px">
-        עכשיו: ${escapeHtml(formatCatalogHealth(catalogHealth))}
-      </p>
-      ${restoreModeWarning ? `<p class="form-hint" style="color:var(--danger);line-height:1.5;margin-bottom:10px"><strong>מצב שחזור.</strong> ${escapeHtml(restoreModeWarning)}</p>` : ''}
-      ${duplicateWarning ? `<p class="form-hint" style="color:var(--danger);line-height:1.5;margin-bottom:10px"><strong>התראת תקלה.</strong> ${escapeHtml(duplicateWarning)}</p>` : ''}
-      ${driftWarning ? `<p class="form-hint" style="color:var(--danger);line-height:1.5;margin-bottom:10px">${escapeHtml(driftWarning)}</p>` : ''}
-      <button type="button" class="btn btn-primary" id="save-good-point-btn" style="width:100%;margin-bottom:8px">
-        שמור נקודה טובה
-      </button>
-      <p class="form-hint" id="save-good-point-status" style="margin-bottom:10px;line-height:1.5"></p>
-      ${goodPoints.length
-        ? restorePointRowsHTML(goodPoints, 'restore-good-point')
-        : '<p class="report-empty">אין עדיין נקודה טובה. אחרי שהמסך נראה נכון — שמור.</p>'}
-      ${safetyPoints.length ? `
-        <p class="form-hint" style="margin:12px 0 6px">צילום אוטומטי לפני פעולה מסוכנת</p>
-        ${restorePointRowsHTML(safetyPoints.slice(0, 5), 'restore-good-point')}
-      ` : ''}`;
-
   const dangerOpsBody = `
       <p class="form-hint" style="line-height:1.5;margin-bottom:10px">
         הפעולות האלה יכולות לשבור נתונים. לפני כל אחת נשמר צילום ביטחון.
@@ -492,31 +334,52 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
       </div>
       <p class="form-hint" id="wipe-cloud-status" style="margin-top:8px;line-height:1.5"></p>`;
 
+  // דברים שכמעט לא בשימוש. מחכים להחלטה של יוגב מה להסיר
+  const advancedBody = `
+      <h4 class="bk-sub">חיבור לענן</h4>
+      <p class="form-hint">מכשיר: <code>${escapeHtml(deviceId || '—')}</code> · מטבח: <code>${escapeHtml(ls.kitchenId || backupScopeId || 'yitzur')}</code> · ירד: ${formatWhen(ls.lastPullAt)}</p>
+      <div class="form-group">
+        <label for="supabase-url">כתובת Supabase</label>
+        <input type="url" id="supabase-url" placeholder="https://xxxx.supabase.co" value="${escapeHtml(supabaseConfig.supabaseUrl || '')}">
+      </div>
+      <div class="form-group">
+        <label for="supabase-anon-key">מפתח anon / publishable</label>
+        <input type="password" id="supabase-anon-key" value="${escapeHtml(supabaseConfig.anonKey || '')}" autocomplete="off">
+      </div>
+      <label class="backup-toggle-row">
+        <span>שמירה אוטומטית של גיבויים בענן</span>
+        <input type="checkbox" id="supabase-enabled" ${supabaseConfig.enabled !== false ? 'checked' : ''}>
+      </label>
+      <div class="bk-row">
+        <button type="button" class="btn btn-secondary btn-sm" id="supabase-save-config">שמור הגדרות</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="supabase-test">בדוק חיבור</button>
+      </div>
+      <h4 class="bk-sub">אות בדיקה בין שני מכשירים</h4>
+      <div class="bk-row">
+        <button type="button" class="btn btn-secondary btn-sm" id="live-sync-probe-send" ${off}>שלח אות בדיקה</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="live-sync-probe-check" ${off}>בדוק אות מהענן</button>
+      </div>
+      <div id="live-sync-probe-status" class="form-hint"></div>
+      <h4 class="bk-sub">העברת הנתונים לענן (חד-פעמי)</h4>
+      ${cloudCutoverBody}
+      <h4 class="bk-sub">תיקון קישורי ספקים</h4>
+      <p class="form-hint">מחזיר ספק לחומרי גלם שנשארו בלי ספק, לפי שם. לא משנה מחירים ולא מוחק.</p>
+      <button type="button" class="btn btn-secondary btn-sm" id="repair-supplier-links-btn">קשר ספקים לחומרים בלי ספק</button>
+      <p class="form-hint" id="repair-supplier-links-status"></p>
+      <h4 class="bk-sub">כספים</h4>
+      <button type="button" class="btn btn-secondary btn-sm" id="open-finance-import">₪ ייבוא דוחות כספים</button>
+      <h4 class="bk-sub">פעולות מסוכנות</h4>
+      ${dangerOpsBody}`;
+
   container.innerHTML = `
-    <button type="button" class="btn btn-secondary btn-sm backup-back-btn" id="backup-back">← חזרה</button>
-    ${backupSectionHTML('account', '👤 חשבון', accountBody)}
-    ${backupSectionHTML('app-update', '🔄 עדכון אפליקציה', appUpdateBody)}
-    ${backupSectionHTML('hero', '💾 גיבוי ושחזור', heroBody, { extraClass: 'backup-hero-card' })}
-    ${backupSectionHTML('restore-points', 'נקודות שמורות', restorePointsBody, { extraClass: 'backup-hero-card' })}
-    ${backupSectionHTML('supplier-repair', '🔗 תיקון קישורי ספקים', `
-      <p class="form-hint" style="line-height:1.5;margin-bottom:10px">
-        מחזיר ספק לחומרי גלם שנשאר בלי ספק, לפי שם. רק שמות עם ספק אחד ברור.
-        <strong>לא משנה מחירים</strong> ולא מוחק כלום. סנכרון חי חייב להיות כבוי.
-      </p>
-      <button type="button" class="btn btn-primary" id="repair-supplier-links-btn" style="width:100%">
-        קשר ספקים לחומרים בלי ספק
-      </button>
-      <p class="form-hint" id="repair-supplier-links-status" style="margin-top:8px;line-height:1.5"></p>
-    `)}
-    ${backupSectionHTML('tables', '📊 הורדת טבלאות Excel', tablesBody)}
-    ${backupSectionHTML('cloud-cutover', '☁️ העברת הנתונים לענן', cloudCutoverBody)}
-    ${backupSectionHTML('live-sync', '🔄 סנכרון חי בין מכשירים', liveSyncBody, { extraClass: 'backup-live-sync-card' })}
-    ${backupSectionHTML('supabase', '☁️ גיבוי JSON בענן — Supabase', supabaseBody, { extraClass: 'backup-supabase-card' })}
-    ${backupSectionHTML('auto', '⏱ גיבוי אוטומטי', autoBody)}
-    ${backupSectionHTML('folder', '📁 תיקיית ברירת מחדל לגיבויים', folderBody, { extraClass: 'backup-folder-card' })}
-    ${backupSectionHTML('local', '📱 גיבוי מקומי על המכשיר', localBody)}
-    ${backupSectionHTML('danger-ops', 'פעולות מסוכנות', dangerOpsBody)}
-    ${backupSectionHTML('import', '📂 ייבוא מקובץ', importBody)}`;
+    <div class="bk-screen">
+      ${statusHTML}
+      ${tilesHTML}
+      ${backupSectionHTML('points', '⭐ נקודות טובות, גיבוי מקומי וקבצים', pointsBody)}
+      ${backupSectionHTML('checks', '🔎 משהו לא מסתנכרן?', checksBody)}
+      ${backupSectionHTML('settings', '⚙️ הגדרות', settingsBody)}
+      ${backupSectionHTML('advanced', '🧰 מתקדם (לא לשימוש יומי)', advancedBody)}
+    </div>`;
 
   bindBackupSectionToggles(container);
 
@@ -525,8 +388,8 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const statusEl = document.getElementById('repair-supplier-links-status');
     const label = btn?.textContent;
     try {
-      const { db } = await import('../db.js?v=761');
-      const { getLiveSyncSettings } = await import('../supabase-sync.js?v=761');
+      const { db } = await import('../db.js?v=762');
+      const { getLiveSyncSettings } = await import('../supabase-sync.js?v=762');
       const live = await getLiveSyncSettings();
       if (live.enabled !== false) {
         showToast('כבה סנכרון חי ונסה שוב');
@@ -567,7 +430,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const statusEl = document.getElementById('wipe-cloud-status');
     const label = btn?.textContent;
     try {
-      const { getLiveSyncSettings, wipeKitchenCloudTables } = await import('../supabase-sync.js?v=761');
+      const { getLiveSyncSettings, wipeKitchenCloudTables } = await import('../supabase-sync.js?v=762');
       const live = await getLiveSyncSettings();
       if (live.enabled !== false) {
         showToast('כבה סנכרון חי ונסה שוב');
@@ -611,8 +474,8 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const el = document.getElementById('backup-remote-version');
     if (el && remote) {
       el.textContent = remote !== APP_VERSION
-        ? `גרסה בשרver: ${remote} — יש עדכון חדש!`
-        : `גרסה בשרver: ${remote} — מעודכן ✓`;
+        ? `יש גרסה חדשה: ${remote}`
+        : `מעודכן ✓`;
       el.style.color = remote !== APP_VERSION ? 'var(--danger)' : 'var(--success, #16a34a)';
     }
   })();
@@ -660,7 +523,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
   document.getElementById('supabase-save-config')?.addEventListener('click', async () => {
     await saveSupabaseBackupConfig(readSupabaseForm());
     showToast('הגדרות Supabase נשמרו ✓');
-    renderBackup(container, { navigate });
+    renderBackup(container, { navigate, openFinance });
   });
 
   document.getElementById('supabase-enabled')?.addEventListener('change', async (e) => {
@@ -673,7 +536,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     showToast(e.target.checked
       ? 'מכשיר ראשי — גיבויים יועלו לענן ✓'
       : 'מכשיר משני — רק קבלה ושחזור מענן');
-    renderBackup(container, { navigate });
+    renderBackup(container, { navigate, openFinance });
   });
 
   document.getElementById('live-sync-now')?.addEventListener('click', async () => {
@@ -681,10 +544,10 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const label = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'מסנכרן...'; }
     try {
-      const { runManualLiveSync, formatManualLiveSyncToast } = await import('../supabase-sync.js?v=761');
+      const { runManualLiveSync, formatManualLiveSyncToast } = await import('../supabase-sync.js?v=762');
       const result = await runManualLiveSync();
       showToast(formatManualLiveSyncToast(result));
-      renderBackup(container, { navigate });
+      renderBackup(container, { navigate, openFinance });
     } catch (err) {
       showToast(err.message || 'שגיאת סנכרון');
     } finally {
@@ -697,7 +560,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     if (!box) return;
     box.textContent = 'בודק מול הענן...';
     try {
-      const { diagnoseCloudRuns } = await import('../supabase-sync.js?v=761');
+      const { diagnoseCloudRuns } = await import('../supabase-sync.js?v=762');
       const d = await diagnoseCloudRuns();
       if (!d.problems.length) {
         box.innerHTML = `✓ כל ${d.localRuns} האצוות במכשיר נמצאות בענן.`;
@@ -712,7 +575,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
         btn.disabled = true;
         btn.textContent = 'שולח...';
         try {
-          const { sendRunToCloud } = await import('../supabase-sync.js?v=761');
+          const { sendRunToCloud } = await import('../supabase-sync.js?v=762');
           const res = await sendRunToCloud(Number(btn.dataset.sendRun));
           showToast(res.sent ? `נשלח לענן (${res.queued} רשומות)` : 'לא נשלח');
           await renderRunsCheck();
@@ -733,7 +596,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     if (!box) return;
     box.textContent = 'בודק רישומי ייצור מול הענן...';
     try {
-      const { diagnoseCloudEntries } = await import('../supabase-sync.js?v=761');
+      const { diagnoseCloudEntries } = await import('../supabase-sync.js?v=762');
       const d = await diagnoseCloudEntries();
       if (!d.problems.length) {
         box.innerHTML = `✓ כל ${d.checked} רישומי הייצור במכשיר נמצאים בענן.`;
@@ -753,7 +616,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
         btn.disabled = true;
         btn.textContent = 'שולח...';
         try {
-          const { sendMissingEntriesToCloud } = await import('../supabase-sync.js?v=761');
+          const { sendMissingEntriesToCloud } = await import('../supabase-sync.js?v=762');
           const res = await sendMissingEntriesToCloud();
           showToast(`נשלחו לענן ${res.queued} רישומים${res.runsQueued ? ` + ${res.runsQueued} אצוות` : ''}`);
           await renderEntriesCheck();
@@ -773,7 +636,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     if (!box) return;
     box.textContent = 'משווה את המכשיר מול הענן... (עד דקה)';
     try {
-      const { diagnoseLocalLeftovers } = await import('../supabase-sync.js?v=761');
+      const { diagnoseLocalLeftovers } = await import('../supabase-sync.js?v=762');
       const d = await diagnoseLocalLeftovers({ onProgress: (label) => { box.textContent = `משווה מול הענן: ${label}...`; } });
       const skippedNote = d.skipped.length ? `<br><span style="color:var(--warning,#b45309)">לא נבדקו: ${d.skipped.map((x) => escapeHtml(x.collection)).join(', ')}</span>` : '';
       const newerNote = d.cloudNewer ? `<br>${d.cloudNewer} פריטים עודכנו בענן מאוחר יותר — לא נוגעים בהם.` : '';
@@ -803,7 +666,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
         btn.disabled = true;
         btn.textContent = 'שולח...';
         try {
-          const { pushLocalLeftovers } = await import('../supabase-sync.js?v=761');
+          const { pushLocalLeftovers } = await import('../supabase-sync.js?v=762');
           const res = await pushLocalLeftovers(chosen);
           showToast(`נשלחו לענן ${res.flushed || res.queued} שינויים`);
           await renderLeftoversCheck();
@@ -825,7 +688,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const label = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'שולח...'; }
     try {
-      const { sendSyncProbe } = await import('../supabase-sync.js?v=761');
+      const { sendSyncProbe } = await import('../supabase-sync.js?v=762');
       const email = getCurrentUserEmail() || '';
       const note = `בדיקה מ-${email || 'משתמש'} · ${new Date().toLocaleTimeString('he-IL')}`;
       const { value, pushed } = await sendSyncProbe({ note, email });
@@ -850,7 +713,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const label = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'בודק...'; }
     try {
-      const { refreshAndReadSyncProbe } = await import('../supabase-sync.js?v=761');
+      const { refreshAndReadSyncProbe } = await import('../supabase-sync.js?v=762');
       const { value, pulled } = await refreshAndReadSyncProbe();
       if (!value?.at) {
         if (status) {
@@ -885,7 +748,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const label = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'מעלה... אל תסגור'; }
     try {
-      const { pushCutoverSnapshot } = await import('../supabase-sync.js?v=761');
+      const { pushCutoverSnapshot } = await import('../supabase-sync.js?v=762');
       const result = await pushCutoverSnapshot({ confirm: true });
       if (!result?.pushed) {
         const why = (result?.blockers || []).join(' · ') || 'ההעלאה לא רצה';
@@ -897,7 +760,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
       const done = `הועלו ${result.seeded || 0} רשומות. בדוק ספקים, מתכון אחד, וייצור של היום. אל תפתח מכשיר אחר בינתיים.`;
       if (status) status.textContent = done;
       showToast('הנתונים עלו לענן');
-      renderBackup(container, { navigate });
+      renderBackup(container, { navigate, openFinance });
     } catch (err) {
       const why = err?.message || 'ההעלאה נעצרה. אפשר ללחוץ שוב, בלי לסגור את האפליקציה.';
       if (status) status.textContent = why;
@@ -913,7 +776,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     const label = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'מעלה תיעוד... אל תסגור'; }
     try {
-      const { pushProductionHistoryFromCutover } = await import('../supabase-sync.js?v=761');
+      const { pushProductionHistoryFromCutover } = await import('../supabase-sync.js?v=762');
       const result = await pushProductionHistoryFromCutover({ confirm: true });
       if (!result?.pushed) {
         const why = (result?.blockers || []).join(' · ') || 'ההעלאה לא רצה';
@@ -947,13 +810,13 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
         saveLiveSyncSettings,
         stopLiveSync,
         startLiveSync,
-      } = await import('../supabase-sync.js?v=761');
+      } = await import('../supabase-sync.js?v=762');
       const result = await seedLocalDataToSupabase({ force: true });
       await saveLiveSyncSettings({ seedDone: true, holdPulls: false });
       await stopLiveSync();
       await startLiveSync();
       showToast(`הועלו ${result.seeded || 0} רשומות ✓`);
-      renderBackup(container, { navigate });
+      renderBackup(container, { navigate, openFinance });
     } catch (err) {
       showToast(err.message || 'שגיאה');
     } finally {
@@ -969,10 +832,10 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     try {
       await saveSafetySnapshot('reset');
       if (btn) btn.textContent = 'מאפס...';
-      const { resetLocalSyncState } = await import('../supabase-sync.js?v=761');
+      const { resetLocalSyncState } = await import('../supabase-sync.js?v=762');
       await resetLocalSyncState();
       showToast('מצב הסנכרון אופס ✓ — לחץ «העלה את כל הדאטה המקומית»');
-      renderBackup(container, { navigate });
+      renderBackup(container, { navigate, openFinance });
     } catch (err) {
       showToast(err.message || 'שגיאה');
     } finally {
@@ -988,13 +851,13 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     try {
       await saveSafetySnapshot('dedupe');
       if (btn) btn.textContent = 'מנקה...';
-      const { dedupeLocalSyncCollections, flushSyncQueue, pullAllCollections, saveLiveSyncSettings } = await import('../supabase-sync.js?v=761');
+      const { dedupeLocalSyncCollections, flushSyncQueue, pullAllCollections, saveLiveSyncSettings } = await import('../supabase-sync.js?v=762');
       const result = await dedupeLocalSyncCollections();
       await flushSyncQueue();
       await pullAllCollections({ full: true });
       await saveLiveSyncSettings({ dedupeDone: true });
       showToast(result.removed ? `אוחדו ${result.removed} כפילויות ✓` : 'לא נמצאו כפילויות מקומיות');
-      renderBackup(container, { navigate });
+      renderBackup(container, { navigate, openFinance });
     } catch (err) {
       showToast(err.message || 'שגיאה');
     } finally {
@@ -1009,7 +872,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     try {
       await testSupabaseBackupConnection(readSupabaseForm());
       showToast('חיבור Supabase תקין ✓');
-      renderBackup(container, { navigate });
+      renderBackup(container, { navigate, openFinance });
     } catch (err) {
       showToast(err.message || 'שגיאת חיבור');
     } finally {
@@ -1028,9 +891,9 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
       } else if (result.supabaseError) {
         showToast(result.supabaseError || 'לא נשמר בענן — בדוק הגדרות');
       } else {
-        showToast('לא נשמר בענן — מכשיר משני או Supabase לא מוגדר');
+        showToast('נשמר במכשיר ✓ · לענן מגבה רק המכשיר הראשי');
       }
-      renderBackup(container, { navigate });
+      renderBackup(container, { navigate, openFinance });
     } catch (err) {
       showToast(err.message || 'שגיאה');
     } finally {
@@ -1047,7 +910,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
   document.getElementById('supabase-open-history')?.addEventListener('click', openHistory);
 
   const runManual = async (shareToFiles) => {
-    const btn = document.getElementById(shareToFiles ? 'backup-share-btn' : 'backup-now-btn');
+    const btn = document.getElementById(shareToFiles && !iosPwa ? 'backup-share-btn' : 'backup-now-btn');
     const label = btn?.textContent;
     if (btn) { btn.disabled = true; btn.textContent = 'מגבה...'; }
     try {
@@ -1065,7 +928,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
       let msg = `גיבוי הושלם ✓ · ${formatBackupSummary(result.payload.counts)} · ${parts.join(' · ')}`;
       if (result.shared) msg += ` · ${describeDownloadMethod('share')}`;
       showToast(msg);
-      renderBackup(container, { navigate });
+      renderBackup(container, { navigate, openFinance });
     } catch (err) {
       showToast(err.message || 'שגיאה בגיבוי');
     } finally {
@@ -1081,7 +944,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     if (btn) btn.disabled = true;
     try {
       showToast('מכין קובץ Excel...');
-      const { exportAllDataTablesExcel } = await import('../data-tables-export.js?v=761');
+      const { exportAllDataTablesExcel } = await import('../data-tables-export.js?v=762');
       const msg = await exportAllDataTablesExcel();
       showToast(msg);
     } catch (err) {
@@ -1113,7 +976,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
     try {
       const result = await chooseDefaultBackupFolder();
       showToast(`תיקיית ברירת מחדל: ${result.name} ✓`);
-      renderBackup(container, { navigate });
+      renderBackup(container, { navigate, openFinance });
     } catch (err) {
       if (err?.name === 'AbortError') return;
       if (err?.message === 'UNSUPPORTED') {
@@ -1136,7 +999,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
   document.getElementById('clear-backup-dir')?.addEventListener('click', async () => {
     await clearBackupLocation();
     showToast('תיקיית ברירת המחדל הוסרה');
-    renderBackup(container, { navigate });
+    renderBackup(container, { navigate, openFinance });
   });
 
   document.getElementById('prune-old-backups')?.addEventListener('click', () => {
@@ -1164,7 +1027,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
         showToast(parts.length
           ? `נוקה ✓ · נמחקו ${parts.join(' · ')}`
           : 'כבר נשאר רק גיבוי אחד ✓');
-        renderBackup(container, { navigate });
+        renderBackup(container, { navigate, openFinance });
       } catch (err) {
         showToast(err.message || 'שגיאה');
         btn.disabled = false;
@@ -1188,7 +1051,7 @@ export async function renderBackup(container, { navigate, openFinance } = {}) {
       const msg = `נקודה טובה ✓ · ${result.summary} · ${where}`;
       showToast(msg);
       if (statusEl) statusEl.textContent = msg;
-      renderBackup(container, { navigate });
+      renderBackup(container, { navigate, openFinance });
     } catch (err) {
       showToast(err.message || 'לא נשמרה נקודה טובה');
       if (statusEl) statusEl.textContent = err.message || 'שגיאה';
@@ -1350,7 +1213,7 @@ function confirmRestoreExternal(path, name, navigate) {
     let parsed;
     try {
       showToast('קורא את קובץ הגיבוי...');
-      const json = await (await import('../backup-folder-bridge.js?v=761')).readBackupJsonFromFolder(path);
+      const json = await (await import('../backup-folder-bridge.js?v=762')).readBackupJsonFromFolder(path);
       const file = new File([json], name || path, { type: 'application/json' });
       parsed = await parseBackupFile(file);
     } catch (err) {
