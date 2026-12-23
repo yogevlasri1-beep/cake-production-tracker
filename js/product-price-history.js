@@ -95,6 +95,27 @@ export function withPriceHistory(existing, patch, { mode = PRICE_CHANGE_FORWARD,
   return { ...patch, priceHistory: next };
 }
 
+/**
+ * עלות לפי יחידת הרישום של המוצר. ההרכב מתאר יחידה שלמה (למשל 1.5 ק״ג), אבל מוצר שנרשם בק״ג
+ * מוכפל בק״ג — ולכן העלות שלו צריכה להיות לק״ג אחד.
+ */
+export function costPerEntryUnit(unitCost, compositionGrams, usesKg) {
+  const kg = (Number(compositionGrams) || 0) / 1000;
+  return usesKg && kg > 0 ? unitCost / kg : unitCost;
+}
+
+/**
+ * עד גרסה 744 נשמרה במוצר בק״ג עלות של יחידה שלמה. אם זה מה ששמור — זו טעות ולא שינוי מחיר,
+ * ולכן מתקנים גם אחורה. היו פעם ימים שהמוצר נרשם ביחידות? אז העלות הישנה הייתה נכונה שם, ולא נוגעים.
+ */
+export function recipeCostChangeMode(product, { unitCost, recommendedCost, usesKg }) {
+  const stored = Number(product?.rawMaterialsCost) || 0;
+  if (!usesKg || !(stored > 0) || product.rawMaterialsCostSource === 'manual') return PRICE_CHANGE_FORWARD;
+  if (Math.abs(stored - unitCost) >= Math.abs(stored - recommendedCost)) return PRICE_CHANGE_FORWARD;
+  const wasUnits = priceHistoryRows(product).some((r) => !String(r.priceUnit).startsWith('kg') || r.priceUnit === 'kg_units');
+  return wasUnits ? PRICE_CHANGE_FORWARD : PRICE_CHANGE_FIX;
+}
+
 /** מבטל שינוי: הימים שלפני התאריך יחושבו לפי המחיר שבא אחריו */
 export function withoutPriceRow(product, until) {
   return prune(priceHistoryRows(product).filter((r) => r.until !== until), pickPriceFields(product));
