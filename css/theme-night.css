@@ -1865,6 +1865,7 @@
   :where(html.look-on[data-look="night"]) .pc-target { border-top: 1px solid var(--border, #4a6485); }
   :where(html.look-on[data-look="night"]) .pg-step-open small { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .pg-params { color: var(--text-muted); }
+  :where(html.look-on[data-look="night"]) .prep-diff { color: #dab13e; }
   :where(html.look-on[data-look="night"]) .pg-other { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .acc-row + .acc-row { border-top: 1px solid var(--border, #4a6485); }
   :where(html.look-on[data-look="night"]) .acc-name input { border: 1px solid var(--border, #6280a5); }
