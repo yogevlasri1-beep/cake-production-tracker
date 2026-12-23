@@ -3,12 +3,12 @@
  * כמה גרסאות → טבלה אחת עם עמודה לכל גרסה (ברירת המחדל עם ★), חומר שחסר בגרסה = משבצת ריקה.
  * גודל הכתב נבחר לפי כמות השורות, כדי שהעמוד לא יגלוש.
  */
-import { INK_SAVER_CSS, withInkSaver } from './print-ink.js?v=746';
+import { INK_SAVER_CSS, withInkSaver } from './print-ink.js?v=747';
 import {
   formatRecipeQuantity, formatRecipeIngredientsTotal, getRecipeProductYieldInfo, formatSubdivisionWeight,
   resolveRecipeBaking, formatOvenBakeParamsLine, getRecipeOvenLabel,
   computeBakerPercents, bakerPercentFor, formatBakerPercent, formatProcessParams,
-} from './kitchen-db.js?v=746';
+} from './kitchen-db.js?v=747';
 
 function esc(str) {
   return String(str ?? '')

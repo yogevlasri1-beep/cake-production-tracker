@@ -1,7 +1,7 @@
-import { db } from '../db.js?v=746';
-import { COLLECTION_FKS, ARRAY_FKS, POLYMORPHIC_FKS, newSyncId } from './collections.js?v=746';
-import { pickStableSyncId } from './catalog-identity.js?v=746';
-import { nestedRefsToCloud, nestedRefsToLocal, relinkRow, RELINK_COLLECTIONS } from './nested-refs.js?v=746';
+import { db } from '../db.js?v=747';
+import { COLLECTION_FKS, ARRAY_FKS, POLYMORPHIC_FKS, newSyncId } from './collections.js?v=747';
+import { pickStableSyncId } from './catalog-identity.js?v=747';
+import { nestedRefsToCloud, nestedRefsToLocal, relinkRow, RELINK_COLLECTIONS } from './nested-refs.js?v=747';
 
 /** גישה למסד בשביל מספרים פנימיים ברשימות (nested-refs.js). */
 const nestedLookup = {
@@ -231,6 +231,15 @@ function scanLookup() {
       return sids.get(key);
     },
   };
+}
+
+/**
+ * שורת ענן (אחרי תרגום מזהים) כפי שהיא נראית במכשיר הזה אחרי relinkLocalRefs — להשוואה מול השורה המקומית.
+ * בלי זה, קישור שתוקן כאן נראה כמו שינוי שלא נשלח. קריאה בלבד.
+ */
+export function createCloudRowRelinker() {
+  const lookup = scanLookup();
+  return async (collection, remoteLocal) => ({ ...remoteLocal, ...(await relinkRow(collection, remoteLocal, lookup) || {}) });
 }
 
 /**
