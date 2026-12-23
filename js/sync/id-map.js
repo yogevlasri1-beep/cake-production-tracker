@@ -1,7 +1,7 @@
-import { db } from '../db.js?v=745';
-import { COLLECTION_FKS, ARRAY_FKS, POLYMORPHIC_FKS, newSyncId } from './collections.js?v=745';
-import { pickStableSyncId } from './catalog-identity.js?v=745';
-import { nestedRefsToCloud, nestedRefsToLocal } from './nested-refs.js?v=745';
+import { db } from '../db.js?v=746';
+import { COLLECTION_FKS, ARRAY_FKS, POLYMORPHIC_FKS, newSyncId } from './collections.js?v=746';
+import { pickStableSyncId } from './catalog-identity.js?v=746';
+import { nestedRefsToCloud, nestedRefsToLocal, relinkRow, RELINK_COLLECTIONS } from './nested-refs.js?v=746';
 
 /** גישה למסד בשביל מספרים פנימיים ברשימות (nested-refs.js). */
 const nestedLookup = {
@@ -210,4 +210,57 @@ export async function remapFksToLocalIds(collection, payload) {
   }
   // מספרים בתוך רשימות — לא חוסמים את השורה אם לא תורגמו (נשארים כמו שהגיעו)
   return { payload: await nestedRefsToLocal(collection, out, nestedLookup), unresolved };
+}
+
+/** גישה למסד לסריקה שלמה: כל טבלה נקראת פעם אחת. */
+function scanLookup() {
+  const tables = new Map();
+  const sids = new Map();
+  const table = (name) => {
+    if (!tables.has(name)) {
+      tables.set(name, db[name].toArray().then((rows) => ({ rows, byId: new Map(rows.map((r) => [Number(r.id), r])) })));
+    }
+    return tables.get(name);
+  };
+  return {
+    all: async (name) => (await table(name)).rows,
+    get: async (name, id) => (await table(name)).byId.get(Number(id)) || null,
+    localIdOf: (sid, name) => {
+      const key = `${name}|${sid}`;
+      if (!sids.has(key)) sids.set(key, nestedLookup.localIdOf(sid, name));
+      return sids.get(key);
+    },
+  };
+}
+
+/**
+ * תיקון מקומי בלבד של מספרים שמצביעים על פריט לא נכון במכשיר הזה.
+ * הקורא אחראי שהכתיבה לא תיכנס לתור השליחה (כמו כתיבה שהגיעה מהענן).
+ * @returns {Promise<number>} כמה שורות תוקנו
+ */
+export async function relinkLocalRefs({ write = (fn) => fn() } = {}) {
+  const lookup = scanLookup();
+  let fixed = 0;
+  for (const collection of RELINK_COLLECTIONS) {
+    for (const row of await lookup.all(collection)) {
+      const patch = await relinkRow(collection, row, lookup);
+      if (!patch) continue;
+      const meta = await getMetaByLocal(collection, row.id);
+      // גם צילום הסנכרון האחרון — אחרת התיקון נראה כמו עריכה של המשתמש במיזוג הבא
+      const basePatch = meta?.base ? await relinkRow(collection, meta.base, lookup) : null;
+      const done = await write(() => db.transaction('rw', db[collection], db.syncMeta, async () => {
+        const fresh = await db[collection].get(row.id);
+        // נערך בינתיים — לא דורסים, הסריקה הבאה תטפל
+        if (!fresh || Object.keys(patch).some((f) => JSON.stringify(fresh[f]) !== JSON.stringify(row[f]))) return false;
+        await db[collection].update(row.id, patch);
+        if (basePatch) {
+          const now = await db.syncMeta.get([collection, String(row.id)]);
+          if (now?.base && now.updatedAt === meta.updatedAt) await db.syncMeta.put({ ...now, base: { ...now.base, ...basePatch } });
+        }
+        return true;
+      }));
+      if (done) fixed += 1;
+    }
+  }
+  return fixed;
 }

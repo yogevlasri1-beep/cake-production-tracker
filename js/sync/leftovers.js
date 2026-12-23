@@ -8,7 +8,7 @@
  *   'changed'     — שונה במכשיר, והענן לא השתנה מאז הסנכרון האחרון → המכשיר צודק
  *   'cloud-newer' — שונה, אבל הענן עודכן אחרי הסנכרון האחרון → לא נוגעים (המשיכה תטפל)
  */
-import { sameValue } from './merge-concurrent.js?v=745';
+import { sameValue } from './merge-concurrent.js?v=746';
 
 const IGNORED_FIELDS = new Set(['id', 'updatedAt', 'updated_at']);
 
@@ -39,7 +39,7 @@ export function diffLocalToCloud(local = {}, remoteLocal = {}, unresolved = []) 
   const keys = new Set([...Object.keys(local || {}), ...Object.keys(remoteLocal || {})]);
   const out = [];
   for (const key of keys) {
-    if (skip.has(key)) continue;
+    if (skip.has(key) || /Sid$/.test(key)) continue; // Sid = שדה עזר של הסנכרון
     const a = local?.[key];
     const b = remoteLocal?.[key];
     // שדה שקיים רק בענן (תוויות שהסנכרון מוסיף, כמו productName) — לא סטייה

@@ -1,7 +1,7 @@
 import {
   getCategories, getProducts, db,
-} from './db.js?v=745';
-import { auditProductionData } from './calc.js?v=745';
+} from './db.js?v=746';
+import { auditProductionData } from './calc.js?v=746';
 
 const ISSUE_LABELS = {
   invalid_quantity: 'כמות לא תקינה ברישום',
