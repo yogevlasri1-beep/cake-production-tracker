@@ -16419,3 +16419,11 @@ button.spec-row { cursor: pointer; }
 #bp-fit.is-ok, #bp-fit.is-over, #recipe-selection-fit.is-over { font-weight: 700; }
 #bp-fit.is-over { border-color: #f59e0b; box-shadow: inset 4px 0 0 #f59e0b, inset -4px 0 0 #f59e0b; }
 .bp-page-mark { margin: 10px 0 0; font-weight: 700; font-size: 0.85rem; }
+
+/* ─── תוקף במקום מספר מנה (בתזרים) ─── */
+.lot-picker-exp-btn { position: relative; overflow: hidden; flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.lot-picker-input-row .lot-picker-exp-btn input.lot-picker-exp-date { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; opacity: 0; cursor: pointer; font-size: 16px; }
+.lot-picker-exp-date::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lot-picker-exp-btn:focus-within { outline: 2px solid var(--primary, #2563eb); outline-offset: 1px; }
+.pm-lots-tr .lot-picker-exp-btn { min-width: 24px; width: 24px; min-height: 34px; padding: 0; flex: 0 0 24px; font-size: 0.82rem; }
+.pm-lots-tr input.pm-lot-code { font-size: 0.78rem; padding-inline: 3px; }

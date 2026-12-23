@@ -1,11 +1,11 @@
 import {
   escapeHtml, formatDate, formatDateTime, showToast,
-} from '../utils.js?v=759';
-import { searchLotTrace } from '../lot-trace.js?v=759';
+} from '../utils.js?v=760';
+import { searchLotTrace } from '../lot-trace.js?v=760';
 import {
   bindBatchReportButtons, recentTraceNodes, renderTraceQueryHTML, runTraceQuery,
-} from './trace-report.js?v=759';
-import { printReportElement } from '../report-page-export.js?v=759';
+} from './trace-report.js?v=760';
+import { printReportElement } from '../report-page-export.js?v=760';
 
 export function lotsMeta() {
   return {
@@ -158,7 +158,7 @@ function bindResultActions(container, resultsEl) {
         main.dataset.runId = String(runId);
       }
       try {
-        const { navigateToWorkspace } = await import('../app.js?v=759');
+        const { navigateToWorkspace } = await import('../app.js?v=760');
         await navigateToWorkspace('production', 'process');
       } catch (err) {
         showToast(err.message || 'לא ניתן לפתוח תזרים');
@@ -168,7 +168,7 @@ function bindResultActions(container, resultsEl) {
   resultsEl.querySelectorAll('.lots-close-lot').forEach((btn) => {
     btn.addEventListener('click', async () => {
       try {
-        const { finishStockLot } = await import('../inventory-db.js?v=759');
+        const { finishStockLot } = await import('../inventory-db.js?v=760');
         await finishStockLot(btn.dataset.lotId);
         showToast('המנה נסגרה וירדה מהמלאי ✓');
         const input = container.querySelector('#lots-query');
@@ -210,7 +210,7 @@ export async function renderLots(container) {
     const host = container.querySelector('#mock-recall-card');
     if (!host) return;
     try {
-      const ui = await import('./mock-recall-ui.js?v=759');
+      const ui = await import('./mock-recall-ui.js?v=760');
       host.innerHTML = await ui.renderMockRecallHistoryHTML();
       host.querySelector('#mock-recall-start')?.addEventListener('click', () => ui.openMockRecall({ onSaved: paintRecall }));
     } catch (err) {
