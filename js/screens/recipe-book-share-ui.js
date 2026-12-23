@@ -1,9 +1,9 @@
 /** עמודים משותפים בספר: רשימה לפי שם, והוספה / הסרה של מתכונים בכל עמוד. */
-import { openModal, closeModal } from '../modal.js?v=754';
-import { escapeHtml, showToast } from '../utils.js?v=754';
+import { openModal, closeModal } from '../modal.js?v=755';
+import { escapeHtml, showToast } from '../utils.js?v=755';
 import {
   hasPrep, listSharedPages, sharedPageLead, sharedPageMembers, saveSharedPage, removeSharedPage,
-} from '../recipe-book-share.js?v=754';
+} from '../recipe-book-share.js?v=755';
 
 const recipesOf = (cats) => cats.flatMap((c) => c.recipes);
 
@@ -54,6 +54,7 @@ export function openSharedPageModal({ cats, ids = [], pageId = null, prepIds = n
     bodyHTML: `
       <div class="form-group"><label for="bp-title">שם העמוד</label>
         <input type="text" id="bp-title" maxlength="80" placeholder="למשל: ממרחים עם קמח" autocomplete="off" value="${escapeHtml(members[0]?.bookPageTitle || '')}"></div>
+      <p class="form-hint">לכל מתכון טבלה משלו, וההוראות מודפסות פעם אחת. עד 8 מתכונים קצרים בעמוד, או פחות אם הם ארוכים; מה שלא נכנס עובר לעמוד המשך.</p>
       <div class="bp-cat"><strong id="bp-count"></strong><div id="bp-in"></div></div>
       <div class="form-group"><label for="bp-lead">ההוראות נכתבות במתכון</label><select id="bp-lead"></select>
         <p class="form-hint" id="bp-warn"></p></div>

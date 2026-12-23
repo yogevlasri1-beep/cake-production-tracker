@@ -3,15 +3,15 @@
  * כמה גרסאות → טבלה אחת עם עמודה לכל גרסה (ברירת המחדל עם ★), חומר שחסר בגרסה = משבצת ריקה.
  * גודל הכתב נבחר לפי כמות השורות, כדי שהעמוד לא יגלוש.
  */
-import { INK_SAVER_CSS, withInkSaver } from './print-ink.js?v=754';
+import { INK_SAVER_CSS, withInkSaver } from './print-ink.js?v=755';
 import {
   formatRecipeQuantity, formatRecipeIngredientsTotal, getRecipeProductYieldInfo, formatSubdivisionWeight,
   resolveRecipeBaking, formatOvenBakeParamsLine, getRecipeOvenLabel,
   computeBakerPercents, bakerPercentFor, formatBakerPercent, formatProcessParams,
-} from './kitchen-db.js?v=754';
+} from './kitchen-db.js?v=755';
 import {
-  collapseSharedMatrix, hasPrep, sharedPageLead, sharedPageMembers, splitMatrix,
-} from './recipe-book-share.js?v=754';
+  cardsLineCount, hasPrep, sharedPageLead, sharedPageMembers, splitCards,
+} from './recipe-book-share.js?v=755';
 
 function esc(str) {
   return String(str ?? '')
@@ -66,12 +66,16 @@ export function recipePageFontTier(lineCount) {
   return { cls: 'rb-xs', base: 9.5 };
 }
 
+/** כמה שורות תופסת טבלה של מתכון אחד בעמוד משותף (כתב קטן יותר, חצי רוחב) */
+export function cardLineCount(card) {
+  const table = (m) => m.rows.reduce((n, x) => n + (x.name.length > 24 ? 1.7 : 1), 0) + 2;
+  return 1.5 + table(card.matrix) + (card.subs || []).reduce((n, x) => n + 1.5 + table(x.matrix), 0)
+    + (card.info?.length || 0) * 0.8 + (card.allergens ? 1.2 : 0);
+}
+
 /** כמה «שורות» תופס העמוד — לבחירת גודל הכתב */
 export function recipePageLineCount(page) {
-  const rows = page.matrix?.rows || [];
-  // לחומר מתחלף יש שורה קטנה עם שם המתכון
-  let n = rows.length + 2 + (rows.some((r) => r.swapFor) ? 1 + rows.filter((r) => r.swapFor).length * 0.6 : 0);
-  for (const m of page.moreMatrices || []) n += m.rows.length + 2;
+  let n = page.cards ? cardsLineCount(page.cards.map(cardLineCount)) : (page.matrix?.rows.length || 0) + 2;
   for (const sub of page.subs || []) n += (sub.matrix?.rows.length || 0) + 2.5;
   n += Math.ceil((page.info?.length || 0) / 2);
   if (page.allergens) n += 1;
@@ -90,19 +94,6 @@ function cellHTML(cell) {
   return `<td class="rb-qty"><strong>${esc(formatRecipeQuantity(cell.quantity))}</strong> <span class="rb-unit">${esc(cell.unit)}</span>${pct}</td>`;
 }
 
-/** חומרים מתחלפים (swapFor) — מסגרת משלהם, שורה לכל חומר, ומספר אחד לכולם כי שמים רק אחד מהם */
-function matrixRowsHTML(rows) {
-  let n = 0;
-  return rows.map((r, i) => {
-    const first = r.swapFor && !rows[i - 1]?.swapFor;
-    const last = r.swapFor && !rows[i + 1]?.swapFor;
-    if (!r.swapFor || first) n += 1;
-    return `
-        ${first ? `<tr class="rb-swap-head"><td class="rb-num">${n}</td><td colspan="2">רק אחד מאלה, לפי המתכון:</td></tr>` : ''}
-        <tr${r.swapFor ? ` class="rb-swap${last ? ' rb-swap-last' : ''}"` : ''}><td class="rb-num">${r.swapFor ? '' : n}</td><td class="rb-name">${esc(r.name)}${r.swapFor ? `<small>${esc(r.swapFor)}</small>` : ''}</td>${r.cells.map(cellHTML).join('')}</tr>`;
-  }).join('');
-}
-
 function matrixTableHTML(matrix, { small = false } = {}) {
   if (!matrix.rows.length) return '<p class="rb-hint">אין חומרי גלם במתכון</p>';
   const multi = matrix.columns.length > 1;
@@ -113,10 +104,23 @@ function matrixTableHTML(matrix, { small = false } = {}) {
   return `
     <table class="rb-table ${small ? 'rb-table-sub' : ''} ${multi ? 'rb-multi' : ''}">
       <thead><tr><th class="rb-num">#</th><th class="rb-name">חומר גלם</th>${head}</tr></thead>
-      <tbody>${matrixRowsHTML(matrix.rows)}
+      <tbody>${matrix.rows.map((r, i) => `
+        <tr><td class="rb-num">${i + 1}</td><td class="rb-name">${esc(r.name)}</td>${r.cells.map(cellHTML).join('')}</tr>`).join('')}
       </tbody>
       ${hasTotals ? `<tfoot><tr><td></td><td class="rb-name">סה״כ</td>${matrix.columns.map((c) => `<td class="rb-qty">${esc(c.total)}</td>`).join('')}</tr></tfoot>` : ''}
     </table>`;
+}
+
+/** מתכון שלם בתוך עמוד משותף: שם, טבלה, תוספות, ומה ששונה בו משאר המתכונים */
+function cardHTML(card) {
+  return `
+    <article class="rb-card">
+      <h2>${esc(card.name)}</h2>
+      ${card.allergens ? `<p class="rb-card-allergens">${esc(card.allergens)}</p>` : ''}
+      ${matrixTableHTML(card.matrix)}
+      ${(card.subs || []).map((x) => `<h3>תוספת לאחר הכנה: ${esc(x.name)}</h3>${matrixTableHTML(x.matrix)}`).join('')}
+      ${card.info.map((x) => `<p class="rb-card-info">${esc(x.label)}: <strong>${esc(x.value)}</strong></p>`).join('')}
+    </article>`;
 }
 
 /** עמוד A4 אחד */
@@ -136,8 +140,7 @@ export function renderRecipePageHTML(page) {
       </header>
       ${page.allergens ? `<div class="rb-allergens">${esc(page.allergens)}</div>` : ''}
       ${info.length ? `<div class="rb-info">${info.map((x) => `<div class="rb-chip"><span>${esc(x.label)}</span><strong>${esc(x.value)}</strong></div>`).join('')}</div>` : ''}
-      ${matrixTableHTML(page.matrix)}
-      ${(page.moreMatrices || []).map((m) => matrixTableHTML(m)).join('')}
+      ${page.cards ? `<div class="rb-cards">${page.cards.map(cardHTML).join('')}</div>` : matrixTableHTML(page.matrix)}
       ${(page.subs || []).map((s) => `
         <h2 class="rb-sub-title">תוספת לאחר הכנה: ${esc(s.name)}</h2>
         ${matrixTableHTML(s.matrix, { small: true })}`).join('')}
@@ -202,10 +205,14 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Ne
 .rb-table tfoot td { background: #eff6ff; font-weight: 700; border-top: 2px solid #93c5fd; font-size: 0.9em; }
 .rb-num { width: 2.2em; color: #94a3b8; text-align: center !important; font-size: 0.8em; }
 .rb-name { font-weight: 600; }
-.rb-table tbody tr.rb-swap-head td { background: #e0f2fe; font-weight: 700; font-size: 0.85em; border-top: 2px solid #2563eb; }
-.rb-table tbody tr.rb-swap td { background: #fff; border-top: 1px solid #94a3b8; }
-.rb-table tbody tr.rb-swap-last td { border-bottom: 2px solid #2563eb; }
-.rb-swap small { display: block; font-weight: 400; font-size: 0.72em; color: #475569; }
+.rb-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; align-items: start; margin-top: 3mm; }
+.rb-card { min-width: 0; border: 1.5px solid #2563eb; border-radius: 3mm; padding: 2mm 2.5mm; font-size: 0.86em; break-inside: avoid; }
+.rb-card h2 { margin: 0 0 1mm; font-size: 1.2em; line-height: 1.2; }
+.rb-card h3 { margin: 1.5mm 0 0.5mm; font-size: 0.9em; }
+.rb-card .rb-table { border-radius: 2mm; }
+.rb-card .rb-table th, .rb-card .rb-table td { padding: 0.25em 0.45em; }
+.rb-card-info { margin: 1mm 0 0; font-size: 0.85em; }
+.rb-card-allergens { margin: 0 0 1mm; font-size: 0.85em; font-weight: 700; }
 .rb-qty { white-space: nowrap; text-align: right; }
 .rb-qty strong { font-size: 1.12em; }
 .rb-unit { color: #475569; font-size: 0.85em; }
@@ -303,47 +310,43 @@ function totalText(ingredients, recipe) {
   return t ? t.replace(/\s*\(.*\)\s*$/, '') : '';
 }
 
-/** פרט זהה בכל המתכונים מופיע פעם אחת; פרט שונה — עם שם המתכון */
-function mergeInfo(built) {
-  const out = [];
-  const at = new Map();
-  for (const p of built) {
-    for (const x of p.info) {
-      const key = `${x.label}|${x.value}`;
-      if (!at.has(key)) { at.set(key, { ...x, names: [] }); out.push(at.get(key)); }
-      at.get(key).names.push(p.name);
-    }
-  }
-  return out.map(({ label, value, names }) => ({ label: names.length === built.length ? label : `${label} · ${names.join(', ')}`, value }));
-}
-
-function mergeAllergens(built) {
-  const texts = new Set(built.map((p) => p.allergens));
-  if (texts.size === 1) return built[0].allergens;
-  return built.map((p) => `${p.name}: ${p.allergens || 'אלרגנים לא נבדקו'}`).join(' | ');
-}
-
-/** עמוד אחד לכמה מתכונים. ההוראות מהמתכון המוביל */
+/**
+ * עמוד משותף: טבלה מלאה לכל מתכון, וההוראות מהמתכון המוביל. מחזיר עמוד אחד, או כמה כשלא הכול נכנס.
+ * פרט שזהה בכל המתכונים מופיע פעם אחת למעלה; פרט שונה — בתוך המתכון. ההוראות חוזרות בכל עמוד המשך.
+ */
 export function mergeSharedPage(built, leadPage, title) {
-  const names = built.map((p) => p.name).join(' · ');
-  const [matrix, ...moreMatrices] = splitMatrix(collapseSharedMatrix(buildVersionMatrix(built.map((p) => p.column))));
+  const infoKey = (x) => `${x.label}|${x.value}`;
+  const inAll = (x) => built.every((p) => p.info.some((y) => infoKey(y) === infoKey(x)));
+  const sameAllergens = new Set(built.map((p) => p.allergens)).size === 1;
   const machines = new Map(built.flatMap((p) => p.machines).map((m) => [`${m.name}|${m.text}`, m]));
-  const categories = [...new Set(built.map((p) => p.category).filter(Boolean))];
-  return {
+  const cards = built.map((p) => ({
+    name: p.name,
+    matrix: buildVersionMatrix([p.column]),
+    subs: p.subs,
+    info: p.info.filter((x) => !inAll(x)),
+    allergens: sameAllergens ? '' : (p.allergens || 'אלרגנים לא נבדקו'),
+  }));
+  const base = {
     ...leadPage,
     id: built[0].id,
-    name: title || names,
-    category: categories.join(' | '),
+    name: title || built.map((p) => p.name).join(' · '),
+    category: [...new Set(built.map((p) => p.category).filter(Boolean))].join(' | '),
     group: built[0].group,
     sub: built[0].sub,
-    entries: built.map((p) => ({ name: p.name, group: p.group, sub: p.sub })),
-    matrix,
-    moreMatrices,
-    subs: built.flatMap((p) => p.subs.map((x) => ({ ...x, name: `${x.name} (${p.name})` }))),
-    info: [...(title && matrix.columns.length === 1 && !matrix.rows.some((r) => r.swapFor) ? [{ label: 'מתאים ל', value: names }] : []), ...mergeInfo(built)],
-    allergens: mergeAllergens(built),
+    matrix: null,
+    subs: [],
+    info: built[0].info.filter(inAll),
+    allergens: sameAllergens ? built[0].allergens : '',
     machines: [...machines.values()],
   };
+  const parts = splitCards(cards.map(cardLineCount), recipePageLineCount({ ...base, cards: [] }));
+  return parts.map((part, i) => ({
+    ...base,
+    name: parts.length > 1 ? `${base.name} (${i + 1} מתוך ${parts.length})` : base.name,
+    part: i,
+    cards: part.map((k) => cards[k]),
+    entries: part.map((k) => ({ name: built[k].name, group: built[k].group, sub: built[k].sub })),
+  }));
 }
 
 /**
@@ -449,8 +452,12 @@ export async function collectRecipeBookPages({
     for (const m of members) built.push(await buildPage(m));
     const lead = leadOf(r);
     const leadPage = lead && (built.find((p) => p.id === lead.id) || await buildPage(lead));
-    const page = built.length > 1 ? mergeSharedPage(built, leadPage, r.bookPageTitle) : built[0];
-    if (built.length === 1 && leadPage && !hasPrep({ notes: page.notes, prepSteps: page.steps })) {
+    if (built.length > 1) {
+      for (const page of mergeSharedPage(built, leadPage, r.bookPageTitle)) pages.push({ ...page, number: pages.length + 1 });
+      continue;
+    }
+    const [page] = built;
+    if (leadPage && !hasPrep({ notes: page.notes, prepSteps: page.steps })) {
       Object.assign(page, { notes: leadPage.notes, steps: leadPage.steps, params: leadPage.params });
     }
     pages.push({ ...page, number: pages.length + 1 });
