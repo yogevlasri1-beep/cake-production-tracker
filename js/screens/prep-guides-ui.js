@@ -1,13 +1,12 @@
 /** 📋 הוראות הכנה, בתוך עמדת המוצרים: רשימת הדפים, ועריכת דף — שלבים ומוצרים משויכים. */
-import { getAllFlowsOverview, getProductsCatalogLayout } from '../db.js?v=777';
-import { getProductionMachines } from '../kitchen-db.js?v=777';
-import { closeModal, openActionsMenu, openModal } from '../modal.js?v=777';
+import { getAllFlowsOverview, getProductsCatalogLayout } from '../db.js?v=778';
+import { closeModal, openActionsMenu, openModal } from '../modal.js?v=778';
 import {
   assignPrepGuide, createPrepGuide, deletePrepGuide, deletePrepStep, hideProductStep, insertPrepStep, loadPrepGuides, loadProductPrep,
-  loadPullPlan, orderPrepSteps, prepStepParams, pullFromFlow, renamePrepGuide, resetProductStep, savePrepStep, saveProductStep, saveSharedStep, stepsFromFlow,
-} from '../prep-guides.js?v=777';
-import { escapeHtml, showToast } from '../utils.js?v=777';
-import { askName, bindModalForm, bindSetupParts, bindStepDrag, setupPartHTML, setupTopHTML } from './flow-setup.js?v=777';
+  isBakeStep, loadPullPlan, loadSetupChoices, orderPrepSteps, prepStepParams, prepStepSetup, withSetup, pullFromFlow, renamePrepGuide, resetProductStep, savePrepStep, saveProductStep, saveSharedStep, stepsFromFlow,
+} from '../prep-guides.js?v=778';
+import { escapeHtml, showToast } from '../utils.js?v=778';
+import { askName, bindModalForm, bindSetupParts, bindStepDrag, setupPartHTML, setupTopHTML } from './flow-setup.js?v=778';
 
 let openId = '';
 let removed = null; // { guideId, step, index } — להחזרה
@@ -26,7 +25,7 @@ const productsText = (n) => count(n, 'מוצר אחד', 'מוצרים', 'בלי 
 /** שורה ברשימת השלבים: שם, חום וזמן, ומתחת הפירוט */
 function prepStepOpenHTML(step, mark = '') {
   const params = prepStepParams(step);
-  return `<button type="button" class="fs-step-open pg-step-open"><span><b>${escapeHtml(step.name)}</b>${mark}${params ? ` <span class="pg-params">${escapeHtml(params)}</span>` : ''}${step.detail ? `<small>${escapeHtml(step.detail)}</small>` : ''}</span></button>`;
+  return `<button type="button" class="fs-step-open pg-step-open"><span><b>${escapeHtml(step.name)}</b>${mark}${params ? ` <span class="pg-params">${escapeHtml(params)}</span>` : ''}${prepStepSetup(step).map((t) => `<span class="prep-setup">${escapeHtml(t)}</span>`).join('')}${step.detail ? `<small>${escapeHtml(step.detail)}</small>` : ''}</span></button>`;
 }
 
 const stepXHTML = (step) => `<button type="button" class="pg-x" data-x="${escapeHtml(step.id)}" aria-label="הורדת השלב · ${escapeHtml(step.name)}">✕</button>`;
@@ -51,10 +50,10 @@ export function bindPullButtons(root, productId, after) {
   }));
 }
 
-/** שדות השלב. אותו טופס לדף המשותף ולמוצר */
-async function prepStepFormHTML(step) {
-  const machines = await getProductionMachines();
-  const known = machines.some((m) => m.name === step.machineName);
+/** שדות השלב. אותו טופס לדף המשותף ולמוצר. הפרמטרים של המכונה והפרופיל מוצגים מתחת לבחירה ולא נרשמים כאן */
+function prepStepFormHTML(step, { machines, profiles }) {
+  const option = (value, label, on) => `<option value="${escapeHtml(value)}"${on ? ' selected' : ''}>${escapeHtml(label)}</option>`;
+  const names = step.machineName && !machines.includes(step.machineName) ? [step.machineName, ...machines] : machines;
   return `
     <div class="form-group"><label for="pg-name">שם השלב</label><input type="text" id="pg-name" maxlength="80" value="${escapeHtml(step.name || '')}" enterkeyhint="done"></div>
     <div class="pg-form-row">
@@ -62,22 +61,62 @@ async function prepStepFormHTML(step) {
       <div class="form-group"><label for="pg-min">זמן (דקות)</label><input type="number" id="pg-min" inputmode="decimal" min="0" max="2880" step="any" value="${step.minutes ?? ''}"></div>
     </div>
     <div class="form-group"><label for="pg-detail">מה עושים (רשות)</label><textarea id="pg-detail" rows="3" maxlength="500" placeholder="לדוגמה: 70 גרם לתבנית">${escapeHtml(step.detail || '')}</textarea></div>
-    ${machines.length || step.machineName ? `<div class="form-group"><label for="pg-machine">מכונה (רשות)</label><select id="pg-machine"><option value="">בלי מכונה</option>
-      ${step.machineName && !known ? `<option selected>${escapeHtml(step.machineName)}</option>` : ''}
-      ${machines.map((m) => `<option${m.name === step.machineName ? ' selected' : ''}>${escapeHtml(m.name)}</option>`).join('')}</select></div>` : ''}`;
+    ${profiles.length ? `<div class="form-group"><label for="pg-profile">פרופיל אפייה (רשות)</label><select id="pg-profile">
+      ${option('', isBakeStep(step) ? 'של המוצר, כשאין חום וזמן' : 'בלי', !step.bakingProfile)}${option('product', 'של המוצר, תמיד', step.bakingProfile === 'product')}
+      ${profiles.map((p) => option(p.sid, p.name, p.sid === step.bakingProfile)).join('')}</select><p class="form-hint" id="pg-profile-text"></p></div>` : ''}
+    ${names.length ? `<div class="form-group"><label for="pg-machine">מכונה (רשות)</label><select id="pg-machine"><option value="">בלי מכונה</option>
+      ${names.map((n) => option(n, n, n === step.machineName)).join('')}</select></div>
+    <div class="form-group" id="pg-set-box"><label for="pg-set">הגדרות המכונה</label><select id="pg-set"></select><p class="form-hint" id="pg-set-text"></p></div>` : ''}`;
+}
+
+/** מתחת לכל בחירה — הפרמטרים שיופיעו מתחת לשלב. inProduct: עורכים מוצר אחד, אז ידוע מה חל עליו */
+function bindPrepStepForm(step, { profiles, setups, auto }, inProduct) {
+  const $ = (id) => document.getElementById(id);
+  const profile = $('pg-profile');
+  const showProfile = () => {
+    const bySelf = profile.value === 'product' || (!profile.value && isBakeStep(step) && !$('pg-temp').value && !$('pg-min').value);
+    $('pg-profile-text').textContent = profiles.find((p) => p.sid === profile.value)?.text
+      || (!bySelf ? '' : inProduct ? auto.baking || 'למוצר אין פרופיל אפייה' : 'כל מוצר יציג את הפרופיל שלו');
+  };
+  if (profile) {
+    [profile, $('pg-temp'), $('pg-min')].forEach((el) => el.addEventListener('input', showProfile));
+    showProfile();
+  }
+  const machine = $('pg-machine');
+  if (!machine) return;
+  const set = $('pg-set');
+  const showSet = () => {
+    $('pg-set-text').textContent = setups.find((x) => x.sid === set.value)?.text
+      || (inProduct ? auto.machines[machine.value] || 'למוצר אין הגדרות למכונה הזו. רושמים אותן בפרופיל המוצר, בסעיף «מכונות»' : 'כל מוצר יציג את ההגדרות שלו');
+  };
+  const showMachine = (chosen) => {
+    const mine = setups.filter((x) => x.machineName === machine.value);
+    $('pg-set-box').classList.toggle('hidden', !machine.value);
+    set.innerHTML = `<option value="">לפי המוצר</option>${mine.map((x) => `<option value="${escapeHtml(x.sid)}">${escapeHtml(x.label)}</option>`).join('')}`;
+    set.value = mine.some((x) => x.sid === chosen) ? chosen : '';
+    showSet();
+  };
+  machine.addEventListener('change', () => showMachine(''));
+  set.addEventListener('change', showSet);
+  showMachine(step.machineSet);
 }
 
 function readPrepStepForm(step) {
   const val = (id) => document.getElementById(id)?.value ?? '';
-  return { id: step.id, name: val('pg-name'), detail: val('pg-detail'), minutes: val('pg-min'), tempC: val('pg-temp'), machineName: val('pg-machine') };
+  return {
+    id: step.id, name: val('pg-name'), detail: val('pg-detail'), minutes: val('pg-min'), tempC: val('pg-temp'),
+    machineName: val('pg-machine'), machineSet: val('pg-set'), bakingProfile: val('pg-profile'),
+  };
 }
 
 async function openStepForm(guide, step, index, rerender) {
+  const choices = await loadSetupChoices();
   openModal({
     title: `שלב ${index + 1}`,
-    bodyHTML: `${await prepStepFormHTML(step)}<button type="button" class="btn btn-danger btn-sm" id="pg-delete">🗑 מחיקת השלב</button>`,
+    bodyHTML: `${prepStepFormHTML(step, choices)}<button type="button" class="btn btn-danger btn-sm" id="pg-delete">🗑 מחיקת השלב</button>`,
     footerHTML: '<button type="button" class="btn btn-secondary modal-cancel">ביטול</button><button type="button" class="btn btn-primary" id="pg-save">שמור</button>',
   });
+  bindPrepStepForm(step, choices, false);
   bindModalForm('#pg-save', '#pg-name', async () => {
     await savePrepStep(guide.id, readPrepStepForm(step));
     showToast('השלב נשמר ✓');
@@ -258,6 +297,7 @@ export async function renderPrepGuides(container, { rerender, onExit }) {
   }
 
   const { steps } = guide;
+  const shown = await withSetup(steps);
   const mine = products.filter((p) => p.prepGuideId === guide.id).length;
   const undo = removed?.guideId === guide.id
     ? `<div class="fs-undo"><span>נמחק «${escapeHtml(removed.step.name)}»</span><button type="button" class="btn btn-secondary btn-sm" id="pg-undo">↩ החזרה</button></div>` : '';
@@ -266,7 +306,7 @@ export async function renderPrepGuides(container, { rerender, onExit }) {
       ${setupTopHTML(guide.name, 'שינוי כאן מתעדכן בכל המוצרים שלו')}
       <div class="run-secs">
         ${setupPartHTML(`pg-steps-${guide.id}`, 'שלבים', String(steps.length || 'אין'), `${undo}
-          ${steps.length ? `<ol class="fs-steps">${steps.map((s, i) => `
+          ${steps.length ? `<ol class="fs-steps">${shown.map((s, i) => `
             <li class="fs-step" data-step-id="${escapeHtml(s.id)}"><span class="fs-step-num">${i + 1}</span>${prepStepOpenHTML(s)}${stepXHTML(s)}
               <span class="fs-step-drag product-drag-handle" role="button" tabindex="0" aria-label="גרירה לשינוי סדר · ${escapeHtml(s.name)}">⠿</span></li>`).join('')}</ol>`
     : '<p class="form-hint">אין שלבים. כותבים שם ולוחצים Enter, ואז את הבא.</p>'}
@@ -440,9 +480,10 @@ async function openProductStep({ product, guide, shared, visible, step, again, a
   const alone = shared < 2;
   const at = step ? visible.indexOf(step) : visible.length;
   const own = step?.own;
+  const choices = await loadSetupChoices(product.id);
   openModal({
     title: step ? `שלב ${at + 1} · ${product.name}` : `שלב חדש · ${product.name}`,
-    bodyHTML: `${await prepStepFormHTML(step || {})}
+    bodyHTML: `${prepStepFormHTML(step || {}, choices)}
       ${isShared ? '' : `<div class="form-group"><label for="pp-after">מקום</label><select id="pp-after">
         <option value="first">ראשון</option>${visible.filter((s) => s !== step).map((s, i, list) => `<option value="${escapeHtml(s.id)}"${(own ? visible[at - 1] === s : i === list.length - 1) ? ' selected' : ''}>אחרי «${escapeHtml(s.name)}»</option>`).join('')}</select></div>`}
       <div class="stock-actions">
@@ -455,6 +496,7 @@ async function openProductStep({ product, guide, shared, visible, step, again, a
       <button type="button" class="btn btn-primary" data-save="${alone && !own ? 'all' : 'one'}">${alone && !own ? 'שמור' : 'רק למוצר הזה'}</button>`,
     onCloseCallback: onDone,
   });
+  bindPrepStepForm(step || {}, choices, true);
   document.querySelector('.modal-cancel').addEventListener('click', again);
   document.querySelectorAll('[data-save]').forEach((btn) => btn.addEventListener('click', () => {
     const raw = readPrepStepForm(step || {});

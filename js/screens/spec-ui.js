@@ -1,9 +1,9 @@
 /**
  * תצוגה ועריכה של מפרט חומר גלם — משותף לפרופיל המק״ט ולסריקת מפרטים מרובה.
  */
-import { PRODUCT_ALLERGENS, SPEC_NUTRITION, productAllergenLabel, sanitizeProductAllergenIds } from '../kitchen-db.js?v=777';
-import { specSkuMismatch } from '../spec-scan.js?v=777';
-import { escapeHtml, escapeAttr, formatDate } from '../utils.js?v=777';
+import { PRODUCT_ALLERGENS, SPEC_NUTRITION, productAllergenLabel, sanitizeProductAllergenIds } from '../kitchen-db.js?v=778';
+import { specSkuMismatch } from '../spec-scan.js?v=778';
+import { escapeHtml, escapeAttr, formatDate } from '../utils.js?v=778';
 
 export function allergenNamesText(ids) {
   return sanitizeProductAllergenIds(ids).map((id) => productAllergenLabel(id)).join(', ');

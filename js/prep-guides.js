@@ -3,18 +3,26 @@
  * דף = הגדרה אחת `prepGuide.<מזהה>` (מסתנכרן ומגובה כמו כל הגדרה). מוצר = prepGuideId + prepChanges.
  * המזהים קבועים ולא מספר מקומי, כי המספר המקומי שונה בין מכשירים.
  */
-import { db, getFlow, getFlowStepsForFlow, resolveFlowsForProduct, updateProduct } from './db.js?v=777';
-import { formatBakingProfileOvensSummary, getProductBakingProfileLink } from './kitchen-db.js?v=777';
-import { formatStepParams, inferProcessStepType, PROCESS_STEP_PARAM_FIELDS } from './process-materials-math.js?v=777';
-import { ensureSyncId } from './sync/id-map.js?v=777';
+import { db, getFlow, getFlowStepsForFlow, resolveFlowsForProduct, updateProduct } from './db.js?v=778';
+import {
+  formatBakingProfileOvensSummary, getBakingProfiles, getMachineSettingsForProduct, getProductBakingProfileLink, listMachineSetups,
+  loadMachineContext, machineFieldsText,
+} from './kitchen-db.js?v=778';
+import { formatStepParams, inferProcessStepType, PROCESS_STEP_PARAM_FIELDS } from './process-materials-math.js?v=778';
+import { ensureSyncId, getMetaBySyncId } from './sync/id-map.js?v=778';
 
 const PREFIX = 'prepGuide.';
 const newId = () => crypto.randomUUID();
 const text = (v, max) => String(v ?? '').replace(/[ \t]+/g, ' ').trim().slice(0, max);
 const LIMITS = Object.fromEntries(PROCESS_STEP_PARAM_FIELDS.map((f) => [f.key, f.max]));
 
-/** מה שאפשר לכתוב בשלב. רק אלה נשווים בין הדף למוצר */
-export const PREP_FIELDS = ['name', 'detail', 'minutes', 'tempC', 'machineName'];
+/**
+ * מה שאפשר לכתוב בשלב. רק אלה נשווים בין הדף למוצר.
+ * machineSet — איזו הגדרה של המכונה (מזהה קבוע), ריק = זו שחלה על המוצר.
+ * bakingProfile — 'product' = פרופיל האפייה של המוצר, או מזהה קבוע של פרופיל. נשמר רק הקישור: המספרים נרשמים במקום אחד.
+ */
+export const PREP_FIELDS = ['name', 'detail', 'minutes', 'tempC', 'machineName', 'machineSet', 'bakingProfile'];
+const SHOWN_FIELDS = ['name', 'detail', 'minutes', 'tempC', 'machineName', 'machineText', 'bakingText'];
 
 function cleanNumber(key, label, value) {
   if (value === '' || value == null) return null;
@@ -33,6 +41,8 @@ export function cleanPrepStep(raw = {}) {
     minutes: cleanNumber('minutes', 'זמן בדקות', raw.minutes),
     tempC: cleanNumber('tempC', 'חום', raw.tempC),
     machineName: text(raw.machineName, 80) || null,
+    machineSet: (text(raw.machineName, 80) && raw.machineSet) || null,
+    bakingProfile: raw.bakingProfile || null,
   };
 }
 
@@ -42,7 +52,7 @@ function insertAfter(steps, after, step) {
   return [...steps.slice(0, at), step, ...steps.slice(at)];
 }
 
-const sameStep = (a, b) => [...PREP_FIELDS, 'bakingText'].every((f) => (a[f] || null) === (b[f] || null));
+const sameStep = (a, b) => SHOWN_FIELDS.every((f) => (a[f] || null) === (b[f] || null));
 
 /* ───────── דפים ───────── */
 
@@ -228,12 +238,76 @@ export function resolvePrepSteps(guide, product, { withHidden = false } = {}) {
   return withHidden ? steps : steps.filter((s) => !s.hidden);
 }
 
-/** «165° · 40 דק׳». שלב אפייה בלי חום וזמן מקבל אותם מפרופיל האפייה של המוצר */
-export const prepStepParams = (step) => [formatStepParams(step), step.bakingText].filter(Boolean).join(' · ');
+/** «165° · 40 דק׳», ליד שם השלב */
+export const prepStepParams = (step) => formatStepParams({ ...step, machineName: null });
 
+// «175°C · 28 דק׳» בשורה בעברית: בלי בידוד הדפדפן מחליף בין החום לזמן
+const keepOrder = (t) => t.replace(/\u200e/g, '').replace(/-?[\d.]+ ?°C/g, '\u2066$&\u2069');
+
+/** השורות הקטנות מתחת לשלב: פרופיל האפייה, והמכונה עם ההגדרות שלה */
+export const prepStepSetup = (step) => [
+  step.bakingText && `🔥 ${step.bakingText}`,
+  step.machineName && `⚙️ ${step.machineName}${step.machineText ? `: ${step.machineText}` : ''}`,
+].filter(Boolean).map(keepOrder);
+
+export const isBakeStep = (step) => inferProcessStepType(step?.name) === 'bake';
+
+/** הפרופיל של המוצר: בשלב שנבחר בו, או לבד בשלב אפייה בלי חום וזמן */
 export function withBakingText(steps, bakingText) {
   if (!bakingText) return steps;
-  return steps.map((s) => (s.tempC == null && s.minutes == null && inferProcessStepType(s.name) === 'bake' ? { ...s, bakingText } : s));
+  return steps.map((s) => (s.bakingProfile === 'product' || (!s.bakingProfile && s.tempC == null && s.minutes == null && isBakeStep(s)) ? { ...s, bakingText } : s));
+}
+
+async function localIdOf(collection, syncId) {
+  const meta = await getMetaBySyncId(syncId);
+  return meta?.collection === collection ? Number(meta.localKey) : null;
+}
+
+/** מוסיף לשלבים את הפרמטרים של הפרופיל והמכונה, מהמקום שבו הם רשומים. בלי מוצר (בדף המשותף) — מה שתלוי במוצר נשאר כללי */
+export async function withSetup(steps, productId = null) {
+  let out = steps;
+  if (steps.some((s) => s.bakingProfile || isBakeStep(s))) {
+    const own = productId ? (await getProductBakingProfileLink(productId))?.profile : null;
+    out = withBakingText(out, productId ? (own ? formatBakingProfileOvensSummary(own) : '') : 'לפי פרופיל האפייה של כל מוצר');
+    if (steps.some((s) => s.bakingProfile && s.bakingProfile !== 'product')) {
+      const profiles = await getBakingProfiles();
+      out = await Promise.all(out.map(async (s) => {
+        if (!s.bakingProfile || s.bakingProfile === 'product') return s;
+        const id = await localIdOf('bakingProfiles', s.bakingProfile);
+        const profile = profiles.find((p) => p.id === id);
+        return profile ? { ...s, bakingText: `${profile.name} · ${formatBakingProfileOvensSummary(profile)}` } : s;
+      }));
+    }
+  }
+  if (!steps.some((s) => s.machineName)) return out;
+  const ctx = await loadMachineContext();
+  const mine = productId ? await getMachineSettingsForProduct(productId, ctx) : [];
+  const every = listMachineSetups(ctx);
+  return Promise.all(out.map(async (s) => {
+    if (!s.machineName) return s;
+    const id = s.machineSet ? await localIdOf('productionMachineProducts', s.machineSet) : null;
+    const setup = (id && every.find((m) => m.assignmentId === id && m.machineName === s.machineName)) || mine.find((m) => m.machineName === s.machineName);
+    return setup?.fields.length ? { ...s, machineText: machineFieldsText(setup.fields) } : s;
+  }));
+}
+
+/** מה אפשר לבחור בשלב: פרופילי אפייה, והגדרות לכל מכונה. auto = מה שיוצג לבד במוצר הזה */
+export async function loadSetupChoices(productId = null) {
+  const ctx = await loadMachineContext();
+  const profiles = [];
+  for (const p of await getBakingProfiles()) profiles.push({ sid: await ensureSyncId('bakingProfiles', p.id), name: p.name, text: formatBakingProfileOvensSummary(p) });
+  const setups = [];
+  for (const m of listMachineSetups(ctx)) {
+    setups.push({ sid: await ensureSyncId('productionMachineProducts', m.assignmentId), machineName: m.machineName, label: m.scopeLabel, text: machineFieldsText(m.fields) });
+  }
+  const own = productId ? (await getProductBakingProfileLink(productId))?.profile : null;
+  return {
+    machines: ctx.machines.map((m) => m.name), profiles, setups,
+    auto: {
+      baking: own ? formatBakingProfileOvensSummary(own) : '',
+      machines: Object.fromEntries((productId ? await getMachineSettingsForProduct(productId, ctx) : []).map((m) => [m.machineName, machineFieldsText(m.fields)])),
+    },
+  };
 }
 
 /** כל מה שצריך כדי להציג או לערוך הוראות של מוצר. shared — כמה מוצרים משתמשים בדף */
@@ -241,8 +315,7 @@ export async function loadProductPrep(productId) {
   const product = await db.products.get(Number(productId));
   if (!product) throw new Error('המוצר לא נמצא');
   const guide = await getPrepGuide(product.prepGuideId);
-  const profile = guide ? (await getProductBakingProfileLink(product.id))?.profile : null;
-  const all = withBakingText(resolvePrepSteps(guide, product, { withHidden: true }), profile ? formatBakingProfileOvensSummary(profile) : '');
+  const all = await withSetup(resolvePrepSteps(guide, product, { withHidden: true }), product.id);
   return {
     product, guide, all, steps: all.filter((s) => !s.hidden),
     flows: guide ? [] : (await pullableFlows(product.id)).map(({ flow, steps }) => ({ id: flow.id, name: flow.name, stepCount: steps.length })),
