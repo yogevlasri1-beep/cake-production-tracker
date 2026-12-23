@@ -2,8 +2,8 @@
  * בדיקת בריאות קטלוג מקומי: כפילויות אחרי שחזור/משיכה.
  * לא מוחק כלום — רק מזהה ומתריע.
  */
-import { db } from './db.js?v=762';
-import { flowNameKey, isSharedFlowName, buildCatalogNameMaps } from './sync/collections.js?v=762';
+import { db } from './db.js?v=763';
+import { flowNameKey, isSharedFlowName, buildCatalogNameMaps } from './sync/collections.js?v=763';
 
 function groupBy(rows, keyOf) {
   const grouped = new Map();
@@ -98,7 +98,7 @@ export function formatCatalogDuplicateWarning(report) {
   if (report.ok) {
     return `שימו לב: ${bits.join(' · ')}. אפשר להמשיך לעבוד.`;
   }
-  return `תקלה בנתונים: ${bits.join(' · ')}. אל תתחיל תהליך חדש. גיבוי → סנכרן עכשיו. אל תלחץ «העלה שוב».`;
+  return `תקלה בנתונים: ${bits.join(' · ')}. אל תתחיל תהליך חדש. גיבוי → סנכרן עם הענן. אל תלחץ «העלה את כל הדאטה».`;
 }
 
 export async function inspectLocalCatalogHealth() {

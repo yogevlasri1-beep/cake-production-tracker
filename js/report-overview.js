@@ -6,7 +6,7 @@
  */
 import {
   computeProductProfitability, mapGetById, productCountsForProfit, productHasCost,
-} from './calc.js?v=762';
+} from './calc.js?v=763';
 
 const HE_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
