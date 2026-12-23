@@ -16384,5 +16384,8 @@ button.spec-row { cursor: pointer; }
 #bp-search { width: 100%; min-height: 42px; margin-bottom: 8px; padding: 6px 12px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; }
 .bp-cat { margin-bottom: 8px; }
 .bp-row { display: flex; align-items: center; gap: 10px; min-height: 40px; border-bottom: 1px solid var(--border, #d5dde5); }
-.bp-row[hidden], .bp-cat[hidden] { display: none; }
+.bp-row > span { flex: 1; min-width: 0; }
+.bp-row .btn { width: auto; flex: none; min-height: 38px; }
+.bp-cat-name { margin: 8px 0 0; }
+.bp-pages button .stock-sub { display: block; }
 #recipe-selection-bar { flex-wrap: wrap; }

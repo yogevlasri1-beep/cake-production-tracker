@@ -3,15 +3,15 @@
  * כמה גרסאות → טבלה אחת עם עמודה לכל גרסה (ברירת המחדל עם ★), חומר שחסר בגרסה = משבצת ריקה.
  * גודל הכתב נבחר לפי כמות השורות, כדי שהעמוד לא יגלוש.
  */
-import { INK_SAVER_CSS, withInkSaver } from './print-ink.js?v=753';
+import { INK_SAVER_CSS, withInkSaver } from './print-ink.js?v=754';
 import {
   formatRecipeQuantity, formatRecipeIngredientsTotal, getRecipeProductYieldInfo, formatSubdivisionWeight,
   resolveRecipeBaking, formatOvenBakeParamsLine, getRecipeOvenLabel,
   computeBakerPercents, bakerPercentFor, formatBakerPercent, formatProcessParams,
-} from './kitchen-db.js?v=753';
+} from './kitchen-db.js?v=754';
 import {
   collapseSharedMatrix, hasPrep, sharedPageLead, sharedPageMembers, splitMatrix,
-} from './recipe-book-share.js?v=753';
+} from './recipe-book-share.js?v=754';
 
 function esc(str) {
   return String(str ?? '')
@@ -68,7 +68,9 @@ export function recipePageFontTier(lineCount) {
 
 /** כמה «שורות» תופס העמוד — לבחירת גודל הכתב */
 export function recipePageLineCount(page) {
-  let n = (page.matrix?.rows.length || 0) + 2;
+  const rows = page.matrix?.rows || [];
+  // לחומר מתחלף יש שורה קטנה עם שם המתכון
+  let n = rows.length + 2 + (rows.some((r) => r.swapFor) ? 1 + rows.filter((r) => r.swapFor).length * 0.6 : 0);
   for (const m of page.moreMatrices || []) n += m.rows.length + 2;
   for (const sub of page.subs || []) n += (sub.matrix?.rows.length || 0) + 2.5;
   n += Math.ceil((page.info?.length || 0) / 2);
@@ -88,6 +90,19 @@ function cellHTML(cell) {
   return `<td class="rb-qty"><strong>${esc(formatRecipeQuantity(cell.quantity))}</strong> <span class="rb-unit">${esc(cell.unit)}</span>${pct}</td>`;
 }
 
+/** חומרים מתחלפים (swapFor) — מסגרת משלהם, שורה לכל חומר, ומספר אחד לכולם כי שמים רק אחד מהם */
+function matrixRowsHTML(rows) {
+  let n = 0;
+  return rows.map((r, i) => {
+    const first = r.swapFor && !rows[i - 1]?.swapFor;
+    const last = r.swapFor && !rows[i + 1]?.swapFor;
+    if (!r.swapFor || first) n += 1;
+    return `
+        ${first ? `<tr class="rb-swap-head"><td class="rb-num">${n}</td><td colspan="2">רק אחד מאלה, לפי המתכון:</td></tr>` : ''}
+        <tr${r.swapFor ? ` class="rb-swap${last ? ' rb-swap-last' : ''}"` : ''}><td class="rb-num">${r.swapFor ? '' : n}</td><td class="rb-name">${esc(r.name)}${r.swapFor ? `<small>${esc(r.swapFor)}</small>` : ''}</td>${r.cells.map(cellHTML).join('')}</tr>`;
+  }).join('');
+}
+
 function matrixTableHTML(matrix, { small = false } = {}) {
   if (!matrix.rows.length) return '<p class="rb-hint">אין חומרי גלם במתכון</p>';
   const multi = matrix.columns.length > 1;
@@ -98,8 +113,7 @@ function matrixTableHTML(matrix, { small = false } = {}) {
   return `
     <table class="rb-table ${small ? 'rb-table-sub' : ''} ${multi ? 'rb-multi' : ''}">
       <thead><tr><th class="rb-num">#</th><th class="rb-name">חומר גלם</th>${head}</tr></thead>
-      <tbody>${matrix.rows.map((r, i) => `
-        <tr><td class="rb-num">${i + 1}</td><td class="rb-name">${esc(r.name)}</td>${r.cells.map(cellHTML).join('')}</tr>`).join('')}
+      <tbody>${matrixRowsHTML(matrix.rows)}
       </tbody>
       ${hasTotals ? `<tfoot><tr><td></td><td class="rb-name">סה״כ</td>${matrix.columns.map((c) => `<td class="rb-qty">${esc(c.total)}</td>`).join('')}</tr></tfoot>` : ''}
     </table>`;
@@ -188,6 +202,10 @@ body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Ne
 .rb-table tfoot td { background: #eff6ff; font-weight: 700; border-top: 2px solid #93c5fd; font-size: 0.9em; }
 .rb-num { width: 2.2em; color: #94a3b8; text-align: center !important; font-size: 0.8em; }
 .rb-name { font-weight: 600; }
+.rb-table tbody tr.rb-swap-head td { background: #e0f2fe; font-weight: 700; font-size: 0.85em; border-top: 2px solid #2563eb; }
+.rb-table tbody tr.rb-swap td { background: #fff; border-top: 1px solid #94a3b8; }
+.rb-table tbody tr.rb-swap-last td { border-bottom: 2px solid #2563eb; }
+.rb-swap small { display: block; font-weight: 400; font-size: 0.72em; color: #475569; }
 .rb-qty { white-space: nowrap; text-align: right; }
 .rb-qty strong { font-size: 1.12em; }
 .rb-unit { color: #475569; font-size: 0.85em; }
@@ -322,7 +340,7 @@ export function mergeSharedPage(built, leadPage, title) {
     matrix,
     moreMatrices,
     subs: built.flatMap((p) => p.subs.map((x) => ({ ...x, name: `${x.name} (${p.name})` }))),
-    info: [...(title && matrix.columns.length === 1 ? [{ label: 'מתאים ל', value: names }] : []), ...mergeInfo(built)],
+    info: [...(title && matrix.columns.length === 1 && !matrix.rows.some((r) => r.swapFor) ? [{ label: 'מתאים ל', value: names }] : []), ...mergeInfo(built)],
     allergens: mergeAllergens(built),
     machines: [...machines.values()],
   };

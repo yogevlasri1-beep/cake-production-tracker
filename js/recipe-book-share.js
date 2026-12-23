@@ -2,15 +2,23 @@
  * ספר המתכונים: מתכון שלא מוצג בספר (bookHidden), ועמוד משותף לכמה מתכונים (bookPageId).
  * ההוראות של עמוד משותף נכתבות במקום אחד — במתכון שמסומן bookPageLead. הוראות של שאר המתכונים לא נמחקות.
  */
-import { db } from './db.js?v=753';
-import { getRecipe } from './kitchen-db.js?v=753';
-import { withFlowPrep } from './process-materials.js?v=753';
-import { ValidationError, sanitizeName } from './validators.js?v=753';
+import { db } from './db.js?v=754';
+import { getRecipe } from './kitchen-db.js?v=754';
+import { withFlowPrep } from './process-materials.js?v=754';
+import { ValidationError, sanitizeName } from './validators.js?v=754';
 
 export const hasPrep = (r) => !!(String(r?.notes || '').trim() || (r?.prepSteps || []).some((s) => String(s || '').trim()));
 
 export function sharedPageMembers(recipes, pageId) {
   return pageId ? (recipes || []).filter((r) => r.bookPageId === pageId && !r.parentRecipeId) : [];
+}
+
+/** כל העמודים המשותפים, לפי שם. עמוד בלי שם (מגרסה 753) מוצג לפי המתכונים שבו */
+export function listSharedPages(recipes) {
+  return [...new Set((recipes || []).filter((r) => !r.parentRecipeId).map((r) => r.bookPageId).filter(Boolean))].map((id) => {
+    const members = sharedPageMembers(recipes, id);
+    return { id, members, name: members.find((r) => r.bookPageTitle)?.bookPageTitle || members.map((r) => r.name).join(' · ') };
+  }).sort((a, b) => a.name.localeCompare(b.name, 'he'));
 }
 
 /** המתכון שההוראות שלו מודפסות. אם נמחק או לא סומן — הראשון שיש לו הוראות */
@@ -22,7 +30,8 @@ export function sharedPageLead(members) {
 const cellKey = (cell) => (cell ? `${cell.quantity}|${cell.unit}` : '');
 
 /**
- * אותן כמויות בכל המתכונים → עמודה אחת. מותר חומר אחד שמתחלף (למשל הממרח) באותה כמות.
+ * אותן כמויות בכל המתכונים → עמודה אחת. מותר חומר אחד שמתחלף (למשל הממרח) באותה כמות:
+ * כל חומר מתחלף בשורה משלו, עם שם המתכון שלו (swapFor).
  * matrix: עמודה לכל מתכון (buildVersionMatrix).
  */
 export function collapseSharedMatrix(matrix) {
@@ -37,7 +46,7 @@ export function collapseSharedMatrix(matrix) {
   const merged = rows.flatMap((row) => {
     if (!rest.includes(row)) return [one(row, 0)];
     if (row !== rest[0]) return [];
-    return [{ name: perColumn.map((list) => list[0].name).join(' / '), cells: [row.cells.find(Boolean)] }];
+    return perColumn.map((list, i) => ({ ...one(list[0], i), swapFor: columns[i].name }));
   });
   const totals = new Set(columns.map((c) => c.total));
   return { columns: [{ name: '', isDefault: false, total: totals.size === 1 ? columns[0].total : '' }], rows: merged };
@@ -81,12 +90,16 @@ async function dissolveSmallPages(pageIds) {
 export async function saveSharedPage({ ids = [], leadId = null, title = '', pageId = null } = {}) {
   const want = [...new Set(ids.map(Number))];
   if (want.length < 2) throw new ValidationError('עמוד משותף צריך לפחות שני מתכונים');
-  const cleanTitle = sanitizeName(title, 80) || null;
+  const cleanTitle = sanitizeName(title, 80);
+  if (!cleanTitle) throw new ValidationError('צריך לתת שם לעמוד');
   await db.transaction('rw', db.recipes, async () => {
     const rows = (await db.recipes.bulkGet(want)).filter((r) => r && !r.parentRecipeId);
     if (rows.length < 2) throw new ValidationError('עמוד משותף צריך לפחות שני מתכונים');
     const lead = rows.find((r) => Number(r.id) === Number(leadId)) || sharedPageLead(rows);
     const id = pageId || `bp-${crypto.randomUUID()}`;
+    if (listSharedPages(await db.recipes.toArray()).some((p) => p.id !== id && p.name === cleanTitle)) {
+      throw new ValidationError(`כבר יש עמוד בשם «${cleanTitle}»`);
+    }
     const others = rows.map((r) => r.bookPageId).filter((p) => p && p !== id);
     for (const r of sharedPageMembers(await db.recipes.toArray(), id)) {
       if (!want.includes(Number(r.id))) await db.recipes.update(r.id, CLEAR);

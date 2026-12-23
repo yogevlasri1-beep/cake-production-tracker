@@ -6,8 +6,8 @@
 import {
   PRODUCT_ALLERGENS, sanitizeProductAllergenIds, inferAllergensFromName, sanitizeSkuVariants,
   MATERIAL_SPEC_TEXTS, sanitizeSpecNutrition, getMaterialBarcodes,
-} from './kitchen-db.js?v=753';
-import { scoreMaterialMatch } from './invoice-match.js?v=753';
+} from './kitchen-db.js?v=754';
+import { scoreMaterialMatch } from './invoice-match.js?v=754';
 
 export const PARSE_SPEC_PATH = '/api/parse-invoice';
 export const SPEC_FILE_ACCEPT = 'image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv';
@@ -160,18 +160,18 @@ function fileKind(file) {
 export async function prepareSpecFile(file) {
   const kind = fileKind(file);
   if (kind === 'pdf' || kind === 'image') {
-    const ai = await import('./invoice-ai.js?v=753');
+    const ai = await import('./invoice-ai.js?v=754');
     // מפרט = טקסט קטן וצפוף → רזולוציה גבוהה יותר מחשבונית
     return ai.compressInvoiceFile(file, { maxEdge: 2200, quality: 0.85 });
   }
   if (kind === 'docx') {
-    const { extractTextFromDocx } = await import('./recipe-import.js?v=753');
+    const { extractTextFromDocx } = await import('./recipe-import.js?v=754');
     const text = String(await extractTextFromDocx(await file.arrayBuffer()) || '').trim();
     if (!text) throw new Error('לא נמצא טקסט בקובץ ה-Word');
     return { mimeType: 'text/plain', text: text.slice(0, 20000), name: file.name };
   }
   if (kind === 'sheet') {
-    const { loadXLSX } = await import('./xlsx-loader.js?v=753');
+    const { loadXLSX } = await import('./xlsx-loader.js?v=754');
     const XLSX = await loadXLSX();
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
     const text = (wb.SheetNames || [])
@@ -192,7 +192,7 @@ async function parseViaServer(part) {
   if (String(part.dataUrl || '').length > MAX_UPLOAD_CHARS) {
     throw new Error('הקובץ גדול מדי (עד 3MB). אפשר לצלם את העמוד עם הרכיבים והאלרגנים.');
   }
-  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=753');
+  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=754');
   const accessToken = await resolveSupabaseUserAccessToken();
   const res = await fetch(PARSE_SPEC_PATH, {
     method: 'POST',
@@ -225,7 +225,7 @@ export async function parseSpecFile(file, { onStatus } = {}) {
   try {
     return normalizeSpecResult(await parseViaServer(part), { fileName: file.name });
   } catch (serverErr) {
-    const ai = await import('./invoice-ai.js?v=753');
+    const ai = await import('./invoice-ai.js?v=754');
     const key = await ai.getInvoiceAiKey();
     if (!key) throw serverErr.code === 'no-server' ? new Error('אין שירות AI זמין לקריאת המפרט') : serverErr;
     onStatus?.('השרת לא זמין, מנסה מהמכשיר...');
