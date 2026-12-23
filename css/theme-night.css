@@ -1809,6 +1809,8 @@
   :where(html.look-on[data-look="night"]) .home-chart-note b { color: var(--text); }
   :where(html.look-on[data-look="night"]) .home-chart-hint { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .home-chart-empty { color: var(--text-muted); }
+  :where(html.look-on[data-look="night"]) .spec-row { border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; }
+  :where(html.look-on[data-look="night"]) .spec-target { border: 1px solid var(--border); }
   :where(html.look-on[data-look="night"]) body,
   :where(html.look-on[data-look="night"]) #app { background: var(--bg) !important; }
   :where(html.look-on[data-look="night"]) .app-header { background: var(--bg); color: var(--text); box-shadow: none; border-bottom: 1px solid transparent; }
