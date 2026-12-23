@@ -9,14 +9,14 @@ import {
   getAllFlowsOverview, getCandidateProductsForFlow, getFlowCleaningTasks, getFlowPreparations, getFlowStepsForFlow,
   getGroupPortionPresets, getLinkedProductsForFlow, idsEqual, moveFlowOrder, repairLocalChecklistDuplicates,
   setFlowProductLinks, setFlowStepOrderForFlow, updateFlow, updateFlowStep, updateGroupPortionPreset,
-} from '../db.js?v=771';
-import { requestAutoBackupNow } from '../backup-service.js?v=771';
-import { closeModal, openActionsMenu, openModal } from '../modal.js?v=771';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=771';
-import { getCurrentUserRole } from '../auth.js?v=771';
-import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=771';
-import { deleteWithUndo } from '../undo-delete.js?v=771';
-import { bindFlowChecklistsManage, flowChecklistsManageHTML } from './flow-checklists.js?v=771';
+} from '../db.js?v=772';
+import { requestAutoBackupNow } from '../backup-service.js?v=772';
+import { closeModal, openActionsMenu, openModal } from '../modal.js?v=772';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=772';
+import { getCurrentUserRole } from '../auth.js?v=772';
+import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=772';
+import { deleteWithUndo } from '../undo-delete.js?v=772';
+import { bindFlowChecklistsManage, flowChecklistsManageHTML } from './flow-checklists.js?v=772';
 
 /* ───────── מסגרת משותפת ───────── */
 
@@ -143,7 +143,7 @@ export function productFlowRow(flow, counts) {
   };
 }
 
-function askName(title, value, onSave) {
+export function askName(title, value, onSave) {
   openModal({
     title,
     bodyHTML: `<div class="form-group"><label for="fs-name">שם</label><input type="text" id="fs-name" maxlength="60" value="${escapeHtml(value)}" enterkeyhint="done"></div>`,
@@ -153,7 +153,7 @@ function askName(title, value, onSave) {
 }
 
 /** שמירה מחלון: כפתור או Enter, בלי שמירה כפולה, ושגיאה משאירה את החלון פתוח */
-function bindModalForm(saveSel, inputSel, work) {
+export function bindModalForm(saveSel, inputSel, work) {
   document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
   const btn = document.querySelector(saveSel);
   const run = async () => {
@@ -369,9 +369,10 @@ function openStepForm(flowId, step, index, rerender) {
   });
 }
 
-function bindStepDrag(list, onOrder) {
+/** toId — שלבי תזרים מזוהים במספר, שלבי דף הוראות בטקסט */
+export function bindStepDrag(list, onOrder, toId = Number) {
   let drag = null;
-  const ids = () => [...list.querySelectorAll('.fs-step')].map((el) => Number(el.dataset.stepId));
+  const ids = () => [...list.querySelectorAll('.fs-step')].map((el) => toId(el.dataset.stepId));
   const save = (before) => {
     const after = ids();
     if (after.join() !== before.join()) onOrder(after);
