@@ -3,7 +3,7 @@
  * חישוב טהור, בלי גישה למסד. הטעינה ב-lot-trace.js (loadTraceGraph).
  */
 
-import { shownSteps } from './calc.js?v=755';
+import { shownSteps } from './calc.js?v=756';
 
 function norm(value) {
   return String(value || '').trim().toLocaleLowerCase('he');

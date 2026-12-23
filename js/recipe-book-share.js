@@ -1,11 +1,12 @@
 /**
  * ספר המתכונים: מתכון שלא מוצג בספר (bookHidden), ועמוד משותף לכמה מתכונים (bookPageId).
- * ההוראות של עמוד משותף נכתבות במקום אחד — במתכון שמסומן bookPageLead. הוראות של שאר המתכונים לא נמחקות.
+ * עמוד עם הוראות משותפות: הן נכתבות במקום אחד — במתכון שמסומן bookPageLead. הוראות של שאר המתכונים לא נמחקות.
+ * עמוד של מתכונים רגילים (bookPageOwnPrep): לכל מתכון ההוראות שלו.
  */
-import { db } from './db.js?v=755';
-import { getRecipe } from './kitchen-db.js?v=755';
-import { withFlowPrep } from './process-materials.js?v=755';
-import { ValidationError, sanitizeName } from './validators.js?v=755';
+import { db } from './db.js?v=756';
+import { getRecipe } from './kitchen-db.js?v=756';
+import { withFlowPrep } from './process-materials.js?v=756';
+import { ValidationError, sanitizeName } from './validators.js?v=756';
 
 export const hasPrep = (r) => !!(String(r?.notes || '').trim() || (r?.prepSteps || []).some((s) => String(s || '').trim()));
 
@@ -30,19 +31,35 @@ export function sharedPageLead(members) {
 export const MAX_CARDS_PER_PAGE = 8;
 const MAX_PAGE_LINES = 38;
 
-/** גובה בשורות של טבלאות בשתי עמודות: בכל זוג קובעת הטבלה הגבוהה */
-export function cardsLineCount(sizes) {
-  let n = 0;
-  for (let i = 0; i < sizes.length; i += 2) n += Math.max(sizes[i], sizes[i + 1] || 0);
-  return n;
+/** סידור הטבלאות בשתי עמודות: כל טבלה נכנסת לעמודה הקצרה, כדי שלא יישאר מקום ריק מתחת למתכון קצר */
+export function cardColumns(sizes) {
+  const cols = [{ cards: [], lines: 0 }, { cards: [], lines: 0 }];
+  sizes.forEach((size, i) => {
+    const col = cols[1].lines < cols[0].lines ? cols[1] : cols[0];
+    col.cards.push(i);
+    col.lines += size;
+  });
+  return cols;
 }
+
+/** גובה הטבלאות בשורות: העמודה הגבוהה מבין השתיים */
+export const cardsLineCount = (sizes) => Math.max(...cardColumns(sizes).map((c) => c.lines));
 
 /**
  * חלוקת הטבלאות לעמודים: עד 8 בעמוד, ופחות כשהמתכונים ארוכים. מחולק שווה, כדי שלא יישאר מתכון בודד בסוף.
+ * אם חלוקה שווה דורשת יותר עמודים — ממלאים עמוד אחרי עמוד.
  * sizes: כמה שורות תופסת כל טבלה. extra: שורות של הכותרת וההוראות בכל עמוד.
+ * alwaysPair: שני מתכונים תמיד יחד, גם כשהם ארוכים (בהוראות משותפות).
  */
-export function splitCards(sizes, extra = 0) {
-  for (let pages = 1; pages < sizes.length; pages += 1) {
+export function splitCards(sizes, extra = 0, { alwaysPair = true } = {}) {
+  const fits = (part) => part.length <= MAX_CARDS_PER_PAGE && (part.length <= (alwaysPair ? 2 : 1)
+    || cardsLineCount(part.map((k) => sizes[k])) + extra <= MAX_PAGE_LINES);
+  const filled = [];
+  sizes.forEach((_, k) => {
+    const last = filled[filled.length - 1];
+    if (last && fits([...last, k])) last.push(k); else filled.push([k]);
+  });
+  for (let pages = 1; pages <= filled.length; pages += 1) {
     const parts = [];
     let at = 0;
     for (let p = 0; p < pages; p += 1) {
@@ -50,15 +67,14 @@ export function splitCards(sizes, extra = 0) {
       parts.push(sizes.slice(at, at + count).map((_, i) => at + i));
       at += count;
     }
-    if (parts.every((part) => part.length <= MAX_CARDS_PER_PAGE
-      && (part.length <= 2 || cardsLineCount(part.map((k) => sizes[k])) + extra <= MAX_PAGE_LINES))) return parts;
+    if (parts.every(fits)) return parts;
   }
-  return sizes.map((_, i) => [i]);
+  return filled;
 }
 
 /** דרך ההכנה מהעמוד המשותף, למתכון שאין לו משלו. לתצוגה בלבד — לא נשמר במתכון */
 export async function sharedPrepFor(recipe) {
-  if (!recipe?.bookPageId || recipe.parentRecipeId || hasPrep(recipe)) return null;
+  if (!recipe?.bookPageId || recipe.bookPageOwnPrep || recipe.parentRecipeId || hasPrep(recipe)) return null;
   const members = await withFlowPrep(sharedPageMembers(await db.recipes.toArray(), recipe.bookPageId));
   const lead = sharedPageLead(members);
   if (!lead || Number(lead.id) === Number(recipe.id)) return null;
@@ -67,7 +83,7 @@ export async function sharedPrepFor(recipe) {
   return { id: lead.id, name: lead.name, notes: full.notes || '', prepSteps: full.prepSteps || [], processParams: full.processParams || null };
 }
 
-const CLEAR = { bookPageId: null, bookPageTitle: null, bookPageLead: false };
+const CLEAR = { bookPageId: null, bookPageTitle: null, bookPageLead: false, bookPageOwnPrep: false };
 
 /** עמוד שנשאר בו פחות משני מתכונים — מתפרק */
 async function dissolveSmallPages(pageIds) {
@@ -78,7 +94,7 @@ async function dissolveSmallPages(pageIds) {
 }
 
 /** שמירת העמוד: המתכונים שנבחרו הם כל חברי העמוד. מי שהוסר חוזר לעמוד משלו */
-export async function saveSharedPage({ ids = [], leadId = null, title = '', pageId = null } = {}) {
+export async function saveSharedPage({ ids = [], leadId = null, title = '', pageId = null, own = false } = {}) {
   const want = [...new Set(ids.map(Number))];
   if (want.length < 2) throw new ValidationError('עמוד משותף צריך לפחות שני מתכונים');
   const cleanTitle = sanitizeName(title, 80);
@@ -95,7 +111,7 @@ export async function saveSharedPage({ ids = [], leadId = null, title = '', page
     for (const r of sharedPageMembers(await db.recipes.toArray(), id)) {
       if (!want.includes(Number(r.id))) await db.recipes.update(r.id, CLEAR);
     }
-    for (const r of rows) await db.recipes.update(r.id, { bookPageId: id, bookPageTitle: cleanTitle, bookPageLead: r.id === lead.id });
+    for (const r of rows) await db.recipes.update(r.id, { bookPageId: id, bookPageTitle: cleanTitle, bookPageLead: r.id === lead.id, bookPageOwnPrep: !!own });
     await dissolveSmallPages(others);
   });
 }

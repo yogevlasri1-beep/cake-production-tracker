@@ -1814,6 +1814,8 @@
   :where(html.look-on[data-look="night"]) .product-allergen-diff { border: 1px solid #7d98b9; }
   :where(html.look-on[data-look="night"]) #bp-search { border: 1px solid var(--border, #4a6485); }
   :where(html.look-on[data-look="night"]) .bp-row { border-bottom: 1px solid var(--border, #4a6485); }
+  :where(html.look-on[data-look="night"]) #bp-fit { border: 1px solid var(--border, #4a6485); background: var(--surface, #1d2d44); }
+  :where(html.look-on[data-look="night"]) #bp-fit.is-over { border-color: #7d98b9; box-shadow: inset 4px 0 0 #7d98b9, inset -4px 0 0 #7d98b9; }
   :where(html.look-on[data-look="night"]) body,
   :where(html.look-on[data-look="night"]) #app { background: var(--bg) !important; }
   :where(html.look-on[data-look="night"]) .app-header { background: var(--bg); color: var(--text); box-shadow: none; border-bottom: 1px solid transparent; }

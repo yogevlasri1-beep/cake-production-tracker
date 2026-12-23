@@ -10,11 +10,11 @@
  *
  * עגלה שבוטלה נשארת ברשימה עם deleted — כדי שמכשיר שעוד לא עודכן לא יחזיר אותה.
  */
-import { db, getProductionRun, addRunStepProductionEntry, updateProduct } from './db.js?v=755';
-import { ValidationError, sanitizeProductId, isValidISODate, productNameKey } from './validators.js?v=755';
-import { todayISO, localDateTimeISO, productRecordUsesKg } from './utils.js?v=755';
-import { isCurrentUserReadOnly } from './auth.js?v=755';
-import { ensureSyncId, getMetaBySyncId } from './sync/id-map.js?v=755';
+import { db, getProductionRun, addRunStepProductionEntry, updateProduct } from './db.js?v=756';
+import { ValidationError, sanitizeProductId, isValidISODate, productNameKey } from './validators.js?v=756';
+import { todayISO, localDateTimeISO, productRecordUsesKg } from './utils.js?v=756';
+import { isCurrentUserReadOnly } from './auth.js?v=756';
+import { ensureSyncId, getMetaBySyncId } from './sync/id-map.js?v=756';
 
 export const TROLLEY_KINDS = [
   { id: 'bake', label: 'עגלת אפייה', short: 'אפייה', field: 'trolleyBakeUnits' },
