@@ -1,20 +1,23 @@
-import { db, ValidationError } from './db.js?v=747';
+import { db, ValidationError } from './db.js?v=748';
 import {
   getRawMaterials,
   getSupplierCategories,
   getSuppliers,
   addSupplierShortage,
   computeWeeklyMaterialNeeds,
+  isFreeMaterial,
+  clusterMaterialRows,
+  materialProcessingLoss,
   updateSupplierShortage,
   getRecipe,
   getRecipeSubRecipes,
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=747';
-import { localDateTimeISO, roundDecimal } from './utils.js?v=747';
-import { logAuditEvent } from './audit.js?v=747';
-import { KG_UNIT, isCountUnit, isKgUnit, packsToKg } from './pack-weight.js?v=747';
+} from './kitchen-db.js?v=748';
+import { localDateTimeISO, roundDecimal } from './utils.js?v=748';
+import { logAuditEvent } from './audit.js?v=748';
+import { KG_UNIT, isCountUnit, isKgUnit, packsToKg } from './pack-weight.js?v=748';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -26,7 +29,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 export async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=747');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=748');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
@@ -536,34 +539,70 @@ export function inventoryMovementKindLabel(kind) {
 }
 
 /**
- * פער הזמנה = צורך מתוכנן לשבוע − יתרה במלאי.
- * gap > 0 ⇒ חסר; gap <= 0 ⇒ מספיק / עודף.
+ * פער הזמנה = מה שהתוכנית צריכה − מה שיש במלאי.
+ * אותו חומר מכמה ספקים נספר יחד, והמלאי מומר ליחידה של הצורך (ליטר ↔ ק״ג לפי המשקל שלו).
+ * מלאי ביחידה שאי אפשר להמיר (קרטונים) לא נספר, ומוצג ליד השורה (stockNote).
  */
-export async function computeWeeklyInventoryGaps(weekStart, { onlyShortage = true } = {}) {
-  const [{ allNeeds, plan, categories: needCategories }, balances] = await Promise.all([
-    computeWeeklyMaterialNeeds(weekStart),
+export async function computeWeeklyInventoryGaps(weekStart, { onlyShortage = true, today } = {}) {
+  const [needsResult, balances, materials, { stockUnitFactor }] = await Promise.all([
+    computeWeeklyMaterialNeeds(weekStart, today ? { today } : {}),
     getInventoryBalances(),
+    getRawMaterials(),
+    import('./process-stock.js?v=748'),
   ]);
-  const balMap = new Map(balances.map((b) => [b.rawMaterialId, b]));
+  const round3 = (n) => Math.round(n * 1000) / 1000;
+  const matById = new Map(materials.map((m) => [Number(m.id), m]));
+  const clusterOf = new Map();
+  for (const { members } of clusterMaterialRows(materials)) for (const m of members) clusterOf.set(Number(m.id), members);
+  const balMap = new Map(balances.map((b) => [Number(b.rawMaterialId), b]));
 
-  const rows = (allNeeds || []).map((need) => {
-    const bal = need.rawMaterialId ? balMap.get(need.rawMaterialId) : null;
-    const qtyOnHand = bal ? Number(bal.qtyOnHand) || 0 : 0;
-    const needed = Number(need.totalQty) || 0;
-    const gap = Math.round((needed - qtyOnHand) * 1000) / 1000;
+  const byMaterial = new Map();
+  for (const need of needsResult.allNeeds) {
+    const mat = matById.get(Number(need.rawMaterialId)) || null;
+    if (mat && isFreeMaterial(mat)) continue; // מים — לא מזמינים
+    const members = mat ? clusterOf.get(Number(mat.id)) || [mat] : [];
+    const key = mat ? `m:${members[0].id}` : need.key;
+    // המתכון סופר אחרי ניקוי / קילוף, והמלאי וההזמנה הם של החומר כמו שנקנה
+    const usable = 1 - (Number(mat && materialProcessingLoss(mat)?.lossPct) || 0) / 100;
+    const row = byMaterial.get(key);
+    if (!row) {
+      byMaterial.set(key, { need, mat, members, unit: need.unit, needed: need.totalQty / usable, products: [...need.products] });
+      continue;
+    }
+    const f = stockUnitFactor(need.unit, row.unit, mat?.kgPerLiter) ?? 1;
+    row.needed += (need.totalQty / usable) * f;
+    for (const p of need.products) if (!row.products.some((x) => x.name === p.name)) row.products.push(p);
+  }
+
+  const rows = [...byMaterial.values()].map(({ need, mat, members, unit, needed: rawNeeded, products }) => {
+    let onHand = 0;
+    let hasBalance = false;
+    const other = [];
+    for (const m of members) {
+      const bal = balMap.get(Number(m.id));
+      if (!bal) continue;
+      const qty = Number(bal.qtyOnHand) || 0;
+      const f = stockUnitFactor(bal.unit, unit, m.kgPerLiter);
+      if (f != null) { hasBalance = true; onHand += qty * f; } else if (qty > 0) other.push(`${qty} ${bal.unit}`);
+    }
+    const needed = round3(rawNeeded);
+    const qtyOnHand = round3(onHand);
+    const gap = round3(needed - qtyOnHand);
+    const order = mat?.supplierId ? mat : members.find((m) => m.supplierId) || mat;
     return {
-      rawMaterialId: need.rawMaterialId,
+      rawMaterialId: order?.id || need.rawMaterialId || null,
       name: need.name,
-      unit: need.unit || bal?.unit || '',
+      unit,
       supplierCategoryId: need.supplierCategoryId || 0,
       supplierCategoryName: need.supplierCategoryName || 'ללא קטגוריה',
-      supplierId: need.supplierId || null,
+      supplierId: order?.supplierId || null,
       needed,
       qtyOnHand,
       gap,
       orderQty: gap > 0 ? gap : 0,
-      products: need.products || [],
-      hasBalance: !!bal,
+      products,
+      hasBalance,
+      stockNote: other.length ? `במלאי גם ${other.join(', ')}` : '',
     };
   });
 
@@ -574,18 +613,16 @@ export async function computeWeeklyInventoryGaps(weekStart, { onlyShortage = tru
     return String(a.name).localeCompare(String(b.name), 'he');
   });
 
-  const filtered = onlyShortage ? rows.filter((r) => r.gap > 0) : rows;
-  const shortageCount = rows.filter((r) => r.gap > 0).length;
-  const totalOrderQty = filtered.reduce((s, r) => s + (r.orderQty || 0), 0);
-
   return {
     weekStart,
-    plan,
-    rows: filtered,
+    from: needsResult.from,
+    weekEnd: needsResult.weekEnd,
+    planItems: needsResult.planItems,
+    plannedCount: needsResult.plannedCount,
+    skipped: needsResult.skipped,
+    rows: onlyShortage ? rows.filter((r) => r.gap > 0) : rows,
     allRows: rows,
-    shortageCount,
-    totalOrderQty,
-    needCategories,
+    shortageCount: rows.filter((r) => r.gap > 0).length,
   };
 }
 

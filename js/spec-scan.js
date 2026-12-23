@@ -3,7 +3,7 @@
  * אותו שרת כמו סריקת חשבוניות (mode='spec'); אם אין שרת — מפתח Gemini מקומי.
  * התוצאה לא נשמרת כאן: המשתמש בודק ומאשר בפרופיל המק״ט (saveMaterialSkuSpec).
  */
-import { PRODUCT_ALLERGENS, sanitizeProductAllergenIds, inferAllergensFromName } from './kitchen-db.js?v=747';
+import { PRODUCT_ALLERGENS, sanitizeProductAllergenIds, inferAllergensFromName } from './kitchen-db.js?v=748';
 
 export const PARSE_SPEC_PATH = '/api/parse-invoice';
 export const SPEC_FILE_ACCEPT = 'image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv';
@@ -118,18 +118,18 @@ function fileKind(file) {
 export async function prepareSpecFile(file) {
   const kind = fileKind(file);
   if (kind === 'pdf' || kind === 'image') {
-    const ai = await import('./invoice-ai.js?v=747');
+    const ai = await import('./invoice-ai.js?v=748');
     // מפרט = טקסט קטן וצפוף → רזולוציה גבוהה יותר מחשבונית
     return ai.compressInvoiceFile(file, { maxEdge: 2200, quality: 0.85 });
   }
   if (kind === 'docx') {
-    const { extractTextFromDocx } = await import('./recipe-import.js?v=747');
+    const { extractTextFromDocx } = await import('./recipe-import.js?v=748');
     const text = String(await extractTextFromDocx(await file.arrayBuffer()) || '').trim();
     if (!text) throw new Error('לא נמצא טקסט בקובץ ה-Word');
     return { mimeType: 'text/plain', text: text.slice(0, 20000), name: file.name };
   }
   if (kind === 'sheet') {
-    const { loadXLSX } = await import('./xlsx-loader.js?v=747');
+    const { loadXLSX } = await import('./xlsx-loader.js?v=748');
     const XLSX = await loadXLSX();
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
     const text = (wb.SheetNames || [])
@@ -144,7 +144,7 @@ export async function prepareSpecFile(file) {
 }
 
 async function parseViaServer(part) {
-  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=747');
+  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=748');
   const accessToken = await resolveSupabaseUserAccessToken();
   const res = await fetch(PARSE_SPEC_PATH, {
     method: 'POST',
@@ -177,7 +177,7 @@ export async function parseSpecFile(file, { onStatus } = {}) {
   try {
     return normalizeSpecResult(await parseViaServer(part), { fileName: file.name });
   } catch (serverErr) {
-    const ai = await import('./invoice-ai.js?v=747');
+    const ai = await import('./invoice-ai.js?v=748');
     const key = await ai.getInvoiceAiKey();
     if (!key) throw serverErr.code === 'no-server' ? new Error('אין שירות AI זמין לקריאת המפרט') : serverErr;
     onStatus?.('השרת לא זמין, מנסה מהמכשיר...');

@@ -1,7 +1,7 @@
-import { openMaterialLabel } from '../material-label.js?v=747';
-import { escapeHtml, escapeAttr, showToast, formatDateTime, formatDecimal, weekStartISO, todayISO } from '../utils.js?v=747';
-import { openModal, closeModal } from '../modal.js?v=747';
-import { requestAutoBackupNow } from '../backup-service.js?v=747';
+import { openMaterialLabel } from '../material-label.js?v=748';
+import { escapeHtml, escapeAttr, showToast, formatDateTime, formatDecimal, weekStartISO, todayISO } from '../utils.js?v=748';
+import { openModal, closeModal } from '../modal.js?v=748';
+import { requestAutoBackupNow } from '../backup-service.js?v=748';
 import {
   getInventoryStockRows,
   getInventoryMovements,
@@ -15,12 +15,12 @@ import {
   formatWhatsAppGapOrderText,
   listActiveLots,
   applyStockCount,
-} from '../inventory-db.js?v=747';
-import { KG_UNIT, bindPackRow, isCountUnit, isKgUnit, packRowHTML, packsToKg, suggestedPackKg } from '../pack-weight.js?v=747';
-import { findRawMaterialsByBarcode } from '../kitchen-db.js?v=747';
-import { getCurrentUserRole } from '../auth.js?v=747';
-import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=747';
-import { openBarcodeScanner } from '../barcode-scan.js?v=747';
+} from '../inventory-db.js?v=748';
+import { KG_UNIT, bindPackRow, isCountUnit, isKgUnit, packRowHTML, packsToKg, suggestedPackKg } from '../pack-weight.js?v=748';
+import { findRawMaterialsByBarcode } from '../kitchen-db.js?v=748';
+import { getCurrentUserRole } from '../auth.js?v=748';
+import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=748';
+import { openBarcodeScanner } from '../barcode-scan.js?v=748';
 
 const TABS = [
   ['stock', 'מלאי', 'מה יש במחסן'],
@@ -198,7 +198,7 @@ function openStockModal({ title, bodyHTML, saveLabel, onSave, onDone }) {
 
 /** קליטה: חומר, כמות, מנה ותוקף — במסך אחד. בלי חומר (הקלדה) — בוחרים אותו כאן. */
 async function openReceiveModal({ material = null, unit = '', scannedBarcode = '', rows = [] }, onDone) {
-  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=747');
+  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=748');
   let picked = material;
   let pickedUnit = unit || material?.unit || '';
   let packKg = null;
@@ -434,7 +434,7 @@ function bindStockTab(container, rows) {
     if (!kind) return;
     toggleMenu(false);
     if (kind === 'labels') {
-      const { openLabelBurstScanner } = await import('./label-burst.js?v=747');
+      const { openLabelBurstScanner } = await import('./label-burst.js?v=748');
       openLabelBurstScanner({ onDone: reload });
     } else if (kind === 'barcode') scanBarcodeToReceive(rows, reload);
     else openReceiveModal({ rows }, reload).catch((err) => showToast(err.message || 'שגיאה'));
@@ -456,7 +456,7 @@ function bindStockTab(container, rows) {
     try {
       if (label) await openMaterialLabel({ lotId: label.dataset.lotId });
       else if (finish) {
-        const { openFinishLotDialog } = await import('./home-cards.js?v=747');
+        const { openFinishLotDialog } = await import('./home-cards.js?v=748');
         await openFinishLotDialog(finish.dataset.lotId, { onDone: reload });
       } else if (act) {
         const id = act.closest('.stock-actions').dataset.materialId;
@@ -554,6 +554,8 @@ async function renderGapTab(container) {
           <input type="date" id="inv-gap-week" value="${escapeHtml(weekStart)}">
           <label class="stock-check"><input type="checkbox" id="inv-gap-show-all" ${showAll ? 'checked' : ''}> גם מה שמספיק</label>
         </form>
+        ${result.allRows.length ? `<p class="form-hint">לפי «מנהל ← תוכנית שבועית», ${formatDate(result.from)} עד ${formatDate(result.weekEnd)}${result.from !== weekStart ? ' (מהיום, בלי מה שסומן כבוצע)' : ''}</p>` : ''}
+        ${result.skipped.length ? `<p class="form-hint">⚠️ לא חושב, אין מתכון: ${escapeHtml(result.skipped.join(', '))}</p>` : ''}
         ${result.shortageCount ? `
         <div class="stock-actions">
           <button type="button" class="btn btn-primary btn-sm" id="inv-gap-add-all">הוסף ${result.shortageCount} לחוסרים</button>
@@ -562,17 +564,24 @@ async function renderGapTab(container) {
         ${rows.length ? `<table class="stock-table stock-table--gap">
           <thead><tr><th>חומר</th><th>צריך</th><th>יש</th><th>חסר</th></tr></thead>
           <tbody>${rows.map(gapRow).join('')}</tbody></table>`
-    : `<p class="form-hint stock-empty">${result.allRows.length ? 'המלאי מספיק לתוכנית.' : 'אין תוכנית לשבוע הזה. התוכנית נרשמת בעמדת ספקים, תחת «הזמנה».'}</p>`}
+    : `<p class="form-hint stock-empty">${gapEmptyText(result)}</p>`}
       </div>
       <textarea id="inv-gap-wa-text" class="hidden" aria-hidden="true">${escapeHtml(waText)}</textarea>
     `,
   };
 }
 
+function gapEmptyText(result) {
+  if (result.allRows.length) return 'המלאי מספיק לתוכנית.';
+  if (result.skipped.length) return 'אין מה לחשב.';
+  if (result.planItems && !result.plannedCount) return 'יש תוכנית לשבוע הזה, אבל בלי כמויות. רושמים כמות ב«מנהל ← תוכנית שבועית».';
+  return 'אין תוכנית לימים שנשארו בשבוע הזה. מוסיפים מוצרים וכמויות ב«מנהל ← תוכנית שבועית».';
+}
+
 function gapRow(row) {
   const missing = row.gap > 0;
   const canAdd = missing && row.rawMaterialId && row.supplierId;
-  const sub = [row.unit, row.products?.map((p) => p.name).join(', '), missing && row.rawMaterialId && !row.supplierId ? 'אין ספק' : ''].filter(Boolean);
+  const sub = [row.unit, row.products?.map((p) => p.name).join(', '), row.stockNote || (row.hasBalance ? '' : 'לא רשום במלאי'), missing && row.rawMaterialId && !row.supplierId ? 'אין ספק' : ''].filter(Boolean);
   return `
     <tr>
       <td><span class="stock-name">${escapeHtml(row.name)}</span><span class="stock-sub">${escapeHtml(sub.join(' · '))}</span></td>
@@ -676,7 +685,7 @@ function bindCountTab(container) {
       for (const en of entries) {
         if (en.raw === '') {
           // סומן «נגמר» בלי כמות — מה שנשאר ב-lot יורד מהמלאי
-          const { finishStockLot } = await import('../inventory-db.js?v=747');
+          const { finishStockLot } = await import('../inventory-db.js?v=748');
           for (const id of en.closeLotIds) await finishStockLot(id, { note: 'ספירת מלאי' });
         } else {
           await applyStockCount({

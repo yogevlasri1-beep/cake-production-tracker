@@ -4,9 +4,9 @@
  * עלות למוצר = מחיר יחידת אריזה ÷ כמה מוצרים נכנסים בה. הסכום נשמר ב-packagingCost של המוצר,
  * כך שכל חישובי העלות והרווח הקיימים ממשיכים לעבוד בלי שינוי.
  */
-import { db } from './db.js?v=747';
-import { localDateTimeISO, todayISO } from './utils.js?v=747';
-import { withPriceHistory } from './product-price-history.js?v=747';
+import { db } from './db.js?v=748';
+import { localDateTimeISO, todayISO, productRecordUsesKg } from './utils.js?v=748';
+import { withPriceHistory, costPerEntryUnit, priceHistoryRows, PRICE_CHANGE_FIX } from './product-price-history.js?v=748';
 
 const MAX_ITEMS = 12;
 
@@ -64,6 +64,17 @@ export function computeProductPackaging(items, materialsById) {
   return { total, lines, missing };
 }
 
+/**
+ * רשימת האריזה נרשמת תמיד ליחידות (4 יחידות בקרטון). מוצר שנרשם בק״ג — עלות האריזה שלו נשמרת לק״ג,
+ * לפי משקל היחידה מההרכב, כמו עלות חומרי הגלם.
+ */
+async function storedPackagingCost(product, total) {
+  if (!productRecordUsesKg(product)) return total;
+  const { computeProductCompositionCostTotals } = await import('./kitchen-db.js?v=748');
+  const { usesKg, totalWeightGrams } = await computeProductCompositionCostTotals(product.id);
+  return money(costPerEntryUnit(total, totalWeightGrams, usesKg));
+}
+
 async function materialsMap() {
   return new Map((await db.rawMaterials.toArray()).map((m) => [Number(m.id), m]));
 }
@@ -83,9 +94,10 @@ export async function setProductsPackagingItems(productIds, items) {
   const { total } = computeProductPackaging(clean, mats);
   const ids = [...new Set((productIds || []).map((x) => Math.floor(Number(x))).filter((x) => x > 0))];
   for (const id of ids) {
+    const product = await db.products.get(id);
     const patch = { packagingItems: clean, updatedAt: localDateTimeISO() };
-    if (clean.length) patch.packagingCost = total;
-    await db.products.update(id, withPriceHistory(await db.products.get(id), patch, { today: todayISO() }));
+    if (clean.length) patch.packagingCost = await storedPackagingCost(product, total);
+    await db.products.update(id, withPriceHistory(product, patch, { today: todayISO() }));
   }
   return { total, count: ids.length };
 }
@@ -102,29 +114,45 @@ export async function syncProductsPackagingForMaterial(materialId) {
   for (const p of affected) {
     const { total, lines } = computeProductPackaging(p.packagingItems, mats);
     if (lines.some((l) => !l.material)) continue; // רשימה שלא מזוהה במלואה כאן — לא רושמים עלות חלקית
-    if (Math.abs(total - (Number(p.packagingCost) || 0)) < 0.005) continue;
-    await db.products.update(p.id, withPriceHistory(p, { packagingCost: total, updatedAt: localDateTimeISO() }, { today: todayISO() }));
+    const cost = await storedPackagingCost(p, total);
+    if (Math.abs(cost - (Number(p.packagingCost) || 0)) < 0.005) continue;
+    await db.products.update(p.id, withPriceHistory(p, { packagingCost: cost, updatedAt: localDateTimeISO() }, { today: todayISO() }));
     changed += 1;
   }
   return changed;
 }
 
 /**
- * רשימות שנשמרו לפני גרסה 746 הן בלי שם פריט. מוסיפים אותו רק במכשיר שבו הרשימה נכונה בוודאות:
- * כל הפריטים קיימים והסכום שלהם שווה לעלות האריזה השמורה. משם זה מגיע לשאר המכשירים.
+ * משלים רשימות אריזה ישנות, רק במכשיר שבו הרשימה נכונה בוודאות: כל הפריטים קיימים והסכום תואם לעלות השמורה.
+ * - בלי שם פריט (לפני גרסה 746): מוסיף אותו, ומשם זה מגיע לשאר המכשירים.
+ * - מוצר בק״ג שנשמרה לו עלות של יחידה שלמה (לפני גרסה 748): מתקן לק״ג, גם אחורה — אם תמיד נרשם בק״ג.
  */
 export async function stampPackagingNames() {
   const products = (await db.products.toArray())
-    .filter((p) => sanitizePackagingItems(p.packagingItems).some((it) => !it.name));
+    .filter((p) => sanitizePackagingItems(p.packagingItems).some((it) => !it.name)
+      || (productRecordUsesKg(p) && sanitizePackagingItems(p.packagingItems).length));
   if (!products.length) return 0;
   const mats = await materialsMap();
   let stamped = 0;
   for (const p of products) {
-    const { total, lines, missing } = computeProductPackaging(p.packagingItems, mats);
-    if (missing || Math.abs(total - (Number(p.packagingCost) || 0)) >= 0.005) continue;
-    const items = sanitizePackagingItems(p.packagingItems)
-      .map((it, i) => ({ ...it, name: String(lines[i].material.name || '').trim().slice(0, 120) }));
-    await db.products.update(p.id, { packagingItems: items, updatedAt: localDateTimeISO() });
+    const items = sanitizePackagingItems(p.packagingItems);
+    const { total, lines, missing } = computeProductPackaging(items, mats);
+    if (missing) continue;
+    const stored = Number(p.packagingCost) || 0;
+    const right = await storedPackagingCost(p, total);
+    const perUnit = Math.abs(stored - total) < 0.005;
+    const isRight = Math.abs(stored - right) < 0.005;
+    if (!perUnit && !isRight) continue;
+    const patch = {};
+    if (items.some((it) => !it.name)) {
+      patch.packagingItems = items.map((it, i) => ({ ...it, name: String(lines[i].material.name || '').trim().slice(0, 120) }));
+    }
+    if (!isRight) patch.packagingCost = right;
+    if (!Object.keys(patch).length) continue;
+    const alwaysKg = priceHistoryRows(p).every((r) => productRecordUsesKg(r));
+    await db.products.update(p.id, withPriceHistory(p, { ...patch, updatedAt: localDateTimeISO() }, {
+      today: todayISO(), ...(alwaysKg ? { mode: PRICE_CHANGE_FIX } : {}),
+    }));
     stamped += 1;
   }
   return stamped;

@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=747';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=747';
+import { resolvePortionRefs } from './portion-resolve.js?v=748';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=748';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=747';
-import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=747';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=747';
-import { logAuditEvent } from './audit.js?v=747';
-import { markMetaDeleted } from './sync/id-map.js?v=747';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=747';
+} from './validators.js?v=748';
+import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=748';
+import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=748';
+import { logAuditEvent } from './audit.js?v=748';
+import { markMetaDeleted } from './sync/id-map.js?v=748';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=748';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=747';
+} from './sync/recipe-catalog-repair.js?v=748';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -7885,106 +7885,78 @@ export async function backfillRawMaterialPriceHistory() {
   }
 }
 
-/* ── תחזית רכש שבועית (תוכנית ייצור לחישוב הזמנת חומרי גלם) ── */
+/* ── תחזית רכש שבועית: מה צריך לפי התוכנית (מנהל ← תוכנית יומית / שבועית) ── */
 
-export async function getWeeklyPlan(weekStart) {
+/**
+ * מה מתוכנן בטווח תאריכים, מתוך התוכניות היומיות — המקום היחיד שבו רושמים תוכנית.
+ * שורת מוצר בלי מנה = כמות מוצרים. שורה עם מנה = כמה מנות. יש למוצר באותו יום גם וגם — המוצרים קובעים.
+ * @returns {Promise<{ products: Map<number, number>, portions: Array, items: number }>}
+ */
+export async function getPlannedProduction(from, to, { skipDone = false } = {}) {
+  const [items, products] = await Promise.all([
+    db.managerPlanItems.where('[planType+anchorDate]').between(['daily', from], ['daily', to], true, true).toArray(),
+    db.products.toArray(),
+  ]);
+  const idsByName = new Map();
+  for (const p of products) {
+    const k = normalizeMaterialKey(p.name);
+    idsByName.set(k, idsByName.has(k) ? null : Number(p.id));
+  }
+  const known = new Set(products.map((p) => Number(p.id)));
+  const rows = items
+    .filter((i) => ['product', 'portion'].includes(i.itemKind) && (i.dayOffset ?? 0) === 0 && !(skipDone && i.done))
+    .map((i) => ({
+      ...i,
+      productId: known.has(Number(i.productId)) ? Number(i.productId)
+        : (i.itemKind === 'product' ? idsByName.get(normalizeMaterialKey(i.label)) || null : null),
+    }));
+  const isUnits = (i) => i.itemKind === 'product' && !i.portionPresetId && !i.portionName;
+  const withQty = rows.filter((i) => Number(i.quantity) > 0);
+  const unitDays = new Set(withQty.filter((i) => isUnits(i) && i.productId).map((i) => `${i.anchorDate}|${i.productId}`));
+  const planned = new Map();
+  const portions = [];
+  for (const i of withQty) {
+    if (isUnits(i)) {
+      if (i.productId) planned.set(i.productId, roundQty((planned.get(i.productId) || 0) + Number(i.quantity)));
+    } else if (!unitDays.has(`${i.anchorDate}|${i.productId}`)) {
+      portions.push({ name: i.portionName, presetId: i.portionPresetId || null, weight: i.portionWeight ?? null, count: Number(i.quantity) });
+    }
+  }
+  return { products: planned, portions, items: rows.length };
+}
+
+/** חומרי הגלם שצריך לתוכנית של השבוע. בשבוע הנוכחי — מהיום והלאה, בלי מה שכבר סומן כבוצע. */
+export async function computeWeeklyMaterialNeeds(weekStart, { today = todayISO() } = {}) {
   const ws = weekStart || weekStartISO();
-  let plan = await db.weeklyProductionPlans.where('weekStart').equals(ws).first();
-  if (!plan) {
-    const id = await db.weeklyProductionPlans.add({ weekStart: ws, notes: '' });
-    plan = { id, weekStart: ws, notes: '' };
-  }
-  const items = await db.weeklyProductionPlanItems.where('planId').equals(plan.id).toArray();
-  items.sort((a, b) => a.id - b.id);
-  return { ...plan, items };
-}
-
-export async function setWeeklyPlanItem(planId, productId, plannedPortions) {
-  const pid = sanitizeProductId(planId);
-  const prodId = sanitizeProductId(productId);
-  if (!pid || !prodId) throw new ValidationError('נתונים לא תקינים');
-  const portions = plannedPortions === '' || plannedPortions == null
-    ? 0
-    : sanitizeQuantity(plannedPortions, { allowZero: true });
-  const existing = await db.weeklyProductionPlanItems
-    .where('[planId+productId]').equals([pid, prodId]).first();
-  if (portions <= 0) {
-    if (existing) await db.weeklyProductionPlanItems.delete(existing.id);
-    return;
-  }
-  if (existing) {
-    await db.weeklyProductionPlanItems.update(existing.id, { plannedPortions: portions });
-  } else {
-    await db.weeklyProductionPlanItems.add({ planId: pid, productId: prodId, plannedPortions: portions });
-  }
-}
-
-/** חישוב כמויות חומרי גלם לפי תוכנית שבועית + מתכונים */
-export async function computeWeeklyMaterialNeeds(weekStart) {
-  const plan = await getWeeklyPlan(weekStart);
-  const needsMap = new Map();
-
-  for (const item of plan.items) {
-    if (!item.plannedPortions || item.plannedPortions <= 0) continue;
-    const recipe = await getRecipeForProduct(item.productId);
-    if (!recipe?.ingredients?.length) continue;
-    // recipe.ingredients quantities are per recipe BATCH, not per product unit —
-    // plannedPortions is a count of product units. Scaling by plannedPortions directly
-    // (old code) overstated every ingredient by a factor of "units per batch"
-    // (e.g. a batch yielding 20 cakes made the order text ask for 20× too much flour).
-    // recipeScaleRatioForProductCount converts unit-count → batch ratio, same as the
-    // production-record inventory deduction (the portion flow) already does.
-    const ratio = recipeScaleRatioForProductCount(recipe, recipe.ingredients, item.plannedPortions);
-    if (ratio == null) continue; // אין משקל יחידת חלוקה במתכון — לא ניתן לחשב יחס הקפצה
-
-    for (const ing of recipe.ingredients) {
-      const key = ing.rawMaterialId || `name:${ing.name}`;
-      const qty = roundQty(Number(ing.quantity) * ratio);
-      if (qty <= 0) continue;
-
-      let mat = ing.rawMaterialId ? await db.rawMaterials.get(ing.rawMaterialId) : null;
-      const catId = mat?.supplierCategoryId || 0;
-      const cat = catId ? await db.supplierCategories.get(catId) : null;
-
-      if (!needsMap.has(key)) {
-        needsMap.set(key, {
-          rawMaterialId: ing.rawMaterialId || null,
-          name: mat?.name || ing.name,
-          unit: mat?.unit || ing.unit || 'יח',
-          supplierCategoryId: catId,
-          supplierCategoryName: cat?.name || 'ללא קטגוריה',
-          supplierId: mat?.supplierId || null,
-          totalQty: 0,
-          products: [],
-        });
-      }
-      const row = needsMap.get(key);
-      row.totalQty = roundQty(row.totalQty + qty);
-      const product = await db.products.get(item.productId);
-      if (product) row.products.push({ name: product.name, portions: item.plannedPortions });
+  const weekEnd = addDaysISO(ws, 6);
+  const current = today >= ws && today <= weekEnd;
+  const from = current ? today : ws;
+  const plan = await getPlannedProduction(from, weekEnd, { skipDone: current });
+  const [products, categories] = await Promise.all([db.products.toArray(), db.categories.toArray()]);
+  const nameOf = new Map(products.map((p) => [Number(p.id), p.name]));
+  const needs = new Map();
+  const skipped = new Set();
+  const add = (usage, label) => {
+    for (const s of [...(usage.skippedProducts || [])]) skipped.add(s.name);
+    for (const item of usage.items) {
+      const row = needs.get(item.key) || { ...item, totalQty: 0, products: [] };
+      row.totalQty = roundQty(row.totalQty + item.totalQty);
+      if (!row.products.some((p) => p.name === label)) row.products.push({ name: label });
+      needs.set(item.key, row);
     }
+  };
+  for (const [productId, quantity] of plan.products) {
+    add(await computeProductionMaterialUsage([{ productId, quantity }], { products, categories }), nameOf.get(productId));
   }
-
-  const byCategory = new Map();
-  for (const need of needsMap.values()) {
-    const ck = need.supplierCategoryId || 0;
-    if (!byCategory.has(ck)) {
-      byCategory.set(ck, {
-        categoryId: ck,
-        categoryName: need.supplierCategoryName,
-        items: [],
-      });
-    }
-    byCategory.get(ck).items.push(need);
-  }
-
-  const categories = [...byCategory.values()].sort(
-    (a, b) => a.categoryName.localeCompare(b.categoryName, 'he'),
-  );
-  for (const cat of categories) {
-    cat.items.sort((a, b) => a.name.localeCompare(b.name, 'he'));
-  }
-  return { plan, categories, allNeeds: [...needsMap.values()] };
+  for (const rec of plan.portions) add(await computePortionMaterialUsage([rec]), rec.name);
+  return {
+    from,
+    weekEnd,
+    planItems: plan.items,
+    plannedCount: plan.products.size + plan.portions.length,
+    skipped: [...skipped],
+    allNeeds: [...needs.values()],
+  };
 }
 
 async function loadCostingIngredientsCached(recipe, cache) {

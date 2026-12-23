@@ -1,9 +1,9 @@
 // התראה למנהל: כמה חשבונות ממתינים לאישור — מספר אדום על ☰ ושורה ב«חשבונות» בתפריט.
 // קריאה בלבד (GET ל-profiles). מופיע רק למי שמנהל חשבונות.
 
-import { getSupabaseBackupConfig, buildSupabaseRestUrl } from './supabase-backup.js?v=747';
-import { getValidSession, getCurrentUserRole } from './auth.js?v=747';
-import { canManageAccounts } from './permissions.js?v=747';
+import { getSupabaseBackupConfig, buildSupabaseRestUrl } from './supabase-backup.js?v=748';
+import { getValidSession, getCurrentUserRole } from './auth.js?v=748';
+import { canManageAccounts } from './permissions.js?v=748';
 
 const DEFAULT_HINT = 'יצירת חשבונות והרשאות עמדות';
 const MIN_REFRESH_MS = 60 * 1000;
