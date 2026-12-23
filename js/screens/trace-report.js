@@ -1,11 +1,13 @@
 /**
  * דוחות עקיבות להצגה ולהדפסה: דוח לחיפוש (ריקול / ביקורת) ודוח אצווה.
  */
-import { escapeHtml, formatDate, formatDateTime, formatDecimal, formatMoney, showToast } from '../utils.js?v=774';
-import { openModal, closeModal } from '../modal.js?v=774';
-import { printReportElement } from '../report-page-export.js?v=774';
-import { loadTraceGraph } from '../lot-trace.js?v=774';
-import { batchReport, traceQuery } from '../trace-chain.js?v=774';
+import { escapeHtml, formatDate, formatDateTime, formatDecimal, formatMoney, showToast } from '../utils.js?v=775';
+import { openModal, closeModal } from '../modal.js?v=775';
+import { printReportElement } from '../report-page-export.js?v=775';
+import { db } from '../db.js?v=775';
+import { prepCardsHTML } from './run-plan-ui.js?v=775';
+import { loadTraceGraph } from '../lot-trace.js?v=775';
+import { batchReport, traceQuery } from '../trace-chain.js?v=775';
 
 function norm(v) {
   return String(v || '').trim().toLocaleLowerCase('he');
@@ -116,7 +118,7 @@ export function renderTraceQueryHTML(result) {
 }
 
 /** דוח אצווה (כרטיס סיום). */
-export function renderBatchReportHTML(rep, { ingredients = null } = {}) {
+export function renderBatchReportHTML(rep, { ingredients = null, planned = [] } = {}) {
   const n = rep.node;
   const isProcess = n.kind === 'process';
   const totalProducts = n.products.reduce((s, p) => s + p.qty, 0);
@@ -166,6 +168,7 @@ export function renderBatchReportHTML(rep, { ingredients = null } = {}) {
           <ul class="trace-list">${rep.sources.map((s) => `<li>${runLine(s.node)} · ${kg(s.kg)}</li>`).join('')}</ul>` : ''}
         ${inheritedLots.length ? `<h4>מספרי מנה בתוך החומרים בתהליך</h4>${lotsTable(inheritedLots, { showRun: true })}` : ''}
       </section>
+      ${planned.some((x) => x.steps?.length) ? `<section class="trace-section"><h4>הוראות הכנה</h4>${prepCardsHTML(planned, { full: true })}</section>` : ''}
       ${n.steps.length ? `
       <section class="trace-section">
         <h4>שלבים</h4>
@@ -216,16 +219,17 @@ export async function openBatchReport(runId) {
     const rep = batchReport(await graph({ fresh: true }), runId);
     if (!rep) { showToast('האצווה לא נמצאה'); return; }
     let ingredients = null;
+    const planned = (await db.productionRuns.get(Number(runId)))?.plannedProducts || [];
     if (rep.node.kind === 'product') {
       try {
-        const { computeRunMaterialUsage, formatMaterialUsageQty } = await import('../kitchen-db.js?v=774');
+        const { computeRunMaterialUsage, formatMaterialUsageQty } = await import('../kitchen-db.js?v=775');
         const usage = await computeRunMaterialUsage(runId);
         ingredients = usage.items.map((it) => ({ name: it.name, qtyLabel: formatMaterialUsageQty(it.totalQty, it.unitKind) }));
       } catch { ingredients = null; }
     }
     openModal({
       title: `דוח אצווה ${rep.node.code || ''}`,
-      bodyHTML: `<div class="trace-print-scope">${renderBatchReportHTML(rep, { ingredients })}</div>`,
+      bodyHTML: `<div class="trace-print-scope">${renderBatchReportHTML(rep, { ingredients, planned })}</div>`,
       footerHTML: `
         <button type="button" class="btn btn-primary" id="trace-print-btn">🖨 הדפס / PDF</button>
         <button type="button" class="btn btn-secondary" id="trace-close-btn">סגור</button>`,

@@ -16565,6 +16565,11 @@ button.spec-row { cursor: pointer; }
 .rp-params { color: var(--text-muted); font-size: .84rem; }
 .rp-card small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text-muted); font-size: .82rem; white-space: pre-line; cursor: pointer; }
 .rp-card small.is-open { display: block; }
+/* דוח והדפסה: עד 2 בשורה, הכל גלוי */
+.rp-full { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); overflow: visible; }
+.rp-full small { display: block; }
+.rp-full .rp-card { break-inside: avoid; }
+@media print { .rp-full:not(.rp-one) { grid-template-columns: 1fr 1fr; } }
 .rp-none .btn, .rp-refresh { width: auto; }
 .rp-refresh { margin-bottom: 8px; }
 .rp-start { margin: 10px 0; }
