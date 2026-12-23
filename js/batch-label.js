@@ -82,7 +82,13 @@ export function buildBatchLabels(run, { products = [], url = '', isProcess = fal
     numberTitle: isProcess ? 'מספר מנה' : 'מספר עגלה',
   };
   if (isProcess || !products.length) {
-    return [{ ...base, title: flowName, subtitle: '', expiry: labelDate(String(run?.expiresAt || '').slice(0, 10)) }];
+    return [{
+      ...base,
+      title: flowName,
+      subtitle: '',
+      expiry: labelDate(String(run?.expiresAt || '').slice(0, 10)),
+      ...(isProcess ? { allergens: String(products[0]?.allergens || '').trim(), mayContain: String(products[0]?.mayContain || '').trim() } : {}),
+    }];
   }
   return products.map((p) => ({
     ...base,

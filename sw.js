@@ -1,5 +1,5 @@
 /* Service Worker — offline: מטמון קודם ל-shell, רשת ברקע לעדכונים */
-const VERSION = '751';
+const VERSION = '752';
 const CACHE = `yitzur-v${VERSION}`;
 
 function v(path) {
@@ -113,6 +113,8 @@ const SCREENS = [
   v('./js/label-scan.js'),
   v('./js/lot-picker.js'),
   v('./js/material-label.js'),
+  v('./js/lot-link.js'),
+  v('./js/product-spec.js'),
   v('./js/pack-weight.js'),
   v('./js/lot-trace.js'),
   v('./js/material-groups.js'),

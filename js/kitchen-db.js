@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=751';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=751';
+import { resolvePortionRefs } from './portion-resolve.js?v=752';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=752';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=751';
-import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=751';
-import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=751';
-import { logAuditEvent } from './audit.js?v=751';
-import { markMetaDeleted } from './sync/id-map.js?v=751';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=751';
+} from './validators.js?v=752';
+import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=752';
+import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=752';
+import { logAuditEvent } from './audit.js?v=752';
+import { markMetaDeleted } from './sync/id-map.js?v=752';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=752';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=751';
+} from './sync/recipe-catalog-repair.js?v=752';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4055,6 +4055,24 @@ export function resolveLabelAllergens(product, computed) {
     return { ok: false, line: '', reason: `${computed.unreviewed.length} חומרי גלם בלי סימון אלרגנים`, unreviewed: computed.unreviewed };
   }
   return { ok: true, line: formatAllergenLabelLine(computed.allergenIds), ids: sanitizeProductAllergenIds(computed.allergenIds), reason: '', unreviewed: [] };
+}
+
+/** מוצר בסימון ידני שלא תואם לחומרי הגלם שלו. null כשאין הבדל או שאין מה להשוות. */
+export function manualAllergenDiff(product, computed) {
+  if (sanitizeProductAllergensMode(product?.allergensMode) !== 'manual' || !(computed?.ingredientCount > 0)) return null;
+  const marked = sanitizeProductAllergenIds(product.allergens);
+  const found = sanitizeProductAllergenIds(computed.allergenIds);
+  const missing = found.filter((id) => !marked.includes(id));
+  const unreviewed = computed.unreviewed?.length || 0;
+  // כל עוד יש חומרים שלא נבדקו, «מיותר» הוא רק ניחוש
+  const extra = unreviewed ? [] : marked.filter((id) => !found.includes(id));
+  return missing.length || extra.length ? { missing, extra, unreviewed } : null;
+}
+
+export function manualAllergenDiffText(diff) {
+  const names = (ids) => ids.map((id) => productAllergenLabel(id)).join(', ');
+  return [diff.missing.length && `חסר בסימון: ${names(diff.missing)}`, diff.extra.length && `מסומן ולא נמצא בחומרים: ${names(diff.extra)}`]
+    .filter(Boolean).join(' · ');
 }
 
 export function productAllergenLabel(id) {

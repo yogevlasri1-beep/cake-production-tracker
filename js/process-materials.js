@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=751';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=751';
-import { todayISO, localDateTimeISO } from './utils.js?v=751';
+import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=752';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=752';
+import { todayISO, localDateTimeISO } from './utils.js?v=752';
 import {
   getRecipe,
   getRecipes,
@@ -14,7 +14,7 @@ import {
   getProductionMachineFields,
   getMachineSettingsForRecipe,
   machineValueForStep,
-} from './kitchen-db.js?v=751';
+} from './kitchen-db.js?v=752';
 import {
   addDaysToISO,
   expiryStatus,
@@ -49,7 +49,7 @@ import {
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=751';
+} from './process-materials-math.js?v=752';
 
 export {
   expiryStatus,
@@ -875,6 +875,57 @@ export async function processStockNeeds(run) {
     needs.set(`row:${row.id}`, { name: row.name, rawMaterialId: raw?.id || null, priceSource: raw ? 'supplier' : 'max', qty: roundQty(kg), unit: 'ק"ג', lots });
   }
   return [...needs.values()];
+}
+
+/**
+ * כל חומרי הגלם של תזרים חומרים, כולל מה שמגיע מתזרימים אחרים (לפי היחס במתכון).
+ * grams = 0 כשאין כמות. קריאה בלבד — לאלרגנים ולרשימת הרכיבים.
+ */
+export async function processFlowComposition(flow, seen = new Set()) {
+  if (!flow || seen.has(Number(flow.id))) return flow ? [{ name: flow.name, grams: 0 }] : [];
+  const path = new Set([...seen, Number(flow.id)]);
+  const rows = flow.materials || [];
+  const pulled = pulledRecipeRows(flow);
+  const fromFlows = rows.filter((r) => r.kind === 'process');
+  const recipe = await resolveRecipe(flow);
+  const lines = [];
+  const expand = async (sourceFlowId, name, grams) => {
+    const source = sourceFlowId ? await db.flows.get(Number(sourceFlowId)) : null;
+    const inner = source ? await processFlowComposition(source, path) : [];
+    if (!inner.length) { lines.push({ name, grams }); return; }
+    const total = inner.reduce((sum, l) => sum + l.grams, 0);
+    lines.push(...inner.map((l) => ({ ...l, grams: total > 0 ? (l.grams / total) * grams : 0 })));
+  };
+  const used = new Set();
+  for (const ing of recipe ? await getRecipeCostingIngredients(recipe) : []) {
+    const key = looseName(ing.name);
+    if (!key) continue;
+    used.add(key);
+    const grams = ingredientGrams(ing);
+    const pull = pulled.find((row) => isPulledIngredient(ing, [row]));
+    const source = fromFlows.find((r) => [looseName(r.name), looseName(r.sourceFlowName)].includes(key));
+    if (source) used.add(looseName(source.name));
+    if (pull || source) await expand(pull?.pullFlowId || source.sourceFlowId, ing.name, grams);
+    else lines.push({ ...ing, grams });
+  }
+  for (const row of fromFlows.filter((r) => !used.has(looseName(r.name)))) {
+    await expand(row.sourceFlowId, row.name, 0);
+  }
+  for (const row of rows.filter((r) => r.kind === 'supplier' && !used.has(looseName(r.name)))) {
+    const raw = await resolveSupplierRawMaterial(row);
+    lines.push({ name: row.name, rawMaterialId: raw?.id || null, priceSource: raw ? 'supplier' : 'max', grams: 0 });
+  }
+  // תזרים בלי מתכון: שורות שנכתבו ביד
+  for (const row of recipe ? [] : rows.filter((r) => r.kind === 'recipe')) {
+    if (row.pullFlowId) await expand(row.pullFlowId, row.name, ingredientGrams(row));
+    else lines.push({ ...row, grams: ingredientGrams(row) });
+  }
+  return lines;
+}
+
+/** משקל בגרמים, בלי עיגול (ליטר נחשב כק״ג) */
+function ingredientGrams(ing) {
+  return ingredientKg(ing?.quantity, ing?.unit) * 1000;
 }
 
 function pullsForRow(run, row) {
