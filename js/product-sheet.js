@@ -2,19 +2,19 @@
  * עמוד מוצר — כל מה שמשויך למוצר בדף אחד, לקריאה ולהדפסה.
  * לא רושם כלום: «ערוך» מוביל למקום היחיד שבו כל נתון נרשם.
  */
-import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=777';
+import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=778';
 import {
   getProductDetail, getRawMaterials, getMachineSettingsForProduct, getMachineSettingsForRecipe, machineFieldsText,
   getRecipe, buildProductProfileCompleteness, formatProcessParams, formatBakingProfileOvensSummary, formatKgWeight,
   getMaterialPortionProductIds, productAllergenLabel, sanitizeProductAllergenIds, resolveProductShelfLifeFields,
   resolveProductStorageConditionId, formatProductShelfLife, productStorageConditionLabel,
-} from './kitchen-db.js?v=777';
-import { buildIngredientSpec, compositionLines, ingredientSpecHTML } from './product-spec.js?v=777';
-import { sanitizePackagingItems } from './product-packaging.js?v=777';
-import { isReadyLog } from './ready-materials.js?v=777';
-import { loadProductPrep, prepStepParams } from './prep-guides.js?v=777';
-import { withFlowPrep } from './process-materials.js?v=777';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=777';
+} from './kitchen-db.js?v=778';
+import { buildIngredientSpec, compositionLines, ingredientSpecHTML } from './product-spec.js?v=778';
+import { sanitizePackagingItems } from './product-packaging.js?v=778';
+import { isReadyLog } from './ready-materials.js?v=778';
+import { loadProductPrep, prepStepParams, prepStepSetup } from './prep-guides.js?v=778';
+import { withFlowPrep } from './process-materials.js?v=778';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=778';
 
 /** חומרים מוכנים של המוצר: משויכים אליו בפרופיל החומר, או נרשמו באצוות של התזרימים שלו */
 export function readyMaterialNames({ productId, materials = [], runs = [], flowIds = [], exclude = [] } = {}) {
@@ -130,7 +130,7 @@ export function productSheetSections(data) {
     ...prep,
     {
       key: 'guide', title: 'הוראות הכנה', edit: 'guide',
-      html: data.prep?.length ? `<ol>${data.prep.map((s) => `<li><strong>${escapeHtml(s.name)}</strong>${prepStepParams(s) ? ` · ${escapeHtml(prepStepParams(s))}` : ''}${s.detail ? `<p class="ps-notes">${escapeHtml(s.detail)}</p>` : ''}</li>`).join('')}</ol>`
+      html: data.prep?.length ? `<ol>${data.prep.map((s) => `<li><strong>${escapeHtml(s.name)}</strong>${prepStepParams(s) ? ` · ${escapeHtml(prepStepParams(s))}` : ''}${prepStepSetup(s).map((t) => `<span class="prep-setup">${escapeHtml(t)}</span>`).join('')}${s.detail ? `<p class="ps-notes">${escapeHtml(s.detail)}</p>` : ''}</li>`).join('')}</ol>`
         : none('לא שויך דף הוראות'),
     },
     {
@@ -198,7 +198,7 @@ header { border-bottom: 2px solid #111; padding-bottom: 6pt; margin-bottom: 8pt;
 section { border-bottom: 1px solid #bbb; padding: 6pt 0; } h2, .ps-comp { break-after: avoid; } li { break-inside: avoid; }
 p { margin: 2pt 0; } ul, ol { margin: 2pt 0; padding-inline-start: 18pt; }
 .ps-comp { display: flex; justify-content: space-between; margin-top: 4pt; }
-.ps-ing { display: inline-block; margin-inline-end: 12pt; } .ps-notes { white-space: pre-wrap; }
+.prep-setup { display: block; font-size: .85em; color: #555; } .ps-ing { display: inline-block; margin-inline-end: 12pt; } .ps-notes { white-space: pre-wrap; }
 .ps-fact span::after { content: ": "; } footer { font-size: 9pt; color: #555; margin-top: 8pt; }`;
 
 /** תוכן הדף למטבח: בלי מחיר, עלות ורווח, ובלי חלקים ריקים */

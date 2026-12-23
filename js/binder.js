@@ -2,12 +2,12 @@
  * אוגדן — כל המוצרים והנהלים במקום אחד, לקריאה בלבד.
  * לא רושם כלום: מוצר נקרא מ«כל הפרטים», נוהל מ«נהלי עבודה». עריכה — רק במקום המקורי.
  */
-import { db, getProductsCatalogLayout } from './db.js?v=777';
+import { db, getProductsCatalogLayout } from './db.js?v=778';
 import {
   buildProductProfileCompleteness, formatRecipeBakingParamsLine, getBakingProfiles, getProductBakingProfileLink, getRecipe,
-} from './kitchen-db.js?v=777';
-import { withFlowPrep } from './process-materials.js?v=777';
-import { loadWorkProcedures } from './work-procedures.js?v=777';
+} from './kitchen-db.js?v=778';
+import { withFlowPrep } from './process-materials.js?v=778';
+import { loadWorkProcedures } from './work-procedures.js?v=778';
 
 const has = (v) => !!String(v || '').trim();
 

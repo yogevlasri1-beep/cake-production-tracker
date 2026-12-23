@@ -1,11 +1,11 @@
 /** «מייצרים» באצווה: המוצרים המסומנים, וכרטיס הוראות לכל קבוצת מוצרים עם אותן הוראות */
-import { closeModal, openModal } from '../modal.js?v=777';
-import { groupSamePrep, prepStepParams } from '../prep-guides.js?v=777';
-import { changeRunPlan, refreshRunPlan } from '../run-plan.js?v=777';
-import { requestAutoBackupNow } from '../backup-service.js?v=777';
-import { canManageProductCatalog } from '../permissions.js?v=777';
-import { getCurrentUserRole } from '../auth.js?v=777';
-import { escapeHtml, showToast } from '../utils.js?v=777';
+import { closeModal, openModal } from '../modal.js?v=778';
+import { groupSamePrep, prepStepParams, prepStepSetup } from '../prep-guides.js?v=778';
+import { changeRunPlan, refreshRunPlan } from '../run-plan.js?v=778';
+import { requestAutoBackupNow } from '../backup-service.js?v=778';
+import { canManageProductCatalog } from '../permissions.js?v=778';
+import { getCurrentUserRole } from '../auth.js?v=778';
+import { escapeHtml, showToast } from '../utils.js?v=778';
 
 const canEditPrep = () => canManageProductCatalog(getCurrentUserRole());
 
@@ -39,7 +39,7 @@ export function prepCardsHTML(plan, { full = false } = {}) {
     <article class="rp-card"><h4>${g.rows.map((r) => escapeHtml(r.name)).join(' · ')}</h4>
       <ol>${g.steps.map((s) => {
     const params = prepStepParams(s);
-    return `<li><b>${escapeHtml(s.name)}</b>${params ? ` <span class="rp-params">${escapeHtml(params)}</span>` : ''}${s.differs ? '<span class="prep-diff" title="שונה מהדף המשותף"> ●</span>' : ''}${s.detail ? `<small>${escapeHtml(s.detail)}</small>` : ''}</li>`;
+    return `<li><b>${escapeHtml(s.name)}</b>${params ? ` <span class="rp-params">${escapeHtml(params)}</span>` : ''}${s.differs ? '<span class="prep-diff" title="שונה מהדף המשותף"> ●</span>' : ''}${prepStepSetup(s).map((t) => `<span class="prep-setup">${escapeHtml(t)}</span>`).join('')}${s.detail ? `<small>${escapeHtml(s.detail)}</small>` : ''}</li>`;
   }).join('')}</ol></article>`).join('')}</div>`;
 }
 
@@ -95,7 +95,7 @@ export function bindRunPlan(container, run, plan, { products, rerender }) {
   });
   container.querySelectorAll('[data-rp-add]').forEach((btn) => btn.addEventListener('click', async () => {
     const id = Number(btn.dataset.rpAdd);
-    const { openProductPrep } = await import('./prep-guides-ui.js?v=777');
+    const { openProductPrep } = await import('./prep-guides-ui.js?v=778');
     await openProductPrep(id, { onDone: () => refresh([id]) }).catch((err) => showToast(err.message || 'שגיאה'));
   }));
   // פירוט ארוך מקוצר לשתי שורות; לחיצה פותחת

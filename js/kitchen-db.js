@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=777';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=777';
+import { resolvePortionRefs } from './portion-resolve.js?v=778';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=778';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=777';
-import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=777';
-import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=777';
-import { logAuditEvent } from './audit.js?v=777';
-import { markMetaDeleted } from './sync/id-map.js?v=777';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=777';
+} from './validators.js?v=778';
+import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=778';
+import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=778';
+import { logAuditEvent } from './audit.js?v=778';
+import { markMetaDeleted } from './sync/id-map.js?v=778';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=778';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=777';
+} from './sync/recipe-catalog-repair.js?v=778';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -9200,6 +9200,24 @@ export async function loadMachineContext() {
   return { machines, fields, rows, values, products, categories, groups, recipes, links, catLinks, groupLinks };
 }
 
+/** רישום אחד של מכונה (למתכון / מוצר / קטגוריה) עם הערכים שלו */
+function machineSetup(ctx, machine, row, scopeLabel) {
+  const vmap = new Map(ctx.values.filter((v) => Number(v.assignmentId) === Number(row.id)).map((v) => [Number(v.fieldId), v.value]));
+  const allFields = ctx.fields
+    .filter((f) => Number(f.machineId) === Number(machine.id))
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id)
+    .map((f) => ({ ...f, value: vmap.get(Number(f.id)) ?? null, valueText: formatMachineValue(f, vmap.get(Number(f.id)) ?? null) }));
+  return {
+    machineId: machine.id,
+    machineName: machine.name,
+    assignmentId: row.id,
+    scopeLabel,
+    scopeKind: inferMachineTargetType(row),
+    allFields,
+    fields: allFields.filter((f) => f.valueText !== '—').map(({ name, value, valueText }) => ({ name, value, valueText })),
+  };
+}
+
 /**
  * לכל מכונה — הרישום הכי ספציפי שחל על המתכון או המוצר.
  * match מחזיר { rank, label } לרישום שחל, אחרת null.
@@ -9213,20 +9231,7 @@ function pickMachineSettings(ctx, match) {
       .filter((x) => x.rank)
       .sort((a, b) => b.rank - a.rank || (a.r.sortOrder ?? 0) - (b.r.sortOrder ?? 0))[0];
     if (!best) continue;
-    const vmap = new Map(ctx.values.filter((v) => Number(v.assignmentId) === Number(best.r.id)).map((v) => [Number(v.fieldId), v.value]));
-    const allFields = ctx.fields
-      .filter((f) => Number(f.machineId) === Number(machine.id))
-      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id)
-      .map((f) => ({ ...f, value: vmap.get(Number(f.id)) ?? null, valueText: formatMachineValue(f, vmap.get(Number(f.id)) ?? null) }));
-    out.push({
-      machineId: machine.id,
-      machineName: machine.name,
-      assignmentId: best.r.id,
-      scopeLabel: best.label,
-      scopeKind: inferMachineTargetType(best.r),
-      allFields,
-      fields: allFields.filter((f) => f.valueText !== '—').map(({ name, value, valueText }) => ({ name, value, valueText })),
-    });
+    out.push(machineSetup(ctx, machine, best.r, best.label));
   }
   return out;
 }
@@ -9269,6 +9274,21 @@ export async function getMachineSettingsForProduct(productId, ctx = null) {
     if (t === MACHINE_TARGET_CATEGORY) return product.categoryId && Number(r.categoryId) === Number(product.categoryId) ? { rank: 2, label: machineNameOf(c.categories, r.categoryId, 'קטגוריה') } : null;
     return groupId && Number(r.categoryGroupId) === Number(groupId) ? { rank: 1, label: machineNameOf(c.groups, r.categoryGroupId, 'קטגוריה כללית') } : null;
   });
+}
+
+/** כל ההגדרות שרשומות לכל המכונות, לבחירה בשלב הכנה. רישום בלי ערכים לא מופיע */
+export function listMachineSetups(ctx) {
+  const label = (r) => {
+    const t = inferMachineTargetType(r);
+    if (t === MACHINE_TARGET_RECIPE) return machineNameOf(ctx.recipes, r.recipeId, 'מתכון');
+    if (t === MACHINE_TARGET_PRODUCT) return machineNameOf(ctx.products, r.productId, 'מוצר');
+    if (t === MACHINE_TARGET_CATEGORY) return machineNameOf(ctx.categories, r.categoryId, 'קטגוריה');
+    return machineNameOf(ctx.groups, r.categoryGroupId, 'קטגוריה כללית');
+  };
+  return ctx.machines.flatMap((m) => ctx.rows
+    .filter((r) => Number(r.machineId) === Number(m.id))
+    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+    .map((r) => machineSetup(ctx, m, r, label(r)))).filter((s) => s.fields.length);
 }
 
 /** «עובי 5 מ"מ · חום 180°C» — סימן המעלות נשאר צמוד למספר גם בשורה בעברית */
