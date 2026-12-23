@@ -18,9 +18,9 @@ import {
   setFlowCleaningTaskOrder,
   setRunPreparationChecked,
   setRunCleaningChecked,
-} from '../db.js?v=778';
-import { escapeHtml, showToast } from '../utils.js?v=778';
-import { requestAutoBackupNow } from '../backup-service.js?v=778';
+} from '../db.js?v=779';
+import { escapeHtml, showToast } from '../utils.js?v=779';
+import { requestAutoBackupNow } from '../backup-service.js?v=779';
 
 const KINDS = {
   prep: { icon: '✅', title: 'צ׳קליסט הכנות', placeholder: 'למשל: להוציא חמאה מהמקרר', empty: 'אין עדיין הכנות ברשימה' },
@@ -45,7 +45,7 @@ async function flowsWithLists(flowId) {
     .sort((a, b) => String(a.name).localeCompare(String(b.name), 'he'));
 }
 
-function manageListHTML(kind, rows, { library = [], sources = [] } = {}) {
+function manageListHTML(kind, rows, { library = [], sources = [], past = { names: [] } } = {}) {
   const k = KINDS[kind];
   const copyFrom = sources.filter((f) => f[kind] > 0);
   return `
@@ -65,6 +65,12 @@ function manageListHTML(kind, rows, { library = [], sources = [] } = {}) {
         <input type="text" class="fcl-add-input" placeholder="${escapeHtml(k.placeholder)}" maxlength="80" enterkeyhint="done">
         <button type="button" class="btn btn-secondary btn-sm fcl-add">+ הוסף</button>
       </div>
+      ${past.names.length ? `
+        <div class="fcl-library">
+          <span class="form-hint">מהאצווה האחרונה עם צ׳קליסט:</span>
+          ${past.names.map((n) => `<button type="button" class="pm-chip pm-chip--btn fcl-past" data-name="${escapeHtml(n)}">+ ${escapeHtml(n)}</button>`).join('')}
+          ${past.names.length > 1 ? `<button type="button" class="btn btn-secondary btn-sm fcl-past-all">↩ החזר את כולן (${past.names.length})</button>` : ''}
+        </div>` : ''}
       ${library.length ? `
         <div class="fcl-library">
           <span class="form-hint">מהספרייה:</span>
@@ -83,18 +89,74 @@ function manageListHTML(kind, rows, { library = [], sources = [] } = {}) {
 
 /** kinds — אילו רשימות להציג (ברירת מחדל: הכנות וניקיון יחד) */
 export async function flowChecklistsManageHTML(flowId, { kinds = ['prep', 'clean'] } = {}) {
-  const [preps, cleans, library, sources] = await Promise.all([
+  const [preps, cleans, allTasks, sources, past] = await Promise.all([
     getFlowPreparations(flowId, { pruneDuplicates: true }),
     getFlowCleaningTasks(flowId),
     getAvailableChecklistTasksForFlow(flowId).catch(() => []),
     flowsWithLists(flowId),
+    kinds.includes('prep') ? prepsFromLastRun(flowId) : { names: [] },
   ]);
+  const library = allTasks.filter((t) => !past.names.includes(String(t.name).trim())); // כל משימה מוצעת פעם אחת
   return `
     <div class="fcl-manage-wrap">
       <p class="form-hint" style="margin:0 0 6px">בונים את הרשימות פעם אחת — וכל אצווה חדשה של התזרים מקבלת אותן מוכנות לסימון.</p>
-      ${kinds.includes('prep') ? manageListHTML('prep', preps.map((p) => ({ id: p.id, name: p.name })), { library, sources }) : ''}
+      ${kinds.includes('prep') ? manageListHTML('prep', preps.map((p) => ({ id: p.id, name: p.name })), { library, sources, past }) : ''}
       ${kinds.includes('clean') ? manageListHTML('clean', cleans.map((t) => ({ id: t.id, name: t.name })), { sources }) : ''}
     </div>`;
+}
+
+/**
+ * רשימת ההכנות כמו שהייתה באצווה האחרונה של התזרים שהיה בה צ׳קליסט, בלי מה שכבר ברשימה.
+ * האצוות שומרות עותק של השמות, ולכן אפשר להחזיר מהן רשימה שנמחקה.
+ */
+export async function prepsFromLastRun(flowId) {
+  const runs = (await db.productionRuns.where('flowId').equals(Number(flowId)).toArray())
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || b.id - a.id);
+  const have = new Set((await getFlowPreparations(flowId)).map((p) => p.name.trim()));
+  for (const run of runs) {
+    const checks = await db.runPreparationChecks.where('runId').equals(run.id).toArray();
+    if (!checks.length) continue;
+    checks.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
+    const names = [...new Set(checks.map((c) => String(c.name || '').trim()).filter(Boolean))].filter((n) => !have.has(n));
+    return { names };
+  }
+  return { names: [] };
+}
+
+/** תזרימי מוצר בלי צ׳קליסט הכנות, שבאצוות שלהם נשמרה רשימה */
+export async function flowsMissingPreps(flows) {
+  const out = [];
+  for (const flow of flows) {
+    if ((await getFlowPreparations(flow.id)).length) continue;
+    const { names } = await prepsFromLastRun(flow.id);
+    if (names.length) out.push({ flow, names });
+  }
+  return out;
+}
+
+async function addPreps(flowId, names) {
+  for (const name of names) await addFlowPreparation(flowId, name);
+}
+
+export function missingPrepsHTML(missing) {
+  if (!missing.length) return '';
+  return `<div class="card fcl-missing"><p><b>צ׳קליסט ההכנות חסר ב${missing.length === 1 ? 'תזרים אחד' : `-${missing.length} תזרימים`}:</b> ${missing.map((m) => escapeHtml(m.flow.name)).join(', ')}. הרשימות נשמרו באצוות הקודמות.</p>
+    <button type="button" class="btn btn-primary btn-sm" data-restore-preps>↩ החזר את הצ׳קליסטים</button></div>`;
+}
+
+export function bindMissingPreps(container, missing, onDone) {
+  container.querySelector('[data-restore-preps]')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      for (const m of missing) await addPreps(m.flow.id, m.names);
+      requestAutoBackupNow().catch(() => {});
+      showToast(`הצ׳קליסט חזר ל${missing.length === 1 ? 'תזרים אחד' : `-${missing.length} תזרימים`} ✓`);
+    } catch (err) {
+      showToast(err.message || 'לא הוחזר');
+    }
+    onDone();
+  });
 }
 
 async function copyListFromFlow(kind, fromFlowId, toFlowId) {
@@ -167,6 +229,12 @@ export function bindFlowChecklistsManage(host, flowId, { kinds, onChange } = {})
     });
     box.querySelectorAll('.fcl-lib').forEach((btn) => {
       btn.addEventListener('click', () => act(() => linkChecklistTaskToFlow(flowId, Number(btn.dataset.taskId)), 'נוסף ✓'));
+    });
+    const past = [...box.querySelectorAll('.fcl-past')];
+    past.forEach((btn) => btn.addEventListener('click', () => act(() => addPreps(flowId, [btn.dataset.name]), 'נוסף ✓')));
+    box.querySelector('.fcl-past-all')?.addEventListener('click', (e) => {
+      e.currentTarget.disabled = true;
+      act(() => addPreps(flowId, past.map((b) => b.dataset.name)), `חזרו ${past.length} משימות ✓`);
     });
     box.querySelector('.fcl-copy')?.addEventListener('click', () => {
       const from = Number(box.querySelector('.fcl-copy-select')?.value);
