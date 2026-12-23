@@ -1,9 +1,9 @@
-import { escapeHtml, showToast, formatDateHebrew } from '../utils.js?v=767';
+import { escapeAttr, escapeHtml, showToast, formatDateHebrew } from '../utils.js?v=768';
 import {
   getStoredSession,
   userRoleLabel,
   userStatusLabel,
-} from '../auth.js?v=767';
+} from '../auth.js?v=768';
 import {
   listAccountProfiles,
   updateAccountProfile,
@@ -12,28 +12,28 @@ import {
   confirmAccountEmail,
   roleOptionsHtml,
   effectiveWorkspaceAccess,
-} from '../accounts-api.js?v=767';
+} from '../accounts-api.js?v=768';
 import {
   MANAGEABLE_WORKSPACES,
   workspaceLabel,
   defaultWorkspacesForRole,
   sanitizeWorkspaceAccess,
-} from '../permissions.js?v=767';
+} from '../permissions.js?v=768';
 import {
   fetchAuditEvents,
   auditActionLabel,
   auditEntityLabel,
   auditKnownEntityTables,
-} from '../audit.js?v=767';
-import { auditSummary, groupAuditEvents } from '../audit-view.js?v=767';
-import { openModal, closeModal } from '../modal.js?v=767';
+} from '../audit.js?v=768';
+import { auditSummary, groupAuditEvents } from '../audit-view.js?v=768';
+import { openModal, closeModal } from '../modal.js?v=768';
 import {
   getAppShareUrl,
   createAppQrDataUrl,
   downloadAppQrImage,
   copyTextToClipboard,
-} from '../app-qr.js?v=767';
-import { describeDownloadMethod } from '../download.js?v=767';
+} from '../app-qr.js?v=768';
+import { describeDownloadMethod } from '../download.js?v=768';
 
 const TAB_KEY = 'yitzurAccountsTab';
 const TAB_SUBTITLES = {
@@ -92,8 +92,8 @@ function setWorkspaceChecks(root, ids, selector = '.accounts-ws') {
   });
 }
 
-function profileCard(p, selfId) {
-  const isSelf = p.id === selfId;
+/** שורת המשתמש ברשימה: שם (או אימייל), תפקיד והרשאות */
+function userLineHtml(p, isSelf) {
   const email = p.email || '—';
   const name = p.display_name || '';
   const role = p.role || 'production';
@@ -102,14 +102,31 @@ function profileCard(p, selfId) {
   const status = p.status || 'pending';
   const title = name || email;
   const seen = custom ? (selectedWs.length === 1 ? 'עמדה אחת' : `${selectedWs.length} עמדות`) : 'עמדות לפי התפקיד';
-  const line = `<span class="acc-who"><b>${escapeHtml(title)}${isSelf ? ' (אתה)' : ''}</b>
+  return `<span class="acc-who"><b>${escapeHtml(title)}${isSelf ? ' (אתה)' : ''}</b>
       <small>${name ? `<bdi>${escapeHtml(email)}</bdi> · ` : ''}${escapeHtml(userRoleLabel(role))}${status === 'active' ? ` · ${seen}` : ''}</small></span>
     ${p.read_only === true ? '<span class="acc-tag">👁 צפייה</span>' : ''}${status === 'active' ? '' : statusBadge(status)}`;
-  // את החשבון של עצמך אי אפשר לשנות מכאן, אז אין מה לפתוח
-  if (isSelf) return `<div class="acc-row acc-line">${line}</div>`;
+}
+
+const CHEVRON = '<span class="flow-run-collapse-chevron" aria-hidden="true"></span>';
+
+function profileCard(p, selfId) {
+  const isSelf = p.id === selfId;
+  const role = p.role || 'production';
+  const status = p.status || 'pending';
+  const name = p.display_name || '';
+  const selectedWs = effectiveWorkspaceAccess(p);
+  const custom = sanitizeWorkspaceAccess(p.workspace_access);
+  const nameHtml = `<div class="acc-name"><input type="text" class="accounts-name" value="${escapeAttr(name)}" data-was="${escapeAttr(name)}" maxlength="80" placeholder="שם המשתמש" aria-label="שם המשתמש" autocomplete="off" enterkeyhint="done">
+        <button type="button" class="btn btn-secondary btn-sm accounts-save-name" disabled>שמור שם</button></div>`;
+  // בחשבון של עצמך אפשר לשנות מכאן רק את השם
+  if (isSelf) {
+    return `<details class="acc-row accounts-card" data-user-id="${escapeHtml(p.id)}" data-self="1">
+      <summary class="acc-line">${userLineHtml(p, true)}${CHEVRON}</summary>${nameHtml}</details>`;
+  }
   return `
     <details class="acc-row accounts-card" data-user-id="${escapeHtml(p.id)}"${status === 'pending' ? ' open' : ''}>
-      <summary class="acc-line">${line}<span class="flow-run-collapse-chevron" aria-hidden="true"></span></summary>
+      <summary class="acc-line">${userLineHtml(p, false)}${CHEVRON}</summary>
+      ${nameHtml}
       <label class="accounts-readonly">
         <input type="checkbox" class="accounts-readonly-check" ${p.read_only === true ? 'checked' : ''}>
         <span><strong>👁 צפייה בלבד</strong> · רואה, לא משנה ולא מוחק</span>
@@ -204,7 +221,7 @@ async function renderUsersTab(container) {
       </div>`;
   }
 
-  import('../pending-accounts.js?v=767')
+  import('../pending-accounts.js?v=768')
     .then((mod) => mod.applyPendingAccountsBadge(profiles.filter((p) => p.status === 'pending').length))
     .catch(() => {});
   return usersTabHtml(profiles, selfId);
@@ -351,7 +368,13 @@ async function openAppQrModal() {
   });
 }
 
-function wireUsersHandlers(container) {
+/** שם שהוקלד ועוד לא נשמר — נכנס גם ל«שמור הרשאות» ול«אשר כניסה», כדי שלא ילך לאיבוד */
+function namePatch(card) {
+  const input = card.querySelector('.accounts-name');
+  return input && input.value.trim() !== input.dataset.was ? { display_name: input.value.trim() } : {};
+}
+
+export function wireUsersHandlers(container) {
   container.querySelector('#accounts-refresh')?.addEventListener('click', () => renderAccounts(container));
   container.querySelector('#accounts-app-qr')?.addEventListener('click', () => {
     openAppQrModal().catch((err) => showToast(err.message || 'שגיאה ב-QR'));
@@ -399,6 +422,25 @@ function wireUsersHandlers(container) {
     if (!userId) return;
     const roleSelect = card.querySelector('.accounts-role');
 
+    const nameInput = card.querySelector('.accounts-name');
+    const nameBtn = card.querySelector('.accounts-save-name');
+    const paintName = () => { nameBtn.disabled = !('display_name' in namePatch(card)); };
+    const saveName = async () => {
+      if (nameBtn.disabled) return;
+      nameBtn.disabled = true;
+      try {
+        const updated = await updateAccountProfile(userId, namePatch(card));
+        nameInput.dataset.was = updated.display_name || '';
+        // רק השורה מתעדכנת: סימוני הרשאות שעוד לא נשמרו נשארים
+        card.querySelector('summary').innerHTML = `${userLineHtml(updated, card.dataset.self === '1')}${CHEVRON}`;
+        showToast(updated.display_name ? '✓ השם נשמר' : '✓ השם הוסר');
+      } catch (err) { showToast(err.message || 'השם לא נשמר'); }
+      paintName();
+    };
+    nameInput?.addEventListener('input', paintName);
+    nameInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); nameInput.blur(); saveName(); } });
+    nameBtn?.addEventListener('click', saveName);
+
     roleSelect?.addEventListener('change', () => {
       setWorkspaceChecks(card, defaultWorkspacesForRole(roleSelect.value), '.accounts-ws');
     });
@@ -409,7 +451,8 @@ function wireUsersHandlers(container) {
         if (!workspace_access.length) return showToast('יש לבחור לפחות עמדה אחת');
         const readOnly = !!card.querySelector('.accounts-readonly-check')?.checked;
         // קודם «צפייה בלבד», ורק אז אישור — שלא יהיה רגע שבו הוא פעיל ויכול לכתוב
-        if (readOnly) await updateAccountProfile(userId, { read_only: true });
+        const before = { ...(readOnly ? { read_only: true } : {}), ...namePatch(card) };
+        if (Object.keys(before).length) await updateAccountProfile(userId, before);
         await approveAccountUser(userId, {
           role: roleSelect.value,
           workspace_access,
@@ -450,6 +493,7 @@ function wireUsersHandlers(container) {
           role: roleSelect.value,
           workspace_access,
           read_only: readOnly,
+          ...namePatch(card),
         });
         showToast(`הרשאות עודכנו · ${userRoleLabel(roleSelect.value)}${readOnly ? ' · צפייה בלבד' : ''}`);
         await renderAccounts(container);
@@ -463,6 +507,7 @@ function wireUsersHandlers(container) {
         await updateAccountProfile(userId, {
           role: roleSelect.value,
           workspace_access: null,
+          ...namePatch(card),
         });
         showToast('חזרה להרשאות לפי תפקיד');
         await renderAccounts(container);
