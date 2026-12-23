@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=744';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=744';
+import { resolvePortionRefs } from './portion-resolve.js?v=745';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=745';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=744';
-import { withPriceHistory } from './product-price-history.js?v=744';
-import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=744';
-import { logAuditEvent } from './audit.js?v=744';
-import { markMetaDeleted } from './sync/id-map.js?v=744';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=744';
+} from './validators.js?v=745';
+import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=745';
+import { weekStartISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=745';
+import { logAuditEvent } from './audit.js?v=745';
+import { markMetaDeleted } from './sync/id-map.js?v=745';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=745';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=744';
+} from './sync/recipe-catalog-repair.js?v=745';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4342,7 +4342,10 @@ export async function getProductDetail(productId, { persist = true } = {}) {
   if (rawMaterialsCostSource === 'recipes') {
     const stored = sanitizeMoney(product.rawMaterialsCost);
     if (stored !== recommendedCost) {
-      const dated = withPriceHistory(product, { rawMaterialsCost: recommendedCost }, { today: todayISO() });
+      const dated = withPriceHistory(product, { rawMaterialsCost: recommendedCost }, {
+        today: todayISO(),
+        mode: recipeCostChangeMode(product, totals),
+      });
       if (persist) await db.products.update(resolvedId, dated);
       Object.assign(product, dated);
     }
@@ -4380,6 +4383,8 @@ export async function getProductDetail(productId, { persist = true } = {}) {
     totalWeightGrams: totals.totalWeightGrams,
     recommendedCost,
     fullCost,
+    unitCost: totals.unitCost,
+    usesKg: totals.usesKg,
     currentCosts: {
       rawMaterialsCost: effectiveRawCost,
       rawMaterialsCostSource,
@@ -4399,13 +4404,14 @@ export async function getProductDetail(productId, { persist = true } = {}) {
 export async function computeProductCompositionCostTotals(productId) {
   const pid = sanitizeProductId(productId);
   if (!pid) {
-    return { recommendedCost: 0, fullCost: 0, totalWeightGrams: 0, components: [] };
+    return { recommendedCost: 0, fullCost: 0, unitCost: 0, usesKg: false, totalWeightGrams: 0, components: [] };
   }
 
-  const [recipeComponents, portionComponents, materials] = await Promise.all([
+  const [recipeComponents, portionComponents, materials, product] = await Promise.all([
     getProductRecipeComponents(pid),
     getProductPortionComponents(pid),
     getRawMaterials(),
+    db.products.get(pid),
   ]);
   const matById = new Map(materials.map((m) => [m.id, m]));
 
@@ -4469,9 +4475,13 @@ export async function computeProductCompositionCostTotals(productId) {
 
   components.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
 
+  // מוצר שנרשם בק״ג — העלות לק״ג אחד, לא ליחידה שלמה (unitCost = ליחידה שלמה)
+  const usesKg = productRecordUsesKg(product) && totalWeightGrams > 0;
   return {
-    recommendedCost: sanitizeMoney(recommendedCost),
-    fullCost: sanitizeMoney(fullCost),
+    recommendedCost: sanitizeMoney(costPerEntryUnit(recommendedCost, totalWeightGrams, usesKg)),
+    fullCost: sanitizeMoney(costPerEntryUnit(fullCost, totalWeightGrams, usesKg)),
+    unitCost: sanitizeMoney(recommendedCost),
+    usesKg,
     totalWeightGrams,
     components,
   };
@@ -4484,14 +4494,14 @@ export async function syncProductCostFromComposition(productId, { setSource = fa
   const product = await db.products.get(pid);
   if (!product) throw new ValidationError('מוצר לא נמצא');
 
-  const { recommendedCost } = await computeProductCompositionCostTotals(pid);
-  const cost = sanitizeMoney(recommendedCost);
+  const totals = await computeProductCompositionCostTotals(pid);
+  const cost = sanitizeMoney(totals.recommendedCost);
   const patch = { rawMaterialsCost: cost };
   if (setSource) patch.rawMaterialsCostSource = 'recipes';
   const storedCost = sanitizeMoney(product.rawMaterialsCost);
   const sourceChanged = setSource && product.rawMaterialsCostSource !== 'recipes';
   if (storedCost !== cost || sourceChanged) {
-    await db.products.update(pid, withPriceHistory(product, patch, { today: todayISO() }));
+    await db.products.update(pid, withPriceHistory(product, patch, { today: todayISO(), mode: recipeCostChangeMode(product, totals) }));
   }
   return cost;
 }

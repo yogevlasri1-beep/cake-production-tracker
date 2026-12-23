@@ -4,16 +4,16 @@
  * הכלל: המק״ט קובע. מק״ט זהה → מתעדכן לפי החשבונית. מק״ט שלא קיים בחומר → הצעה להוסיף (בהחלטה).
  * התיקון עובר דרך saveMaterialSkuLine — מחיר ראשי נרשם בהיסטוריה ומסתנכרן כרגיל.
  */
-import { db } from './db.js?v=744';
+import { db } from './db.js?v=745';
 import {
   getMaterialSkuLines, sanitizeSkuVariants, materialSkuKey,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
   saveMaterialSkuLine, removeMaterialSkuVariant,
-} from './kitchen-db.js?v=744';
+} from './kitchen-db.js?v=745';
 import {
   invoiceComparablePrices, extractPackageKgFromName, extractUnitsPerPackageFromName,
   sanitizeInvoiceUnitsPerPackage,
-} from './invoice-match.js?v=744';
+} from './invoice-match.js?v=745';
 
 const round2 = (n) => Math.round(Number(n) * 100) / 100;
 const round4 = (n) => Math.round(Number(n) * 10000) / 10000;
