@@ -1,14 +1,14 @@
 // תוכנית עבודה יומית מפורטת — נבנית מהתזרימים הקיימים (חומרים + מוצר).
-// לכל תזרים: עבודות (flow_preparation), שלבים (flow_step), ניקיונות (flow_cleaning).
+// לכל תזרים: הכנות (flow_preparation), שלבים (flow_step), ניקיונות (flow_cleaning).
 // משתמש רק ברישום הקיים (managerPlanItems) — בלי טבלה חדשה ובלי שינוי סכמה/סנכרון.
 import {
   getManagerPlanItems, addManagerPlanProductWithChecklists, addManagerPlanFlowChecklists,
   addManagerPlanFlowSteps, resolveFlowsForProduct, getFlowPreparations, getFlowCleaningTasks,
   getFlowStepsForFlow, updateManagerPlanItem, deleteManagerPlanItemsByKind, getFlow,
   addManagerPlanItem, getManagerPlan, deleteManagerPlanItem,
-} from './db.js?v=780';
-import { listProcessFlows } from './process-materials.js?v=780';
-import { escapeHtml, addDaysISO } from './utils.js?v=780';
+} from './db.js?v=781';
+import { listProcessFlows } from './process-materials.js?v=781';
+import { escapeHtml, addDaysISO } from './utils.js?v=781';
 
 const WORK_KINDS = ['flow_preparation', 'flow_step', 'flow_cleaning'];
 const FLOW_KINDS = [...WORK_KINDS, 'flow_ref'];
@@ -256,7 +256,7 @@ export async function loadDailyWorkPlanModel(date, todayItems, { plan = null } =
 const KIND_LABEL = { material: 'חומר', product: 'מוצר' };
 
 function flowBlocks(g) {
-  return [['עבודות', g.preps], ['שלבים', g.steps], ['ניקיון', g.cleans]].filter(([, rows]) => rows.length);
+  return [['הכנות', g.preps], ['שלבים', g.steps], ['ניקיון', g.cleans]].filter(([, rows]) => rows.length);
 }
 
 function countRows(groups) {

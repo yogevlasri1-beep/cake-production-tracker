@@ -6,14 +6,14 @@
  * - אין מספיק: יורד מה שיש, והחסר מוצג. הייצור לא נעצר.
  * - הרישום נשמר על האצווה (`stockIssue`) באותה טרנזקציה עם המלאי — לכן לא יורד פעמיים ולא יורד חלקית.
  */
-import { db, ValidationError } from './db.js?v=780';
-import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=780';
-import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=780';
-import { processStockNeeds, listProcessFlows } from './process-materials.js?v=780';
-import { isProcessRun } from './process-materials-math.js?v=780';
-import { localDateTimeISO, stockLotRef, todayISO } from './utils.js?v=780';
-import { isCountUnit, isKgUnit } from './pack-weight.js?v=780';
-import { logAuditEvent } from './audit.js?v=780';
+import { db, ValidationError } from './db.js?v=781';
+import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=781';
+import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=781';
+import { processStockNeeds, listProcessFlows } from './process-materials.js?v=781';
+import { isProcessRun } from './process-materials-math.js?v=781';
+import { localDateTimeISO, stockLotRef, todayISO } from './utils.js?v=781';
+import { isCountUnit, isKgUnit } from './pack-weight.js?v=781';
+import { logAuditEvent } from './audit.js?v=781';
 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 const EPS = 0.0005;

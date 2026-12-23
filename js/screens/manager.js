@@ -17,30 +17,30 @@ import {
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=780';
+} from '../db.js?v=781';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
   weekStartISO, weekDayLabels, addDaysISO, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=780';
-import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=780';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=780';
-import { loadManagerAttention } from '../manager-attention.js?v=780';
-import { loadWorkProcedures } from '../work-procedures.js?v=780';
-import { renderTargets } from './targets.js?v=780';
-import { renderPurchasingInManager } from './purchasing.js?v=780';
-import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=780';
-import { forceAppUpdate } from '../sw-register.js?v=780';
-import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=780';
-import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=780';
+} from '../utils.js?v=781';
+import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=781';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=781';
+import { loadManagerAttention } from '../manager-attention.js?v=781';
+import { loadWorkProcedures } from '../work-procedures.js?v=781';
+import { renderTargets } from './targets.js?v=781';
+import { renderPurchasingInManager } from './purchasing.js?v=781';
+import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=781';
+import { forceAppUpdate } from '../sw-register.js?v=781';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=781';
+import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=781';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=780';
+} from '../daily-plan-export.js?v=781';
 import {
   listFlowsForPlanProduct, addProductWorkToDailyPlan, loadDailyWorkPlanModel,
   renderDailyWorkPlanHTML, buildDailyWorkPlanPrintHtml,
   loadWeeklyWorkPlan, copyDailyPlanDay, buildWeeklyWorkPlanPrintHtml,
-} from '../daily-work-plan.js?v=780';
+} from '../daily-work-plan.js?v=781';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();
@@ -143,7 +143,7 @@ async function openRunFromManager(ref) {
   if (ref.date) main.dataset.selectedDate = ref.date;
   main.dataset.view = 'run';
   main.dataset.runId = ref.id;
-  const { navigateToWorkspace } = await import('../app.js?v=780');
+  const { navigateToWorkspace } = await import('../app.js?v=781');
   await navigateToWorkspace('production', 'process');
 }
 
@@ -153,7 +153,7 @@ async function openAttention(container, item) {
     renderManager(container);
   } else if (item.products) {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
-    const { navigateToWorkspace } = await import('../app.js?v=780');
+    const { navigateToWorkspace } = await import('../app.js?v=781');
     await navigateToWorkspace('production', 'products');
   } else if (item.runs.length === 1) {
     await openRunFromManager(item.runs[0]);
@@ -1068,7 +1068,7 @@ function renderPlanAddProductHTML(products, layout, {
       </div>
     </div>` : ''}
     ${addCard('add-products', '1 · מוצרים לייצור', `
-      <p class="form-hint" style="margin-bottom:12px">מוסיף רק את המוצר לתוכנית — לא משנה תזרים או ייצור</p>
+      <p class="form-hint" style="margin-bottom:12px">נרשם רק בתוכנית — לא משנה תזרים או ייצור</p>
       <div class="form-group">
         <label for="plan-product">מוצר</label>
         <select id="plan-product">
@@ -1081,8 +1081,8 @@ function renderPlanAddProductHTML(products, layout, {
         <button type="button" class="btn btn-primary btn-sm" id="add-plan-product">+ הוסף</button>
       </div>
       <label class="manager-plan-opt-check" style="display:flex;gap:8px;align-items:flex-start;margin-top:10px">
-        <input type="checkbox" id="plan-product-include-checklists">
-        <span>הוסף גם משימות מהתזרים המשויך (הכנות + נקיונות) — רק לתוכנית</span>
+        <input type="checkbox" id="plan-product-include-checklists" checked>
+        <span>עם ההכנות והניקיון מהתזרים של המוצר</span>
       </label>
       ${renderPlanBuildAddedListHTML(planItems, {
         itemKind: 'product',
@@ -1605,7 +1605,7 @@ function renderWorkPlanBuilderHTML(products, layout) {
     'work-plan-builder',
     '⭐ בניית יום: מוצר ← תזרימים',
     `
-      <p class="form-hint" style="margin-bottom:10px">בוחרים מוצר, ומסמנים לכל תזרים אם הוא כבר מוכן. «מוכן» לא נכנס לדף. «לא מוכן» נכנס עם כל העבודות, השלבים והניקיונות שלו.</p>
+      <p class="form-hint" style="margin-bottom:10px">בוחרים מוצר, ומסמנים לכל תזרים אם הוא כבר מוכן. «מוכן» לא נכנס לדף. «לא מוכן» נכנס עם כל ההכנות, השלבים והניקיונות שלו.</p>
       <div class="form-group">
         <label for="wp-product">מוצר</label>
         <select id="wp-product">
@@ -1649,7 +1649,7 @@ function bindWorkPlanBuilder(container, date) {
       ? rows.map((r) => `
         <div class="work-plan-pick" data-flow="${r.flowId}" style="border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:8px 10px;margin-bottom:6px">
           <strong>${r.kind === 'material' ? '🧪' : '🔄'} ${escapeHtml(r.name)}</strong>
-          <div class="form-hint" style="margin:2px 0 6px">${r.counts.preps} עבודות · ${r.counts.steps} שלבים · ${r.counts.cleans} ניקיונות</div>
+          <div class="form-hint" style="margin:2px 0 6px">${r.counts.preps} הכנות · ${r.counts.steps} שלבים · ${r.counts.cleans} ניקיונות</div>
           <label style="margin-inline-end:14px"><input type="radio" name="wp-ready-${r.flowId}" value="no" checked> לא מוכן (לכלול)</label>
           <label><input type="radio" name="wp-ready-${r.flowId}" value="yes"> מוכן (לדלג)</label>
         </div>`).join('')
