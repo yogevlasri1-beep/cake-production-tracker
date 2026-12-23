@@ -3,12 +3,15 @@
  * כמה גרסאות → טבלה אחת עם עמודה לכל גרסה (ברירת המחדל עם ★), חומר שחסר בגרסה = משבצת ריקה.
  * גודל הכתב נבחר לפי כמות השורות, כדי שהעמוד לא יגלוש.
  */
-import { INK_SAVER_CSS, withInkSaver } from './print-ink.js?v=752';
+import { INK_SAVER_CSS, withInkSaver } from './print-ink.js?v=753';
 import {
   formatRecipeQuantity, formatRecipeIngredientsTotal, getRecipeProductYieldInfo, formatSubdivisionWeight,
   resolveRecipeBaking, formatOvenBakeParamsLine, getRecipeOvenLabel,
   computeBakerPercents, bakerPercentFor, formatBakerPercent, formatProcessParams,
-} from './kitchen-db.js?v=752';
+} from './kitchen-db.js?v=753';
+import {
+  collapseSharedMatrix, hasPrep, sharedPageLead, sharedPageMembers, splitMatrix,
+} from './recipe-book-share.js?v=753';
 
 function esc(str) {
   return String(str ?? '')
@@ -66,6 +69,7 @@ export function recipePageFontTier(lineCount) {
 /** כמה «שורות» תופס העמוד — לבחירת גודל הכתב */
 export function recipePageLineCount(page) {
   let n = (page.matrix?.rows.length || 0) + 2;
+  for (const m of page.moreMatrices || []) n += m.rows.length + 2;
   for (const sub of page.subs || []) n += (sub.matrix?.rows.length || 0) + 2.5;
   n += Math.ceil((page.info?.length || 0) / 2);
   if (page.allergens) n += 1;
@@ -119,6 +123,7 @@ export function renderRecipePageHTML(page) {
       ${page.allergens ? `<div class="rb-allergens">${esc(page.allergens)}</div>` : ''}
       ${info.length ? `<div class="rb-info">${info.map((x) => `<div class="rb-chip"><span>${esc(x.label)}</span><strong>${esc(x.value)}</strong></div>`).join('')}</div>` : ''}
       ${matrixTableHTML(page.matrix)}
+      ${(page.moreMatrices || []).map((m) => matrixTableHTML(m)).join('')}
       ${(page.subs || []).map((s) => `
         <h2 class="rb-sub-title">תוספת לאחר הכנה: ${esc(s.name)}</h2>
         ${matrixTableHTML(s.matrix, { small: true })}`).join('')}
@@ -133,7 +138,8 @@ export function renderRecipePageHTML(page) {
 
 function tocHTML(pages, title) {
   const groups = [];
-  for (const p of pages) {
+  const entries = pages.flatMap((p) => (p.entries || [p]).map((e) => ({ ...e, number: p.number })));
+  for (const p of entries) {
     const g = p.group || '';
     let grp = groups.find((x) => x.name === g);
     if (!grp) { grp = { name: g, subs: [] }; groups.push(grp); }
@@ -144,7 +150,7 @@ function tocHTML(pages, title) {
   return `
     <section class="rb-toc">
       <h1 class="rb-cover-title">📒 ${esc(title)}</h1>
-      <p class="rb-hint">${pages.length} מתכונים · כל מתכון בעמוד נפרד · ★ = גרסת ברירת המחדל</p>
+      <p class="rb-hint">${entries.length} מתכונים${entries.length > pages.length ? '' : ' · כל מתכון בעמוד נפרד'} · ★ = גרסת ברירת המחדל</p>
       <div class="rb-toc-cols">
       ${groups.map((g) => `
         <div class="rb-toc-group">
@@ -279,6 +285,49 @@ function totalText(ingredients, recipe) {
   return t ? t.replace(/\s*\(.*\)\s*$/, '') : '';
 }
 
+/** פרט זהה בכל המתכונים מופיע פעם אחת; פרט שונה — עם שם המתכון */
+function mergeInfo(built) {
+  const out = [];
+  const at = new Map();
+  for (const p of built) {
+    for (const x of p.info) {
+      const key = `${x.label}|${x.value}`;
+      if (!at.has(key)) { at.set(key, { ...x, names: [] }); out.push(at.get(key)); }
+      at.get(key).names.push(p.name);
+    }
+  }
+  return out.map(({ label, value, names }) => ({ label: names.length === built.length ? label : `${label} · ${names.join(', ')}`, value }));
+}
+
+function mergeAllergens(built) {
+  const texts = new Set(built.map((p) => p.allergens));
+  if (texts.size === 1) return built[0].allergens;
+  return built.map((p) => `${p.name}: ${p.allergens || 'אלרגנים לא נבדקו'}`).join(' | ');
+}
+
+/** עמוד אחד לכמה מתכונים. ההוראות מהמתכון המוביל */
+export function mergeSharedPage(built, leadPage, title) {
+  const names = built.map((p) => p.name).join(' · ');
+  const [matrix, ...moreMatrices] = splitMatrix(collapseSharedMatrix(buildVersionMatrix(built.map((p) => p.column))));
+  const machines = new Map(built.flatMap((p) => p.machines).map((m) => [`${m.name}|${m.text}`, m]));
+  const categories = [...new Set(built.map((p) => p.category).filter(Boolean))];
+  return {
+    ...leadPage,
+    id: built[0].id,
+    name: title || names,
+    category: categories.join(' | '),
+    group: built[0].group,
+    sub: built[0].sub,
+    entries: built.map((p) => ({ name: p.name, group: p.group, sub: p.sub })),
+    matrix,
+    moreMatrices,
+    subs: built.flatMap((p) => p.subs.map((x) => ({ ...x, name: `${x.name} (${p.name})` }))),
+    info: [...(title && matrix.columns.length === 1 ? [{ label: 'מתאים ל', value: names }] : []), ...mergeInfo(built)],
+    allergens: mergeAllergens(built),
+    machines: [...machines.values()],
+  };
+}
+
 /**
  * בונה את נתוני העמודים מהמסד.
  * @param {{ recipes: Array, groups: Array, subCategories: Array, getRecipe: Function, listRecipeVersions: Function,
@@ -286,13 +335,13 @@ function totalText(ingredients, recipe) {
  */
 export async function collectRecipeBookPages({
   recipes, groups = [], subCategories = [], getRecipe, listRecipeVersions, profileMap = new Map(),
-  productLinks = () => '', printedAt = '', qrFor = null, allergensFor = null, machinesFor = null,
+  all = recipes, skipHidden = false, productLinks = () => '', printedAt = '', qrFor = null, allergensFor = null, machinesFor = null,
 }) {
   const subById = new Map(subCategories.map((s) => [Number(s.id), s]));
   const groupById = new Map(groups.map((g) => [Number(g.id), g]));
   const groupOrder = new Map(groups.map((g, i) => [Number(g.id), i]));
   const subOrder = (s) => (s ? (s.sortOrder ?? 0) : 9999);
-  const top = recipes.filter((r) => !r.parentRecipeId);
+  const top = recipes.filter((r) => !r.parentRecipeId && !(skipHidden && r.bookHidden));
   const childrenOf = (id) => recipes.filter((r) => Number(r.parentRecipeId) === Number(id))
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
 
@@ -304,8 +353,9 @@ export async function collectRecipeBookPages({
       || (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id;
   });
 
-  const pages = [];
-  for (const r of top) {
+  // מתכון בעמוד משותף בלי הוראות משלו — מקבל את של המתכון המוביל, גם כשמדפיסים אותו לבד
+  const leadOf = (r) => (r.bookPageId ? sharedPageLead(sharedPageMembers(all, r.bookPageId)) : null);
+  const buildPage = async (r) => {
     const versions = await listRecipeVersions(r.id);
     const vData = [];
     let def = null;
@@ -351,10 +401,9 @@ export async function collectRecipeBookPages({
       for (const child of childrenOf(r.id)) allIngs.push(...((await getRecipe(child.id))?.ingredients || []));
       try { allergens = allergensFor(allIngs) || ''; } catch { allergens = ''; }
     }
-    pages.push({
+    return {
       qr,
       allergens,
-      number: pages.length + 1,
       id: r.id,
       name: r.name,
       group: group?.name || '',
@@ -368,7 +417,25 @@ export async function collectRecipeBookPages({
       params: formatProcessParams(r.processParams),
       steps: Array.isArray(r.prepSteps) ? r.prepSteps : [],
       printedAt,
-    });
+      column: { name: r.name, ingredients: defIngs, total: totalText(defIngs, def) },
+    };
+  };
+
+  const pages = [];
+  const done = new Set();
+  for (const r of top) {
+    if (done.has(r.id)) continue;
+    const members = r.bookPageId ? top.filter((x) => x.bookPageId === r.bookPageId) : [r];
+    members.forEach((m) => done.add(m.id));
+    const built = [];
+    for (const m of members) built.push(await buildPage(m));
+    const lead = leadOf(r);
+    const leadPage = lead && (built.find((p) => p.id === lead.id) || await buildPage(lead));
+    const page = built.length > 1 ? mergeSharedPage(built, leadPage, r.bookPageTitle) : built[0];
+    if (built.length === 1 && leadPage && !hasPrep({ notes: page.notes, prepSteps: page.steps })) {
+      Object.assign(page, { notes: leadPage.notes, steps: leadPage.steps, params: leadPage.params });
+    }
+    pages.push({ ...page, number: pages.length + 1 });
   }
   return pages;
 }
