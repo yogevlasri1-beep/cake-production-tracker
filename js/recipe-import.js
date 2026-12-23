@@ -1,10 +1,10 @@
-import { loadFFlate } from './docx-loader.js?v=775';
+import { loadFFlate } from './docx-loader.js?v=776';
 import {
   formatRecipeIngredientsTotal, formatRecipeQuantity,
   getRecipeProductYieldInfo,
   formatSubdivisionWeight,
   resolveRecipeBaking, formatOvenBakeParamsLine, getRecipeOvenLabel,
-} from './kitchen-db.js?v=775';
+} from './kitchen-db.js?v=776';
 
 const UNIT_KG = /^(ק"ג|ק״ג|קג|kg|קילו)$/i;
 const UNIT_G = /^(גרם|גרמים|גר|גר['׳]|ג|ג['׳]|gr|grs?|grams?|g|מ["״']?ל|ml|מיליליטר|מיליליטרים)\.?$/i;

@@ -1,6 +1,6 @@
 /** יומן ביקורת לתצוגה: מאחד פעולות שנעשו ברצף לשורה אחת. חישוב בלבד, הרישום עצמו לא משתנה. */
-import { auditEntityLabel, formatAuditSnapshotSummary } from './audit.js?v=775';
-import { userRoleLabel } from './auth.js?v=775';
+import { auditEntityLabel, formatAuditSnapshotSummary } from './audit.js?v=776';
+import { userRoleLabel } from './auth.js?v=776';
 
 const AREAS = [[/^haccp/, 'HACCP'], [/^inventory/, 'מלאי'], [/^recipe/, 'מתכונים'], [/^flow/, 'תזרימים'], [/^profiles$/, 'חשבונות']];
 export const auditArea = (table) => AREAS.find(([re]) => re.test(String(table || '')))?.[1] || auditEntityLabel(table);

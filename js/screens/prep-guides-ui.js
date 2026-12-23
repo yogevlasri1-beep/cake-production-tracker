@@ -1,13 +1,13 @@
 /** 📋 הוראות הכנה, בתוך עמדת המוצרים: רשימת הדפים, ועריכת דף — שלבים ומוצרים משויכים. */
-import { getAllFlowsOverview, getProductsCatalogLayout } from '../db.js?v=775';
-import { getProductionMachines } from '../kitchen-db.js?v=775';
-import { closeModal, openActionsMenu, openModal } from '../modal.js?v=775';
+import { getAllFlowsOverview, getProductsCatalogLayout } from '../db.js?v=776';
+import { getProductionMachines } from '../kitchen-db.js?v=776';
+import { closeModal, openActionsMenu, openModal } from '../modal.js?v=776';
 import {
   assignPrepGuide, createPrepGuide, deletePrepGuide, deletePrepStep, hideProductStep, insertPrepStep, loadPrepGuides, loadProductPrep,
   orderPrepSteps, prepStepParams, renamePrepGuide, resetProductStep, savePrepStep, saveProductStep, saveSharedStep, stepsFromFlow,
-} from '../prep-guides.js?v=775';
-import { escapeHtml, showToast } from '../utils.js?v=775';
-import { askName, bindModalForm, bindSetupParts, bindStepDrag, setupPartHTML, setupTopHTML } from './flow-setup.js?v=775';
+} from '../prep-guides.js?v=776';
+import { escapeHtml, showToast } from '../utils.js?v=776';
+import { askName, bindModalForm, bindSetupParts, bindStepDrag, setupPartHTML, setupTopHTML } from './flow-setup.js?v=776';
 
 let openId = '';
 let removed = null; // { guideId, step, index } — להחזרה
@@ -252,11 +252,24 @@ export async function renderPrepGuides(container, { rerender, onExit }) {
 
 /* ───────── הוראות של מוצר אחד ───────── */
 
+const diffMark = (s) => (s.changed.length || s.own ? `<span class="prep-diff" title="${s.own ? 'רק במוצר הזה' : 'שונה מהדף המשותף'}"> ●</span>` : '');
+const productStepHTML = (s) => prepStepOpenHTML(s, diffMark(s)).replace('pg-step-open"', `pg-step-open" data-id="${escapeHtml(s.id)}"`);
+
+/** תוכן הסעיף «הוראות הכנה» בפרופיל המוצר. העריכה עצמה בחלון openProductPrep, מקום אחד */
+export function profilePrepHTML({ guide, steps, shared }) {
+  if (!guide) return '<p class="form-hint">מילוי, אפייה, קירור: מה עושים במוצר הזה.</p><button type="button" class="btn btn-primary btn-sm" data-prep-edit>＋ הוסף הוראות</button>';
+  return `
+    <p class="form-hint">דף «${escapeHtml(guide.name)}» · ${productsText(shared)}. לחיצה על שלב פותחת אותו לעריכה.</p>
+    <ol class="fs-steps">${steps.map((s, i) => `<li class="fs-step"><span class="fs-step-num">${i + 1}</span>${productStepHTML(s)}</li>`).join('')}</ol>
+    <button type="button" class="btn btn-secondary btn-sm" data-prep-edit>✏️ עריכה, הוספה והחלפת דף</button>`;
+}
+
 /**
- * חלון ההוראות של מוצר — מהמוצרים, מעמוד המוצר ומהאצווה. onDone נקרא בסגירה.
+ * חלון ההוראות של מוצר — מהמוצרים, מהפרופיל, מעמוד המוצר ומהאצווה. onDone נקרא בסגירה.
+ * stepId — לפתוח ישר שלב אחד לעריכה.
  * שמירה שואלת פעם אחת: לכל המוצרים של הדף, או רק למוצר הזה.
  */
-export async function openProductPrep(productId, { onDone } = {}) {
+export async function openProductPrep(productId, { onDone, stepId } = {}) {
   const again = () => openProductPrep(productId, { onDone }).catch((err) => showToast(err.message || 'שגיאה'));
   let busy = false;
   const act = async (work) => {
@@ -278,7 +291,7 @@ export async function openProductPrep(productId, { onDone } = {}) {
         <li class="fs-step${s.hidden ? ' pp-hidden' : ''}"><span class="fs-step-num">${s.hidden ? '–' : visible.indexOf(s) + 1}</span>
           ${s.hidden
     ? `<span class="fs-step-open"><s>${escapeHtml(s.name)}</s></span><button type="button" class="btn btn-secondary btn-sm pp-show" data-id="${escapeHtml(s.id)}">↩ החזרה</button>`
-    : prepStepOpenHTML(s, s.changed.length || s.own ? `<span class="prep-diff" title="${s.own ? 'רק במוצר הזה' : 'שונה מהדף המשותף'}"> ●</span>` : '').replace('pg-step-open"', `pg-step-open" data-id="${escapeHtml(s.id)}"`)}</li>`).join('')}</ol>
+    : productStepHTML(s)}</li>`).join('')}</ol>
       ${all.some((s) => s.changed.length || s.own) ? '<p class="form-hint"><span class="prep-diff">●</span> שונה במוצר הזה</p>' : ''}
       <button type="button" class="btn btn-secondary btn-sm" id="pp-add">＋ שלב</button>` : '<p class="form-hint">אפשר לבחור דף שכבר כתבתם, ואז לשנות רק את מה ששונה במוצר הזה.</p>'}`,
     footerHTML: '<button type="button" class="btn btn-primary modal-cancel">סגור</button>',
@@ -295,6 +308,8 @@ export async function openProductPrep(productId, { onDone } = {}) {
   const edit = (step) => openProductStep({ product, guide, shared, visible, step, again, act, onDone });
   body.querySelectorAll('.pg-step-open').forEach((btn) => btn.addEventListener('click', () => edit(all.find((s) => s.id === btn.dataset.id))));
   document.getElementById('pp-add')?.addEventListener('click', () => edit(null));
+  const first = stepId && visible.find((s) => s.id === stepId);
+  if (first) await edit(first);
 }
 
 async function openProductStep({ product, guide, shared, visible, step, again, act, onDone }) {

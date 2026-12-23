@@ -2,14 +2,14 @@
 import {
   TROLLEY_KINDS, TROLLEY_STAGES, trolleyHistory, liveTrolleys, openTrolleys, trolleyStageSummary,
   trolleyNumbers, productTrolleyKinds, addTrolley, moveTrolley, undoTrolleyStage, setTrolleyUnits, cancelTrolley, manualUnitsFree,
-} from '../trolleys.js?v=775';
-import { joinRunPlan, plannedFirst } from '../run-plan.js?v=775';
-import { planOptionsHTML } from './run-plan-ui.js?v=775';
-import { escapeHtml, showToast, formatDate, todayISO, productRecordUsesKg } from '../utils.js?v=775';
-import { openModal, closeModal } from '../modal.js?v=775';
-import { requestAutoBackupNow } from '../backup-service.js?v=775';
-import { getCurrentUserRole } from '../auth.js?v=775';
-import { canManageProductCatalog } from '../permissions.js?v=775';
+} from '../trolleys.js?v=776';
+import { joinRunPlan, plannedFirst } from '../run-plan.js?v=776';
+import { planOptionsHTML } from './run-plan-ui.js?v=776';
+import { escapeHtml, showToast, formatDate, todayISO, productRecordUsesKg } from '../utils.js?v=776';
+import { openModal, closeModal } from '../modal.js?v=776';
+import { requestAutoBackupNow } from '../backup-service.js?v=776';
+import { getCurrentUserRole } from '../auth.js?v=776';
+import { canManageProductCatalog } from '../permissions.js?v=776';
 
 const num = (n) => Number(n || 0).toLocaleString('he-IL');
 
