@@ -15907,6 +15907,7 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .edit-open { display: block; width: 100%; min-height: 40px; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; line-height: 1.3; text-align: right; cursor: pointer; }
 .edit-more { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: #f1f5f9; color: inherit; font-size: 1.2rem; line-height: 1; cursor: pointer; }
 .edit-move-bar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; margin-top: 8px; padding: 8px; border: 1px solid var(--border, #cbd5e1); border-radius: 12px; background: #fff; }
+.edit-move-bar[hidden] { display: none; }
 .edit-move-bar .btn { width: auto; min-height: 44px; white-space: nowrap; }
 .edit-move-bar .btn-primary { flex: 1; }
 .edit-move-title { margin: 10px 0 2px; font-weight: 700; }
@@ -16375,6 +16376,25 @@ button.spec-row { cursor: pointer; }
 .spec-target-pick input { width: 100%; min-height: 42px; margin: 8px 0 0; padding: 6px 10px; }
 #main-content[data-screen="suppliers"] .catalog-intro .filter-row #catalog-tidy-btn { flex: none; width: auto; }
 .spec-target-list { max-height: 240px; overflow-y: auto; }
+
+/* סריקת מתכונים */
+#modal-footer .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.rs-line-main .rs-qty, .rs-line-main .rs-unit, .spec-nutrition input, .rs-search { border: 1px solid var(--border, #cbd5e1); border-radius: 8px; }
+.rs-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rs-line { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.rs-line.is-check { padding-inline-start: 8px; border-inline-start: 4px solid #f59e0b; }
+.rs-line-main { display: flex; align-items: center; gap: 6px; }
+.rs-line-main .rs-name { flex: 1; min-width: 0; min-height: 44px; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: right; cursor: pointer; }
+.rs-name strong { display: block; overflow-wrap: anywhere; }
+.rs-line-main .rs-qty { flex: none; width: 76px; min-height: 42px; margin: 0; padding: 4px 6px; text-align: center; }
+.rs-line-main .rs-unit { flex: none; width: 74px; min-height: 42px; margin: 0; padding: 4px 6px; }
+.rs-line-main .is-missing { border-color: #f59e0b; box-shadow: 0 0 0 1px #f59e0b; }
+.rs-line-main .rs-x { flex: none; width: 36px; min-height: 42px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.rs-line .stock-chips { margin: 4px 0 0; }
+#recipe-scan details { margin: 8px 0; }
+#recipe-scan summary { min-height: 40px; cursor: pointer; font-weight: 700; }
+#modal-footer:has(#rs-problems) { flex-wrap: wrap; }
+#rs-problems { flex: 1 0 100%; margin: 0; font-size: 0.88rem; max-height: 5.2em; overflow-y: auto; }
 
 /* סימון אלרגנים ידני שלא תואם לחומרי הגלם */
 .product-allergen-diff { border: 1px solid #d08a1d; border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
