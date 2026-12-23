@@ -16568,3 +16568,6 @@ summary.acc-line { cursor: pointer; }
 .acc-events li { margin-bottom: 4px; }
 .acc-row[open] > summary .flow-run-collapse-chevron::before, .accounts-create-card[open] > summary .flow-run-collapse-chevron::before { content: '▾'; }
 .acc-row:not([open]) > summary .flow-run-collapse-chevron::before, .accounts-create-card:not([open]) > summary .flow-run-collapse-chevron::before { content: '◂'; }
+.acc-name { display: flex; gap: 8px; margin: 4px 0 8px; }
+.acc-name input { flex: 1; min-width: 0; min-height: 44px; margin: 0; font-size: 16px; padding: 6px 10px; border: 1px solid var(--border, #94a3b8); border-radius: 8px; }
+#main-content .acc-name .btn { flex: 0 0 auto; width: auto; min-height: 44px; margin: 0; }

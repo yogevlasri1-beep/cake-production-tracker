@@ -5,7 +5,7 @@ import {
   formatDate,
   formatMoney,
   bindTodayDateButtons,
-} from '../utils.js?v=767';
+} from '../utils.js?v=768';
 import {
   LANES,
   INVEST_STATUSES,
@@ -25,7 +25,7 @@ import {
   loadPlant,
   savePlant,
   refreshPlantMenuHint,
-} from '../plant-db.js?v=767';
+} from '../plant-db.js?v=768';
 
 const TABS = [
   { id: 'today', label: 'היום' },
