@@ -1,5 +1,5 @@
 /* Service Worker — offline: מטמון קודם ל-shell, רשת ברקע לעדכונים */
-const VERSION = '769';
+const VERSION = '770';
 const CACHE = `yitzur-v${VERSION}`;
 
 function v(path) {
@@ -73,9 +73,10 @@ const PRECACHE = [
   v('./js/recent-lots.js'),
   v('./js/screens/process-materials-ui.js'),
   v('./js/screens/supplier-sheet.js'),
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png',
+  './icons/myfactory-192.png',
+  './icons/myfactory-512.png',
+  './icons/myfactory-maskable-512.png',
+  './icons/myfactory-180.png',
 ];
 
 /** שאר המסכים — יורדים ברקע אחרי שהאפליקציה עלתה */
