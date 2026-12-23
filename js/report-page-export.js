@@ -148,7 +148,7 @@ export function printReportElement(rootEl) {
   wrapper.id = 'report-print-root';
   wrapper.className = 'report-print-root';
   // רק הדוח מודפס, בלי המסך והחלון שמאחוריו
-  wrapper.innerHTML = `<style>@media print { body > :not(#report-print-root) { display: none !important; } ${INK_SAVER_CSS} }</style>${rootEl.innerHTML}`;
+  wrapper.innerHTML = `<style>@media print { html, body { height: auto !important; min-height: 0 !important; margin: 0 !important; overflow: visible !important; } body > :not(#report-print-root) { display: none !important; } ${INK_SAVER_CSS} }</style>${rootEl.innerHTML}`;
   document.body.appendChild(wrapper);
 
   const cleanup = () => {
