@@ -1,5 +1,6 @@
-import { openModal, closeModal } from './modal.js?v=751';
-import { showToast } from './utils.js?v=751';
+import { lotFromScan } from './lot-link.js?v=752';
+import { openModal, closeModal } from './modal.js?v=752';
+import { showToast } from './utils.js?v=752';
 
 let zxingLoadPromise = null;
 
@@ -8,7 +9,7 @@ export function loadZXing() {
   if (!zxingLoadPromise) {
     zxingLoadPromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = './js/vendor/zxing.min.js?v=751';
+      script.src = './js/vendor/zxing.min.js?v=752';
       script.onload = () => (window.ZXing ? resolve(window.ZXing) : reject(new Error('ZXing לא נטען')));
       script.onerror = () => reject(new Error('טעינת ספריית הסריקה נכשלה'));
       document.head.appendChild(script);
@@ -84,7 +85,7 @@ export async function openBarcodeScanner({
     if (stopped) return;
     cleanup();
     closeModal();
-    if (onDecode && text) onDecode(String(text).trim());
+    if (onDecode && text) onDecode(lotFromScan(text));
   };
 
   try {

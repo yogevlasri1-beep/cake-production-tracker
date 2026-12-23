@@ -14,7 +14,8 @@
     }
   },
   "rewrites": [
-    { "source": "/b/:id", "destination": "/api/batch?id=:id" }
+    { "source": "/b/:id", "destination": "/api/batch?id=:id" },
+    { "source": "/m/:id", "destination": "/api/batch?kind=material&id=:id" }
   ],
   "headers": [
     {

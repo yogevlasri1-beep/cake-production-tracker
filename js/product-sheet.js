@@ -2,17 +2,18 @@
  * עמוד מוצר — כל מה שמשויך למוצר בדף אחד, לקריאה ולהדפסה.
  * לא רושם כלום: «ערוך» מוביל למקום היחיד שבו כל נתון נרשם.
  */
-import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=751';
+import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=752';
 import {
   getProductDetail, getRawMaterials, getMachineSettingsForProduct, getMachineSettingsForRecipe, machineFieldsText,
   getRecipe, buildProductProfileCompleteness, formatProcessParams, formatBakingProfileOvensSummary, formatKgWeight,
   getMaterialPortionProductIds, productAllergenLabel, sanitizeProductAllergenIds, resolveProductShelfLifeFields,
   resolveProductStorageConditionId, formatProductShelfLife, productStorageConditionLabel,
-} from './kitchen-db.js?v=751';
-import { sanitizePackagingItems } from './product-packaging.js?v=751';
-import { isReadyLog } from './ready-materials.js?v=751';
-import { withFlowPrep } from './process-materials.js?v=751';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=751';
+} from './kitchen-db.js?v=752';
+import { buildIngredientSpec, compositionLines, ingredientSpecHTML } from './product-spec.js?v=752';
+import { sanitizePackagingItems } from './product-packaging.js?v=752';
+import { isReadyLog } from './ready-materials.js?v=752';
+import { withFlowPrep } from './process-materials.js?v=752';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=752';
 
 /** חומרים מוכנים של המוצר: משויכים אליו בפרופיל החומר, או נרשמו באצוות של התזרימים שלו */
 export function readyMaterialNames({ productId, materials = [], runs = [], flowIds = [], exclude = [] } = {}) {
@@ -62,6 +63,7 @@ export async function loadProductSheet(productId, { persist = true } = {}) {
   const { product } = detail;
   return {
     detail,
+    spec: buildIngredientSpec(compositionLines(detail.components), materials),
     recipes,
     machines,
     flows: flows.map((row) => row.flow.name),
@@ -132,6 +134,12 @@ export function productSheetSections(data) {
     },
     { key: 'machines', title: 'מכונות', edit: 'machines', html: machines.length ? list(machines) : none('אין מכונות') },
     { key: 'flows', title: 'תזרימי ייצור', edit: 'flows', html: flows.length ? list(flows) : none('לא שויך תזרים') },
+    ...(data.spec ? [{
+      key: 'spec', title: 'מפרט מוצר — רכיבים', edit: 'composition',
+      html: data.spec.text
+        ? `<p>${ingredientSpecHTML(data.spec.text)}</p>${data.spec.missingSpec.length ? `<p class="stock-sub">בלי מפרט ספק (מופיע רק השם): ${escapeHtml(data.spec.missingSpec.join(', '))}</p>` : ''}${data.spec.noWeight.length ? `<p class="stock-sub">בלי משקל, ולכן בסוף הרשימה: ${escapeHtml(data.spec.noWeight.join(', '))}</p>` : ''}`
+        : none('אין עדיין הרכב'),
+    }] : []),
     { key: 'allergens', title: 'אלרגנים', edit: 'allergens', html: facts([['מכיל', labels(detail.allergenIds)], ['עלול להכיל', may]]) },
     {
       key: 'shelf', title: 'חיי מדף ואחסון', edit: 'shelf',
