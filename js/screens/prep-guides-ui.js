@@ -1,21 +1,23 @@
 /** 📋 הוראות הכנה, בתוך עמדת המוצרים: רשימת הדפים, ועריכת דף — שלבים ומוצרים משויכים. */
-import { getAllFlowsOverview, getProductsCatalogLayout } from '../db.js?v=776';
-import { getProductionMachines } from '../kitchen-db.js?v=776';
-import { closeModal, openActionsMenu, openModal } from '../modal.js?v=776';
+import { getAllFlowsOverview, getProductsCatalogLayout } from '../db.js?v=777';
+import { getProductionMachines } from '../kitchen-db.js?v=777';
+import { closeModal, openActionsMenu, openModal } from '../modal.js?v=777';
 import {
   assignPrepGuide, createPrepGuide, deletePrepGuide, deletePrepStep, hideProductStep, insertPrepStep, loadPrepGuides, loadProductPrep,
-  orderPrepSteps, prepStepParams, renamePrepGuide, resetProductStep, savePrepStep, saveProductStep, saveSharedStep, stepsFromFlow,
-} from '../prep-guides.js?v=776';
-import { escapeHtml, showToast } from '../utils.js?v=776';
-import { askName, bindModalForm, bindSetupParts, bindStepDrag, setupPartHTML, setupTopHTML } from './flow-setup.js?v=776';
+  loadPullPlan, orderPrepSteps, prepStepParams, pullFromFlow, renamePrepGuide, resetProductStep, savePrepStep, saveProductStep, saveSharedStep, stepsFromFlow,
+} from '../prep-guides.js?v=777';
+import { escapeHtml, showToast } from '../utils.js?v=777';
+import { askName, bindModalForm, bindSetupParts, bindStepDrag, setupPartHTML, setupTopHTML } from './flow-setup.js?v=777';
 
 let openId = '';
 let removed = null; // { guideId, step, index } — להחזרה
 let focusNew = false;
+let pullView = false; // מסך «משיכה מהתזרימים»
 
 export function resetPrepGuides(id = '') {
   openId = id;
   removed = null;
+  pullView = false;
 }
 
 const count = (n, one, many, none) => (n === 0 ? none : n === 1 ? one : `${n} ${many}`);
@@ -25,6 +27,28 @@ const productsText = (n) => count(n, 'מוצר אחד', 'מוצרים', 'בלי 
 function prepStepOpenHTML(step, mark = '') {
   const params = prepStepParams(step);
   return `<button type="button" class="fs-step-open pg-step-open"><span><b>${escapeHtml(step.name)}</b>${mark}${params ? ` <span class="pg-params">${escapeHtml(params)}</span>` : ''}${step.detail ? `<small>${escapeHtml(step.detail)}</small>` : ''}</span></button>`;
+}
+
+const stepXHTML = (step) => `<button type="button" class="pg-x" data-x="${escapeHtml(step.id)}" aria-label="הורדת השלב · ${escapeHtml(step.name)}">✕</button>`;
+
+/** כפתור לכל תזרים של המוצר, כדי שגם כשיש כמה זו לחיצה אחת */
+const pullButtonsHTML = (flows) => (flows.length
+  ? `<div class="pg-pull-btns">${flows.map((f) => `<button type="button" class="btn btn-primary btn-sm" data-pull="${f.id}">⬇ משוך מ«${escapeHtml(f.name)}» (${f.stepCount})</button>`).join('')}</div>` : '');
+
+/** after נקרא אחרי משיכה שהצליחה */
+export function bindPullButtons(root, productId, after) {
+  const buttons = root.querySelectorAll('[data-pull]');
+  buttons.forEach((btn) => btn.addEventListener('click', async () => {
+    buttons.forEach((b) => { b.disabled = true; });
+    try {
+      const { guide, created } = await pullFromFlow(Number(btn.dataset.pull), [productId]);
+      showToast(!guide ? 'למוצר כבר יש הוראות' : created ? 'השלבים נמשכו ✓ עכשיו אפשר לערוך' : `המוצר הצטרף לדף «${guide.name}» ✓`);
+      await after();
+    } catch (err) {
+      buttons.forEach((b) => { b.disabled = false; });
+      showToast(err.message || 'לא נמשך');
+    }
+  }));
 }
 
 /** שדות השלב. אותו טופס לדף המשותף ולמוצר */
@@ -120,7 +144,8 @@ function listHTML(guides, products) {
         <td class="edit-col-more"><button type="button" class="edit-more" aria-label="עוד פעולות · ${escapeHtml(g.name)}">⋯</button></td>
       </tr>`;
   }).join('')}</tbody></table>` : '<p class="form-hint">אין עדיין דפי הוראות. הכנת הבלילה או הבצק כבר כתובה במתכון, כאן כותבים מה עושים אחריה: מילוי, אפייה, קירור.</p>'}
-    <button type="button" class="btn btn-primary" id="pg-new">＋ דף הוראות חדש</button>`;
+    <div class="stock-actions"><button type="button" class="btn btn-primary" id="pg-new">＋ דף הוראות חדש</button>
+      ${products.some((p) => !guides.some((g) => g.id === p.prepGuideId)) ? '<button type="button" class="btn btn-secondary" id="pg-pull">⬇ משיכה מהתזרימים</button>' : ''}</div>`;
 }
 
 function productsHTML(cats, guide, nameById) {
@@ -136,11 +161,80 @@ function productsHTML(cats, guide, nameById) {
     </div>`).join('')}`;
 }
 
+/** «⬇ משיכה מהתזרימים»: דף לכל תזרים, וכל מוצר בלי הוראות משויך לדף של התזרים שלו */
+async function renderPullView(container, products, rerender) {
+  const plan = await loadPullPlan(products);
+  const flowName = new Map(plan.flows.map((f) => [f.id, f.name]));
+  // מוצר עם תזרים אחד מוכן. מוצר עם כמה תזרימים מחכה לבחירה, ובלי בחירה לא נמשך
+  const chosen = new Map(plan.rows.map((r) => [r.product.id, r.flowIds.length === 1 ? r.flowIds[0] : 0]));
+  const off = new Set();
+  const groups = [];
+  for (const r of plan.rows.filter((x) => x.flowIds.length > 1)) {
+    const key = [...r.flowIds].sort().join();
+    const group = groups.find((g) => g.key === key);
+    if (group) group.rows.push(r); else groups.push({ key, flowIds: r.flowIds, rows: [r] });
+  }
+  const options = (ids) => `<option value="0">לא למשוך</option>${ids.map((id) => `<option value="${id}">${escapeHtml(flowName.get(id))}</option>`).join('')}`;
+  const notes = [plan.done && `${productsText(plan.done)} עם הוראות, לא ישתנו`, plan.noFlow && `${productsText(plan.noFlow)} בלי תזרים`].filter(Boolean);
+  container.innerHTML = `
+    <div class="card stock-card products-station pg-station" data-guide="pull">
+      <div class="run-top"><button type="button" class="run-icon-btn" data-setup-back aria-label="חזרה להוראות הכנה">→</button>
+        <div class="run-top-name"><h2>משיכה מהתזרימים</h2><p>דף הוראות לכל תזרים. התזרים עצמו לא משתנה</p></div></div>
+      ${notes.length ? `<p class="form-hint">${notes.join(' · ')}</p>` : ''}
+      ${groups.length ? `<h3 class="pg-pull-title">יש כמה תזרימים, מאיזה למשוך?</h3>${groups.map((g, i) => `
+        <div class="pg-pull-group" data-group="${i}">
+          ${g.rows.length > 1 ? `<label class="pg-pull-row pg-pull-all"><b>לכל ${g.rows.length} המוצרים</b><select data-all>${options(g.flowIds)}</select></label>` : ''}
+          ${g.rows.map((r) => `<label class="pg-pull-row"><span>${escapeHtml(r.product.name)}</span><select data-product="${r.product.id}">${options(g.flowIds)}</select></label>`).join('')}
+        </div>`).join('')}` : ''}
+      ${plan.flows.length ? `<h3 class="pg-pull-title">התזרימים</h3><div class="pg-pull-flows">${plan.flows.map((f) => `
+        <label class="fs-check"><input type="checkbox" data-flow="${f.id}" checked><span><b>${escapeHtml(f.name)}</b> <span class="pg-params">${f.guideName ? `לדף הקיים «${escapeHtml(f.guideName)}»` : count(f.stepCount, 'שלב אחד', 'שלבים', '')}</span><small class="pg-other" data-names="${f.id}"></small></span></label>`).join('')}</div>
+      <button type="button" class="btn btn-primary" id="pg-pull-go"></button>` : '<p class="form-hint">אין מוצרים בלי הוראות שיש להם תזרים עם שלבים.</p>'}
+    </div>`;
+  container.scrollTop = 0;
+  container.querySelector('[data-setup-back]').addEventListener('click', () => { pullView = false; rerender(); });
+  const go = container.querySelector('#pg-pull-go');
+  if (!go) return;
+  const picked = () => plan.flows.map((f) => ({ ...f, rows: plan.rows.filter((r) => chosen.get(r.product.id) === f.id) }));
+  const show = () => {
+    const all = picked();
+    for (const f of all) container.querySelector(`[data-names="${f.id}"]`).textContent = f.rows.map((r) => r.product.name).join(', ') || 'עוד לא נבחרו מוצרים';
+    const on = all.filter((f) => f.rows.length && !off.has(f.id));
+    go.disabled = !on.length;
+    go.textContent = `⬇ משוך · ${count(on.length, 'תזרים אחד', 'תזרימים', 'אין תזרימים')} · ${productsText(on.reduce((n, f) => n + f.rows.length, 0))}`;
+  };
+  const choose = (select, value) => {
+    select.value = value;
+    chosen.set(Number(select.dataset.product), Number(value));
+  };
+  container.querySelectorAll('.pg-pull-group').forEach((box) => box.addEventListener('change', (e) => {
+    const { value } = e.target;
+    if ('all' in e.target.dataset) box.querySelectorAll('[data-product]').forEach((s) => choose(s, value));
+    else choose(e.target, value);
+    show();
+  }));
+  container.querySelectorAll('[data-flow]').forEach((box) => box.addEventListener('change', () => {
+    if (box.checked) off.delete(Number(box.dataset.flow)); else off.add(Number(box.dataset.flow));
+    show();
+  }));
+  go.addEventListener('click', async () => {
+    go.disabled = true;
+    let total = 0;
+    try {
+      for (const f of picked().filter((x) => x.rows.length && !off.has(x.id))) total += (await pullFromFlow(f.id, f.rows.map((r) => r.product.id))).count;
+      showToast(`${productsText(total)} עם הוראות ✓ עכשיו אפשר לערוך כל דף`);
+      pullView = false;
+    } catch (err) { showToast(err.message || 'לא נשמר'); }
+    rerender();
+  });
+  show();
+}
+
 export async function renderPrepGuides(container, { rerender, onExit }) {
   const [guides, layout] = await Promise.all([loadPrepGuides(), getProductsCatalogLayout()]);
   const cats = [...layout.groups.flatMap((g) => g.categories), ...layout.ungrouped]
     .map((c) => ({ ...c, products: (c.products || []).filter((p) => p.active !== false) })).filter((c) => c.products.length);
   const products = cats.flatMap((c) => c.products);
+  if (pullView) { await renderPullView(container, products, rerender); return; }
   const guide = guides.find((g) => g.id === openId);
   const same = container.querySelector('.pg-station')?.dataset.guide === (guide?.id || '');
   const top = same ? container.scrollTop : 0;
@@ -150,6 +244,7 @@ export async function renderPrepGuides(container, { rerender, onExit }) {
     container.innerHTML = `<div class="card stock-card products-station pg-station" data-guide="">${listHTML(guides, products)}</div>`;
     container.scrollTop = top;
     container.querySelector('[data-setup-back]').addEventListener('click', onExit);
+    container.querySelector('#pg-pull')?.addEventListener('click', () => { pullView = true; rerender(); });
     container.querySelector('#pg-new').addEventListener('click', () => openNewGuide(guides, rerender));
     container.querySelectorAll('[data-guide].edit-row').forEach((row) => {
       const open = () => { openId = row.dataset.guide; rerender(); };
@@ -172,7 +267,7 @@ export async function renderPrepGuides(container, { rerender, onExit }) {
       <div class="run-secs">
         ${setupPartHTML(`pg-steps-${guide.id}`, 'שלבים', String(steps.length || 'אין'), `${undo}
           ${steps.length ? `<ol class="fs-steps">${steps.map((s, i) => `
-            <li class="fs-step" data-step-id="${escapeHtml(s.id)}"><span class="fs-step-num">${i + 1}</span>${prepStepOpenHTML(s)}
+            <li class="fs-step" data-step-id="${escapeHtml(s.id)}"><span class="fs-step-num">${i + 1}</span>${prepStepOpenHTML(s)}${stepXHTML(s)}
               <span class="fs-step-drag product-drag-handle" role="button" tabindex="0" aria-label="גרירה לשינוי סדר · ${escapeHtml(s.name)}">⠿</span></li>`).join('')}</ol>`
     : '<p class="form-hint">אין שלבים. כותבים שם ולוחצים Enter, ואז את הבא.</p>'}
           <div class="fs-add"><input type="text" id="pg-add-name" maxlength="80" placeholder="שלב חדש" aria-label="שלב חדש" autocomplete="off" enterkeyhint="done">
@@ -209,6 +304,14 @@ export async function renderPrepGuides(container, { rerender, onExit }) {
       rerender();
     }, String);
   }
+  container.querySelectorAll('.pg-x').forEach((btn, i) => btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    try {
+      await deletePrepStep(guide.id, steps[i].id);
+      removed = { guideId: guide.id, step: steps[i], index: i };
+    } catch (err) { showToast(err.message || 'לא נמחק'); }
+    rerender();
+  }));
   container.querySelector('#pg-undo')?.addEventListener('click', async () => {
     const { step, index } = removed;
     removed = null;
@@ -256,8 +359,8 @@ const diffMark = (s) => (s.changed.length || s.own ? `<span class="prep-diff" ti
 const productStepHTML = (s) => prepStepOpenHTML(s, diffMark(s)).replace('pg-step-open"', `pg-step-open" data-id="${escapeHtml(s.id)}"`);
 
 /** תוכן הסעיף «הוראות הכנה» בפרופיל המוצר. העריכה עצמה בחלון openProductPrep, מקום אחד */
-export function profilePrepHTML({ guide, steps, shared }) {
-  if (!guide) return '<p class="form-hint">מילוי, אפייה, קירור: מה עושים במוצר הזה.</p><button type="button" class="btn btn-primary btn-sm" data-prep-edit>＋ הוסף הוראות</button>';
+export function profilePrepHTML({ guide, steps, shared, flows = [] }) {
+  if (!guide) return `<p class="form-hint">מילוי, אפייה, קירור: מה עושים במוצר הזה.</p>${pullButtonsHTML(flows)}<button type="button" class="btn ${flows.length ? 'btn-secondary' : 'btn-primary'} btn-sm" data-prep-edit>${flows.length ? 'דף קיים או חדש' : '＋ הוסף הוראות'}</button>`;
   return `
     <p class="form-hint">דף «${escapeHtml(guide.name)}» · ${productsText(shared)}. לחיצה על שלב פותחת אותו לעריכה.</p>
     <ol class="fs-steps">${steps.map((s, i) => `<li class="fs-step"><span class="fs-step-num">${i + 1}</span>${productStepHTML(s)}</li>`).join('')}</ol>
@@ -278,8 +381,10 @@ export async function openProductPrep(productId, { onDone, stepId } = {}) {
     try { await work(); await again(); } catch (err) { showToast(err.message || 'לא נשמר'); }
     busy = false;
   };
-  const [{ product, guide, all, shared }, guides] = await Promise.all([loadProductPrep(productId), loadPrepGuides()]);
+  const [{ product, guide, all, shared, flows }, guides] = await Promise.all([loadProductPrep(productId), loadPrepGuides()]);
   const visible = all.filter((s) => !s.hidden);
+  const undo = guide && removed?.guideId === guide.id
+    ? `<div class="fs-undo"><span>נמחק «${escapeHtml(removed.step.name)}»</span><button type="button" class="btn btn-secondary btn-sm" id="pp-undo">↩ החזרה</button></div>` : '';
   openModal({
     title: `הוראות הכנה · ${product.name}`,
     bodyHTML: `
@@ -291,9 +396,9 @@ export async function openProductPrep(productId, { onDone, stepId } = {}) {
         <li class="fs-step${s.hidden ? ' pp-hidden' : ''}"><span class="fs-step-num">${s.hidden ? '–' : visible.indexOf(s) + 1}</span>
           ${s.hidden
     ? `<span class="fs-step-open"><s>${escapeHtml(s.name)}</s></span><button type="button" class="btn btn-secondary btn-sm pp-show" data-id="${escapeHtml(s.id)}">↩ החזרה</button>`
-    : productStepHTML(s)}</li>`).join('')}</ol>
+    : `${productStepHTML(s)}${stepXHTML(s)}`}</li>`).join('')}</ol>${undo}
       ${all.some((s) => s.changed.length || s.own) ? '<p class="form-hint"><span class="prep-diff">●</span> שונה במוצר הזה</p>' : ''}
-      <button type="button" class="btn btn-secondary btn-sm" id="pp-add">＋ שלב</button>` : '<p class="form-hint">אפשר לבחור דף שכבר כתבתם, ואז לשנות רק את מה ששונה במוצר הזה.</p>'}`,
+      <button type="button" class="btn btn-secondary btn-sm" id="pp-add">＋ שלב</button>` : `${pullButtonsHTML(flows)}<p class="form-hint">${flows.length ? 'התזרים עצמו לא משתנה. ' : ''}אפשר גם לבחור דף שכבר כתבתם, ואז לשנות רק את מה ששונה במוצר הזה.</p>`}`,
     footerHTML: '<button type="button" class="btn btn-primary modal-cancel">סגור</button>',
     onCloseCallback: onDone,
   });
@@ -305,6 +410,24 @@ export async function openProductPrep(productId, { onDone, stepId } = {}) {
   }));
   const body = document.getElementById('modal-body');
   body.querySelectorAll('.pp-show').forEach((btn) => btn.addEventListener('click', () => act(() => hideProductStep(product.id, btn.dataset.id, false))));
+  bindPullButtons(body, product.id, again);
+  // ✕: דף של מוצר אחד — נמחק מהדף (עם החזרה). דף משותף — יורד רק מהמוצר הזה. שלב של המוצר בלבד — נמחק
+  body.querySelectorAll('.pg-x').forEach((btn) => btn.addEventListener('click', () => act(async () => {
+    const step = all.find((s) => s.id === btn.dataset.x);
+    if (step.own) {
+      if (confirm(`למחוק את «${step.name}»?`)) await resetProductStep(product.id, step.id);
+      return;
+    }
+    const index = guide.steps.findIndex((s) => s.id === step.id);
+    if (shared > 1 || step.changed.length) { await hideProductStep(product.id, step.id, true); return; }
+    await deletePrepStep(guide.id, step.id);
+    removed = { guideId: guide.id, step: guide.steps[index], index };
+  })));
+  document.getElementById('pp-undo')?.addEventListener('click', () => act(async () => {
+    const { step, index } = removed;
+    await insertPrepStep(guide.id, step, index);
+    removed = null;
+  }));
   const edit = (step) => openProductStep({ product, guide, shared, visible, step, again, act, onDone });
   body.querySelectorAll('.pg-step-open').forEach((btn) => btn.addEventListener('click', () => edit(all.find((s) => s.id === btn.dataset.id))));
   document.getElementById('pp-add')?.addEventListener('click', () => edit(null));
