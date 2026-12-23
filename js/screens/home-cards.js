@@ -2,11 +2,11 @@
  * כרטיסי עמדת בית: אצוות פתוחות (כרטיס אחד), תוקף (חומרי מחסן + חומרים בתהליך), וכפתור «סיימתי».
  * כלל: בכל שורה מופיע מספר אצווה / lot, ואם אין — מק״ט או מספר חשבונית.
  */
-import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=763';
-import { findStaleOpenRuns } from '../calc.js?v=763';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=763';
-import { lookIcon } from '../look.js?v=763';
-import { openModal, closeModal } from '../modal.js?v=763';
+import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=764';
+import { findStaleOpenRuns } from '../calc.js?v=764';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=764';
+import { lookIcon } from '../look.js?v=764';
+import { openModal, closeModal } from '../modal.js?v=764';
 
 const dots = (iso) => {
   const m = String(iso || '').match(/^\d{4}-(\d{2})-(\d{2})/);
@@ -144,7 +144,7 @@ function processExpiryRow(notice, days) {
 
 /** «סיימתי חומר גלם»: השתמשנו / נזרק → יורד מהמלאי ונעלם מההתראה. */
 export async function openFinishLotDialog(lotId, { onDone } = {}) {
-  const { db } = await import('../db.js?v=763');
+  const { db } = await import('../db.js?v=764');
   const lot = await db.activeLots.get(Number(lotId));
   if (!lot || lot.status === 'closed') {
     showToast('המנה כבר נסגרה');
@@ -174,11 +174,11 @@ export async function openFinishLotDialog(lotId, { onDone } = {}) {
     if (btn.disabled) return;
     buttons.forEach((b) => { b.disabled = true; });
     try {
-      const { finishStockLot } = await import('../inventory-db.js?v=763');
+      const { finishStockLot } = await import('../inventory-db.js?v=764');
       const res = await finishStockLot(lot.id, { outcome: btn.dataset.outcome });
       closeModal();
       showToast(`${material?.name || 'החומר'}: ירדו ${formatDecimal(res.qty)} ${lot.unit || ''} מהמלאי ✓`);
-      import('../backup-service.js?v=763').then((m) => m.requestAutoBackupNow()).catch(() => {});
+      import('../backup-service.js?v=764').then((m) => m.requestAutoBackupNow()).catch(() => {});
       onDone?.();
     } catch (err) {
       buttons.forEach((b) => { b.disabled = false; });

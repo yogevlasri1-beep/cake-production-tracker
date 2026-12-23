@@ -16474,3 +16474,26 @@ button.spec-row { cursor: pointer; }
 .bk-sub:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .bk-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .bk-row .btn { flex: 1 1 auto; width: auto; margin: 0; }
+
+/* ─── ⚡ טבלה מהירה ─── */
+.qf { display: grid; gap: 8px; }
+.qf .card { margin: 0; padding: 4px 12px; }
+.qf .run-top-name p { margin: 0; white-space: normal; }
+.qf-same { display: grid; gap: 6px; padding-block: 10px !important; }
+.qf-same .btn { width: 100%; }
+.qf-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8.6rem, auto); gap: 2px 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--border, #e2e8f0); }
+.qf-row:first-child { border-top: 0; }
+.qf-row:has(.is-two) { grid-template-columns: minmax(0, 1fr) minmax(12rem, 58%); }
+.qf-name { font-size: .92rem; line-height: 1.25; }
+.qf-name small { display: block; font-size: .78rem; color: inherit; opacity: .8; }
+.qf-inputs { display: grid; gap: 6px; }
+.qf-inputs.is-two { grid-template-columns: 1fr 1fr; }
+.qf-field { display: flex; align-items: center; gap: 5px; margin: 0; min-width: 0; }
+.qf-field small { flex: none; font-size: .78rem; color: inherit; opacity: .8; white-space: nowrap; }
+.qf-inputs input, .qf-inputs select { width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: 4px 8px; font-size: 16px; border: 1px solid var(--border, #94a3b8); border-radius: 8px; }
+.qf-inputs input { flex: 1; text-align: center; }
+.qf-error { grid-column: 1 / -1; margin: 0; font-size: .84rem; color: var(--danger, #b91c1c); }
+.qf-row.is-saved { opacity: .6; }
+.qf-row.is-saved .qf-name::before { content: '✓ '; color: #1e7b3a; font-weight: 700; }
+.qf-save { position: sticky; bottom: 0; padding: 6px 0; }
+.qf-save .btn { width: 100%; min-height: 50px; margin: 0; }

@@ -2,13 +2,15 @@
  * 📝 הזנת דאטה — מה חסר בכל עמדה, ולחיצה שפותחת את המקום שבו רושמים.
  * המסך הזה לא שומר נתונים: לכל נתון נשאר מקום אחד.
  */
-import { loadDataGaps } from '../data-gaps.js?v=763';
-import { getCurrentUserRole, isCurrentUserReadOnly } from '../auth.js?v=763';
-import { canAccessBackupFull } from '../permissions.js?v=763';
-import { MANAGER_TAB_KEY } from '../workspaces.js?v=763';
-import { closeModal } from '../modal.js?v=763';
-import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=763';
-import { openParts, setPartOpen } from './flow-setup.js?v=763';
+import { loadDataGaps } from '../data-gaps.js?v=764';
+import { getCurrentUserRole, isCurrentUserReadOnly } from '../auth.js?v=764';
+import { canAccessBackupFull } from '../permissions.js?v=764';
+import { MANAGER_TAB_KEY } from '../workspaces.js?v=764';
+import { closeModal } from '../modal.js?v=764';
+import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=764';
+import { QUICK_FILL } from '../quick-fill.js?v=764';
+import { openQuickFill } from './quick-fill-ui.js?v=764';
+import { openParts, setPartOpen } from './flow-setup.js?v=764';
 
 const SHOW = 12;
 
@@ -17,7 +19,7 @@ export function dataEntryMeta() {
 }
 
 const remember = (key, value) => { try { sessionStorage.setItem(key, String(value)); } catch { /* ignore */ } };
-const app = () => import('../app.js?v=763');
+const app = () => import('../app.js?v=764');
 const main = () => document.getElementById('main-content');
 
 /** פותח את המקום שבו הנתון נרשם */
@@ -33,19 +35,19 @@ async function openTarget(go) {
       remember('yitzurProcessListMode', 'build');
       return navigateToWorkspace('production', 'process');
     case 'materialFlow': {
-      const { goToProcessEdit } = await import('./process-flow-workspace.js?v=763');
+      const { goToProcessEdit } = await import('./process-flow-workspace.js?v=764');
       goToProcessEdit(go.id);
       return navigateToWorkspace('production', 'materials');
     }
     case 'material':
     case 'supplier': {
-      const m = await import('./suppliers.js?v=763');
+      const m = await import('./suppliers.js?v=764');
       if (go.to === 'material') m.requestOpenSupplierMaterial(go.id); else m.requestOpenSupplier(go.id);
       if (el) el.dataset.supplierTab = 'browse';
       return navigateToWorkspace('suppliers', 'suppliers');
     }
     case 'recipe': {
-      const { requestOpenRecipe } = await import('./recipes.js?v=763');
+      const { requestOpenRecipe } = await import('./recipes.js?v=764');
       requestOpenRecipe(go.id);
       if (el) el.dataset.recipeTab = 'browse';
       return navigateToWorkspace('recipes', 'recipes');
@@ -131,7 +133,7 @@ async function openItem(taskId, item) {
 
 async function openBulk(kind, rerender) {
   if (kind === 'allergens') {
-    const { openMaterialAllergenReview } = await import('./material-allergens-ui.js?v=763');
+    const { openMaterialAllergenReview } = await import('./material-allergens-ui.js?v=764');
     await openMaterialAllergenReview();
     const overlay = document.getElementById('modal-overlay');
     // כשהחלון נסגר — הרשימה מתעדכנת
@@ -141,7 +143,7 @@ async function openBulk(kind, rerender) {
     if (overlay) seen.observe(overlay, { attributes: true, attributeFilter: ['class'] });
     return;
   }
-  const { openSpecBatch } = await import('./spec-batch.js?v=763');
+  const { openSpecBatch } = await import('./spec-batch.js?v=764');
   openSpecBatch({ onDone: rerender });
 }
 
@@ -160,6 +162,7 @@ export function dataEntryHTML(gaps, { open = new Set(), all = new Set() } = {}) 
       <summary class="de-task"><span><b>${escapeHtml(t.title)}</b><small>${escapeHtml(t.why)}</small></span>
         <span class="de-count is-missing">חסר ${t.missing.length} מתוך ${t.total}</span></summary>
       ${t.bulk ? `<button type="button" class="btn btn-primary btn-sm de-bulk" data-bulk="${t.bulk[0]}">${escapeHtml(t.bulk[1])}</button>` : ''}
+      ${QUICK_FILL[t.id] && t.missing.length > 1 ? `<button type="button" class="btn btn-primary btn-sm de-bulk" data-fill-task="${t.id}">⚡ מלא את כולם בטבלה אחת</button>` : ''}
       <div class="de-items">${list.map((i) => `<button type="button" class="stock-chip" data-task="${t.id}" data-item="${escapeAttr(i.id)}">${escapeHtml(i.label)}${i.sub ? ` <small>${escapeHtml(i.sub)}</small>` : ''}</button>`).join('')}
         ${t.missing.length > list.length ? `<button type="button" class="stock-chip de-more" data-more="${t.id}">ועוד ${t.missing.length - list.length}…</button>` : ''}</div>
     </details>`;
@@ -185,6 +188,8 @@ export function dataEntryHTML(gaps, { open = new Set(), all = new Set() } = {}) 
 }
 
 export async function renderDataEntry(container) {
+  // רענון מהענן באמצע הקלדה בטבלה המהירה — לא מוחקים את המסך
+  if (container.querySelector('[data-fill]')) return;
   removePill();
   if (!canAccessBackupFull(getCurrentUserRole()) || isCurrentUserReadOnly()) {
     container.innerHTML = '<div class="card"><p class="form-hint">הזנת דאטה פתוחה למנהלים בלבד.</p></div>';
@@ -207,9 +212,16 @@ export async function renderDataEntry(container) {
     container.querySelector('.data-entry').addEventListener('click', async (e) => {
       const btn = e.target.closest('button');
       if (!btn) return;
-      const { task, item, first, bulk, more } = btn.dataset;
+      const { task, item, first, bulk, more, fillTask } = btn.dataset;
       try {
         if (more) { all.add(more); draw(); return; }
+        if (fillTask) {
+          const t = tasks.find((x) => x.id === fillTask);
+          await openQuickFill(container, {
+            taskId: fillTask, title: t.title, ids: t.missing.map((m) => m.id), onExit: () => { container.innerHTML = ''; rerender(); },
+          });
+          return;
+        }
         if (bulk) { await openBulk(bulk, rerender); return; }
         if (first) {
           const station = gaps.stations.find((s) => s.tasks.some((t) => t.id === first));
