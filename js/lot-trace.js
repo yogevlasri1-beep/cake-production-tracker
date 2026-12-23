@@ -2,6 +2,7 @@
  * מעקב אצוות / Lot traceability — חיפוש דו-כיווני:
  * אצוות ייצור ומספרי מנה על אריזות חומרי גלם.
  */
+import { stockLotRef } from './utils.js?v=759';
 import {
   db,
   getAllProductionRuns,
@@ -10,8 +11,8 @@ import {
   getProducts,
   getCategories,
   isWasteProductionEntry,
-} from './db.js?v=758';
-import { buildTraceGraph } from './trace-chain.js?v=758';
+} from './db.js?v=759';
+import { buildTraceGraph } from './trace-chain.js?v=759';
 
 function norm(s) {
   return String(s || '').trim().toLocaleLowerCase('he');
@@ -153,10 +154,10 @@ export async function searchLotTrace(query) {
 
   const activeLotHits = [];
   for (const lot of activeLots || []) {
-    if (!matchesQuery(lot.packagingBatchNumber, q)) continue;
+    if (!matchesQuery(stockLotRef(lot), q)) continue;
     activeLotHits.push({
       lotId: lot.id,
-      packagingBatchNumber: lot.packagingBatchNumber,
+      packagingBatchNumber: stockLotRef(lot),
       materialName: materialNameMap.get(lot.rawMaterialId) || `חומר #${lot.rawMaterialId}`,
       qtyOnHand: lot.qtyOnHand,
       unit: lot.unit || '',

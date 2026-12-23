@@ -1,4 +1,4 @@
-import { db, ValidationError } from './db.js?v=758';
+import { db, ValidationError } from './db.js?v=759';
 import {
   getRawMaterials,
   getSupplierCategories,
@@ -14,10 +14,10 @@ import {
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=758';
-import { localDateTimeISO, roundDecimal } from './utils.js?v=758';
-import { logAuditEvent } from './audit.js?v=758';
-import { KG_UNIT, isCountUnit, isKgUnit, packsToKg } from './pack-weight.js?v=758';
+} from './kitchen-db.js?v=759';
+import { localDateTimeISO, roundDecimal, stockLotRef } from './utils.js?v=759';
+import { logAuditEvent } from './audit.js?v=759';
+import { KG_UNIT, isCountUnit, isKgUnit, packsToKg } from './pack-weight.js?v=759';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -29,7 +29,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 export async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=758');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=759');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
@@ -344,12 +344,13 @@ export async function receiveInventoryLot({
   const pkg = String(packagingBatchNumber || '').trim().slice(0, 80);
   const expiry = sanitizeExpiryDate(expiresAt);
   const produced = sanitizeExpiryDate(productionDate);
+  const lotRef = stockLotRef({ packagingBatchNumber: pkg, expiresAt: expiry, productionDate: produced });
   const balance = await adjustInventoryStock({
     rawMaterialId,
     delta: qty,
     unit,
-    reason: reason || (pkg ? `קליטה · מנה ${pkg}` : 'קליטה'),
-    lotMeta: pkg ? { packagingBatchNumber: pkg } : null,
+    reason: reason || (lotRef ? `קליטה · מנה ${lotRef}` : 'קליטה'),
+    lotMeta: lotRef ? { packagingBatchNumber: lotRef } : null,
   });
   if (Number(kgPerUnit) > 0 && balance?.id && Number(balance.unitKg) !== Number(kgPerUnit)) {
     await db.inventoryBalances.update(balance.id, { unitKg: Number(kgPerUnit) });
@@ -378,6 +379,31 @@ export async function receiveInventoryLot({
   return { ...(balance || {}), lotId };
 }
 
+/**
+ * נותן תוקף / מספר מנה למלאי שכבר נקלט בלעדיהם. הכמות במלאי לא משתנה — רק נפתחת לה מנה,
+ * על מה שלא שייך כבר למנה אחרת.
+ */
+export async function assignLooseStockLot(rawMaterialId, { packagingBatchNumber = '', expiresAt = null } = {}) {
+  const mid = Number(rawMaterialId);
+  const pkg = String(packagingBatchNumber || '').trim().slice(0, 80);
+  const expiry = sanitizeExpiryDate(expiresAt);
+  if (!pkg && !expiry) throw new ValidationError('רשום תוקף או מספר מנה');
+  let qty = 0;
+  await db.transaction('rw', db.inventoryBalances, db.activeLots, db.rawMaterials, async () => {
+    const bal = await db.inventoryBalances.where('rawMaterialId').equals(mid).first();
+    const open = (await db.activeLots.where('rawMaterialId').equals(mid).toArray()).filter((l) => l.status !== 'closed');
+    qty = Math.round(((Number(bal?.qtyOnHand) || 0) - open.reduce((n, l) => n + (Number(l.qtyOnHand) || 0), 0)) * 1000) / 1000;
+    if (!(qty > 0)) throw new ValidationError('אין מלאי בלי מנה');
+    const mat = await db.rawMaterials.get(mid);
+    await db.activeLots.add({
+      rawMaterialId: mid, packagingBatchNumber: pkg, qtyReceived: qty, qtyOnHand: qty, unit: bal.unit || '',
+      receivedAt: localDateTimeISO(), supplierName: '', supplierId: mat?.supplierId || null, expiresAt: expiry,
+      productionDate: null, invoiceNumber: null, invoiceDate: null, status: 'open', notes: '', closedAt: null,
+    });
+  });
+  return { qty };
+}
+
 /** מנות פעילות (ברירת מחדל: פתוחות בלבד) — לבחירה בתזרים/תצוגה */
 /** המנות הפתוחות של חומר: לפי המזהה, וגם אותו חומר בדיוק באותו שם אצל ספק אחר. תוקף קרוב ראשון. */
 export async function listLotsForMaterial({ rawMaterialId = null, name = '' } = {}) {
@@ -385,7 +411,8 @@ export async function listLotsForMaterial({ rawMaterialId = null, name = '' } = 
   const [lots, materials] = await Promise.all([listActiveLots(), db.rawMaterials.toArray()]);
   const own = materials.find((m) => Number(m.id) === Number(rawMaterialId));
   const names = new Set([norm(name), norm(own?.name)].filter(Boolean));
-  const ids = new Set(materials.filter((m) => names.has(norm(m.name))).map((m) => Number(m.id)));
+  // גם כינוי: מתכון שכתוב בו השם הישן ממשיך לראות את המנות אחרי שינוי שם
+  const ids = new Set(materials.filter((m) => [m.name, ...(m.synonyms || [])].some((n) => names.has(norm(n)))).map((m) => Number(m.id)));
   if (rawMaterialId) ids.add(Number(rawMaterialId));
   return lots.filter((l) => ids.has(Number(l.rawMaterialId)));
 }
@@ -423,7 +450,7 @@ export async function finishStockLot(id, { outcome = 'used', note = '' } = {}) {
     const qty = Math.round(Math.min(before, Math.max(0, Number(lot.qtyOnHand) || 0)) * 1000) / 1000;
     const after = Math.round((before - qty) * 1000) / 1000;
     const pkg = String(lot.packagingBatchNumber || '').trim();
-    const ref = pkg ? `lot ${pkg}` : (lot.invoiceNumber ? `חשבונית ${lot.invoiceNumber}` : '');
+    const ref = pkg ? `lot ${pkg}` : (lot.invoiceNumber ? `חשבונית ${lot.invoiceNumber}` : stockLotRef(lot));
     const reason = [outcome === 'waste' ? 'נזרק' : 'נגמר — השתמשנו', ref, note].filter(Boolean).join(' · ').slice(0, 200);
     if (qty > 0) {
       await db.inventoryBalances.update(bal.id, {
@@ -434,7 +461,7 @@ export async function finishStockLot(id, { outcome = 'used', note = '' } = {}) {
         qtyBefore: before, qtyAfter: after, unit: lot.unit || bal.unit || '', reason,
         lotOutcome: outcome === 'waste' ? 'waste' : 'used',
         userEmail: user.userEmail, userName: user.userName,
-        ...(pkg ? { packagingBatchNumber: pkg } : {}),
+        ...(stockLotRef(lot) ? { packagingBatchNumber: stockLotRef(lot) } : {}),
       };
       movementId = await db.inventoryMovements.add(movement);
     }
@@ -548,7 +575,7 @@ export async function computeWeeklyInventoryGaps(weekStart, { onlyShortage = tru
     computeWeeklyMaterialNeeds(weekStart, today ? { today } : {}),
     getInventoryBalances(),
     getRawMaterials(),
-    import('./process-stock.js?v=758'),
+    import('./process-stock.js?v=759'),
   ]);
   const round3 = (n) => Math.round(n * 1000) / 1000;
   const matById = new Map(materials.map((m) => [Number(m.id), m]));

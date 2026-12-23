@@ -1,16 +1,15 @@
 /**
  * מסך ריקול מדומה: בוחרים מנה של ספק, מקבלים דוח מוכן להדפסה, ושומרים את התרגיל עם הזמן שלקח.
  */
-import { openModal, closeModal } from '../modal.js?v=758';
-import { escapeHtml, escapeAttr, showToast, formatDate, formatDateTime, formatDecimal } from '../utils.js?v=758';
-import { db } from '../db.js?v=758';
-import { loadTraceGraph } from '../lot-trace.js?v=758';
-import { traceQuery } from '../trace-chain.js?v=758';
-import { printReportElement } from '../report-page-export.js?v=758';
-import { renderTraceQueryHTML, bindBatchReportButtons } from './trace-report.js?v=758';
+import { openModal, closeModal } from '../modal.js?v=759';
+import { escapeHtml, escapeAttr, showToast, formatDate, formatDateTime, formatDecimal } from '../utils.js?v=759';
+import { db } from '../db.js?v=759';
+import { loadTraceGraph } from '../lot-trace.js?v=759';
+import { printReportElement } from '../report-page-export.js?v=759';
+import { renderTraceQueryHTML, bindBatchReportButtons } from './trace-report.js?v=759';
 import {
-  listKnownLots, runMockRecall, saveMockRecallDrill, listMockRecallDrills,
-} from '../mock-recall.js?v=758';
+  listKnownLots, runMockRecall, traceRecallLot, saveMockRecallDrill, listMockRecallDrills,
+} from '../mock-recall.js?v=759';
 
 function kgText(v) {
   return v == null ? '—' : `${formatDecimal(v)} ק״ג`;
@@ -22,7 +21,7 @@ function summaryHTML(s) {
   return `
     <div class="trace-report recall-report">
       <div class="trace-report-head">
-        <div class="trace-report-title">ריקול מדומה — מנה <span dir="ltr">${escapeHtml(s.lotCode)}</span></div>
+        <div class="trace-report-title">ריקול מדומה — מנה <bdi>${escapeHtml(s.lotCode)}</bdi></div>
         <div class="trace-report-sub">${escapeHtml(s.material || 'חומר לא ידוע')}${s.supplier ? ` · ${escapeHtml(s.supplier)}` : ''}</div>
         <div class="trace-report-stamp">הופק ${escapeHtml(formatDateTime(new Date().toISOString()))}${s.minutes != null ? ` · זמן איתור: ${formatDecimal(s.minutes)} דק׳` : ''}</div>
       </div>
@@ -82,8 +81,8 @@ export async function openMockRecall({ onSaved } = {}) {
       </div>
       <div class="recall-lot-list">
         ${known.length ? known.map((l) => `
-          <button type="button" class="recall-lot" data-code="${escapeAttr(l.code)}" data-search="${escapeAttr(`${l.code} ${l.material} ${l.supplier}`.toLocaleLowerCase('he'))}">
-            <strong dir="ltr">${escapeHtml(l.code)}</strong>
+          <button type="button" class="recall-lot" data-code="${escapeAttr(l.code)}" data-material="${escapeAttr(l.material || '')}" data-search="${escapeAttr(`${l.code} ${l.material} ${l.supplier}`.toLocaleLowerCase('he'))}">
+            <strong><bdi>${escapeHtml(l.code)}</bdi></strong>
             <span class="form-hint">${escapeHtml(l.material || '—')}${l.supplier ? ` · ${escapeHtml(l.supplier)}` : ''} · ${escapeHtml(l.source)}</span>
           </button>`).join('') : '<p class="form-hint">עדיין לא נרשמו מספרי מנה. אפשר להקליד מספר ולחפש.</p>'}
       </div>
@@ -93,7 +92,7 @@ export async function openMockRecall({ onSaved } = {}) {
       const v = String(q.value || '').trim().toLocaleLowerCase('he');
       body.querySelectorAll('.recall-lot').forEach((b) => { b.hidden = !!v && !b.dataset.search.includes(v); });
     });
-    body.querySelectorAll('.recall-lot').forEach((b) => b.addEventListener('click', () => runFor(b.dataset.code)));
+    body.querySelectorAll('.recall-lot').forEach((b) => b.addEventListener('click', () => runFor(b.dataset.code, b.dataset.material)));
     body.querySelector('#recall-go')?.addEventListener('click', () => {
       const v = String(q?.value || '').trim();
       if (!v) { showToast('הקלד מספר מנה'); return; }
@@ -101,11 +100,11 @@ export async function openMockRecall({ onSaved } = {}) {
     });
   };
 
-  async function runFor(code) {
+  async function runFor(code, material = '') {
     body.innerHTML = '<p class="form-hint" style="text-align:center;padding:20px 0">מאתר...</p>';
     try {
-      const summary = await runMockRecall(code, { startedAt });
-      const full = traceQuery(await loadTraceGraph(), code);
+      const summary = await runMockRecall(code, { startedAt, material });
+      const full = traceRecallLot(await loadTraceGraph(), code, material);
       const details = full.lots.length || full.runs.length ? renderTraceQueryHTML(full) : '<p class="form-hint">המנה לא נמצאה באף תזרים.</p>';
       body.innerHTML = `
         <div class="trace-print-scope">${summaryHTML(summary)}${details}</div>
@@ -129,7 +128,7 @@ export async function openMockRecall({ onSaved } = {}) {
         e.currentTarget.disabled = true;
         try {
           let userName = '';
-          try { userName = (await import('../auth.js?v=758')).getCurrentUserDisplayName?.() || ''; } catch { /* ignore */ }
+          try { userName = (await import('../auth.js?v=759')).getCurrentUserDisplayName?.() || ''; } catch { /* ignore */ }
           await saveMockRecallDrill(summary, { note: body.querySelector('#recall-note')?.value || '', userName });
           showToast(`התרגיל נשמר · ${summary.minutes != null ? `${formatDecimal(summary.minutes)} דק׳` : ''}`);
           close();

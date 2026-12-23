@@ -2,9 +2,9 @@
  * מדבקת חומר גלם 100×80: כשמעבירים חומר מאריזה גדולה לכלים קטנים.
  * הדפסה בלבד — לא משנה מלאי ולא רושמת כלום. ה-QR = מספר המנה, כך שכפתור 📷 בשדה המנה ממלא אותו.
  */
-import { escapeHtml, escapeAttr, formatDecimal, showToast, stockLotRef } from './utils.js?v=758';
-import { labelDate } from './batch-label.js?v=758';
-import { materialPageUrl } from './lot-link.js?v=758';
+import { escapeHtml, escapeAttr, formatDecimal, showToast, stockLotRef } from './utils.js?v=759';
+import { labelDate } from './batch-label.js?v=759';
+import { materialPageUrl } from './lot-link.js?v=759';
 
 export const MAX_MATERIAL_LABELS = 30;
 
@@ -17,6 +17,8 @@ export function buildMaterialLabels({
 } = {}) {
   const n = Math.min(MAX_MATERIAL_LABELS, Math.max(1, Math.floor(Number(count)) || 1));
   const code = text(lot.packagingBatchNumber);
+  // אין מספר מנה — המנה נקראת לפי התוקף, גם בברקוד
+  const ref = stockLotRef(lot);
   const invoice = text(lot.invoiceNumber);
   const sku = text(material.sku);
   const supplier = text(lot.supplierName);
@@ -34,9 +36,9 @@ export function buildMaterialLabels({
     expiry: labelDate(lot.expiresAt),
     lines,
     allergens: text(allergens),
-    batch: code ? `LOT ${code}` : (invoice ? `חשבונית ${invoice}` : 'ללא מספר מנה'),
-    footer: [code && invoice && `חשבונית ${invoice}`, barcode && `ברקוד ${barcode}`].filter(Boolean).join(' · '),
-    url: (code && pageUrl) || code,
+    batch: code ? `LOT ${code}` : ref || (invoice ? `חשבונית ${invoice}` : 'ללא מספר מנה'),
+    footer: [ref && invoice && `חשבונית ${invoice}`, barcode && `ברקוד ${barcode}`].filter(Boolean).join(' · '),
+    url: (ref && pageUrl) || ref,
   };
   return Array.from({ length: n }, (_, i) => ({ ...base, counter: n > 1 ? `${i + 1} מתוך ${n}` : '' }));
 }
@@ -68,7 +70,7 @@ export function findLabelLot({ lotId = null, rawMaterialId = null, name = '', co
 export async function openMaterialLabel({ lotId = null, rawMaterialId = null, name = '', code = '', extra = {} } = {}) {
   if (document.querySelector('.material-label-overlay')) return;
   const [{ db }, labelLib, { createQrDataUrl, PRODUCTION_APP_URL }, { PRODUCT_ALLERGENS }] = await Promise.all([
-    import('./db.js?v=758'), import('./batch-label.js?v=758'), import('./app-qr.js?v=758'), import('./kitchen-db.js?v=758'),
+    import('./db.js?v=759'), import('./batch-label.js?v=759'), import('./app-qr.js?v=759'), import('./kitchen-db.js?v=759'),
   ]);
   const [lots, materials] = await Promise.all([db.activeLots.toArray(), db.rawMaterials.toArray()]);
   const found = findLabelLot({ lotId, rawMaterialId, name, code }, lots, materials);
@@ -79,7 +81,7 @@ export async function openMaterialLabel({ lotId = null, rawMaterialId = null, na
   const names = PRODUCT_ALLERGENS.filter((a) => ids.has(a.id)).map((a) => a.label);
   const allergens = names.length ? `מכיל: ${names.join(', ')}` : '';
   const missing = [
-    !text(lot.packagingBatchNumber) && 'מספר מנה', !lot.expiresAt && 'תוקף',
+    !stockLotRef(lot) && 'מספר מנה', !lot.expiresAt && 'תוקף',
     !names.length && !material.allergensReviewedAt && 'אלרגנים',
   ].filter(Boolean);
   const unit = text(lot.unit || material.unit);
@@ -87,8 +89,8 @@ export async function openMaterialLabel({ lotId = null, rawMaterialId = null, na
   // סריקה בטלפון פותחת את דף המפרט. מנה שעוד לא בענן — הברקוד נשאר מספר המנה בלבד.
   let pageUrl = '';
   if (found) {
-    const { getMetaByLocal } = await import('./sync/id-map.js?v=758');
-    pageUrl = materialPageUrl(PRODUCTION_APP_URL, (await getMetaByLocal('activeLots', found.id))?.syncId, found.packagingBatchNumber);
+    const { getMetaByLocal } = await import('./sync/id-map.js?v=759');
+    pageUrl = materialPageUrl(PRODUCTION_APP_URL, (await getMetaByLocal('activeLots', found.id))?.syncId, stockLotRef(found));
   }
 
   const el = document.createElement('div');
@@ -128,7 +130,7 @@ export async function openMaterialLabel({ lotId = null, rawMaterialId = null, na
     qtyEach: $('.ml-each').value,
     openedAt: $('.ml-opened input').checked ? labelLib.localStamp() : '',
   });
-  const qrCode = pageUrl || text(lot.packagingBatchNumber);
+  const qrCode = pageUrl || stockLotRef(lot);
   let qr = '';
   try { if (qrCode) qr = await createQrDataUrl(qrCode, { cellSize: qrCell(qrCode), margin: 0 }); } catch { qr = ''; }
   let drawing = 0;

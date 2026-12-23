@@ -2,7 +2,7 @@ import {
   getSupplierCategories, getSuppliers, addSupplierCategory, updateSupplierCategory, deleteSupplierCategory,
   addSupplier, updateSupplier, deleteSupplier, mergeSuppliers,
   listItemsWithoutSupplier, assignMaterialSupplier, assignLotSupplier,
-  getRawMaterials, addRawMaterial, updateRawMaterial, deleteRawMaterial, findRawMaterialsByName, findRawMaterialsByBarcode,
+  getRawMaterials, addRawMaterial, updateRawMaterial, renameMaterialInRecipes, deleteRawMaterial, findRawMaterialsByName, findRawMaterialsByBarcode,
   findRawMaterialBySupplierAndName,
   computeHomeMaterialUsage, formatMaterialUsageQty, formatKgWeight,
   buildSupplierUsageOrderRows, formatWhatsAppUsageOrderText,
@@ -48,34 +48,34 @@ import {
   findRawMaterialsByAlias,
   normalizeMaterialKey,
   deletePriceHistoryEntry,
-} from '../kitchen-db.js?v=758';
-import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=758';
-import { SPEC_FILE_ACCEPT } from '../spec-scan.js?v=758';
-import { allergenNamesText, savedSpecHTML, specReviewHTML, readSpecReview, bindSpecReview } from './spec-ui.js?v=758';
-import { portionProductPickerItems, portionProductMatches } from '../portion-product-picker.js?v=758';
-import { sanitizeProductId } from '../validators.js?v=758';
+} from '../kitchen-db.js?v=759';
+import { getProducts, getCategories, idsEqual, idKey, mapGetById } from '../db.js?v=759';
+import { SPEC_FILE_ACCEPT } from '../spec-scan.js?v=759';
+import { allergenNamesText, savedSpecHTML, specReviewHTML, readSpecReview, bindSpecReview } from './spec-ui.js?v=759';
+import { portionProductPickerItems, portionProductMatches } from '../portion-product-picker.js?v=759';
+import { sanitizeProductId } from '../validators.js?v=759';
 import {
   parseSupplierFile, detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../supplier-import.js?v=758';
+} from '../supplier-import.js?v=759';
 import {
   escapeHtml, escapeAttr, showToast, formatMoney, weekStartISO, formatDate, formatDateTime, todayISO,
   monthLabel, addDaysISO, wrapDateInputWithToday, bindTodayDateButtons, formatDecimal,
-} from '../utils.js?v=758';
-import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=758';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=758';
-import { findDuplicateSupplierPairs, suggestSupplierMatches } from '../invoice-match.js?v=758';
-import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=758';
-import { requestAutoBackupNow } from '../backup-service.js?v=758';
+} from '../utils.js?v=759';
+import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=759';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=759';
+import { findDuplicateSupplierPairs, suggestSupplierMatches } from '../invoice-match.js?v=759';
+import { listCrossSupplierScanLines, moveScanLineToSupplierOffer } from '../invoice-scan-db.js?v=759';
+import { requestAutoBackupNow } from '../backup-service.js?v=759';
 import {
   getMaterialGroups, ensureMaterialGroups, saveMaterialGroups, isImportCategory, moveImportedMaterials, moveMaterials, assignMaterialGroup, autoAssignMaterialGroups,
   splitByMaterialGroups, materialGroupOf, orderMaterialGroups, GROUP_ROLES, GROUP_ROLE_LABELS,
-} from '../material-groups.js?v=758';
-import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=758';
-import { openBarcodeScanner } from '../barcode-scan.js?v=758';
-import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=758';
-import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=758';
+} from '../material-groups.js?v=759';
+import { bindSupplierDragList, bindMaterialDragList } from '../product-drag.js?v=759';
+import { openBarcodeScanner } from '../barcode-scan.js?v=759';
+import { getInvoiceAiKey, suggestMaterialGroups } from '../invoice-ai.js?v=759';
+import { getLiveSyncSettings, dedupeSupplierWorkspaceLight } from '../supabase-sync.js?v=759';
 import {
   getOrderReminderInfo,
   renderOrderReminderBannerHTML,
@@ -83,7 +83,7 @@ import {
   getOrderReminderWeekday,
   setOrderReminderWeekday,
   orderReminderWeekdayLabel,
-} from '../order-reminder.js?v=758';
+} from '../order-reminder.js?v=759';
 
 const SUPPLIER_TAB_KEY = 'yitzurSupplierTab';
 /** רשימת קבוצות המחסן (נטענת בכל רינדור של המסך). null = עוד לא התחילו לחלק לקבוצות. */
@@ -175,7 +175,7 @@ export function initSuppliersSubNav() {
   });
   document.querySelectorAll('.suppliers-nav-btn[data-supplier-sheet]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { openSupplierSheet } = await import('./supplier-sheet.js?v=758');
+      const { openSupplierSheet } = await import('./supplier-sheet.js?v=759');
       openSupplierSheet();
     });
   });
@@ -258,7 +258,7 @@ export async function renderSuppliers(container) {
   else if (tab === 'edit') await renderEditTab(body, container, supCats, selectedMatCat, selectedSupCat || container.dataset.supCat);
   else if (tab === 'shortages') await renderShortagesTab(body, container);
   else if (tab === 'scan') {
-    const { renderInvoiceScan } = await import('./invoice-scan.js?v=758');
+    const { renderInvoiceScan } = await import('./invoice-scan.js?v=759');
     await renderInvoiceScan(body);
   }
   else await renderOrderTab(body, container);
@@ -556,7 +556,7 @@ async function renderCatalogTab(body, container, categories, selectedCatId) {
       ['excel', '📊 ייבוא מ-Excel'],
       ['groups', materialGroupsCache?.length ? '✏️ עריכת קבוצות' : '🗂 חלוקה לקבוצות'],
     ], async (act) => {
-      if (act === 'specs') (await import('./spec-batch.js?v=758')).openSpecBatch({ onDone: () => renderSuppliers(container) });
+      if (act === 'specs') (await import('./spec-batch.js?v=759')).openSpecBatch({ onDone: () => renderSuppliers(container) });
       if (act === 'excel') document.getElementById('catalog-excel-file')?.click();
       if (act === 'groups') openGroups();
     });
@@ -3058,7 +3058,7 @@ function bindSkuSpecSection(offer, index) {
     setBusy(true);
     host.innerHTML = '<p class="form-hint sku-spec-status">קורא את המפרט...</p>';
     try {
-      const { parseSpecFile } = await import('../spec-scan.js?v=758');
+      const { parseSpecFile } = await import('../spec-scan.js?v=759');
       const draft = await parseSpecFile(file, {
         onStatus: (t) => { const el = host.querySelector('.sku-spec-status'); if (el) el.textContent = t; },
       });
@@ -3790,7 +3790,7 @@ async function renderEditSections(host, container, allCategories, selectedMatCat
     }
     if (tool === 'allergens') {
       try {
-        (await import('./material-allergens-ui.js?v=758')).openMaterialAllergenReview();
+        (await import('./material-allergens-ui.js?v=759')).openMaterialAllergenReview();
       } catch (err) {
         showToast(err.message || 'שגיאה');
       }
@@ -5059,6 +5059,7 @@ function bindMaterialForm(container, categoryId, materialId, {
       const portionWeightKg = document.getElementById('mat-portion-weight')?.value;
 
       let savedId = materialId;
+      const nameBefore = materialId ? (await getRawMaterials()).find((x) => idsEqual(x.id, materialId))?.name : '';
       if (materialId) {
         await updateRawMaterial(materialId, payload);
         const recipeDefaultEl = document.getElementById('mat-recipe-default');
@@ -5090,6 +5091,7 @@ function bindMaterialForm(container, categoryId, materialId, {
             if (idsEqual(sib.id, materialId)) continue;
             await updateRawMaterial(sib.id, shared);
           }
+          if (nameBefore) await renameMaterialInRecipes(nameBefore, payload.name);
         } else {
           const newPrice = document.getElementById('mat-price')?.value;
           const priceDate = document.getElementById('mat-price-date')?.value;
@@ -5661,7 +5663,7 @@ async function renderShortagesTab(body, container) {
 
   body.querySelectorAll('.shortage-receive-btn').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=758');
+      const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=759');
       openModal({
         title: `קבלה למלאי — ${btn.dataset.name || ''}`,
         bodyHTML: `
@@ -5683,7 +5685,7 @@ async function renderShortagesTab(body, container) {
       bindLotPickerFields(document.getElementById('modal-body'));
       document.getElementById('receive-lot-save')?.addEventListener('click', async () => {
         try {
-          const { receiveShortageToInventory } = await import('../inventory-db.js?v=758');
+          const { receiveShortageToInventory } = await import('../inventory-db.js?v=759');
           const qty = document.getElementById('receive-lot-qty')?.value;
           const packagingBatchNumber = document.getElementById('receive-lot-number')?.value?.trim();
           const result = await receiveShortageToInventory(btn.dataset.id, { qty, packagingBatchNumber });
@@ -5701,7 +5703,7 @@ async function renderShortagesTab(body, container) {
   document.getElementById('receive-open-shortages')?.addEventListener('click', async () => {
     if (!confirm('לקבל למלאי את כל החוסרים הפתוחים שיש להם חומר וכמות?')) return;
     try {
-      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=758');
+      const { receiveOpenShortagesToInventory } = await import('../inventory-db.js?v=759');
       const { ok, skipped } = await receiveOpenShortagesToInventory();
       requestAutoBackupNow().catch(() => {});
       showToast(skipped ? `נקלטו ${ok}, דולגו ${skipped}` : `נקלטו ${ok} למלאי`);
@@ -5952,7 +5954,7 @@ async function renderOrderTab(body, container) {
   ]);
   let balances = [];
   try {
-    const inv = await import('../inventory-db.js?v=758');
+    const inv = await import('../inventory-db.js?v=759');
     balances = await inv.getInventoryBalances();
   } catch {
     balances = [];

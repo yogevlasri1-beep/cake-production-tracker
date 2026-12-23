@@ -1,14 +1,14 @@
 import {
   KG_UNIT, bindPackRow, isCountUnit, isKgUnit, packRowHTML, packsToKg, suggestedPackKg,
-} from '../pack-weight.js?v=758';
+} from '../pack-weight.js?v=759';
 import {
   getSuppliers, getRawMaterials, getSupplierCategories, getCombinedPriceHistory,
   sanitizeSku, sanitizeMinOrderQty, getMaterialSynonyms, computePricePerKg,
   packageWeightKgFromGrams, formatKgWeight, findMaterialSkuLineForInvoice, sanitizeSkuVariants,
   updateSupplier, isPackagingSupplierCategory, isCleaningSupplierCategory,
-} from '../kitchen-db.js?v=758';
-import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=758';
-import { openModal, closeModal } from '../modal.js?v=758';
+} from '../kitchen-db.js?v=759';
+import { escapeHtml, showToast, formatMoney, formatDate, formatDateTime } from '../utils.js?v=759';
+import { openModal, closeModal } from '../modal.js?v=759';
 import {
   suggestMaterialMatches, suggestSupplierMatches, compareInvoicePrice,
   isFirstMaterialScan, extractPackageKgFromName, guessPriceBasis,
@@ -16,14 +16,14 @@ import {
   computeInvoicePricePreview, normalizeMaterialKind, materialKindLabel,
   guessMaterialKindFromLine, priceBasisLabel, planInvoicePriceUpdate, planInvoicePackUpdate, planInvoiceUnitsUpdate, sanitizeInvoiceUnitsPerPackage, isNewSkuForMaterial, invoiceReceivePlan,
   findDuplicateInvoiceScan, defaultInvoicePriceUpdate, planSupplierUpdateFromInvoice,
-} from '../invoice-match.js?v=758';
-import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=758';
+} from '../invoice-match.js?v=759';
+import { parseInvoiceFiles, getInvoiceAiKey, setInvoiceAiKey } from '../invoice-ai.js?v=759';
 import {
   listInvoiceScans, getInvoiceScan, saveInvoiceScan, applyInvoiceLine, createSupplierFromInvoice,
   updateInvoiceScan, detachInvoiceNameFromMaterial,
   setInvoiceScanReceiveStatus, markInvoiceScanLineReceived, listInvoiceScanReceiveLines,
-} from '../invoice-scan-db.js?v=758';
-import { requestAutoBackupNow } from '../backup-service.js?v=758';
+} from '../invoice-scan-db.js?v=759';
+import { requestAutoBackupNow } from '../backup-service.js?v=759';
 
 export const invoiceScanMeta = {
   title: 'סריקת מסמכים',
@@ -125,7 +125,7 @@ export function markPackagingMaterials(materials = [], categories = []) {
 
 /** 🔍 בדיקה מול החשבוניות — רשימת אי-התאמות עם «תקן» לכל שורה ו«תקן הכל» */
 async function openScanAuditModal(container) {
-  const { loadScanAudit, applyScanAuditIssue } = await import('../invoice-scan-audit.js?v=758');
+  const { loadScanAudit, applyScanAuditIssue } = await import('../invoice-scan-audit.js?v=759');
   let issues = await loadScanAudit();
   const kindLabel = { fix: '', 'fill-sku': 'מק״ט חסר בחומר', 'add-sku': 'מק״ט חדש — להוסיף?', 'dup-material': 'כפילות' };
   const rowHTML = (it, i) => `
@@ -915,7 +915,7 @@ export async function renderInvoiceReview(container, ctx) {
         let thumbnail = '';
         if (files?.[0] && String(files[0].type || '').startsWith('image/')) {
           try {
-            const { compressInvoiceFile } = await import('../invoice-ai.js?v=758');
+            const { compressInvoiceFile } = await import('../invoice-ai.js?v=759');
             const part = await compressInvoiceFile(files[0], { maxEdge: 480, quality: 0.5 });
             thumbnail = part.dataUrl;
           } catch { /* ignore */ }
@@ -997,8 +997,8 @@ export function stockReceivePlan(line, mat, bal, { isPack = false } = {}) {
 }
 
 export async function renderReceivePanel(host, { scanId, onDone }) {
-  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=758');
-  const { db } = await import('../db.js?v=758');
+  const { getInventoryBalanceForMaterial, receiveInventoryLot } = await import('../inventory-db.js?v=759');
+  const { db } = await import('../db.js?v=759');
   const data = await listInvoiceScanReceiveLines(scanId);
   if (!data) {
     showToast('הסריקה לא נמצאה');
@@ -1031,7 +1031,7 @@ export async function renderReceivePanel(host, { scanId, onDone }) {
     const packs = !isPack && !note && !(Number(bal?.qtyOnHand) > 0) && !guess?.how && (isCountUnit(unit) || !!saved?.kgEach);
     rows.push({
       packs, packCount: saved?.packs || '', kgEach: saved?.kgEach || null, kgHint: suggestedPackKg(mat, bal),
-      mat, line, lineId, unit, note, received,
+      mat, line, lineId, unit, note, received, isPack,
       plan: note ? null : guess,
       onHand: bal ? Number(bal.qtyOnHand) || 0 : 0,
       on: saved ? !!saved.on : (!received && qty !== ''),
@@ -1072,7 +1072,7 @@ export async function renderReceivePanel(host, { scanId, onDone }) {
             <div class="form-group"><label>כמות (<span class="receive-unit" data-i="${i}">${escapeHtml(r.unit)}</span>)</label>
               <input type="number" step="0.001" min="0" class="receive-qty" data-i="${i}" value="${escapeAttr(String(r.qty))}"></div>
             <div class="form-group"><label>מספר lot</label>
-              <input type="text" class="receive-lot" data-i="${i}" maxlength="80" placeholder="מהמדבקה" value="${escapeAttr(r.lot)}"></div>
+              <input type="text" class="receive-lot" data-i="${i}" maxlength="80" placeholder="אין? מספיק תוקף" value="${escapeAttr(r.lot)}"></div>
             <div class="form-group"><label>תאריך ייצור</label>
               <input type="date" class="receive-prod" data-i="${i}" value="${escapeAttr(r.prod)}"></div>
             <div class="form-group"><label>תוקף</label>
@@ -1150,7 +1150,7 @@ export async function renderReceivePanel(host, { scanId, onDone }) {
     const status = val('receive-label-status', i);
     if (status) status.textContent = 'קורא את המדבקה...';
     try {
-      const { parseLabelImage } = await import('../label-scan.js?v=758');
+      const { parseLabelImage } = await import('../label-scan.js?v=759');
       const label = await parseLabelImage(file);
       const lotEl = val('receive-lot', i);
       const prodEl = val('receive-prod', i);
@@ -1173,9 +1173,20 @@ export async function renderReceivePanel(host, { scanId, onDone }) {
       if (status) status.textContent = err.message || 'קריאת המדבקה נכשלה';
     }
   }));
+  let noLotOk = false;
   host.querySelector('#receive-save')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     if (btn.disabled) return;
+    const bare = noLotOk ? [] : rows.map((r, i) => ({ r, i })).filter(({ r, i }) => !r.received && !r.isPack
+      && val('receive-on', i)?.checked && Number(val('receive-qty', i)?.value) > 0
+      && !val('receive-lot', i)?.value.trim() && !val('receive-exp', i)?.value && !val('receive-prod', i)?.value);
+    if (bare.length) {
+      noLotOk = true;
+      btn.textContent = 'קלוט בכל זאת בלי תוקף';
+      showToast(`חסר תוקף: ${bare.map(({ r }) => r.mat.name).join(', ')}. אם אין מספר מנה, מזהים לפי התוקף.`);
+      val('receive-exp', bare[0].i)?.focus();
+      return;
+    }
     btn.disabled = true;
     let done = 0;
     try {

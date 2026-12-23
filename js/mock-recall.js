@@ -2,9 +2,10 @@
  * ריקול מדומה (תרגיל): בוחרים מספר מנה של ספק → רואים מה התקבל, לאן נכנס, מה נשאר במחסן,
  * כמה מהכמות «מאותרת», וכמה זמן לקח. התרגיל נשמר להיסטוריה (לביקורת HACCP).
  */
-import { db, getSetting, setSetting } from './db.js?v=758';
-import { traceQuery } from './trace-chain.js?v=758';
-import { loadTraceGraph } from './lot-trace.js?v=758';
+import { db, getSetting, setSetting } from './db.js?v=759';
+import { stockLotRef } from './utils.js?v=759';
+import { traceQuery } from './trace-chain.js?v=759';
+import { loadTraceGraph } from './lot-trace.js?v=759';
 
 const DRILLS_KEY = 'mockRecallDrills';
 const MAX_DRILLS = 30;
@@ -31,7 +32,8 @@ export function listKnownLots({ activeLots = [], graphLots = [], materialNames =
   const add = (row) => {
     const code = String(row.code || '').trim();
     if (!code) return;
-    const key = norm(code);
+    // תאריך תוקף חוזר אצל כמה חומרים — לכן מנה בלי מספר היא תמיד חומר + תוקף
+    const key = isDateRef(code) ? `${norm(code)}|${norm(row.material)}` : norm(code);
     const prev = map.get(key);
     if (prev) {
       if (!prev.material && row.material) prev.material = row.material;
@@ -43,7 +45,7 @@ export function listKnownLots({ activeLots = [], graphLots = [], materialNames =
   };
   for (const l of activeLots) {
     add({
-      code: l.packagingBatchNumber,
+      code: stockLotRef(l),
       material: materialNames.get(Number(l.rawMaterialId)) || '',
       supplier: l.supplierName || '',
       receivedAt: l.receivedAt || null,
@@ -112,15 +114,28 @@ export function summarizeMockRecall({ lotCode, traceLots = [], receipts = [], st
   };
 }
 
+/** «תוקף 25.12.2026» / «ייצור …» — מנה בלי מספר משלה */
+export function isDateRef(code) {
+  return /^(תוקף|ייצור) \d{2}\.\d{2}\.\d{4}$/.test(String(code || '').trim());
+}
+
+/** חיפוש מנה; כשהמנה היא תאריך — רק של החומר שנבחר */
+export function traceRecallLot(graph, code, material = '') {
+  const result = traceQuery(graph, code);
+  if (!material || !isDateRef(code)) return result;
+  return { ...result, lots: result.lots.filter((l) => !l.material || norm(l.material) === norm(material)) };
+}
+
 /** מריץ את החיפוש לתרגיל: שרשרת + קבלות מהמחסן */
-export async function runMockRecall(lotCode, { startedAt }) {
+export async function runMockRecall(lotCode, { startedAt, material = '' }) {
   const graph = await loadTraceGraph();
-  const result = traceQuery(graph, lotCode);
+  const result = traceRecallLot(graph, lotCode, material);
   const key = norm(lotCode);
   const names = new Map((await db.rawMaterials.toArray()).map((m) => [Number(m.id), m.name]));
   const receipts = (await db.activeLots.toArray())
-    .filter((l) => norm(l.packagingBatchNumber) === key)
-    .map((l) => ({ ...l, materialName: names.get(Number(l.rawMaterialId)) || '' }));
+    .filter((l) => norm(stockLotRef(l)) === key)
+    .map((l) => ({ ...l, materialName: names.get(Number(l.rawMaterialId)) || '' }))
+    .filter((l) => !(material && isDateRef(lotCode)) || norm(l.materialName) === norm(material));
   return summarizeMockRecall({ lotCode, traceLots: result.lots, receipts, startedAt, finishedAt: new Date().toISOString() });
 }
 
