@@ -2,10 +2,10 @@
  * ספר המתכונים: מתכון שלא מוצג בספר (bookHidden), ועמוד משותף לכמה מתכונים (bookPageId).
  * ההוראות של עמוד משותף נכתבות במקום אחד — במתכון שמסומן bookPageLead. הוראות של שאר המתכונים לא נמחקות.
  */
-import { db } from './db.js?v=754';
-import { getRecipe } from './kitchen-db.js?v=754';
-import { withFlowPrep } from './process-materials.js?v=754';
-import { ValidationError, sanitizeName } from './validators.js?v=754';
+import { db } from './db.js?v=755';
+import { getRecipe } from './kitchen-db.js?v=755';
+import { withFlowPrep } from './process-materials.js?v=755';
+import { ValidationError, sanitizeName } from './validators.js?v=755';
 
 export const hasPrep = (r) => !!(String(r?.notes || '').trim() || (r?.prepSteps || []).some((s) => String(s || '').trim()));
 
@@ -27,42 +27,33 @@ export function sharedPageLead(members) {
   return list.find((r) => r.bookPageLead) || list.find(hasPrep) || list[0] || null;
 }
 
-const cellKey = (cell) => (cell ? `${cell.quantity}|${cell.unit}` : '');
+export const MAX_CARDS_PER_PAGE = 8;
+const MAX_PAGE_LINES = 38;
 
-/**
- * אותן כמויות בכל המתכונים → עמודה אחת. מותר חומר אחד שמתחלף (למשל הממרח) באותה כמות:
- * כל חומר מתחלף בשורה משלו, עם שם המתכון שלו (swapFor).
- * matrix: עמודה לכל מתכון (buildVersionMatrix).
- */
-export function collapseSharedMatrix(matrix) {
-  const { columns, rows } = matrix;
-  const common = (row) => row.cells.every((c) => c && cellKey(c) === cellKey(row.cells[0]));
-  const rest = rows.filter((row) => !common(row));
-  const perColumn = columns.map((_, i) => rest.filter((row) => row.cells[i]));
-  const swap = rest.length === columns.length && perColumn.every((list) => list.length === 1)
-    && new Set(perColumn.map((list, i) => cellKey(list[0].cells[i]))).size === 1;
-  if (rest.length && !swap) return matrix;
-  const one = (row, i) => ({ name: row.name, cells: [row.cells[i]] });
-  const merged = rows.flatMap((row) => {
-    if (!rest.includes(row)) return [one(row, 0)];
-    if (row !== rest[0]) return [];
-    return perColumn.map((list, i) => ({ ...one(list[0], i), swapFor: columns[i].name }));
-  });
-  const totals = new Set(columns.map((c) => c.total));
-  return { columns: [{ name: '', isDefault: false, total: totals.size === 1 ? columns[0].total : '' }], rows: merged };
+/** גובה בשורות של טבלאות בשתי עמודות: בכל זוג קובעת הטבלה הגבוהה */
+export function cardsLineCount(sizes) {
+  let n = 0;
+  for (let i = 0; i < sizes.length; i += 2) n += Math.max(sizes[i], sizes[i + 1] || 0);
+  return n;
 }
 
-/** טבלה רחבה מדי לעמוד מתחלקת: עד 5 מתכונים בטבלה */
-export function splitMatrix(matrix, max = 5) {
-  if (matrix.columns.length <= max) return [matrix];
-  const parts = [];
-  for (let i = 0; i < matrix.columns.length; i += max) {
-    parts.push({
-      columns: matrix.columns.slice(i, i + max),
-      rows: matrix.rows.map((r) => ({ name: r.name, cells: r.cells.slice(i, i + max) })).filter((r) => r.cells.some(Boolean)),
-    });
+/**
+ * חלוקת הטבלאות לעמודים: עד 8 בעמוד, ופחות כשהמתכונים ארוכים. מחולק שווה, כדי שלא יישאר מתכון בודד בסוף.
+ * sizes: כמה שורות תופסת כל טבלה. extra: שורות של הכותרת וההוראות בכל עמוד.
+ */
+export function splitCards(sizes, extra = 0) {
+  for (let pages = 1; pages < sizes.length; pages += 1) {
+    const parts = [];
+    let at = 0;
+    for (let p = 0; p < pages; p += 1) {
+      const count = Math.ceil((sizes.length - at) / (pages - p));
+      parts.push(sizes.slice(at, at + count).map((_, i) => at + i));
+      at += count;
+    }
+    if (parts.every((part) => part.length <= MAX_CARDS_PER_PAGE
+      && (part.length <= 2 || cardsLineCount(part.map((k) => sizes[k])) + extra <= MAX_PAGE_LINES))) return parts;
   }
-  return parts;
+  return sizes.map((_, i) => [i]);
 }
 
 /** דרך ההכנה מהעמוד המשותף, למתכון שאין לו משלו. לתצוגה בלבד — לא נשמר במתכון */
