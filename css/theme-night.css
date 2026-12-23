@@ -1448,6 +1448,7 @@
   :where(html.look-on[data-look="night"]) .ps-none,
   :where(html.look-on[data-look="night"]) .ps-params { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .ps-missing { color: #dab13e; border-top: 1px solid var(--border); }
+  :where(html.look-on[data-look="night"]) .vol-row { border-bottom: 1px solid var(--border); }
   :where(html.look-on[data-look="night"]) .binder-row { border: 0; border-top: 1px solid var(--border); background: none; color: inherit; }
   :where(html.look-on[data-look="night"]) .binder-ok { color: #43d67b; }
   :where(html.look-on[data-look="night"]) .binder-missing { color: #dab13e; }

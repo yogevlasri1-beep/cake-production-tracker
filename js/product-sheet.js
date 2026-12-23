@@ -2,18 +2,18 @@
  * עמוד מוצר — כל מה שמשויך למוצר בדף אחד, לקריאה ולהדפסה.
  * לא רושם כלום: «ערוך» מוביל למקום היחיד שבו כל נתון נרשם.
  */
-import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=757';
+import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=758';
 import {
   getProductDetail, getRawMaterials, getMachineSettingsForProduct, getMachineSettingsForRecipe, machineFieldsText,
   getRecipe, buildProductProfileCompleteness, formatProcessParams, formatBakingProfileOvensSummary, formatKgWeight,
   getMaterialPortionProductIds, productAllergenLabel, sanitizeProductAllergenIds, resolveProductShelfLifeFields,
   resolveProductStorageConditionId, formatProductShelfLife, productStorageConditionLabel,
-} from './kitchen-db.js?v=757';
-import { buildIngredientSpec, compositionLines, ingredientSpecHTML } from './product-spec.js?v=757';
-import { sanitizePackagingItems } from './product-packaging.js?v=757';
-import { isReadyLog } from './ready-materials.js?v=757';
-import { withFlowPrep } from './process-materials.js?v=757';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=757';
+} from './kitchen-db.js?v=758';
+import { buildIngredientSpec, compositionLines, ingredientSpecHTML } from './product-spec.js?v=758';
+import { sanitizePackagingItems } from './product-packaging.js?v=758';
+import { isReadyLog } from './ready-materials.js?v=758';
+import { withFlowPrep } from './process-materials.js?v=758';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=758';
 
 /** חומרים מוכנים של המוצר: משויכים אליו בפרופיל החומר, או נרשמו באצוות של התזרימים שלו */
 export function readyMaterialNames({ productId, materials = [], runs = [], flowIds = [], exclude = [] } = {}) {
@@ -182,7 +182,7 @@ export function productSheetHTML(data, numbers) {
     </article>`;
 }
 
-const PRINT_CSS = `
+export const PRODUCT_PRINT_CSS = `
 @page { size: A4; margin: 12mm; }
 * { box-sizing: border-box; }
 body { font-family: -apple-system, "Segoe UI", Arial, sans-serif; color: #111; font-size: 12pt; line-height: 1.4; margin: 0; }
@@ -194,12 +194,17 @@ p { margin: 2pt 0; } ul, ol { margin: 2pt 0; padding-inline-start: 18pt; }
 .ps-ing { display: inline-block; margin-inline-end: 12pt; } .ps-notes { white-space: pre-wrap; }
 .ps-fact span::after { content: ": "; } footer { font-size: 9pt; color: #555; margin-top: 8pt; }`;
 
-/** דף למטבח: בלי מחיר, עלות ורווח, ובלי חלקים ריקים */
-export function buildProductSheetPrintHtml(data) {
+/** תוכן הדף למטבח: בלי מחיר, עלות ורווח, ובלי חלקים ריקים */
+export function productSheetPrintBody(data) {
   const { product, category, totalWeightGrams } = data.detail;
   const weight = formatKgWeight(totalWeightGrams / 1000);
-  return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="UTF-8"><title>${escapeHtml(product.name)}</title><style>${PRINT_CSS}</style></head><body>
+  return `
     <header><h1>${escapeHtml(product.name)}</h1><p>${escapeHtml([category?.name, weight && `משקל ${weight}`].filter(Boolean).join(' · '))}</p></header>
-    ${productSheetSections(data).filter((s) => !s.html.startsWith('<p class="ps-none">')).map((s) => `<section><h2>${escapeHtml(s.title)}</h2>${s.html}</section>`).join('')}
+    ${productSheetSections(data).filter((s) => !s.html.startsWith('<p class="ps-none">')).map((s) => `<section><h2>${escapeHtml(s.title)}</h2>${s.html}</section>`).join('') || '<p>עוד לא הוזנו פרטים למוצר הזה.</p>'}`;
+}
+
+export function buildProductSheetPrintHtml(data) {
+  return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="UTF-8"><title>${escapeHtml(data.detail.product.name)}</title><style>${PRODUCT_PRINT_CSS}</style></head><body>
+    ${productSheetPrintBody(data)}
     <footer>הודפס: ${escapeHtml(formatDate(todayISO()))}</footer></body></html>`;
 }

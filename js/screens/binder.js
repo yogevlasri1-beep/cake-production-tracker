@@ -1,13 +1,13 @@
 /** 📚 אוגדן — חיפוש אחד לכל המוצרים והנהלים. לקריאה בלבד. */
-import { filterBinder, loadBinder } from '../binder.js?v=757';
-import { buildProductSheetPrintHtml, loadProductSheet, productSheetHTML } from '../product-sheet.js?v=757';
-import { buildWorkProceduresPrintHtml, loadCleaningTasksByFlow } from '../work-procedures.js?v=757';
-import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=757';
-import { canAccessWorkspace, canEditRecipes } from '../permissions.js?v=757';
-import { MANAGER_TAB_KEY } from '../workspaces.js?v=757';
-import { closeModal, openModal } from '../modal.js?v=757';
-import { printHtmlInFrame } from '../print-frame.js?v=757';
-import { escapeHtml, showToast } from '../utils.js?v=757';
+import { filterBinder, loadBinder } from '../binder.js?v=758';
+import { buildProductSheetPrintHtml, loadProductSheet, productSheetHTML } from '../product-sheet.js?v=758';
+import { buildWorkProceduresPrintHtml, loadCleaningTasksByFlow } from '../work-procedures.js?v=758';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=758';
+import { canAccessWorkspace, canEditRecipes } from '../permissions.js?v=758';
+import { MANAGER_TAB_KEY } from '../workspaces.js?v=758';
+import { closeModal, openModal } from '../modal.js?v=758';
+import { printHtmlInFrame } from '../print-frame.js?v=758';
+import { escapeHtml, showToast } from '../utils.js?v=758';
 
 let search = '';
 
@@ -20,7 +20,7 @@ const canOpen = (workspace) => !isCurrentUserReadOnly()
 
 async function goTo(workspace, screen) {
   closeModal();
-  const { navigateToWorkspace } = await import('../app.js?v=757');
+  const { navigateToWorkspace } = await import('../app.js?v=758');
   await navigateToWorkspace(workspace, screen);
 }
 
@@ -70,7 +70,7 @@ async function openProduct(productId) {
     if (!(recipeId ? editRecipe : editProduct)) { btn.remove(); return; }
     btn.addEventListener('click', async () => {
       if (recipeId) {
-        const { requestOpenRecipe } = await import('./recipes.js?v=757');
+        const { requestOpenRecipe } = await import('./recipes.js?v=758');
         requestOpenRecipe(recipeId);
         await goTo('recipes', 'recipes');
         return;
@@ -107,15 +107,84 @@ async function openProcedure(procedure) {
   });
 }
 
+/** בחירת קטגוריות ונהלים → הכנה עם התקדמות → הדפסה. ההדפסה בלחיצה נפרדת, כי האייפון חוסם הדפסה שמתחילה אחרי המתנה */
+export function openBinderVolume(data) {
+  openModal({
+    title: '🖨 הדפסת אוגדן',
+    bodyHTML: `
+      <p class="form-hint">שער, תוכן עניינים, דף לכל מוצר והנהלים. בלי מחירים ועלויות.</p>
+      <div id="vol-pick">
+        ${data.groups.map((g, i) => `<label class="vol-row"><input type="checkbox" data-group="${i}" checked><span>${escapeHtml(g.name)}</span><small>${g.products.length}</small></label>`).join('')}
+        ${data.procedures.length ? `<label class="vol-row"><input type="checkbox" id="vol-procedures" checked><span>נהלי עבודה</span><small>${data.procedures.length}</small></label>` : ''}
+        <label class="vol-row"><input type="checkbox" id="vol-ready"><span>רק מוצרים מוכנים (בלי פרטים חסרים)</span></label>
+      </div>
+      <p id="vol-status" role="status"></p>`,
+    footerHTML: `
+      <button type="button" class="btn btn-secondary modal-cancel">סגור</button>
+      <button type="button" class="btn btn-primary" id="vol-go"></button>`,
+  });
+  const $ = (id) => document.getElementById(id);
+  const go = $('vol-go');
+  const status = $('vol-status');
+  let html = '';
+  const picked = () => ({
+    groups: data.groups.filter((_, i) => document.querySelector(`#vol-pick [data-group="${i}"]`).checked)
+      .map((g) => ({ ...g, products: g.products.filter((p) => !$('vol-ready').checked || !p.missing.length) }))
+      .filter((g) => g.products.length),
+    procedures: $('vol-procedures')?.checked ? data.procedures : [],
+  });
+  const reset = () => {
+    html = '';
+    const { groups, procedures } = picked();
+    const products = groups.flatMap((g) => g.products);
+    const lacking = products.filter((p) => p.missing.length).length;
+    go.textContent = 'הכן להדפסה';
+    go.disabled = !products.length && !procedures.length;
+    status.textContent = go.disabled ? 'לא נבחר כלום'
+      : `${products.length} מוצרים${procedures.length ? ` ו-${procedures.length} נהלים` : ''}, לפחות ${products.length + procedures.length + 2} עמודים.${lacking ? ` ב-${lacking} מוצרים חסרים פרטים, והדף שלהם יצא חלקי.` : ''}`;
+  };
+  $('vol-pick').addEventListener('change', reset);
+  document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
+  go.addEventListener('click', async () => {
+    if (html) {
+      if (!printHtmlInFrame(html)) showToast('לא ניתן להדפיס');
+      return;
+    }
+    const boxes = document.querySelectorAll('#vol-pick input');
+    go.disabled = true;
+    boxes.forEach((b) => { b.disabled = true; });
+    try {
+      const { prepareBinderVolume } = await import('../binder-print.js?v=758');
+      html = await prepareBinderVolume({
+        ...picked(),
+        onProgress: (n, total) => { status.textContent = `מכין ${n} מתוך ${total} מוצרים…`; },
+        isStopped: () => !status.isConnected,
+      });
+      if (!status.isConnected) return;
+      go.textContent = '🖨 הדפס';
+      status.textContent = '✓ מוכן. לחץ «הדפס».';
+    } catch (err) {
+      showToast(err.message || 'ההכנה נכשלה');
+      reset();
+    } finally {
+      go.disabled = false;
+      boxes.forEach((b) => { b.disabled = false; });
+    }
+  });
+  reset();
+}
+
 export async function renderBinder(container) {
   const data = await loadBinder();
   const all = data.groups.flatMap((g) => g.products);
   container.innerHTML = `
     <div class="card stock-card binder-station">
-      <div class="stock-bar"><input type="search" id="binder-search" placeholder="חיפוש מוצר או נוהל" aria-label="חיפוש באוגדן" value="${escapeHtml(search)}" autocomplete="off"></div>
+      <div class="stock-bar"><input type="search" id="binder-search" placeholder="חיפוש מוצר או נוהל" aria-label="חיפוש באוגדן" value="${escapeHtml(search)}" autocomplete="off">
+        <button type="button" class="btn btn-secondary" id="binder-volume">🖨 הדפס אוגדן</button></div>
       <p class="stock-sub binder-count">${all.filter((p) => !p.missing.length).length} מתוך ${all.length} מוצרים מוכנים</p>
       <div id="binder-list"></div>
     </div>`;
+  container.querySelector('#binder-volume').addEventListener('click', () => openBinderVolume(data));
   const list = container.querySelector('#binder-list');
   const draw = () => { list.innerHTML = binderListHTML(data, search); };
   container.querySelector('#binder-search').addEventListener('input', (e) => { search = e.target.value; draw(); });
