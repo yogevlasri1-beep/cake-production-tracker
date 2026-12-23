@@ -1811,6 +1811,15 @@
   :where(html.look-on[data-look="night"]) .home-chart-empty { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .spec-row { border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; }
   :where(html.look-on[data-look="night"]) .spec-target { border: 1px solid var(--border); }
+  :where(html.look-on[data-look="night"]) .rs-line-main .rs-qty,
+  :where(html.look-on[data-look="night"]) .rs-line-main .rs-unit,
+  :where(html.look-on[data-look="night"]) .spec-nutrition input,
+  :where(html.look-on[data-look="night"]) .rs-search { border: 1px solid var(--border, #4a6485); }
+  :where(html.look-on[data-look="night"]) .rs-line { border-bottom: 1px solid var(--border); }
+  :where(html.look-on[data-look="night"]) .rs-line.is-check { border-inline-start: 4px solid #7d98b9; }
+  :where(html.look-on[data-look="night"]) .rs-line-main .rs-name { border: 0; background: none; color: inherit; }
+  :where(html.look-on[data-look="night"]) .rs-line-main .is-missing { border-color: #7d98b9; box-shadow: 0 0 0 1px #7d98b9; }
+  :where(html.look-on[data-look="night"]) .rs-line-main .rs-x { border: 0; background: none; color: inherit; }
   :where(html.look-on[data-look="night"]) .product-allergen-diff { border: 1px solid #7d98b9; }
   :where(html.look-on[data-look="night"]) #bp-search { border: 1px solid var(--border, #4a6485); }
   :where(html.look-on[data-look="night"]) .bp-row { border-bottom: 1px solid var(--border, #4a6485); }

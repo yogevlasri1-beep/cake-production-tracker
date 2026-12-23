@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=756';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=756';
+import { resolvePortionRefs } from './portion-resolve.js?v=757';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=757';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=756';
-import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=756';
-import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=756';
-import { logAuditEvent } from './audit.js?v=756';
-import { markMetaDeleted } from './sync/id-map.js?v=756';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=756';
+} from './validators.js?v=757';
+import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=757';
+import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=757';
+import { logAuditEvent } from './audit.js?v=757';
+import { markMetaDeleted } from './sync/id-map.js?v=757';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=757';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=756';
+} from './sync/recipe-catalog-repair.js?v=757';
 
 const DEFAULT_RECIPE_YIELD = 1;
 

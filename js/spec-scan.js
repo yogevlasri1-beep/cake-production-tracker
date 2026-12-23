@@ -6,8 +6,8 @@
 import {
   PRODUCT_ALLERGENS, sanitizeProductAllergenIds, inferAllergensFromName, sanitizeSkuVariants,
   MATERIAL_SPEC_TEXTS, sanitizeSpecNutrition, getMaterialBarcodes,
-} from './kitchen-db.js?v=756';
-import { scoreMaterialMatch } from './invoice-match.js?v=756';
+} from './kitchen-db.js?v=757';
+import { scoreMaterialMatch } from './invoice-match.js?v=757';
 
 export const PARSE_SPEC_PATH = '/api/parse-invoice';
 export const SPEC_FILE_ACCEPT = 'image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv';
@@ -160,18 +160,18 @@ function fileKind(file) {
 export async function prepareSpecFile(file) {
   const kind = fileKind(file);
   if (kind === 'pdf' || kind === 'image') {
-    const ai = await import('./invoice-ai.js?v=756');
+    const ai = await import('./invoice-ai.js?v=757');
     // מפרט = טקסט קטן וצפוף → רזולוציה גבוהה יותר מחשבונית
     return ai.compressInvoiceFile(file, { maxEdge: 2200, quality: 0.85 });
   }
   if (kind === 'docx') {
-    const { extractTextFromDocx } = await import('./recipe-import.js?v=756');
+    const { extractTextFromDocx } = await import('./recipe-import.js?v=757');
     const text = String(await extractTextFromDocx(await file.arrayBuffer()) || '').trim();
     if (!text) throw new Error('לא נמצא טקסט בקובץ ה-Word');
     return { mimeType: 'text/plain', text: text.slice(0, 20000), name: file.name };
   }
   if (kind === 'sheet') {
-    const { loadXLSX } = await import('./xlsx-loader.js?v=756');
+    const { loadXLSX } = await import('./xlsx-loader.js?v=757');
     const XLSX = await loadXLSX();
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' });
     const text = (wb.SheetNames || [])
@@ -188,11 +188,9 @@ export async function prepareSpecFile(file) {
 // מגבלת גודל הבקשה בשרת: 4.5MB, אחרי קידוד
 const MAX_UPLOAD_CHARS = 4.2 * 1024 * 1024;
 
-async function parseViaServer(part) {
-  if (String(part.dataUrl || '').length > MAX_UPLOAD_CHARS) {
-    throw new Error('הקובץ גדול מדי (עד 3MB). אפשר לצלם את העמוד עם הרכיבים והאלרגנים.');
-  }
-  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=756');
+async function parseViaServer(part, { mode, resultKey, what, tooBig, catalog }) {
+  if (String(part.dataUrl || '').length > MAX_UPLOAD_CHARS) throw new Error(`הקובץ גדול מדי (עד 3MB). ${tooBig}`);
+  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=757');
   const accessToken = await resolveSupabaseUserAccessToken();
   const res = await fetch(PARSE_SPEC_PATH, {
     method: 'POST',
@@ -200,7 +198,7 @@ async function parseViaServer(part) {
       'Content-Type': 'application/json',
       ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
     },
-    body: JSON.stringify({ mode: 'spec', files: [part] }),
+    body: JSON.stringify({ mode, files: [part], ...(catalog ? { catalog } : {}) }),
   });
   if (res.status === 404 || res.status === 501) {
     const err = new Error('no-server');
@@ -209,33 +207,46 @@ async function parseViaServer(part) {
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    const err = new Error(data.error || 'קריאת המפרט נכשלה');
+    const err = new Error(data.error || `קריאת ${what} נכשלה`);
     err.code = data.code || 'server';
     throw err;
   }
-  return data.spec || {};
+  return data[resultKey] || {};
 }
 
-/** קובץ מפרט → טיוטה לבדיקה. שרת, ואם אין — מפתח Gemini מקומי (כמו בסריקת חשבונית). */
-export async function parseSpecFile(file, { onStatus } = {}) {
+/** קובץ → JSON מה-AI. שרת, ואם אין — מפתח Gemini מקומי (כמו בסריקת חשבונית). משמש למפרטים ולמתכונים */
+export async function parseDocumentWithAi(file, opts) {
+  const { what, prompt, catalog, onStatus } = opts;
   if (!file) throw new Error('לא נבחר קובץ');
   onStatus?.('מכין את הקובץ...');
   const part = await prepareSpecFile(file);
-  onStatus?.('קורא את המפרט...');
+  onStatus?.(`קורא את ${what}...`);
   try {
-    return normalizeSpecResult(await parseViaServer(part), { fileName: file.name });
+    return await parseViaServer(part, opts);
   } catch (serverErr) {
-    const ai = await import('./invoice-ai.js?v=756');
+    const ai = await import('./invoice-ai.js?v=757');
     const key = await ai.getInvoiceAiKey();
-    if (!key) throw serverErr.code === 'no-server' ? new Error('אין שירות AI זמין לקריאת המפרט') : serverErr;
+    if (!key) throw serverErr.code === 'no-server' ? new Error(`אין שירות AI זמין לקריאת ${what}`) : serverErr;
     onStatus?.('השרת לא זמין, מנסה מהמכשיר...');
     const filePart = part.text
       ? { text: part.text }
       : { inline_data: { mime_type: part.mimeType, data: String(part.dataUrl || '').split(',')[1] || '' } };
     const body = {
-      contents: [{ role: 'user', parts: [{ text: specParsePrompt() }, filePart] }],
+      contents: [{ role: 'user', parts: [
+        { text: prompt },
+        ...(catalog ? [{ text: `קטלוג מקומי לעזרה:\n${JSON.stringify(catalog).slice(0, 12000)}` }] : []),
+        filePart,
+      ] }],
       generationConfig: { responseMimeType: 'application/json' },
     };
-    return normalizeSpecResult(await ai.generateGeminiInvoiceJson(key, body, { onStatus }), { fileName: file.name });
+    return ai.generateGeminiInvoiceJson(key, body, { onStatus });
   }
+}
+
+/** קובץ מפרט → טיוטה לבדיקה */
+export async function parseSpecFile(file, { onStatus } = {}) {
+  const raw = await parseDocumentWithAi(file, {
+    mode: 'spec', resultKey: 'spec', what: 'המפרט', tooBig: 'אפשר לצלם את העמוד עם הרכיבים והאלרגנים.', prompt: specParsePrompt(), onStatus,
+  });
+  return normalizeSpecResult(raw, { fileName: file.name });
 }

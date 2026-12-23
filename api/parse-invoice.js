@@ -86,6 +86,24 @@ gluten (גלוטן, חיטה, שעורה, שיפון, שיבולת שועל), mi
 - אם יש במסמך כמה מוצרים — קרא רק את הראשון, וכתוב ב-notes שיש עוד.
 - אל תמציא. שדה שלא כתוב — מחרוזת ריקה או מערך ריק. ציין ב-notes מה לא היה ברור.`;
 
+// חייב להיות זהה ל-recipeParsePrompt() ב-js/recipe-scan.js (מגרסה 757)
+const RECIPE_PROMPT = `אתה קורא מתכונים של מאפייה וקונדיטוריה: קובץ מודפס, טבלה, צילום או כתב יד. התשובה תמיד בעברית: אם המתכון בשפה אחרת — תרגם.
+חלץ JSON בלבד, בלי markdown:
+{"recipes":[{"title":"","category":"","ingredients":[{"name":"","quantity":null,"unit":"kg|g|l|ml|other","unitText":"","material":""}],"writtenTotalKg":null,"steps":[],"notes":"","portionWeightGrams":null,"params":{"mixMinutes":null,"mixSlowMinutes":null,"mixFastMinutes":null,"doughTempC":null,"restMinutes":null,"proofMinutes":null,"proofTempC":null,"proofHumidity":null,"bakeLossPct":null},"bake":{"tempC":null,"minutes":null,"steamSeconds":null},"unclear":""}]}
+חשוב:
+- אם יש במסמך כמה מתכונים — החזר את כולם, כל אחד בנפרד. חלק עם רשימת חומרים משלו (בצק, מלית, ציפוי) הוא מתכון נפרד, עם שם ברור.
+- ingredients: שורה לכל חומר, באותו סדר כמו במתכון. אל תדלג ואל תמציא. שורת סה״כ היא לא חומר: היא נכנסת ל-writtenTotalKg בק״ג.
+- name: שם החומר בדיוק כמו שכתוב (מתורגם לעברית אם צריך), בלי הכמות ובלי היחידה.
+- quantity: מספר בלבד. שבר הופך לעשרוני (חצי = 0.5). אל תמיר בין יחידות ואל תחשב. כמות לא קריאה או לא כתובה = null.
+- unit: רק אם כתוב ק״ג, גרם, ליטר או מ״ל. כל דבר אחר (יחידות, כפות, כוסות, אחוזים) = other, והיחידה כפי שכתובה נכנסת ל-unitText.
+- אם יש כמה עמודות כמות (כמה גדלים) — קח את העמודה הראשונה וכתוב ב-unclear אילו עמודות יש עוד.
+- material: אם בקטלוג המקומי (materials) יש חומר שהוא אותו דבר — השם שלו בדיוק כמו בקטלוג. אם לא בטוח — מחרוזת ריקה.
+- category: אם אחת מ-recipeCategories בקטלוג מתאימה — העתק אותה בדיוק. אחרת מחרוזת ריקה.
+- steps: שלבי ההכנה לפי הסדר, כל שלב בנפרד, בלי מספור. notes: כל מה שכתוב ולא נכנס למקום אחר.
+- portionWeightGrams: משקל יחידה / כדור / תבנית בגרם, רק אם כתוב.
+- params: זמני לישה, מנוחה והתפחה בדקות, טמפרטורות במעלות. bake: אפייה. רק מה שכתוב, אחרת null.
+- unclear: מה לא היה קריא או לא ברור, במילים פשוטות. אם הכול ברור — מחרוזת ריקה.`;
+
 // ציבוריים ממילא (נמצאים גם בקוד הלקוח, js/supabase-backup.js) — משמשים רק לאימות המשתמש.
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://ravhjceukjsjfigcqgob.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_sqjU-cQOQnQiqh7-_5Fi4g_6azXKnad';
@@ -294,9 +312,10 @@ export default async function handler(req, res) {
     const isPayroll = body.mode === 'payroll';
     const isTrialBalance = body.mode === 'trial_balance';
     const isSpec = body.mode === 'spec';
-    const prompt = isSpec ? SPEC_PROMPT : isTrialBalance ? TRIAL_BALANCE_PROMPT : isPayroll ? PAYROLL_PROMPT : isLabel ? LABEL_PROMPT : PROMPT;
-    // מאזן בוחן / מפרט = כמה עמודים → יותר זמן לדגם (מגבלת הפונקציה 30 שנ׳)
-    const timeoutMs = (isTrialBalance || isSpec) ? 25000 : GEMINI_TIMEOUT_MS;
+    const isRecipe = body.mode === 'recipe';
+    const prompt = isRecipe ? RECIPE_PROMPT : isSpec ? SPEC_PROMPT : isTrialBalance ? TRIAL_BALANCE_PROMPT : isPayroll ? PAYROLL_PROMPT : isLabel ? LABEL_PROMPT : PROMPT;
+    // מאזן בוחן / מפרט / מתכונים = כמה עמודים → יותר זמן לדגם (מגבלת הפונקציה 30 שנ׳)
+    const timeoutMs = (isTrialBalance || isSpec || isRecipe) ? 25000 : GEMINI_TIMEOUT_MS;
     const result = geminiKey
       ? await parseGemini(files, body.catalog, geminiKey, prompt, timeoutMs)
       : await parseOpenAi(files, body.catalog, openAiKey, prompt);
@@ -311,6 +330,10 @@ export default async function handler(req, res) {
     }
     if (isSpec) {
       json(res, 200, { spec: result, source });
+      return;
+    }
+    if (isRecipe) {
+      json(res, 200, { recipe: result, source });
       return;
     }
     json(res, 200, isLabel
