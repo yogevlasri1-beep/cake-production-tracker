@@ -63,9 +63,9 @@ const TRIAL_BALANCE_PROMPT = `אתה קורא «מאזן בוחן» חודשי �
 
 // חייב להיות זהה ל-specParsePrompt() ב-js/spec-scan.js
 const SPEC_PROMPT = `אתה קורא «מפרט מוצר» (מפרט טכני / Product Specification / תעודת מוצר) של חומר גלם שמגיע מספק למאפייה.
-המפרט יכול להיות בעברית או באנגלית, ב-PDF, תמונה, Word או אקסל.
+המפרט יכול להיות בעברית או בשפה אחרת, ב-PDF, תמונה, Word או אקסל. התשובה תמיד בעברית: אם המפרט בשפה אחרת — תרגם.
 חלץ JSON בלבד, בלי markdown:
-{"productName":"","sku":"","manufacturer":"","contains":[],"mayContain":[],"ingredients":"","kosher":"","origin":"","storage":"","shelfLife":"","specDate":"YYYY-MM-DD","confidence":"high|medium|low","notes":""}
+{"language":"he|en|...","productName":"","productNameOriginal":"","legalName":"","sku":"","barcode":"","manufacturer":"","contains":[],"mayContain":[],"ingredients":"","ingredientsOriginal":"","kosher":"","diet":"","gmo":"","origin":"","storage":"","storageOpened":"","shelfLife":"","microbiology":"","nutrition":{"energyKcal":null,"fat":null,"saturatedFat":null,"carbs":null,"sugars":null,"fiber":null,"protein":null,"sodiumMg":null,"saltG":null},"specDate":"YYYY-MM-DD","specVersion":"","confidence":"high|medium|low","notes":""}
 contains = אלרגנים שהמוצר מכיל (Contains / מכיל / מרכיבים אלרגניים).
 mayContain = אלרגנים שהמוצר עלול להכיל (May contain / Traces of / עלול להכיל / עקבות / מיוצר במפעל שמייצר גם / קו ייצור משותף).
 ערכים מותרים בלבד ל-contains ול-mayContain:
@@ -73,11 +73,17 @@ gluten (גלוטן, חיטה, שעורה, שיפון, שיבולת שועל), mi
 חשוב:
 - אם המפרט כותב במפורש «לא מכיל» / «free from» / «—» ליד אלרגן — אל תכניס אותו.
 - אלרגן שמופיע גם במכיל וגם בעלול להכיל — רק ב-contains.
-- ingredients: רשימת הרכיבים כפי שכתובה, בשורה אחת.
+- ingredients: כל הרכיבים בעברית, בשורה אחת, באותו סדר כמו במפרט. רכיב שמורכב מכמה רכיבים — הפירוט שלו בסוגריים. אחוזים ומספרי E — רק אם כתובים.
+- אם המפרט לא בעברית: ingredientsOriginal ו-productNameOriginal = הטקסט המקורי בדיוק כפי שכתוב. בעברית — מחרוזת ריקה.
+- legalName: השם החוקי / תיאור המוצר (למשל «שוקולד מריר 55% מוצקי קקאו»), אם כתוב.
 - kosher: גוף הכשרות וסוג (פרווה/חלבי) כפי שכתוב.
-- shelfLife: חיי מדף כפי שכתוב (למשל «12 חודשים»). storage: תנאי אחסון.
-- specDate: תאריך המפרט/הגרסה אם מופיע. אחרת מחרוזת ריקה.
-- sku: מק״ט/קוד פריט של הספק אם כתוב.
+- diet: צמחוני / טבעוני / לא מתאים, רק אם כתוב. gmo: מה שכתוב על הנדסה גנטית.
+- shelfLife: חיי מדף כפי שכתוב (למשל «12 חודשים»). storage: תנאי אחסון. storageOpened: אחסון ותוקף אחרי פתיחה.
+- microbiology: ערכי בדיקות מיקרוביולוגיה בשורה אחת (למשל «ספירה כללית עד 10,000; סלמונלה: שלילי ב-25 ג׳»).
+- nutrition: מספרים ל-100 גרם או 100 מ״ל בלבד. אם הטבלה היא למנה ולא ל-100 — השאר null וכתוב ב-notes. מה שלא כתוב = null.
+- specDate: תאריך המפרט/הגרסה אם מופיע. specVersion: מספר גרסה / מהדורה. אחרת מחרוזת ריקה.
+- sku: מק״ט/קוד פריט של הספק אם כתוב. barcode: ספרות הברקוד אם כתובות.
+- אם יש במסמך כמה מוצרים — קרא רק את הראשון, וכתוב ב-notes שיש עוד.
 - אל תמציא. שדה שלא כתוב — מחרוזת ריקה או מערך ריק. ציין ב-notes מה לא היה ברור.`;
 
 // ציבוריים ממילא (נמצאים גם בקוד הלקוח, js/supabase-backup.js) — משמשים רק לאימות המשתמש.

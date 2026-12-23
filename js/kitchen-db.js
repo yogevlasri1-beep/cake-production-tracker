@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=750';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=750';
+import { resolvePortionRefs } from './portion-resolve.js?v=751';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=751';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=750';
-import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=750';
-import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=750';
-import { logAuditEvent } from './audit.js?v=750';
-import { markMetaDeleted } from './sync/id-map.js?v=750';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=750';
+} from './validators.js?v=751';
+import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=751';
+import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=751';
+import { logAuditEvent } from './audit.js?v=751';
+import { markMetaDeleted } from './sync/id-map.js?v=751';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=751';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=750';
+} from './sync/recipe-catalog-repair.js?v=751';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -5459,6 +5459,33 @@ export function sanitizeSkuPackUnits(value) {
   return Number.isFinite(n) && n > 1 ? Math.min(n, 100000) : null;
 }
 
+/** שדות הטקסט במפרט חומר גלם ואורך מרבי */
+export const MATERIAL_SPEC_TEXTS = [
+  ['ingredients', 1500], ['legalName', 160], ['manufacturer', 120], ['kosher', 120], ['diet', 80], ['gmo', 120],
+  ['storage', 200], ['storageOpened', 200], ['shelfLife', 80], ['origin', 80], ['microbiology', 600],
+  ['specVersion', 40], ['productNameOriginal', 120], ['ingredientsOriginal', 1500],
+];
+const SPEC_BASE_KEYS = new Set(['ingredients', 'manufacturer', 'kosher', 'origin', 'storage', 'shelfLife']);
+
+/** ערכים תזונתיים ל-100 גרם: [מזהה, כיתוב, יחידה, מקסימום] */
+export const SPEC_NUTRITION = [
+  ['energyKcal', 'אנרגיה', 'קל׳', 950], ['fat', 'שומן', 'ג׳', 100], ['saturatedFat', 'שומן רווי', 'ג׳', 100],
+  ['carbs', 'פחמימות', 'ג׳', 100], ['sugars', 'סוכרים', 'ג׳', 100], ['fiber', 'סיבים', 'ג׳', 100],
+  ['protein', 'חלבון', 'ג׳', 100], ['sodiumMg', 'נתרן', 'מ״ג', 40000],
+];
+
+/** מספר לא הגיוני (שלילי / מעל 100 ג׳) נזרק. מלח בגרמים הופך לנתרן במ״ג (× 400). */
+export function sanitizeSpecNutrition(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const num = (v) => (v === '' || v == null ? NaN : Number(String(v).replace(',', '.')));
+  const out = {};
+  for (const [key, , , max] of SPEC_NUTRITION) {
+    const n = key === 'sodiumMg' && !Number.isFinite(num(raw.sodiumMg)) ? num(raw.saltG) * 400 : num(raw[key]);
+    if (Number.isFinite(n) && n >= 0 && n <= max) out[key] = Math.round(n * 100) / 100;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 /**
  * מפרט חומר גלם (סריקת AI מאושרת) — נשמר על שורת המק״ט: הראשית ב-rawMaterial.spec,
  * מק״ט נוסף ב-skuVariants[i].spec. רק מפרט מאושר (confirmedAt) נשמר.
@@ -5480,12 +5507,8 @@ export function sanitizeMaterialSpec(raw) {
     mayContain: sanitizeProductAllergenIds(raw.mayContain).filter((id) => !containSet.has(id)),
     productName: txt(raw.productName, 120),
     specSku: txt(raw.specSku, 40),
-    manufacturer: txt(raw.manufacturer, 120),
-    ingredients: txt(raw.ingredients, 1500),
-    kosher: txt(raw.kosher, 120),
-    origin: txt(raw.origin, 80),
-    storage: txt(raw.storage, 200),
-    shelfLife: txt(raw.shelfLife, 80),
+    ...Object.fromEntries(MATERIAL_SPEC_TEXTS.map(([key, max]) => [key, txt(raw[key], max)]).filter(([key, v]) => v || SPEC_BASE_KEYS.has(key))),
+    ...(sanitizeSpecNutrition(raw.nutrition) ? { nutrition: sanitizeSpecNutrition(raw.nutrition) } : {}),
     specDate: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '',
     fileName: txt(raw.fileName, 120),
     scannedAt: iso(raw.scannedAt),
@@ -7398,7 +7421,8 @@ export async function saveMaterialSkuSpec(materialId, index, rawSpec) {
     mayContain: after.mayContain,
     ...(after.complete || mat.allergensReviewedAt ? { allergensReviewedAt: new Date().toISOString() } : {}),
   });
-  return { spec, ...after };
+  const { specCount, lineCount } = summarizeMaterialSpecs({ ...mat, ...patch });
+  return { spec, ...after, specCount, lineCount };
 }
 
 export async function removeMaterialSkuVariant(materialId, index) {
