@@ -1,20 +1,20 @@
 import {
   getSupabaseBackupConfig,
   buildSupabaseRestUrl,
-} from './supabase-backup.js?v=753';
+} from './supabase-backup.js?v=754';
 import {
   getValidSession,
   registerAuthUser,
   userRoleLabel,
   USER_ROLES,
-} from './auth.js?v=753';
-import { ValidationError } from './validators.js?v=753';
-import { logAuditEvent } from './audit.js?v=753';
+} from './auth.js?v=754';
+import { ValidationError } from './validators.js?v=754';
+import { logAuditEvent } from './audit.js?v=754';
 import {
   canManageAccounts,
   sanitizeWorkspaceAccess,
   defaultWorkspacesForRole,
-} from './permissions.js?v=753';
+} from './permissions.js?v=754';
 
 function profileHeaders(cfg, accessToken, extra = {}) {
   return {
