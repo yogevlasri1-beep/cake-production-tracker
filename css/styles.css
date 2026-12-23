@@ -14944,6 +14944,9 @@ details[open] > summary > .pm-chevron { transform: rotate(180deg); }
 .fcl-icon-btn:disabled { opacity: 0.25; }
 .fcl-add-row { display: flex; gap: 6px; margin-top: 6px; }
 .fcl-add-row input, .fcl-add-row select { flex: 1; min-width: 0; font-size: 16px; }
+.fcl-missing { padding: 10px 12px; }
+.fcl-missing p { margin: 0 0 8px; font-size: .9rem; line-height: 1.35; }
+.fcl-library .btn { width: auto; }
 .fcl-library { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; }
 
 /* ── צ׳קליסטים: באצווה, פתוחים בדף ── */
