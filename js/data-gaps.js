@@ -3,15 +3,15 @@
  * לא רושם כלום: כל שורה פותחת את המקום היחיד שבו הנתון נרשם.
  * לא כולל את התיעוד היומי (אצוות, מנות, ניקיונות, יומן ניטור).
  */
-import { db, getSetting } from './db.js?v=763';
+import { db, getSetting } from './db.js?v=764';
 import {
   buildMaterialsByNameKey, formatProductShelfLife, getMaterialEffectivePricePerKg, getRecipe, resolveRecipeIngredientMaterial,
-} from './kitchen-db.js?v=763';
-import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=763';
-import { withFlowPrep } from './process-materials.js?v=763';
-import { PLANT_SETTING_KEY } from './plant-db.js?v=763';
-import { loadBinder } from './binder.js?v=763';
-import { monthLabel, stockLotRef, todayISO } from './utils.js?v=763';
+} from './kitchen-db.js?v=764';
+import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=764';
+import { withFlowPrep } from './process-materials.js?v=764';
+import { PLANT_SETTING_KEY } from './plant-db.js?v=764';
+import { loadBinder } from './binder.js?v=764';
+import { monthLabel, stockLotRef, todayISO } from './utils.js?v=764';
 
 const text = (v) => String(v || '').trim();
 const num = (v) => Number(v) || 0;
@@ -65,7 +65,7 @@ export function buildDataGaps({
       id: 'production', icon: '🏭', title: 'תיעוד יצור', tasks: [
         task('composition', 'הרכב', 'בלי הרכב אין עלות, רווח ואלרגנים', active, lacks('הרכב'), product('composition')),
         task('product-price', 'מחיר ללקוח', 'בלי מחיר המוצר לא נספר בהכנסות', active, (p) => !(num(p.unitPrice) > 0), product('sell')),
-        task('product-weight', 'משקל ליחידה', 'למדבקה ולחישוב ק״ג', active, (p) => !(num(p.unitWeightKg) > 0), product('sell')),
+        task('product-weight', 'משקל ליחידה', 'למדבקה ולחישוב ק״ג', active.filter((p) => p.priceUnit !== 'kg'), (p) => !(num(p.unitWeightKg) > 0), product('sell')),
         task('product-packaging', 'חומרי אריזה', 'נכנס לעלות המוצר', active, (p) => !(p.packagingItems || []).length && !p.packagingMaterialId && !(num(p.packagingCost) > 0), product('sell')),
         task('product-carton', 'כמה יחידות בקרטון', 'לתוכנית עבודה ולהזמנות', active, (p) => !(num(p.unitsPerCarton) > 0), product('sell')),
         task('product-trolley', 'כמה יחידות בעגלה', 'לחישוב עגלות בתוכנית העבודה', active, (p) => !(num(p.trolleyBakeUnits) > 0 || num(p.trolleyFrozenUnits) > 0), product('sell')),
