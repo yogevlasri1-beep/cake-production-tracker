@@ -15,9 +15,11 @@
   --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(37, 99, 235, 0.06);
   --shadow-lg: 0 8px 24px rgba(37, 99, 235, 0.12);
   --radius: 16px;
-  --nav-height: 72px;
+  --nav-height: 54px;
   --header-height: 72px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* מתחת לכפתורי הבר: מקום לפס הבית של האייפון בלבד, לא כל האזור הבטוח */
+  --nav-safe: max(0px, calc(var(--safe-bottom) - 14px));
 }
 
 *, *::before, *::after {
@@ -227,8 +229,8 @@ body {
   flex-shrink: 0;
   width: 100%;
   max-width: 480px;
-  height: calc(var(--nav-height) + var(--safe-bottom));
-  padding-bottom: var(--safe-bottom);
+  height: calc(var(--nav-height) + var(--nav-safe));
+  padding-bottom: var(--nav-safe);
   background: rgba(255, 255, 255, 0.98);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -1491,8 +1493,8 @@ body {
   flex-shrink: 0;
   width: 100%;
   max-width: 480px;
-  height: calc(var(--nav-height) + var(--safe-bottom));
-  padding-bottom: var(--safe-bottom);
+  height: calc(var(--nav-height) + var(--nav-safe));
+  padding-bottom: var(--nav-safe);
   background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -8526,7 +8528,7 @@ table.report-cat-summary-table td:not(:first-child) {
 
 .fab {
   position: fixed;
-  bottom: calc(var(--nav-height) + var(--safe-bottom) + 16px);
+  bottom: calc(var(--nav-height) + var(--nav-safe) + 16px);
   left: 20px;
   width: 56px;
   height: 56px;
@@ -8710,7 +8712,7 @@ body {
   position: fixed;
   left: 12px;
   right: 12px;
-  bottom: calc(var(--nav-height) + var(--safe-bottom) + 12px);
+  bottom: calc(var(--nav-height) + var(--nav-safe) + 12px);
   z-index: 100;
   animation: slideUp 0.35s ease;
 }
@@ -16285,7 +16287,7 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .plog-day .mg-row:first-of-type { border-top: 1px solid var(--border, #e2e8f0); }
 
 /* ═════ «נמחק · בטל» אחרי מחיקה קטנה (גרסה 714) ═════ */
-.undo-bar { position: fixed; z-index: 210; left: 50%; bottom: calc(var(--nav-height, 64px) + var(--safe-bottom, 0px) + 10px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: min(94vw, 440px); box-sizing: border-box; padding: 8px 14px; border-radius: 14px; background: #1f2937; color: #fff; box-shadow: 0 6px 24px rgba(15, 23, 42, .35); }
+.undo-bar { position: fixed; z-index: 210; left: 50%; bottom: calc(var(--nav-height) + var(--nav-safe) + 10px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: min(94vw, 440px); box-sizing: border-box; padding: 8px 14px; border-radius: 14px; background: #1f2937; color: #fff; box-shadow: 0 6px 24px rgba(15, 23, 42, .35); }
 .undo-bar span { flex: 1; min-width: 0; font-size: .92rem; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .undo-bar button { flex: none; min-height: 44px; min-width: 72px; padding: 6px 16px; border: 1px solid #fff; border-radius: 10px; background: #fff; color: #1f2937; font: inherit; font-weight: 700; cursor: pointer; }
 
@@ -16448,7 +16450,7 @@ button.spec-row { cursor: pointer; }
 .de-items { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 10px; }
 .de-items .stock-chip { white-space: normal; text-align: right; min-height: 38px; }
 .de-bulk { width: 100%; margin: 0 0 8px; }
-.de-pill { position: fixed; bottom: calc(var(--nav-height, 60px) + var(--safe-bottom, 0px) + 10px); left: 50%; transform: translateX(-50%); z-index: 60; display: flex; max-width: calc(100vw - 20px); border: 1px solid #14507f; border-radius: 22px; background: #14507f; box-shadow: 0 4px 14px rgba(15, 23, 42, .3); overflow: hidden; }
+.de-pill { position: fixed; bottom: calc(var(--nav-height) + var(--nav-safe) + 10px); left: 50%; transform: translateX(-50%); z-index: 60; display: flex; max-width: calc(100vw - 20px); border: 1px solid #14507f; border-radius: 22px; background: #14507f; box-shadow: 0 4px 14px rgba(15, 23, 42, .3); overflow: hidden; }
 .de-pill button { min-height: 44px; padding: 6px 14px; border: 0; border-inline-start: 1px solid rgba(255, 255, 255, .3); background: none; color: #fff; font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .de-pill button:first-child { border-inline-start: 0; }
 .de-pill button:disabled { opacity: .5; }
