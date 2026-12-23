@@ -6,13 +6,13 @@
  * אם יש תכנית HACCP — עובדים על הרשומות שלה (הראשונה); אם אין — על רשומות כלליות בלי תכנית.
  * כל עוד נוהל לא נשמר — מוצג טקסט מוצע בלבד (לא נכתב כלום למסד).
  */
-import { INK_SAVER_CSS } from './print-ink.js?v=757';
-import { db } from './db.js?v=757';
+import { INK_SAVER_CSS } from './print-ink.js?v=758';
+import { db } from './db.js?v=758';
 import {
   HACCP_PRP_TOPICS, HACCP_PRP_STATUSES, haccpPrpStatusLabel, haccpRoleLabel, updateHaccpPrpControl,
-} from './haccp-db.js?v=757';
-import { escapeHtml, todayISO, formatDateHebrew } from './utils.js?v=757';
-import { APP_VERSION } from './version.js?v=757';
+} from './haccp-db.js?v=758';
+import { escapeHtml, todayISO, formatDateHebrew } from './utils.js?v=758';
+import { APP_VERSION } from './version.js?v=758';
 
 export const WORK_PROCEDURES = [
   {
@@ -295,9 +295,21 @@ function textBlock(text) {
   return escapeHtml(String(text || '').trim()).replace(/\n/g, '<br>');
 }
 
-/** HTML להדפסה / PDF — כל נוהל בעמוד משלו */
-export function buildWorkProceduresPrintHtml(procedures, { cleaningByFlow = [], date = todayISO() } = {}) {
-  const pages = procedures.map((p) => {
+export const PROCEDURE_PRINT_CSS = `
+  .proc { page-break-before: always; break-before: page; }
+  .proc-head { border-bottom: 2px solid #111; margin-bottom: 8px; padding-bottom: 6px; }
+  .proc-head h2 { margin: 0 0 4px; font-size: 19px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 16px; color: #444; font-size: 11.5px; }
+  h3 { font-size: 13.5px; margin: 12px 0 4px; background: #f1f5f9; padding: 3px 6px; border-radius: 4px; }
+  p { margin: 0 0 4px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 11.5px; }
+  th, td { border: 1px solid #999; padding: 4px 6px; text-align: right; vertical-align: top; }
+  th { background: #f1f5f9; }
+  .sign { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 22px; padding-top: 10px; border-top: 1px solid #999; }`;
+
+/** כל נוהל בעמוד משלו */
+export function workProcedurePagesHTML(procedures, cleaningByFlow = []) {
+  return procedures.map((p) => {
     const cleaning = p.topicId === 'cleaning' && cleaningByFlow.length
       ? `<h3>משימות ניקוי לפי תזרים ייצור</h3>
         <table><thead><tr><th>תזרים</th><th>משימות</th></tr></thead><tbody>
@@ -328,7 +340,10 @@ export function buildWorkProceduresPrintHtml(procedures, { cleaningByFlow = [], 
       </div>
     </section>`;
   }).join('');
+}
 
+/** HTML להדפסה / PDF — כל הנהלים, עם שער ורשימה */
+export function buildWorkProceduresPrintHtml(procedures, { cleaningByFlow = [], date = todayISO() } = {}) {
   return `<!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
@@ -342,16 +357,7 @@ export function buildWorkProceduresPrintHtml(procedures, { cleaningByFlow = [], 
   .cover h1 { margin: 0 0 6px; font-size: 24px; }
   .toc { margin: 0 0 6px; padding: 0; list-style: none; }
   .toc li { padding: 3px 0; border-bottom: 1px dotted #bbb; }
-  .proc { page-break-before: always; break-before: page; }
-  .proc-head { border-bottom: 2px solid #111; margin-bottom: 8px; padding-bottom: 6px; }
-  .proc-head h2 { margin: 0 0 4px; font-size: 19px; }
-  .meta { display: flex; flex-wrap: wrap; gap: 4px 16px; color: #444; font-size: 11.5px; }
-  h3 { font-size: 13.5px; margin: 12px 0 4px; background: #f1f5f9; padding: 3px 6px; border-radius: 4px; }
-  p { margin: 0 0 4px; }
-  table { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 11.5px; }
-  th, td { border: 1px solid #999; padding: 4px 6px; text-align: right; vertical-align: top; }
-  th { background: #f1f5f9; }
-  .sign { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 22px; padding-top: 10px; border-top: 1px solid #999; }
+  ${PROCEDURE_PRINT_CSS}
   @media screen { body { padding: 16px; max-width: 820px; margin: 0 auto; } }
   .footer { margin-top: 18px; font-size: 10px; color: #666; text-align: center; }
   @media print { ${INK_SAVER_CSS} }
@@ -365,7 +371,7 @@ export function buildWorkProceduresPrintHtml(procedures, { cleaningByFlow = [], 
   <ol class="toc">
     ${procedures.map((p) => `<li>${p.icon} ${escapeHtml(p.title)} — ${escapeHtml(p.saved ? haccpPrpStatusLabel(p.status) : 'טיוטה')}</li>`).join('')}
   </ol>
-  ${pages}
+  ${workProcedurePagesHTML(procedures, cleaningByFlow)}
   <div class="footer">מעקב יצור · נהלי עבודה · גרסה ${escapeHtml(APP_VERSION)}</div>
 </body>
 </html>`;

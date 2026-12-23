@@ -15247,6 +15247,10 @@ html.ss-open, html.ss-open body{overflow:hidden}
 
 .binder-group { margin: 14px 0 0; font-size: 1rem; }
 .binder-count { margin: 6px 0 0; }
+#binder-volume { flex: none; width: auto; white-space: nowrap; }
+.vol-row { display: flex; align-items: center; gap: 10px; min-height: 42px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.vol-row span { flex: 1; min-width: 0; }
+.vol-row input { flex: none; width: 20px; height: 20px; margin: 0; }
 .binder-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; padding: 6px 2px; border: 0; border-top: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; word-break: normal; }
 .binder-row > span { flex: 1 1 50%; min-width: 0; }
 .binder-row small { flex: 0 1 auto; text-align: end; font-size: 0.8rem; }
