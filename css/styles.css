@@ -16549,6 +16549,29 @@ button.spec-row { cursor: pointer; }
 .pg-step-open b { font-weight: 600; }
 .pg-step-open small { display: block; font-size: .82rem; line-height: 1.3; color: var(--text-muted); white-space: pre-line; }
 .pg-params { font-size: .85rem; color: var(--text-muted); white-space: nowrap; }
+/* «מייצרים» באצווה וכרטיסי ההוראות */
+.rp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.rp-row b { font-size: .88rem; }
+.rp-row .btn { flex: none; width: auto; }
+.rp-chip { padding: 3px 10px; border-radius: 999px; background: #e1f0fa; color: #0f3d5c; font-size: .85rem; white-space: nowrap; }
+.rp-cards { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
+.rp-card { flex: 0 0 min(80%, 340px); min-width: 0; scroll-snap-align: start; padding: 8px 10px; border: 1px solid var(--border, #cbd5e1); border-radius: 12px; }
+.rp-one .rp-card { flex-basis: 100%; }
+.rp-card h4 { margin: 0 0 4px; font-size: .9rem; line-height: 1.25; }
+.rp-card ol { margin: 0; padding: 0; list-style: none; counter-reset: rp; }
+.rp-card li { position: relative; padding: 3px 1.5em 3px 0; font-size: .88rem; line-height: 1.3; counter-increment: rp; }
+.rp-card li::before { content: counter(rp); position: absolute; inset-inline-start: 0; color: var(--text-muted); font-size: .8rem; }
+.rp-card li b { font-weight: 600; }
+.rp-params { color: var(--text-muted); font-size: .84rem; }
+.rp-card small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text-muted); font-size: .82rem; white-space: pre-line; cursor: pointer; }
+.rp-card small.is-open { display: block; }
+.rp-none .btn, .rp-refresh { width: auto; }
+.rp-refresh { margin-bottom: 8px; }
+.rp-start { margin: 10px 0; }
+@media (min-width: 700px) {
+  .rp-cards { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; }
+  .rp-one { grid-template-columns: 1fr; }
+}
 .prep-diff { color: #b45309; font-size: .8rem; }
 .pp-hidden .fs-step-open { opacity: .65; }
 .pp-hidden .btn { flex: none; width: auto; }

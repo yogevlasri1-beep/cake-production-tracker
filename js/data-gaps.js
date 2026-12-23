@@ -3,15 +3,15 @@
  * לא רושם נתונים: כל שורה פותחת את המקום היחיד שבו הנתון נרשם. רק הסימון «לא רלוונטי» נשמר כאן.
  * לא כולל את התיעוד היומי (אצוות, מנות, ניקיונות, יומן ניטור).
  */
-import { db, getSetting, setSetting } from './db.js?v=773';
+import { db, getSetting, setSetting } from './db.js?v=774';
 import {
   buildMaterialsByNameKey, formatProductShelfLife, getMaterialEffectivePricePerKg, getRecipe, resolveRecipeIngredientMaterial,
-} from './kitchen-db.js?v=773';
-import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=773';
-import { withFlowPrep } from './process-materials.js?v=773';
-import { PLANT_SETTING_KEY } from './plant-db.js?v=773';
-import { loadBinder } from './binder.js?v=773';
-import { monthLabel, stockLotRef, todayISO } from './utils.js?v=773';
+} from './kitchen-db.js?v=774';
+import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=774';
+import { withFlowPrep } from './process-materials.js?v=774';
+import { PLANT_SETTING_KEY } from './plant-db.js?v=774';
+import { loadBinder } from './binder.js?v=774';
+import { monthLabel, stockLotRef, todayISO } from './utils.js?v=774';
 
 const text = (v) => String(v || '').trim();
 const num = (v) => Number(v) || 0;
