@@ -1,4 +1,4 @@
-import { compareProductsByCatalog, compareFlowsByCatalog, flowCatalogRank } from './catalog-order.js?v=792';
+import { compareProductsByCatalog, compareFlowsByCatalog, flowCatalogRank } from './catalog-order.js?v=793';
 import {
   ValidationError,
   isValidISODate,
@@ -11,15 +11,15 @@ import {
   sanitizeProductId,
   sanitizeCategoryColor,
   productNameKey,
-} from './validators.js?v=792';
+} from './validators.js?v=793';
 import {
   computeProductionTotals, sumEntriesForProducts, PRODUCTION_STEP_NAME, isRecordOnlyStep, settleRecordOnlyStep,
-} from './calc.js?v=792';
-import { defaultColorForIndex } from './chart.js?v=792';
-import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=792';
-import { withPriceHistory, withoutPriceRow, PRICE_CHANGE_FIX } from './product-price-history.js?v=792';
-import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=792';
-import { logAuditEvent } from './audit.js?v=792';
+} from './calc.js?v=793';
+import { defaultColorForIndex } from './chart.js?v=793';
+import { localDateTimeISO, parseLocalDateTimeIso, addDaysISO } from './utils.js?v=793';
+import { withPriceHistory, withoutPriceRow, PRICE_CHANGE_FIX } from './product-price-history.js?v=793';
+import { isProcessBatchCode, nextProductBatchNumber } from './process-materials-math.js?v=793';
+import { logAuditEvent } from './audit.js?v=793';
 
 export { ValidationError };
 
@@ -842,7 +842,7 @@ db.version(28).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=792');
+  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=793');
   await repairRecipeCategoryPlacement();
 });
 
@@ -884,7 +884,7 @@ db.version(29).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { migrateToRecipeTypeCatalog } = await import('./kitchen-db.js?v=792');
+  const { migrateToRecipeTypeCatalog } = await import('./kitchen-db.js?v=793');
   await migrateToRecipeTypeCatalog();
 });
 
@@ -927,7 +927,7 @@ db.version(30).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { backfillRawMaterialPriceHistory } = await import('./kitchen-db.js?v=792');
+  const { backfillRawMaterialPriceHistory } = await import('./kitchen-db.js?v=793');
   await backfillRawMaterialPriceHistory();
 });
 
@@ -1675,7 +1675,7 @@ db.version(44).stores({
   managerEmployees: '++id, name, responsibilityAreaId, active, sortOrder',
   managerDepartments: '++id, deptKey, sortOrder, active',
 }).upgrade(async () => {
-  const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=792');
+  const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=793');
   await syncAllRecipePortionPresets();
 });
 
@@ -3589,13 +3589,13 @@ export async function initDB() {
 /** תיקונים חד-פעמיים — אחרי שהמסך הראשון כבר מוצג */
 export async function runDeferredDbMaintenance() {
   try {
-    const { ensurePurchaseCategories } = await import('./purchasing-db.js?v=792');
+    const { ensurePurchaseCategories } = await import('./purchasing-db.js?v=793');
     await ensurePurchaseCategories();
   } catch (err) {
     console.warn('purchase categories', err);
   }
   try {
-    const { repairSplitDoubledRecipeVersionIngredients } = await import('./kitchen-db.js?v=792');
+    const { repairSplitDoubledRecipeVersionIngredients } = await import('./kitchen-db.js?v=793');
     const split = await repairSplitDoubledRecipeVersionIngredients();
     if (split?.recipes) {
       console.info('recipe version ingredient repair', split);
@@ -3608,7 +3608,7 @@ export async function runDeferredDbMaintenance() {
     // (fixes stale weights e.g. עוגת דבש 4542→46.67 after quantity corrections)
     const synced = await getSetting('recipePortionPresetsSyncedV2');
     if (!synced) {
-      const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=792');
+      const { syncAllRecipePortionPresets } = await import('./kitchen-db.js?v=793');
       await syncAllRecipePortionPresets();
       await setSetting('recipePortionPresetsSyncedV2', true);
       await setSetting('recipePortionPresetsSynced', true);
@@ -3619,7 +3619,7 @@ export async function runDeferredDbMaintenance() {
   try {
     const costSynced = await getSetting('productRecipesCostDefaultSynced');
     if (!costSynced) {
-      const { syncAllProductsCostFromRecipes } = await import('./kitchen-db.js?v=792');
+      const { syncAllProductsCostFromRecipes } = await import('./kitchen-db.js?v=793');
       await syncAllProductsCostFromRecipes();
       await setSetting('productRecipesCostDefaultSynced', true);
     }
@@ -3627,7 +3627,7 @@ export async function runDeferredDbMaintenance() {
     console.warn('product recipes cost default sync', err);
   }
   try {
-    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=792');
+    const { foldRestoreFlowTwins, repairMissingCategoryGroups } = await import('./supabase-sync.js?v=793');
     await foldRestoreFlowTwins();
     await repairMissingCategoryGroups();
   } catch (err) {
@@ -3991,7 +3991,7 @@ export async function getProductsCatalogLayout() {
   ]);
   if (catalogGroupsNeedRepair(groups, categories)) {
     try {
-      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=792');
+      const { repairMissingCategoryGroups } = await import('./supabase-sync.js?v=793');
       await repairMissingCategoryGroups();
       [groups, categories] = await Promise.all([
         getCategoryGroups(),
@@ -4999,7 +4999,7 @@ export async function importAllData(payload, options = {}) {
       }
     }
   );
-  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=792');
+  const { repairRecipeCategoryPlacement } = await import('./kitchen-db.js?v=793');
   await repairRecipeCategoryPlacement();
 }
 
@@ -5281,6 +5281,10 @@ export function isProductWasteCategory(cat) {
   return n === PRODUCT_WASTE_CATEGORY_NAME || n === 'פחת';
 }
 
+/** סיבות פחת מוצר (מגרסה 793). נשמר כטקסט ב-wasteReason על אותו רישום */
+export const WASTE_REASONS = ['נשרף', 'נשבר', 'משקל', 'תוקף', 'אחר'];
+const cleanWasteReason = (reason) => (WASTE_REASONS.includes(reason) ? reason : '');
+
 /** רישום ייצור שמסומן כפחת — לא נמכר, יורד מהכמות שיוצרה */
 export function isWasteProductionEntry(entry, product = null, category = null) {
   if (entry?.isWaste) return true;
@@ -5301,7 +5305,7 @@ export async function ensureProductWasteCategory() {
   return addCategory(PRODUCT_WASTE_CATEGORY_NAME, '#ef4444', null, { isProductWaste: true });
 }
 
-export async function addProductionEntry({ date, productId, quantity, runId, stepIndex, isWaste, trolleyIds }, { merge = false } = {}) {
+export async function addProductionEntry({ date, productId, quantity, runId, stepIndex, isWaste, wasteReason, trolleyIds }, { merge = false } = {}) {
   if (!isValidISODate(date)) throw new ValidationError('תאריך לא תקין');
   const pid = sanitizeProductId(productId);
   if (!pid) throw new ValidationError('מוצר לא תקין');
@@ -5324,7 +5328,7 @@ export async function addProductionEntry({ date, productId, quantity, runId, ste
       .equals([date, pid])
       .filter((e) => !e.trolleyIds?.length)
       .first();
-    if (existing && !!existing.isWaste === waste) {
+    if (existing && !!existing.isWaste === waste && (!waste || (existing.wasteReason || '') === cleanWasteReason(wasteReason))) {
       const patch = { quantity: (existing.quantity || 0) + qty, updatedAt: new Date().toISOString() };
       const rid = sanitizeProductId(runId);
       if (rid) patch.runId = rid;
@@ -5344,6 +5348,7 @@ export async function addProductionEntry({ date, productId, quantity, runId, ste
     updatedAt: new Date().toISOString(),
   };
   const rid = sanitizeProductId(runId);
+  if (waste && cleanWasteReason(wasteReason)) record.wasteReason = wasteReason;
   if (rid) record.runId = rid;
   if (trolleyIds?.length) record.trolleyIds = trolleyIds;
   if (stepIndex != null && !Number.isNaN(Number(stepIndex))) record.stepIndex = Number(stepIndex);
@@ -5372,6 +5377,9 @@ export async function updateProductionEntry(id, data) {
     patch.quantity = qty;
   }
   if ('isWaste' in patch) patch.isWaste = !!patch.isWaste;
+  if ('wasteReason' in patch) patch.wasteReason = cleanWasteReason(patch.wasteReason);
+  if (patch.isWaste === false) delete patch.wasteReason;
+  if (patch.isWaste === false && (await db.productionEntries.get(id))?.wasteReason) patch.wasteReason = '';
   if ('date' in patch && !isValidISODate(patch.date)) {
     throw new ValidationError('תאריך לא תקין');
   }
@@ -5445,7 +5453,7 @@ async function collectProductionEntryIdsForRun(runId) {
   return entryIds;
 }
 
-export async function addRunStepProductionEntry(runId, stepIndex, { date, productId, quantity, isWaste, trolleyIds }) {
+export async function addRunStepProductionEntry(runId, stepIndex, { date, productId, quantity, isWaste, wasteReason, trolleyIds }) {
   const run = await getProductionRun(runId);
   if (!run) throw new ValidationError('תהליך לא נמצא');
   if (run.status !== 'active' && run.status !== 'completed') {
@@ -5463,7 +5471,7 @@ export async function addRunStepProductionEntry(runId, stepIndex, { date, produc
   }
 
   const entryDate = date && isValidISODate(date) ? date : (run.date || todayISOFromDate());
-  const entryId = await addProductionEntry({ date: entryDate, productId, quantity, runId, stepIndex, isWaste, trolleyIds });
+  const entryId = await addProductionEntry({ date: entryDate, productId, quantity, runId, stepIndex, isWaste, wasteReason, trolleyIds });
   const ids = [...(step.productionEntryIds || []), entryId];
   await db.runStepStates.update(step.id, { productionEntryIds: ids });
   return entryId;
@@ -7035,7 +7043,7 @@ export function overviewFlowsFromRows(flows = [], steps = [], categories = [], g
 /** כל התזרימים עם יעד ומספר שלבים — לתצוגה ב«הגדרת תזרימים» */
 export async function getAllFlowsOverview() {
   try {
-    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=792');
+    const { foldRestoreFlowTwins } = await import('./supabase-sync.js?v=793');
     await foldRestoreFlowTwins();
   } catch (err) {
     console.warn('fold restore flow twins', err);
@@ -7630,7 +7638,7 @@ async function portionPresetAppliesToProduct(preset, productId, prod, cat, gid, 
     if (gid && !idsEqual(preset.categoryGroupId, gid) && Number(preset.categoryGroupId) !== 0) {
       return false;
     }
-    const { getRecipe, getProductRecipeComponents } = await import('./kitchen-db.js?v=792');
+    const { getRecipe, getProductRecipeComponents } = await import('./kitchen-db.js?v=793');
     const componentRecipeIds = (await getProductRecipeComponents(productId)).map((c) => c.recipeId);
     if (componentRecipeIds.some((id) => idsEqual(id, preset.sourceRecipeId))) return true;
 
@@ -7828,7 +7836,7 @@ export async function getPortionPresetsForProduct(productId) {
  * לתזרים: שיוך לקבוצה נחשב כהתאמה למוצרים בקבוצה (לא נחסם).
  */
 async function resolveRecipeFlowLinkScope(recipeId) {
-  const { getRecipe } = await import('./kitchen-db.js?v=792');
+  const { getRecipe } = await import('./kitchen-db.js?v=793');
   const recipe = await getRecipe(recipeId);
   if (!recipe) return { productIds: [], categoryIds: [], groupIds: [] };
 
@@ -7885,7 +7893,7 @@ async function portionPresetAppliesToFlowProducts(preset, flowProducts, links = 
   }
 
   if (preset.sourceRecipeId) {
-    const { getProductRecipeComponents } = await import('./kitchen-db.js?v=792');
+    const { getProductRecipeComponents } = await import('./kitchen-db.js?v=793');
     for (const product of flowProducts) {
       const componentRecipeIds = new Set(
         (await getProductRecipeComponents(product.id)).map((c) => c.recipeId),
@@ -10018,7 +10026,7 @@ export async function deleteProductionRun(runId) {
   const run = await db.productionRuns.get(rid);
   // חומרי הגלם שירדו מהמלאי חוזרים לפני המחיקה. אם ההחזרה נכשלת — האצווה לא נמחקת
   if (run?.stockIssue?.lines?.length) {
-    await (await import('./process-stock.js?v=792')).reverseProcessStock(rid, { reason: 'אצווה נמחקה' });
+    await (await import('./process-stock.js?v=793')).reverseProcessStock(rid, { reason: 'אצווה נמחקה' });
   }
 
   await db.transaction('rw', db.productionRuns, db.runStepStates, db.productionEntries, db.runPreparationChecks, db.runCleaningChecks, async () => {
