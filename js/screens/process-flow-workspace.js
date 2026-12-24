@@ -1,16 +1,16 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=783';
-import { db, getAllFlowsOverview, getFlowStepsForFlow } from '../db.js?v=783';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=784';
+import { db, getAllFlowsOverview, getFlowStepsForFlow } from '../db.js?v=784';
 import {
   addRecipeCategory, getMachineUnitLabel, getProductionMachineFields, getProductionMachines, getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch,
-} from '../kitchen-db.js?v=783';
-import { markFieldsSaved } from '../update-quiet.js?v=783';
-import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=783';
+} from '../kitchen-db.js?v=784';
+import { markFieldsSaved } from '../update-quiet.js?v=784';
+import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=784';
 import {
   askName, bindModalForm, bindSetupList, openParts, setPartOpen, setupListHTML, setupPartHTML, setupTopHTML,
-} from './flow-setup.js?v=783';
-import { openActionsMenu, openModal } from '../modal.js?v=783';
-import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=783';
-import { deleteWithUndo } from '../undo-delete.js?v=783';
+} from './flow-setup.js?v=784';
+import { openActionsMenu, openModal } from '../modal.js?v=784';
+import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=784';
+import { deleteWithUndo } from '../undo-delete.js?v=784';
 import {
   addMissingRecipeMaterials,
   missingRecipeMaterials,
@@ -28,11 +28,11 @@ import {
   setProcessMaterialPull,
   repairProcessMaterialLinks,
   updateProcessStep,
-} from '../process-materials.js?v=783';
+} from '../process-materials.js?v=784';
 import {
-  PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, flowRecipeCategory, isProcessFlow, formatStepParams, inferProcessStepType,
+  PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, flowRecipeCategory, groupRecipesForPick, isProcessFlow, formatStepParams, inferProcessStepType,
   processStepLabel, sanitizeStepMachine,
-} from '../process-materials-math.js?v=783';
+} from '../process-materials-math.js?v=784';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -177,6 +177,11 @@ function materialLabel(row) {
   if (row.kind === 'supplier') return 'מספק';
   if (row.kind === 'process') return 'מתזרים אחר';
   return 'מהמתכון';
+}
+
+function recipeOptions(recipes, choices, selected = null) {
+  return groupRecipesForPick(recipes, choices).map((g) => `<optgroup label="${escapeHtml(g.label)}">${g.recipes
+    .map((r) => `<option value="${r.id}"${Number(selected) === Number(r.id) ? ' selected' : ''}>${escapeHtml(r.name)}</option>`).join('')}</optgroup>`).join('');
 }
 
 /** התזרימים לפי קטגוריות המתכונים, בסדר של מסך המתכונים */
@@ -405,7 +410,7 @@ function flowEditHTML(flow, { steps, productFlows, recipes, choices, otherFlows,
           <label>מתכון (רשות)</label>
           <select class="pm-edit-recipe">
             <option value="">בלי מתכון</option>
-            ${recipes.map((recipe) => `<option value="${recipe.id}"${Number(flow.recipeId) === Number(recipe.id) ? ' selected' : ''}>${escapeHtml(recipe.name)}</option>`).join('')}
+            ${recipeOptions(recipes, choices, flow.recipeId)}
           </select>
           <p class="form-hint">בחירת מתכון ממלאת את פירוט החומרים. אפשר להוסיף אחר כך חומרים מהספק.</p>
           <div class="pm-prep-link">
@@ -506,7 +511,7 @@ function newFlowFormHTML({ choices, recipes, open }) {
           <label for="pm-new-recipe">מתכון</label>
           <select id="pm-new-recipe">
             <option value="">בלי מתכון — אפשר לחבר אחר כך</option>
-            ${recipes.map((recipe) => `<option value="${recipe.id}">${escapeHtml(recipe.name)}</option>`).join('')}
+            ${recipeOptions(recipes, choices)}
           </select>
         </div>
         <div class="form-group" id="pm-new-category-box">
@@ -617,7 +622,7 @@ export async function renderProcessWorkspaceHTML(forcedMode, { historyDate = '',
 /** חלון שכפול: שם ומתכון. כל השאר מועתק, והתזרים החדש נפתח לעריכה */
 async function openDuplicateFlow(flowId, onCreated) {
   await saveChain;
-  const [flows, recipes] = await Promise.all([listProcessFlows(), getRecipes()]);
+  const [flows, recipes, choices] = await Promise.all([listProcessFlows(), getRecipes(), listFlowCategories()]);
   const flow = flows.find((row) => String(row.id) === String(flowId));
   if (!flow) throw new Error('תזרים לא נמצא');
   const used = new Set(flows.map((row) => Number(row.recipeId)).filter(Boolean));
@@ -631,7 +636,7 @@ async function openDuplicateFlow(flowId, onCreated) {
     bodyHTML: `
       <div class="form-group"><label for="pm-dup-recipe">מתכון לתזרים החדש</label>
         <select id="pm-dup-recipe"><option value="">בלי מתכון כרגע</option>
-          ${free.map((recipe) => `<option value="${recipe.id}">${escapeHtml(recipe.name)}</option>`).join('')}
+          ${recipeOptions(free, choices)}
         </select>
         <p class="form-hint">מופיעים רק מתכונים שאין להם עדיין תזרים. החומרים יגיעו מהמתכון שתבחרו.</p></div>
       <div class="form-group"><label for="pm-dup-name">שם</label>
@@ -658,7 +663,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=783');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=784');
     const flowId = Number(host.dataset.flowId);
     const showCounts = () => {
       const n = (kind) => host.querySelectorAll(`[data-kind="${kind}"] .fcl-manage-item`).length;
@@ -872,7 +877,7 @@ export function bindProcessFlowBuilder(container, rerender) {
         return;
       }
       machineSelect.value = machineBefore;
-      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=783');
+      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=784');
       openMachineForm({ dataset: {} }, {
         starterFields: row.dataset.stepType === 'mix' ? MIXER_STARTER_FIELDS : [],
         onSaved: async (machineId) => setMachine((await getProductionMachines()).find((m) => m.id === machineId)?.name),
@@ -881,7 +886,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     row.querySelector('.pm-machine-field-add')?.addEventListener('click', async (event) => {
       const machineId = Number(event.currentTarget.dataset.machineId);
       await flush();
-      const { openMachineFieldForm } = await import('../recipes-machines.js?v=783');
+      const { openMachineFieldForm } = await import('../recipes-machines.js?v=784');
       openMachineFieldForm({ machineId, onSaved: rerender });
     });
 

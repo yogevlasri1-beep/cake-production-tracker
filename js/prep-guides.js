@@ -3,13 +3,13 @@
  * דף = הגדרה אחת `prepGuide.<מזהה>` (מסתנכרן ומגובה כמו כל הגדרה). מוצר = prepGuideId + prepChanges.
  * המזהים קבועים ולא מספר מקומי, כי המספר המקומי שונה בין מכשירים.
  */
-import { db, getFlow, getFlowStepsForFlow, resolveFlowsForProduct, updateProduct } from './db.js?v=783';
+import { db, getFlow, getFlowStepsForFlow, resolveFlowsForProduct, updateProduct } from './db.js?v=784';
 import {
   formatBakingProfileOvensSummary, getBakingProfiles, getMachineSettingsForProduct, getProductBakingProfileLink, listMachineSetups,
   loadMachineContext, machineFieldsText,
-} from './kitchen-db.js?v=783';
-import { formatStepParams, inferProcessStepType, PROCESS_STEP_PARAM_FIELDS } from './process-materials-math.js?v=783';
-import { ensureSyncId, getMetaBySyncId } from './sync/id-map.js?v=783';
+} from './kitchen-db.js?v=784';
+import { formatStepParams, inferProcessStepType, PROCESS_STEP_PARAM_FIELDS } from './process-materials-math.js?v=784';
+import { ensureSyncId, getMetaBySyncId } from './sync/id-map.js?v=784';
 
 const PREFIX = 'prepGuide.';
 const newId = () => crypto.randomUUID();
