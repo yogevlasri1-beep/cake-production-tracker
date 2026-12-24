@@ -17,30 +17,32 @@ import {
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=792';
+} from '../db.js?v=793';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
   weekStartISO, weekDayLabels, addDaysISO, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=792';
-import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=792';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=792';
-import { loadManagerAttention } from '../manager-attention.js?v=792';
-import { loadWorkProcedures } from '../work-procedures.js?v=792';
-import { renderTargets } from './targets.js?v=792';
-import { renderPurchasingInManager } from './purchasing.js?v=792';
-import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=792';
-import { forceAppUpdate } from '../sw-register.js?v=792';
-import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=792';
-import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=792';
+} from '../utils.js?v=793';
+import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=793';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=793';
+import { loadManagerAttention } from '../manager-attention.js?v=793';
+import { loadWorkProcedures } from '../work-procedures.js?v=793';
+import { renderTargets } from './targets.js?v=793';
+import { renderPurchasingInManager } from './purchasing.js?v=793';
+import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=793';
+import { forceAppUpdate } from '../sw-register.js?v=793';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=793';
+import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=793';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=792';
+} from '../daily-plan-export.js?v=793';
 import {
   listFlowsForPlanProduct, addProductWorkToDailyPlan, loadDailyWorkPlanModel,
   renderDailyWorkPlanHTML, buildDailyWorkPlanPrintHtml,
   loadWeeklyWorkPlan, copyDailyPlanDay, buildWeeklyWorkPlanPrintHtml,
-} from '../daily-work-plan.js?v=792';
+} from '../daily-work-plan.js?v=793';
+import { fillTargetWeek, isFillRow, undoWeekFill } from '../week-fill.js?v=793';
+import { openWeekFill } from './week-fill-ui.js?v=793';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();
@@ -143,7 +145,7 @@ async function openRunFromManager(ref) {
   if (ref.date) main.dataset.selectedDate = ref.date;
   main.dataset.view = 'run';
   main.dataset.runId = ref.id;
-  const { navigateToWorkspace } = await import('../app.js?v=792');
+  const { navigateToWorkspace } = await import('../app.js?v=793');
   await navigateToWorkspace('production', 'process');
 }
 
@@ -153,7 +155,7 @@ async function openAttention(container, item) {
     renderManager(container);
   } else if (item.products) {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
-    const { navigateToWorkspace } = await import('../app.js?v=792');
+    const { navigateToWorkspace } = await import('../app.js?v=793');
     await navigateToWorkspace('production', 'products');
   } else if (item.runs.length === 1) {
     await openRunFromManager(item.runs[0]);
@@ -212,7 +214,7 @@ async function renderOverview(container) {
     </div>`;
 
   bindManagerTabs(container);
-  import('./exec-report-ui.js?v=792').then((m) => m.showExecDue(container.querySelector('#mg-exec-slot'))).catch((err) => console.warn('דוח למנכ״ל', err));
+  import('./exec-report-ui.js?v=793').then((m) => m.showExecDue(container.querySelector('#mg-exec-slot'))).catch((err) => console.warn('דוח למנכ״ל', err));
   container.querySelectorAll('[data-attention]').forEach((btn) => {
     btn.addEventListener('click', () => openAttention(container, attention[Number(btn.dataset.attention)]));
   });
@@ -1944,6 +1946,8 @@ async function renderWeeklyPlan(container) {
   ]);
   const weekLabel = `${formatDate(weekStart)} — ${formatDate(weekEnd)}`;
   const plannedDays = days.filter((d) => d.count > 0).length;
+  const fillWeek = fillTargetWeek(weekStart, today);
+  const filled = days.flatMap((d) => d.items).filter(isFillRow).length;
 
   const dayCard = (d, i) => {
     const isToday = d.date === today;
@@ -1999,7 +2003,11 @@ async function renderWeeklyPlan(container) {
         <button type="button" class="btn btn-secondary btn-sm" id="week-next" title="שבוע הבא">‹</button>
       </div>
       <p class="form-hint" style="margin:6px 0">${weekLabel} · ${plannedDays} ימים עם תוכנית</p>
-      <button type="button" class="btn btn-primary btn-sm" id="print-week-plan" style="width:100%" ${plannedDays ? '' : 'disabled'}>🖨️ הדפס שבוע — דף A4 לכל יום</button>
+      <div class="wfill-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="week-fill">✨ ${fillWeek === weekStart ? 'הצע תוכנית' : 'הצע תוכנית לשבוע הבא'}</button>
+        ${filled ? '<button type="button" class="btn btn-secondary btn-sm" id="week-fill-undo">בטל הצעה</button>' : ''}
+        <button type="button" class="btn btn-secondary btn-sm" id="print-week-plan" ${plannedDays ? '' : 'disabled'}>🖨️ הדפס שבוע</button>
+      </div>
     </div>
     ${legacyPlan?.notes ? `<div class="card"><div class="form-hint" style="margin:0"><b>📝 מטרות השבוע:</b> ${escapeHtml(legacyPlan.notes)}</div></div>` : ''}
     ${days.map(dayCard).join('')}
@@ -2016,6 +2024,28 @@ async function renderWeeklyPlan(container) {
   document.getElementById('week-start')?.addEventListener('change', (e) => goWeek(e.target.value));
   document.getElementById('week-prev')?.addEventListener('click', () => goWeek(addDaysISO(weekStart, -7)));
   document.getElementById('week-next')?.addEventListener('click', () => goWeek(addDaysISO(weekStart, 7)));
+
+  document.getElementById('week-fill')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      await openWeekFill(fillWeek, today, () => goWeek(fillWeek));
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
+    btn.disabled = false;
+  });
+  document.getElementById('week-fill-undo')?.addEventListener('click', async () => {
+    if (!confirm('להסיר מהשבוע הזה את כל מה שנוסף מההצעה?\n\nגם אם תיקנת שם כמות. מה שהוספת בעצמך ומה שסומן כבוצע יישאר.')) return;
+    try {
+      const n = await undoWeekFill(weekStart);
+      showToast(`הוסרו ${n} שורות ✓`);
+      renderManager(container);
+    } catch (err) {
+      showToast(err.message || 'שגיאה');
+    }
+  });
 
   container.querySelectorAll('.week-build-day').forEach((btn) => {
     btn.addEventListener('click', () => {

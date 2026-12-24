@@ -2,25 +2,25 @@
  * עמדת דוחות: ארבעה מספרים, רווחיות מוצרים, ושורות סגורות לשאר (מגרסה 711 — צפוף).
  * קריאה בלבד: לא כותב שום דבר לדאטה.
  */
-import { db, getCategories, getProducts, getEntriesInRange } from '../db.js?v=792';
-import { computeHomeMaterialUsage, getPlannedProduction } from '../kitchen-db.js?v=792';
-import { findStaleOpenRuns } from '../calc.js?v=792';
-import { listExpiryNotices } from '../process-materials.js?v=792';
+import { db, getCategories, getProducts, getEntriesInRange } from '../db.js?v=793';
+import { computeHomeMaterialUsage, getPlannedProduction } from '../kitchen-db.js?v=793';
+import { findStaleOpenRuns } from '../calc.js?v=793';
+import { listExpiryNotices } from '../process-materials.js?v=793';
 import {
   buildProductMap, computeProductProfitability, productLineValue, productUnitCost, productHasCost,
-} from '../calc.js?v=792';
-import { escapeHtml, formatMoney, formatDecimal, todayISO, runDurationMs, formatDuration, weekStartISO } from '../utils.js?v=792';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=792';
-import { printReportElement } from '../report-page-export.js?v=792';
-import { openActionsMenu } from '../modal.js?v=792';
-import { canSeeExecReport, openExecReport } from './exec-report-ui.js?v=792';
-import { bindInsights, renderInsightsHTML } from './insights-ui.js?v=792';
-import { bindSetupParts, openParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=792';
+} from '../calc.js?v=793';
+import { escapeHtml, formatMoney, formatDecimal, todayISO, runDurationMs, formatDuration, weekStartISO } from '../utils.js?v=793';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=793';
+import { printReportElement } from '../report-page-export.js?v=793';
+import { openActionsMenu } from '../modal.js?v=793';
+import { canSeeExecReport, openExecReport } from './exec-report-ui.js?v=793';
+import { bindInsights, renderInsightsHTML } from './insights-ui.js?v=793';
+import { bindSetupParts, openParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=793';
 import {
   OVERVIEW_PERIODS, overviewPeriodRange, entriesInRange, summarizePeriod, changePct,
   lastMonths, monthlyTrend, sortProfitRows, shortMonth, monthLabel,
   addDays, priceChangesInRange, monthlyPriceImpact, flowDurations, weekVsUsual, missingDataRows,
-} from '../report-overview.js?v=792';
+} from '../report-overview.js?v=793';
 
 const STATUS_LABELS = {
   low: 'רווח נמוך',
@@ -423,7 +423,7 @@ const WEEK_FLAGS = {
 function weekReportHTML(data) {
   const { rows } = data;
   const head = `<p class="rov-compare">שבוע ${shortDay(data.weekStart)} עד ${shortDay(addDays(data.weekStart, 6))}${data.fullWeek ? '' : ` · עד ${shortDay(data.end)} (באמצע השבוע משווים למה שצפוי עד עכשיו)`} · «רגיל» = ממוצע 8 השבועות הקודמים</p>`;
-  const planNote = data.hasPlan ? '' : '<p class="rov-hint">💡 לא נרשמה תוכנית לשבוע הזה. כשרושמים מוצרים וכמויות ב«מנהל ← תוכנית שבועית», תופיע כאן גם עמודת תוכנית.</p>';
+  const planNote = data.hasPlan ? '' : '<p class="rov-hint">💡 לא נרשמה תוכנית לשבוע הזה. לוחצים «✨ הצע תוכנית» ב«מנהל ← תוכנית שבועית», ותופיע כאן גם עמודת תוכנית.</p>';
   if (!rows.length) return `${head}<p class="rov-empty">אין ייצור השבוע וגם לא ב-8 השבועות הקודמים.</p>${planNote}`;
   const flagged = rows.filter((r) => r.flag && r.flag !== 'plan-ok');
   return `
@@ -610,12 +610,12 @@ export function bindReportsOverview(container, rerender, { tools = [], onTool } 
   root.querySelectorAll('[data-ov-product]').forEach((btn) => btn.addEventListener('click', async () => {
     // התיקון עצמו נעשה רק בכרטיס המוצר
     try { sessionStorage.setItem('yitzur-products-open', btn.dataset.ovProduct); } catch { /* ignore */ }
-    const { navigate } = await import('../app.js?v=792');
+    const { navigate } = await import('../app.js?v=793');
     navigate('products');
   }));
   root.querySelectorAll('[data-ov-recipe]').forEach((btn) => btn.addEventListener('click', async () => {
-    const { requestOpenRecipe } = await import('./recipes.js?v=792');
-    const { navigateToWorkspace } = await import('../app.js?v=792');
+    const { requestOpenRecipe } = await import('./recipes.js?v=793');
+    const { navigateToWorkspace } = await import('../app.js?v=793');
     requestOpenRecipe(Number(btn.dataset.ovRecipe));
     await navigateToWorkspace('recipes', 'recipes');
   }));
@@ -630,7 +630,7 @@ export function bindReportsOverview(container, rerender, { tools = [], onTool } 
   root.querySelector('[data-ov-fix]')?.addEventListener('click', async () => {
     // עמדת מוצרים נפתחת ישר על «חסר נתון»
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
-    const { navigate } = await import('../app.js?v=792');
+    const { navigate } = await import('../app.js?v=793');
     navigate('products');
   });
 }

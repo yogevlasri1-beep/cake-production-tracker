@@ -5,12 +5,12 @@
  *  3. בשאלות ה-AI רק בוחר חישוב מרשימה סגורה. את התשובה מחשבת וכותבת האפליקציה.
  *  4. בלי AI (כבוי, אין אינטרנט, תקלה) הכול ממשיך לעבוד.
  */
-import { formatMoney } from './utils.js?v=792';
+import { formatMoney } from './utils.js?v=793';
 import {
   addDays, changePct, entriesInRange, materialPricePerKg, overviewPeriodRange, priceChangesInRange, summarizePeriod,
-} from './report-overview.js?v=792';
-import { explainChange, whyText } from './insights.js?v=792';
-import { mapGetById } from './calc.js?v=792';
+} from './report-overview.js?v=793';
+import { explainChange, whyText } from './insights.js?v=793';
+import { mapGetById } from './calc.js?v=793';
 
 export const AI_PATH = '/api/insights-ai';
 export const AI_SETTING = 'aiInsightsOff';
@@ -75,7 +75,7 @@ export function reportFacts(r) {
     ...r.changes.map((c) => `${c.name} (${c.diff < 0 ? 'ירידה' : 'עלייה'}): ${c.text}`),
     ...r.materials.map((m) => `חומר שהתייקר: ${m.name}, ${numText(m.pct)}% יותר${m.impact ? `, תוספת של ${money(m.impact)} לחודש` : ''}`),
     ...r.decisions.map((x) => `דורש החלטה: ${x}`),
-    ...r.notes,
+    ...r.notes.filter((n) => !n.startsWith('נרשם פחת:')), // כמויות בלי יחידה לא נשלחות
   ], [...r.changes, ...r.materials, ...r.top].map((x) => x.name));
 }
 
@@ -221,14 +221,14 @@ export function answerSpec(spec, { entries, productMap, materials = [], history 
 /* ───────────── מתגים וקריאה לשרת ───────────── */
 
 export async function loadAiOff() {
-  const { getSetting } = await import('./db.js?v=792');
+  const { getSetting } = await import('./db.js?v=793');
   const off = await getSetting(AI_SETTING);
   return new Set(Array.isArray(off) ? off : []);
 }
 
 export async function setAiFeature(feature, on) {
   if (!Object.hasOwn(AI_FEATURES, feature)) return;
-  const { setSetting } = await import('./db.js?v=792');
+  const { setSetting } = await import('./db.js?v=793');
   const off = await loadAiOff();
   if (on) off.delete(feature); else off.add(feature);
   await setSetting(AI_SETTING, [...off]);
@@ -257,7 +257,7 @@ export async function refreshAiReady(onChange) {
 export async function askAi(mode, payload) {
   if ((await loadAiOff()).has(mode)) throw new Error('היכולת הזו כבויה בהגדרות ה-AI');
   if (navigator.onLine === false) throw new Error('אין אינטרנט. ה-AI צריך חיבור, וכל השאר עובד');
-  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=792');
+  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=793');
   const token = await resolveSupabaseUserAccessToken();
   let res;
   let data = {};

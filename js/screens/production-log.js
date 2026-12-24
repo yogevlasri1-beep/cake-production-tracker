@@ -4,17 +4,17 @@
  */
 import {
   db, getCategories, getProducts, getEntriesForDate, getEntriesForMonth, getProductionTotals,
-  isWasteProductionEntry, updateProductionEntry, deleteProductionEntryFully,
-} from '../db.js?v=792';
+  isWasteProductionEntry, WASTE_REASONS, updateProductionEntry, deleteProductionEntryFully,
+} from '../db.js?v=793';
 import {
   escapeHtml, showToast, formatMoney, formatDecimal, formatDateHebrew, formatProductQuantity,
   monthLabel, productRecordUsesKg,
-} from '../utils.js?v=792';
-import { deleteWithUndo, isDeletePending } from '../undo-delete.js?v=792';
-import { buildProductMap, mapGetById, compareReportProducts, productAtDate, productProductionValue } from '../calc.js?v=792';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=792';
-import { requestAutoBackupNow } from '../backup-service.js?v=792';
-import { runCode } from './home-cards.js?v=792';
+} from '../utils.js?v=793';
+import { deleteWithUndo, isDeletePending } from '../undo-delete.js?v=793';
+import { buildProductMap, mapGetById, compareReportProducts, productAtDate, productProductionValue } from '../calc.js?v=793';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=793';
+import { requestAutoBackupNow } from '../backup-service.js?v=793';
+import { runCode } from './home-cards.js?v=793';
 
 const shortDay = (iso) => {
   const [, m, d] = String(iso).split('-').map(Number);
@@ -36,12 +36,20 @@ export function openEntryEditor(entry, product, { onSaved } = {}) {
       <label class="checkbox-row flow-prod-waste-row">
         <input type="checkbox" id="entry-edit-waste"${isWasteProductionEntry(entry, product) ? ' checked' : ''}>
         <span>פחת מוצר — לא למכירה</span>
-      </label>`,
+      </label>
+      <div class="form-group" id="entry-edit-reason-box">
+        <label for="entry-edit-reason">סיבה</label>
+        <select id="entry-edit-reason"><option value="">לא נרשמה</option>${WASTE_REASONS.map((r) => `<option${r === entry.wasteReason ? ' selected' : ''}>${r}</option>`).join('')}</select>
+      </div>`,
     footerHTML: `
       <button type="button" class="btn btn-secondary modal-cancel">ביטול</button>
       <button type="button" class="btn btn-primary" id="entry-edit-save">שמור</button>`,
   });
   document.querySelector('#modal-overlay .modal-cancel')?.addEventListener('click', closeModal);
+  const wasteBox = document.getElementById('entry-edit-waste');
+  const paintReason = () => { document.getElementById('entry-edit-reason-box').hidden = !wasteBox.checked; };
+  wasteBox.addEventListener('change', paintReason);
+  paintReason();
   const save = document.getElementById('entry-edit-save');
   save?.addEventListener('click', async () => {
     if (save.disabled) return;
@@ -49,7 +57,8 @@ export function openEntryEditor(entry, product, { onSaved } = {}) {
     try {
       await updateProductionEntry(entry.id, {
         quantity: document.getElementById('entry-edit-qty').value,
-        isWaste: !!document.getElementById('entry-edit-waste').checked,
+        isWaste: !!wasteBox.checked,
+        wasteReason: document.getElementById('entry-edit-reason').value,
       });
       closeModal();
       showToast('עודכן ✓');
@@ -67,7 +76,7 @@ async function openRun(run) {
   if (run.date) main.dataset.selectedDate = run.date;
   main.dataset.view = 'run';
   main.dataset.runId = run.id;
-  const { navigate } = await import('../app.js?v=792');
+  const { navigate } = await import('../app.js?v=793');
   await navigate('process');
 }
 
@@ -102,7 +111,7 @@ export async function renderProductionLog(container, { period, linkEntries, bind
     const code = runCode(runs.get(Number(e.runId)));
     const waste = isWaste(e);
     const sub = [
-      waste ? 'פחת' : '',
+      waste ? `פחת${e.wasteReason ? `: ${escapeHtml(e.wasteReason)}` : ''}` : '',
       code ? `אצווה <bdi dir="ltr">${escapeHtml(code)}</bdi>` : 'בלי אצווה',
       e.trolleyIds?.length ? 'סכום העגלות' : '',
     ].filter(Boolean).join(' · ');

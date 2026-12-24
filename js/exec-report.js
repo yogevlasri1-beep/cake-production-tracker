@@ -4,12 +4,12 @@
  * «שווי ייצור» = לפי מחיר ללקוח (לא מכירות). «נשאר» = לפני שכר והוצאות.
  * חוסר רישום לעולם לא מוצג כאפס: שבוע או חודש בלי רישום לא נכנס לממוצע, ונכתב בהערה.
  */
-import { formatMoney } from './utils.js?v=792';
-import { explainChange, whyText } from './insights.js?v=792';
+import { formatMoney } from './utils.js?v=793';
+import { explainChange, whyText } from './insights.js?v=793';
 import {
   addDays, changePct, entriesInRange, lastMonths, monthlyPriceImpact, monthlyTrend, monthLabel,
   priceChangesInRange, shortMonth, summarizePeriod,
-} from './report-overview.js?v=792';
+} from './report-overview.js?v=793';
 
 export const EXEC_TYPES = { weekly: 'שבועי', monthly: 'חודשי', yearly: 'שנתי' };
 export const EXEC_PREFIX = 'execReport.';
@@ -85,6 +85,13 @@ export function dueReports(today, entries, handledKeys = new Set()) {
 }
 
 const isKg = (p) => p?.priceUnit === 'kg' || p?.priceUnit === 'kg_with_units';
+/** « (נשרף 12, נשבר 3)». ריק אם לא נרשמה אף סיבה */
+export function wasteReasonsText(entries) {
+  const by = new Map();
+  for (const e of entries) if (e.isWaste && e.wasteReason) by.set(e.wasteReason, (by.get(e.wasteReason) || 0) + (Number(e.quantity) || 0));
+  return by.size ? ` (${[...by].sort((a, b) => b[1] - a[1]).map(([r, q]) => `${r} ${numText(round(q, 1))}`).join(', ')})` : '';
+}
+
 const productionDays = (entries) => new Set(entries.filter((e) => !e.isWaste).map((e) => e.date)).size;
 
 /** סיכום תקופה + יחידות וק״ג בנפרד */
@@ -284,7 +291,7 @@ export function buildExecReport({
     partial ? `הדוח חלקי: עד ${dayMonth(today)}.` : '',
     gapNote,
     cmp?.note || '',
-    cur.waste > 0 ? `נרשם פחת: ${numText(cur.waste)}. העלות שלו נספרה בחומרים.` : '',
+    cur.waste > 0 ? `נרשם פחת: ${numText(cur.waste)}${wasteReasonsText(mine)}. העלות שלו נספרה בחומרים.` : '',
     cur.uncounted > 0 ? `למוצרים בשווי ${money(cur.uncounted)} חסרה עלות, ולכן הם לא נכנסו ל«נשאר».` : '',
     type === 'yearly' ? 'למוצרים בלי היסטוריית מחירים, החישוב הוא לפי המחיר והעלות של היום.' : '',
   ].filter(Boolean);
@@ -343,7 +350,7 @@ export function execChanged(saved, live) {
 /** תוויות קטגוריה למוצרים + רישומים שמזהה המוצר שלהם מותאם למכשיר הזה */
 async function loadBase() {
   const [{ db }, { buildProductMap }, { entriesWithLocalProducts }] = await Promise.all([
-    import('./db.js?v=792'), import('./calc.js?v=792'), import('./sync/cloud-first.js?v=792'),
+    import('./db.js?v=793'), import('./calc.js?v=793'), import('./sync/cloud-first.js?v=793'),
   ]);
   const [rawEntries, products, categories] = await Promise.all([db.productionEntries.toArray(), db.products.toArray(), db.categories.toArray()]);
   const catName = new Map(categories.map((c) => [Number(c.id), c.name || '']));
@@ -356,7 +363,7 @@ export async function loadExecReport(type, end, today) {
   const { from } = execPeriod(type, end);
   const to = today < end ? today : end;
   const [{ computeHomeMaterialUsage, getPlannedProduction }, history, materials] = await Promise.all([
-    import('./kitchen-db.js?v=792'), db.rawMaterialPriceHistory.toArray(), db.rawMaterials.toArray(),
+    import('./kitchen-db.js?v=793'), db.rawMaterialPriceHistory.toArray(), db.rawMaterials.toArray(),
   ]);
   const [used, planned] = await Promise.all([
     computeHomeMaterialUsage({ from: addDays(to, -29), to }).catch(() => null),
@@ -368,12 +375,12 @@ export async function loadExecReport(type, end, today) {
 
 /** רווח אמיתי נטען בנפרד, רק למי שמורשה לעמדת כספים, ולא נשמר בעותק הדוח */
 export async function loadRealProfit(type, end) {
-  const { loadMonthlyProfitability } = await import('./finance-profit.js?v=792');
+  const { loadMonthlyProfitability } = await import('./finance-profit.js?v=793');
   return realProfitOf(execPeriod(type, end), await loadMonthlyProfitability());
 }
 
 export async function loadExecRecords() {
-  const { db } = await import('./db.js?v=792');
+  const { db } = await import('./db.js?v=793');
   const rows = await db.settings.where('key').startsWith(EXEC_PREFIX).toArray();
   return new Map(rows.filter((r) => r.value).map((r) => [r.key, r.value]));
 }
@@ -385,14 +392,14 @@ export async function loadDueReports(today) {
 
 /** עותק של מה שנשלח. checks לא נשמר, ורווח אמיתי (שכר) לא נשמר — ההגדרות פתוחות לכל המשתמשים */
 export async function saveExecSent(report, note = '') {
-  const { db } = await import('./db.js?v=792');
+  const { db } = await import('./db.js?v=793');
   const { checks, real, ...copy } = report;
   await db.settings.put({ key: execKey(report.type, report.end), value: { status: 'sent', sentAt: new Date().toISOString(), note: String(note || '').slice(0, 400), report: copy } });
 }
 
 /** סוגר את התזכורת בלי לשלוח. דוח שכבר נשלח לא נדרס */
 export async function dismissExecReport(type, end) {
-  const { db } = await import('./db.js?v=792');
+  const { db } = await import('./db.js?v=793');
   const key = execKey(type, end);
   await db.transaction('rw', db.settings, async () => {
     if (!(await db.settings.get(key))) await db.settings.put({ key, value: { status: 'dismissed', at: new Date().toISOString() } });

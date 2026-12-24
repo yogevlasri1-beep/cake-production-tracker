@@ -16741,3 +16741,22 @@ summary.acc-line { cursor: pointer; }
 .exr-note-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: .88rem; font-weight: 700; }
 .exr-note-head .btn { width: auto; }
 .exr-note-head + .exr-note { margin-top: 4px; }
+
+/* «הצע תוכנית» לשבוע וסיבת פחת (גרסה 793) */
+.wfill-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.wfill-actions .btn { flex: 1 1 auto; width: auto; }
+.wfill-title { margin: 8px 0 2px; font-size: 1rem; }
+.wfill-row { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--border); }
+.wfill-row label { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 8px; margin: 0; cursor: pointer; }
+.wfill-row label > input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; }
+.wfill-row b, .wfill-row small { display: block; }
+.wfill-row small { color: var(--text-muted); font-weight: 400; }
+.wfill-row > input { flex: none; width: 74px; min-height: 44px; padding: 6px; text-align: center; font-size: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); }
+.wfill-hint { margin: 0 0 4px; }
+.wfill-row > i { flex: none; width: 2.2em; font-style: normal; color: var(--text-muted); font-size: .85rem; }
+.wfill-more { margin-top: 10px; }
+.wfill-more summary { padding: 10px 0; font-weight: 700; cursor: pointer; }
+.flow-prod-reasons { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.flow-prod-reasons[hidden], .flow-prod-submit[hidden], #entry-edit-reason-box[hidden] { display: none; }
+.flow-prod-reasons p { flex: 1 0 100%; margin: 0; font-weight: 600; }
+.flow-prod-reasons .btn { flex: 1 1 28%; width: auto; min-height: 44px; }
