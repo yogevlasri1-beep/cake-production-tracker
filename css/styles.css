@@ -16727,3 +16727,17 @@ summary.acc-line { cursor: pointer; }
 .ins-rel small { display: block; }
 .ins-rel .is-ok b { font-weight: 400; color: #2e7d32; }
 .ins-rel .btn { flex: none; width: auto; }
+.ins-ask { margin-bottom: 8px; }
+.ins-ask form { display: flex; gap: 6px; margin-bottom: 6px; }
+.ins-ask input { flex: 1; min-width: 0; min-height: 42px; padding: 6px 10px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; background: var(--surface, #fff); color: var(--text); font: inherit; font-size: 1rem; }
+.ins-ask form .btn { flex: none; width: auto; min-height: 42px; }
+.ins-ready { display: flex; flex-wrap: wrap; gap: 6px; }
+.ins-if-out ul { margin: 4px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: .9rem; }
+.ins-if-out[hidden] { display: none; }
+#ins-reasons { width: auto; margin-top: 8px; }
+#ins-reasons-out strong { font-size: .84rem; }
+.ins-ai-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 40px; }
+.ins-ai-row input { flex: none; width: 24px; height: 24px; }
+.exr-note-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: .88rem; font-weight: 700; }
+.exr-note-head .btn { width: auto; }
+.exr-note-head + .exr-note { margin-top: 4px; }

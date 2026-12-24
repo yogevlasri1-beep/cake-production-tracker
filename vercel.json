@@ -9,6 +9,9 @@
       "maxDuration": 30,
       "memory": 1024
     },
+    "api/insights-ai.js": {
+      "maxDuration": 45
+    },
     "api/batch.js": {
       "maxDuration": 10
     }

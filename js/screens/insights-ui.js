@@ -2,15 +2,21 @@
  * «תובנות» בעמדת הדוחות: למה השתנה, מפת מוצרים, מה אם, ואמינות הנתונים.
  * קריאה בלבד. «מה אם» לא משנה שום מחיר.
  */
-import { db } from '../db.js?v=790';
-import { computeHomeMaterialUsage } from '../kitchen-db.js?v=790';
-import { escapeHtml, formatMoney } from '../utils.js?v=790';
-import { loadDataGaps } from '../data-gaps.js?v=790';
-import { addDays, entriesInRange, priceChangesInRange, summarizePeriod } from '../report-overview.js?v=790';
+import { db } from '../db.js?v=791';
+import { computeHomeMaterialUsage } from '../kitchen-db.js?v=791';
+import { escapeHtml, formatMoney, showToast } from '../utils.js?v=791';
+import { loadDataGaps } from '../data-gaps.js?v=791';
+import { addDays, entriesInRange, priceChangesInRange, summarizePeriod } from '../report-overview.js?v=791';
 import {
   MAP_GROUPS, daysWithoutEntries, explainChange, productMapGroups, reliabilityRows, signed, whatIfItems, whatIfMaterial, whatIfProduct,
-} from '../insights.js?v=790';
-import { openParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=790';
+} from '../insights.js?v=791';
+import {
+  AI_FEATURES, answerSpec, askAi, changeFacts, checkSpec, loadAiOff, readReasons, readyQuestions, setAiFeature,
+} from '../ai-insights.js?v=791';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=791';
+import { isCurrentUserReadOnly } from '../auth.js?v=791';
+import { canSeeExecReport } from './exec-report-ui.js?v=791';
+import { openParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=791';
 
 const WHY_CLOSED = 'ins-why:closed';
 const MAP_SHOWN = 4;
@@ -104,6 +110,26 @@ export function reliabilityHTML(rows) {
   return `<ul class="ins-rel">${rows.map(line).join('')}</ul>`;
 }
 
+export function answerHTML(a) {
+  return `<strong>${escapeHtml(a.title)}</strong><ul>${a.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>${a.note ? `<p>${escapeHtml(a.note)}</p>` : ''}`;
+}
+
+function askHTML(ready, freeText) {
+  return `
+    <section class="ins-ask rov-no-print">
+      ${freeText ? `<form id="ins-ask-form"><input id="ins-ask-q" type="text" maxlength="200" enterkeyhint="send" autocomplete="off" placeholder="שאל, למשל: כמה בסבוסה בנובמבר?" aria-label="שאלה על המספרים"><button type="submit" class="btn btn-primary btn-sm">שאל</button></form>` : ''}
+      <div class="ins-ready">${ready.map((q, i) => `<button type="button" class="rov-chip" data-ins-ready="${i}">${q.label}</button>`).join('')}</div>
+      <div class="ins-if-out" id="ins-answer" aria-live="polite" hidden></div>
+    </section>`;
+}
+
+function aiSettingsHTML(off, readOnly) {
+  return `
+    <ul class="ins-rel">${Object.entries(AI_FEATURES).map(([key, label]) => `
+      <li><label class="ins-ai-row"><span>${label}</span><input type="checkbox" data-ins-ai="${key}"${off.has(key) ? '' : ' checked'}${readOnly ? ' disabled' : ''}></label></li>`).join('')}</ul>
+    <p class="rov-hint">ל-Google נשלחים אחוזים, תאריכים ושמות של מוצרים וחומרים, ומה שכותבים בשורת השאלה. סכומים, כמויות, מתכונים, ספקים, עובדים ושכר לא נשלחים מכאן. ה-AI לא יכול לשנות כלום באפליקציה.</p>`;
+}
+
 /** ימי ייצור בתקופה */
 const daysOf = (entries) => new Set(entries.filter((e) => !e.isWaste).map((e) => String(e.date).slice(0, 10))).size;
 
@@ -111,10 +137,10 @@ let loaded = null; // הנתונים של המסך הפתוח, ל«מה אם» �
 
 export async function renderInsightsHTML({ entries, productMap, range, months, today }) {
   const safe = (promise, label) => promise.catch((err) => { console.warn(label, err); return null; });
-  const [materials, history, used, gaps] = await Promise.all([
+  const [materials, history, used, gaps, off, rawEntries] = await Promise.all([
     db.rawMaterials.toArray(), db.rawMaterialPriceHistory.toArray(),
     safe(computeHomeMaterialUsage({ from: addDays(today, -29), to: today }), 'insights usage'),
-    safe(loadDataGaps(), 'insights gaps'),
+    safe(loadDataGaps(), 'insights gaps'), loadAiOff(), db.productionEntries.toArray(),
   ]);
   const curEntries = entriesInRange(entries, range.from, range.to);
   const prevEntries = entriesInRange(entries, range.prevFrom, range.prevTo);
@@ -127,20 +153,33 @@ export async function renderInsightsHTML({ entries, productMap, range, months, t
   const usage = new Map((used?.items || []).filter((i) => i.rawMaterialId && i.unitKind === 'kg').map((i) => [Number(i.rawMaterialId), Number(i.totalQty) || 0]));
   const items = whatIfItems({ materials, usage, rows: summarizePeriod(entriesInRange(entries, addDays(today, -29), today), productMap).rows });
   const { suspicious } = priceChangesInRange(history, materials, [range.from, addDays(today, -89)].sort()[0], today);
-  const rows = reliabilityRows({ missingDays: daysWithoutEntries(entries, range.from, range.to, today), suspicious, gaps });
+  const missingDays = daysWithoutEntries(entries, range.from, range.to, today);
+  const rows = reliabilityRows({ missingDays, suspicious, gaps });
   const bad = rows.filter((r) => !r.ok).length;
-  loaded = { items, rows };
+  const ai = canSeeExecReport();
+  const products = [...new Set(productMap.values())];
+  const names = (list) => [...new Set(list.map((x) => String(x || '').trim()).filter(Boolean))];
+  loaded = {
+    items, rows, today, why, label: range.label, prevLabel: range.prevLabel, missingDays: missingDays.length,
+    rises: priceChangesInRange(history, materials, range.from, range.to > today ? today : range.to).changes.filter((c) => c.changePct > 0),
+    ready: readyQuestions(today),
+    lists: { products: names(products.map((p) => p.name)), categories: names(products.map((p) => p.categoryName)), materials: names(materials.map((m) => m.name)) },
+    // כל הרישומים, לא רק 12 חודשים: אחרת שאלה על שנה קודמת הייתה מקבלת «אין רישום»
+    data: { entries: entriesWithLocalProducts(rawEntries, products), productMap, materials, history, usage },
+  };
 
   return `
+    ${askHTML(loaded.ready, ai && !off.has('question'))}
     <div class="run-secs rov-secs">
-      ${setupPartHTML('ins-why', 'למה השתנה', why ? signed(why.total) : 'אין השוואה', whyHTML(why, range.prevLabel, uneven), { open: !openParts().has(WHY_CLOSED) })}
+      ${setupPartHTML('ins-why', 'למה השתנה', why ? signed(why.total) : 'אין השוואה', whyHTML(why, range.prevLabel, uneven) + (ai && why?.products.length && !off.has('reasons') ? '<div class="rov-no-print"><button type="button" class="btn btn-secondary btn-sm" id="ins-reasons">✨ סיבות אפשריות</button><div class="ins-if-out" id="ins-reasons-out" aria-live="polite" hidden></div></div>' : ''), { open: !openParts().has(WHY_CLOSED) })}
       ${setupPartHTML('ins-map', 'מפת מוצרים', map ? (map.groups.price.length ? `${map.groups.price.length} לבדוק מחיר` : 'הכול טוב') : '', mapHTML(map))}
       ${setupPartHTML('ins-if', 'מה אם מחיר משתנה', '', whatIfHTML(items))}
       ${setupPartHTML('ins-rel', 'אפשר לסמוך על המספרים?', bad ? `${bad} לבדוק` : '✓ כן', reliabilityHTML(rows) + (gaps ? '' : '<p class="rov-empty">חלק מהבדיקות לא נטענו. נסה לרענן.</p>'), { warn: bad > 0 })}
+      ${ai ? setupPartHTML('ins-ai', 'עוזר AI', off.size ? `${Object.keys(AI_FEATURES).filter((k) => !off.has(k)).length} מתוך 3 פועלים` : 'פועל', aiSettingsHTML(off, isCurrentUserReadOnly())) : ''}
     </div>`;
 }
 
-export function bindInsights(root) {
+export function bindInsights(root, rerender) {
   root.querySelector('[data-part="ins-why"]')?.addEventListener('toggle', (e) => setPartOpen(WHY_CLOSED, !e.target.open));
   const { items, rows } = loaded || {};
   const item = root.querySelector('#ins-if-item');
@@ -161,8 +200,57 @@ export function bindInsights(root) {
     n.addEventListener('input', show);
     show();
   }
+  const show = (id, html) => {
+    const box = root.querySelector(id);
+    if (box) { box.hidden = false; box.innerHTML = html; }
+  };
+  const data = loaded;
+  root.querySelectorAll('[data-ins-ready]').forEach((btn) => btn.addEventListener('click', () => {
+    show('#ins-answer', answerHTML(answerSpec(data.ready[Number(btn.dataset.insReady)].spec, data.data)));
+  }));
+  root.querySelector('#ins-ask-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector('button');
+    const question = root.querySelector('#ins-ask-q').value.trim();
+    if (!question || btn.disabled) return;
+    btn.disabled = true;
+    show('#ins-answer', '<p>רגע…</p>');
+    try {
+      const spec = checkSpec(await askAi('question', { question, today: data.today, ...data.lists }), { today: data.today, ...data.lists });
+      show('#ins-answer', spec ? answerHTML(answerSpec(spec, data.data))
+        : '<p>לא הצלחתי להבין איזה חישוב לעשות. אפשר לשאול על כמות, שווי, עלות, רווח או מחיר חומר, עם שם מוצר ותאריך.</p>');
+    } catch (err) {
+      show('#ins-answer', `<p>${escapeHtml(err.message)}. השאלות המוכנות עובדות גם בלי AI.</p>`);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  root.querySelector('#ins-reasons')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    show('#ins-reasons-out', '<p>רגע…</p>');
+    try {
+      const sheet = changeFacts(data.why, data);
+      const reasons = readReasons(await askAi('reasons', { facts: sheet.lines }), sheet);
+      show('#ins-reasons-out', `<strong>השערות של ה-AI, לא עובדות</strong><ul>${reasons.map((r) => `<li>${escapeHtml(r.reason)}${r.check ? `<br><small>לבדוק: ${escapeHtml(r.check)}</small>` : ''}</li>`).join('')}</ul>`);
+    } catch (err) {
+      show('#ins-reasons-out', `<p>${escapeHtml(err.message)}</p>`);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  root.querySelectorAll('[data-ins-ai]').forEach((box) => box.addEventListener('change', async () => {
+    try {
+      await setAiFeature(box.dataset.insAi, box.checked);
+      rerender?.();
+    } catch (err) {
+      box.checked = !box.checked;
+      showToast(err.message || 'השינוי לא נשמר');
+    }
+  }));
   root.querySelectorAll('[data-ins-fix]').forEach((btn) => btn.addEventListener('click', async () => {
-    const { openTarget } = await import('./data-entry.js?v=790');
+    const { openTarget } = await import('./data-entry.js?v=791');
     await openTarget(rows[Number(btn.dataset.insFix)].go);
   }));
 }
