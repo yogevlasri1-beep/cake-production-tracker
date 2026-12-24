@@ -1,6 +1,6 @@
 /** חישובים טהורים לחומר גלם בתהליך. בלי גישה למסד. */
 
-import { flowNameKey } from './sync/collections.js?v=786';
+import { flowNameKey } from './sync/collections.js?v=787';
 
 export function roundQty(n, digits = 3) {
   const x = Number(n);
@@ -536,4 +536,40 @@ export function recipeBatchSummary({ baseKg, multiplier = 1, portionWeightGrams 
   const loss = Number(bakeLossPct);
   const afterBakeKg = totalKg && loss > 0 && loss < 100 ? roundQty(totalKg * (1 - loss / 100)) : null;
   return { multiplier: m, totalKg, unitKg, portions, afterBakeKg, bakeLossPct: loss > 0 ? loss : null };
+}
+
+/* ── חומר מתזרים אחר במקום חומר מהמתכון (תפוחים מבושלים במקום תפוחים) ── */
+
+const pullName = (text) => String(text || '').replace(/["״׳'`]/g, '').replace(/[-–/(),]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/**
+ * איזה חומר מהמתכון מגיע מהתזרים הזה: אותו שם, השם שלו בתוך שם התזרים («תפוחים» ב«תפוחים מבושלים»),
+ * או החומר היחיד שהתזרים עשוי ממנו. null = לא ברור, שואלים.
+ */
+export function suggestPullTarget(sourceFlow, materials) {
+  const name = pullName(sourceFlow?.name);
+  if (!name) return null;
+  const rows = (materials || []).filter((m) => m.kind === 'recipe' && !(Number(m.pullFlowId) > 0) && pullName(m.name));
+  const same = rows.find((m) => pullName(m.name) === name);
+  if (same) return same;
+  const words = new Set(name.split(' '));
+  const inside = rows.filter((m) => pullName(m.name).split(' ').every((w) => words.has(w)))
+    .sort((a, b) => pullName(b.name).length - pullName(a.name).length)[0];
+  if (inside) return inside;
+  const madeOf = sourceFlow.materials || [];
+  return madeOf.length === 1 ? rows.find((m) => pullName(m.name) === pullName(madeOf[0].name)) || null : null;
+}
+
+/** חומרים שרשומים בתזרים פעמיים: פעם מהמתכון (יורד מהמלאי) ופעם כמשיכה מתזרים אחר. */
+export function findPullDoubles(flow, flows) {
+  const materials = flow?.materials || [];
+  const out = [];
+  for (const row of materials) {
+    if (row.kind !== 'process' || row.asExtra) continue;
+    const source = resolveNamedRow(flows, row.sourceFlowId, row.sourceFlowName || row.name);
+    if (!source) continue;
+    const target = materials.find((m) => m.kind === 'recipe' && Number(m.pullFlowId) === Number(source.id)) || suggestPullTarget(source, materials);
+    if (target) out.push({ rowId: String(row.id), sourceFlowId: Number(source.id), sourceName: source.name, targetId: String(target.id), targetName: target.name });
+  }
+  return out;
 }

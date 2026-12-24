@@ -1,16 +1,16 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=786';
-import { db, getAllFlowsOverview, getFlowStepsForFlow } from '../db.js?v=786';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=787';
+import { db, getAllFlowsOverview, getFlowStepsForFlow } from '../db.js?v=787';
 import {
   addRecipeCategory, getMachineUnitLabel, getProductionMachineFields, getProductionMachines, getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch,
-} from '../kitchen-db.js?v=786';
-import { markFieldsSaved } from '../update-quiet.js?v=786';
-import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=786';
+} from '../kitchen-db.js?v=787';
+import { markFieldsSaved } from '../update-quiet.js?v=787';
+import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=787';
 import {
   askName, bindModalForm, bindSetupList, openParts, setPartOpen, setupListHTML, setupPartHTML, setupTopHTML,
-} from './flow-setup.js?v=786';
-import { openActionsMenu, openModal } from '../modal.js?v=786';
-import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=786';
-import { deleteWithUndo } from '../undo-delete.js?v=786';
+} from './flow-setup.js?v=787';
+import { openActionsMenu, openModal } from '../modal.js?v=787';
+import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=787';
+import { deleteWithUndo } from '../undo-delete.js?v=787';
 import {
   addMissingRecipeMaterials,
   missingRecipeMaterials,
@@ -26,13 +26,14 @@ import {
   processRemainingKg,
   removeProcessMaterial,
   setProcessMaterialPull,
+  markProcessMaterialExtra,
   repairProcessMaterialLinks,
   updateProcessStep,
-} from '../process-materials.js?v=786';
+} from '../process-materials.js?v=787';
 import {
   PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, flowRecipeCategory, groupRecipesForPick, isProcessFlow, formatStepParams, inferProcessStepType,
-  processStepLabel, sanitizeStepMachine,
-} from '../process-materials-math.js?v=786';
+  processStepLabel, sanitizeStepMachine, findPullDoubles, suggestPullTarget,
+} from '../process-materials-math.js?v=787';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -363,12 +364,24 @@ function supplierCatalog(materials, suppliers) {
   }));
 }
 
+/** אותו חומר רשום גם מהמתכון וגם כמשיכה: מסבירים ומתקנים בלחיצה */
+function pullDoubleHTML(flowId, d) {
+  return `
+    <div class="pm-missing-recipe pm-pull-double">
+      <span>«${escapeHtml(d.targetName)}» ו«${escapeHtml(d.sourceName)}» רשומים שניהם, ולכן החומר נספר פעמיים וגם יורד מהמלאי.</span>
+      <button type="button" class="btn btn-primary btn-sm pm-fix-double" data-flow-id="${flowId}" data-target="${escapeHtml(d.targetId)}" data-source="${d.sourceFlowId}">🔗 לקחת רק מ«${escapeHtml(d.sourceName)}»</button>
+      <button type="button" class="btn btn-secondary btn-sm pm-keep-double" data-flow-id="${flowId}" data-row="${escapeHtml(d.rowId)}">שניהם נכנסים</button>
+    </div>`;
+}
+
 /** מסך העריכה של תזרים חומר — אותה מסגרת כמו תזרים מוצר */
 function flowEditHTML(flow, { steps, productFlows, recipes, choices, otherFlows, machines = [], missing = [] }) {
   const parts = openParts();
   const part = (id, title, value, body, opts) => setupPartHTML(`${id}-${flow.id}`, title, value, body, opts);
   const materials = flow.materials || [];
   const { category, fromRecipe } = flowRecipeCategory(flow, recipes, choices);
+  const doubles = findPullDoubles(flow, otherFlows);
+  const recipeRows = materials.filter((row) => row.kind === 'recipe');
   const linkedCount = (flow.linkedProductFlowIds || []).length;
   const shelf = flow.shelfLifeDays ? `תוקף ${flow.shelfLifeDays} ימים` : 'חסר תוקף';
   return `
@@ -440,12 +453,13 @@ function flowEditHTML(flow, { steps, productFlows, recipes, choices, otherFlows,
           <input type="number" class="pm-edit-yield" min="1" max="100" step="0.1" value="${flow.expectedYieldPct || ''}" placeholder="למשל 60">
         </div>
         `, { warn: !flow.shelfLifeDays || !category })}
-        ${part('materials', 'חומרים', materials.length ? `${materials.length}${missing.length ? ` · ${missing.length} חסרים מהמתכון` : ''}` : 'אין', `
+        ${part('materials', 'חומרים', materials.length ? `${materials.length}${doubles.length ? ' · ⚠ רשום פעמיים' : ''}${missing.length ? ` · ${missing.length} חסרים מהמתכון` : ''}` : 'אין', `
         ${missing.length ? `
           <div class="pm-missing-recipe">
             <span>במתכון יש, ובתזרים אין: <strong>${escapeHtml(missing.map((row) => row.name).join(', '))}</strong></span>
             <button type="button" class="btn btn-primary btn-sm pm-add-missing" data-flow-id="${flow.id}">＋ הוסף</button>
           </div>` : ''}
+        ${doubles.map((d) => pullDoubleHTML(flow.id, d)).join('')}
         ${materials.length ? materials.map((row) => `
           <div class="pm-material-row" style="margin:0 0 6px">
             <span class="form-hint" style="margin:0">
@@ -469,10 +483,19 @@ function flowEditHTML(flow, { steps, productFlows, recipes, choices, otherFlows,
           <label>משיכה מתזרים חומר אחר</label>
           <select class="pm-process-pick">
             <option value="">בחר תזרים</option>
-            ${otherFlows.map((row) => `<option value="${row.id}">${escapeHtml(row.name)}</option>`).join('')}
+            ${otherFlows.map((row) => `<option value="${row.id}" data-target="${escapeHtml(suggestPullTarget(row, materials)?.id || '')}">${escapeHtml(row.name)}</option>`).join('')}
           </select>
+          ${recipeRows.length ? `
+          <div class="pm-replace-box" hidden>
+            <label>במקום איזה חומר במתכון?</label>
+            <select class="pm-replace-pick" aria-label="במקום איזה חומר במתכון">
+              <option value="">בחרו חומר</option>
+              ${recipeRows.map((row) => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}${row.quantity ? ` (${formatDecimal(row.quantity)} ${escapeHtml(row.unit || '')})` : ''}</option>`).join('')}
+              <option value="extra">אף אחד — נכנס בנוסף למתכון</option>
+            </select>
+          </div>` : ''}
           <button type="button" class="btn btn-secondary btn-sm pm-add-process" data-flow-id="${flow.id}">הוסף משיכה</button>
-          <p class="form-hint">למשל מילוי שמושך תפוחים מבושלים. באצווה רושמים כמה ק״ג נלקחו, ואפשר כמה אצוות.</p>
+          <p class="form-hint">למשל מילוי שמושך תפוחים מבושלים במקום התפוחים שבמתכון. באצווה רושמים כמה ק״ג, והמנות מחושבות לבד.</p>
         </div>
         `)}
         ${part('links', 'מופיע בתזרימי מוצר', linkedCount ? `${linkedCount} מתוך ${productFlows.length}` : 'לא סומן', `
@@ -663,7 +686,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=786');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=787');
     const flowId = Number(host.dataset.flowId);
     const showCounts = () => {
       const n = (kind) => host.querySelectorAll(`[data-kind="${kind}"] .fcl-manage-item`).length;
@@ -877,7 +900,7 @@ export function bindProcessFlowBuilder(container, rerender) {
         return;
       }
       machineSelect.value = machineBefore;
-      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=786');
+      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=787');
       openMachineForm({ dataset: {} }, {
         starterFields: row.dataset.stepType === 'mix' ? MIXER_STARTER_FIELDS : [],
         onSaved: async (machineId) => setMachine((await getProductionMachines()).find((m) => m.id === machineId)?.name),
@@ -886,7 +909,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     row.querySelector('.pm-machine-field-add')?.addEventListener('click', async (event) => {
       const machineId = Number(event.currentTarget.dataset.machineId);
       await flush();
-      const { openMachineFieldForm } = await import('../recipes-machines.js?v=786');
+      const { openMachineFieldForm } = await import('../recipes-machines.js?v=787');
       openMachineFieldForm({ machineId, onSaved: rerender });
     });
 
@@ -972,9 +995,23 @@ export function bindProcessFlowBuilder(container, rerender) {
         showToast('בחר תזרים למשיכה');
         return;
       }
+      const replace = card.querySelector('.pm-replace-pick');
+      if (replace && !replace.value) {
+        showToast('בחרו במקום איזה חומר במתכון הוא נכנס');
+        replace.focus();
+        return;
+      }
       try {
+        if (replace && replace.value !== 'extra') {
+          await setProcessMaterialPull(btn.dataset.flowId, replace.value, picked.value);
+          setOpenProcessEdit(btn.dataset.flowId);
+          showToast(`«${picked.textContent.trim()}» נכנס במקום החומר מהמתכון ✓`);
+          rerender();
+          return;
+        }
         await addProcessMaterial(btn.dataset.flowId, {
           kind: 'process',
+          asExtra: replace?.value === 'extra',
           name: picked.textContent.trim(),
           sourceFlowId: picked.value,
           sourceFlowName: picked.textContent.trim(),
@@ -986,6 +1023,29 @@ export function bindProcessFlowBuilder(container, rerender) {
       }
     });
   });
+
+  container.querySelectorAll('.pm-process-pick').forEach((sel) => sel.addEventListener('change', () => {
+    const box = sel.closest('.form-group').querySelector('.pm-replace-box');
+    if (!box) return;
+    box.hidden = !sel.value;
+    box.querySelector('select').value = sel.selectedOptions[0]?.dataset.target || '';
+  }));
+
+  const doubleAction = (selector, action, message) => container.querySelectorAll(selector).forEach((btn) => btn.addEventListener('click', async () => {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      await action(btn.dataset);
+      showToast(message);
+      setOpenProcessEdit(btn.dataset.flowId);
+      rerender();
+    } catch (err) {
+      btn.disabled = false;
+      showToast(err.message || 'שגיאה');
+    }
+  }));
+  doubleAction('.pm-fix-double', (d) => setProcessMaterialPull(d.flowId, d.target, d.source), 'חובר. החומר נספר פעם אחת ✓');
+  doubleAction('.pm-keep-double', (d) => markProcessMaterialExtra(d.flowId, d.row), 'נשמר: שניהם נכנסים');
 
   container.querySelectorAll('.pm-material-pull').forEach((sel) => {
     sel.addEventListener('change', async () => {

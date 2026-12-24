@@ -14982,7 +14982,11 @@ details[open] > summary > .pm-chevron { transform: rotate(180deg); }
 .pm-pull-auto-head{font-size:.95rem}
 .pm-pull-auto-left{font-size:1rem}
 .pm-pull-auto-left strong{color:#0b5ed7}
-.pm-pull-auto .pm-pull-all{justify-self:start;margin-top:4px}
+.pm-pull-auto .btn{width:auto;white-space:nowrap}
+.pm-pull-auto-line .btn{min-height:30px;padding:2px 8px}
+.pm-pull-double .btn{white-space:normal}
+.pm-replace-box{margin-top:6px}
+.pm-scale-table td:nth-child(n+2){white-space:nowrap}
 
 /* v639 — כמה החומר מאבד בעיבוד */
 .material-loss-hint{display:block;margin:8px 0 4px;line-height:1.5;color:#5b4b00;background:#fff8e1;border-radius:8px;padding:6px 10px}
