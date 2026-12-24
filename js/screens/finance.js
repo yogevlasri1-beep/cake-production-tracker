@@ -1,4 +1,4 @@
-import { escapeHtml, showToast, todayISO } from '../utils.js?v=791';
+import { escapeHtml, showToast, todayISO } from '../utils.js?v=792';
 import {
   FINANCE_CATEGORIES,
   FINANCE_CATEGORY_LABELS,
@@ -7,7 +7,7 @@ import {
   FINANCE_SOURCES,
   listFinanceAccountMap,
   requireManualPeriod,
-} from '../finance-db.js?v=791';
+} from '../finance-db.js?v=792';
 import {
   FINANCE_COLUMN_ROLES,
   FINANCE_COLUMN_ROLE_LABELS,
@@ -21,12 +21,12 @@ import {
   uniqueAccountsFromLines,
   mappingHasRequiredRoles,
   commitFinanceImport,
-} from '../finance-import.js?v=791';
+} from '../finance-import.js?v=792';
 import {
   loadMonthlyProfitability, PROFIT_EXPENSE_ORDER, expenseCategoryLabel, MATERIALS_GAP_ALERT_PCT,
-} from '../finance-profit.js?v=791';
-import { openActionsMenu } from '../modal.js?v=791';
-import { bindSetupParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=791';
+} from '../finance-profit.js?v=792';
+import { openActionsMenu } from '../modal.js?v=792';
+import { bindSetupParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=792';
 
 export function financeMeta() {
   return { title: 'כספים', subtitle: 'רווח חודשי' };
@@ -579,10 +579,10 @@ export async function renderFinance(container, opts = {}) {
   const payrollHost = container.querySelector('#finance-payroll');
   const tbHost = container.querySelector('#finance-trial-balance');
   await Promise.all([
-    import('./payroll-ui.js?v=791')
+    import('./payroll-ui.js?v=792')
       .then(({ renderPayrollCard }) => renderPayrollCard(payrollHost, { onSaved, month: selectedMonth }))
       .catch((err) => failed(payrollHost, 'השכר', err)),
-    import('./trial-balance-ui.js?v=791')
+    import('./trial-balance-ui.js?v=792')
       .then(({ renderTrialBalanceCard }) => renderTrialBalanceCard(tbHost, { onSaved }))
       .catch((err) => failed(tbHost, 'מאזן הבוחן', err)),
   ]);

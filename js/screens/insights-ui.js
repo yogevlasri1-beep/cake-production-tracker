@@ -2,21 +2,21 @@
  * «תובנות» בעמדת הדוחות: למה השתנה, מפת מוצרים, מה אם, ואמינות הנתונים.
  * קריאה בלבד. «מה אם» לא משנה שום מחיר.
  */
-import { db } from '../db.js?v=791';
-import { computeHomeMaterialUsage } from '../kitchen-db.js?v=791';
-import { escapeHtml, formatMoney, showToast } from '../utils.js?v=791';
-import { loadDataGaps } from '../data-gaps.js?v=791';
-import { addDays, entriesInRange, priceChangesInRange, summarizePeriod } from '../report-overview.js?v=791';
+import { db } from '../db.js?v=792';
+import { computeHomeMaterialUsage } from '../kitchen-db.js?v=792';
+import { escapeHtml, formatMoney, showToast } from '../utils.js?v=792';
+import { loadDataGaps } from '../data-gaps.js?v=792';
+import { addDays, entriesInRange, priceChangesInRange, summarizePeriod } from '../report-overview.js?v=792';
 import {
   MAP_GROUPS, daysWithoutEntries, explainChange, productMapGroups, reliabilityRows, signed, whatIfItems, whatIfMaterial, whatIfProduct,
-} from '../insights.js?v=791';
+} from '../insights.js?v=792';
 import {
-  AI_FEATURES, answerSpec, askAi, changeFacts, checkSpec, loadAiOff, readReasons, readyQuestions, setAiFeature,
-} from '../ai-insights.js?v=791';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=791';
-import { isCurrentUserReadOnly } from '../auth.js?v=791';
-import { canSeeExecReport } from './exec-report-ui.js?v=791';
-import { openParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=791';
+  AI_FEATURES, aiReady, answerSpec, askAi, changeFacts, checkSpec, loadAiOff, readReasons, readyQuestions, refreshAiReady, setAiFeature,
+} from '../ai-insights.js?v=792';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=792';
+import { isCurrentUserReadOnly } from '../auth.js?v=792';
+import { canSeeExecReport } from './exec-report-ui.js?v=792';
+import { openParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=792';
 
 const WHY_CLOSED = 'ins-why:closed';
 const MAP_SHOWN = 4;
@@ -124,6 +124,7 @@ function askHTML(ready, freeText) {
 }
 
 function aiSettingsHTML(off, readOnly) {
+  if (!aiReady()) return '<p class="rov-empty">עוד לא מחובר: חסר מפתח Gemini בשרת. אחרי שמוסיפים אותו, הכפתורים מופיעים כאן לבד. השאלות המוכנות וכל שאר המסך עובדים גם בלי AI.</p>';
   return `
     <ul class="ins-rel">${Object.entries(AI_FEATURES).map(([key, label]) => `
       <li><label class="ins-ai-row"><span>${label}</span><input type="checkbox" data-ins-ai="${key}"${off.has(key) ? '' : ' checked'}${readOnly ? ' disabled' : ''}></label></li>`).join('')}</ul>
@@ -156,7 +157,8 @@ export async function renderInsightsHTML({ entries, productMap, range, months, t
   const missingDays = daysWithoutEntries(entries, range.from, range.to, today);
   const rows = reliabilityRows({ missingDays, suspicious, gaps });
   const bad = rows.filter((r) => !r.ok).length;
-  const ai = canSeeExecReport();
+  const manager = canSeeExecReport();
+  const ai = manager && aiReady();
   const products = [...new Set(productMap.values())];
   const names = (list) => [...new Set(list.map((x) => String(x || '').trim()).filter(Boolean))];
   loaded = {
@@ -175,12 +177,15 @@ export async function renderInsightsHTML({ entries, productMap, range, months, t
       ${setupPartHTML('ins-map', 'מפת מוצרים', map ? (map.groups.price.length ? `${map.groups.price.length} לבדוק מחיר` : 'הכול טוב') : '', mapHTML(map))}
       ${setupPartHTML('ins-if', 'מה אם מחיר משתנה', '', whatIfHTML(items))}
       ${setupPartHTML('ins-rel', 'אפשר לסמוך על המספרים?', bad ? `${bad} לבדוק` : '✓ כן', reliabilityHTML(rows) + (gaps ? '' : '<p class="rov-empty">חלק מהבדיקות לא נטענו. נסה לרענן.</p>'), { warn: bad > 0 })}
-      ${ai ? setupPartHTML('ins-ai', 'עוזר AI', off.size ? `${Object.keys(AI_FEATURES).filter((k) => !off.has(k)).length} מתוך 3 פועלים` : 'פועל', aiSettingsHTML(off, isCurrentUserReadOnly())) : ''}
+      ${manager ? setupPartHTML('ins-ai', 'עוזר AI', !ai ? 'לא מחובר' : off.size ? `${Object.keys(AI_FEATURES).filter((k) => !off.has(k)).length} מתוך 3 פועלים` : 'פועל', aiSettingsHTML(off, isCurrentUserReadOnly())) : ''}
     </div>`;
 }
 
 export function bindInsights(root, rerender) {
   root.querySelector('[data-part="ins-why"]')?.addEventListener('toggle', (e) => setPartOpen(WHY_CLOSED, !e.target.open));
+  if (loaded && root.querySelector('[data-part="ins-ai"]')) {
+    refreshAiReady(() => { if (root.isConnected && document.activeElement?.tagName !== 'INPUT') rerender?.(); });
+  }
   const { items, rows } = loaded || {};
   const item = root.querySelector('#ins-if-item');
   if (item && items) {
@@ -250,7 +255,7 @@ export function bindInsights(root, rerender) {
     }
   }));
   root.querySelectorAll('[data-ins-fix]').forEach((btn) => btn.addEventListener('click', async () => {
-    const { openTarget } = await import('./data-entry.js?v=791');
+    const { openTarget } = await import('./data-entry.js?v=792');
     await openTarget(rows[Number(btn.dataset.insFix)].go);
   }));
 }

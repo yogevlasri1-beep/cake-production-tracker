@@ -17,30 +17,30 @@ import {
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=791';
+} from '../db.js?v=792';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
   weekStartISO, weekDayLabels, addDaysISO, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=791';
-import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=791';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=791';
-import { loadManagerAttention } from '../manager-attention.js?v=791';
-import { loadWorkProcedures } from '../work-procedures.js?v=791';
-import { renderTargets } from './targets.js?v=791';
-import { renderPurchasingInManager } from './purchasing.js?v=791';
-import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=791';
-import { forceAppUpdate } from '../sw-register.js?v=791';
-import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=791';
-import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=791';
+} from '../utils.js?v=792';
+import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=792';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=792';
+import { loadManagerAttention } from '../manager-attention.js?v=792';
+import { loadWorkProcedures } from '../work-procedures.js?v=792';
+import { renderTargets } from './targets.js?v=792';
+import { renderPurchasingInManager } from './purchasing.js?v=792';
+import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=792';
+import { forceAppUpdate } from '../sw-register.js?v=792';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=792';
+import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=792';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=791';
+} from '../daily-plan-export.js?v=792';
 import {
   listFlowsForPlanProduct, addProductWorkToDailyPlan, loadDailyWorkPlanModel,
   renderDailyWorkPlanHTML, buildDailyWorkPlanPrintHtml,
   loadWeeklyWorkPlan, copyDailyPlanDay, buildWeeklyWorkPlanPrintHtml,
-} from '../daily-work-plan.js?v=791';
+} from '../daily-work-plan.js?v=792';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();
@@ -143,7 +143,7 @@ async function openRunFromManager(ref) {
   if (ref.date) main.dataset.selectedDate = ref.date;
   main.dataset.view = 'run';
   main.dataset.runId = ref.id;
-  const { navigateToWorkspace } = await import('../app.js?v=791');
+  const { navigateToWorkspace } = await import('../app.js?v=792');
   await navigateToWorkspace('production', 'process');
 }
 
@@ -153,7 +153,7 @@ async function openAttention(container, item) {
     renderManager(container);
   } else if (item.products) {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
-    const { navigateToWorkspace } = await import('../app.js?v=791');
+    const { navigateToWorkspace } = await import('../app.js?v=792');
     await navigateToWorkspace('production', 'products');
   } else if (item.runs.length === 1) {
     await openRunFromManager(item.runs[0]);
@@ -212,7 +212,7 @@ async function renderOverview(container) {
     </div>`;
 
   bindManagerTabs(container);
-  import('./exec-report-ui.js?v=791').then((m) => m.showExecDue(container.querySelector('#mg-exec-slot'))).catch((err) => console.warn('דוח למנכ״ל', err));
+  import('./exec-report-ui.js?v=792').then((m) => m.showExecDue(container.querySelector('#mg-exec-slot'))).catch((err) => console.warn('דוח למנכ״ל', err));
   container.querySelectorAll('[data-attention]').forEach((btn) => {
     btn.addEventListener('click', () => openAttention(container, attention[Number(btn.dataset.attention)]));
   });
