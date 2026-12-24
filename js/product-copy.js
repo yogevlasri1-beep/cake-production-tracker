@@ -2,9 +2,9 @@
  * העתקה ממוצר דומה: ממלאת במוצר אחר רק את מה שחסר בו. מה שכבר מלא לא משתנה.
  * מחיר ומשקל לא מועתקים — הם כמעט תמיד שונים בין מוצרים.
  */
-import { db, updateProduct } from './db.js?v=794';
-import { formatProductShelfLife, productStorageConditionLabel } from './kitchen-db.js?v=794';
-import { sanitizePackagingItems, setProductsPackagingItems } from './product-packaging.js?v=794';
+import { db, updateProduct } from './db.js?v=795';
+import { formatProductShelfLife, productStorageConditionLabel } from './kitchen-db.js?v=795';
+import { sanitizePackagingItems, setProductsPackagingItems } from './product-packaging.js?v=795';
 
 const positive = (v) => Number(v) > 0;
 const text = (v) => String(v || '').trim();

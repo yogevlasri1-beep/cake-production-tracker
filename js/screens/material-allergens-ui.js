@@ -3,14 +3,14 @@
  * חומר עם מפרט סרוק מתמלא מהמפרט, והמפרט קודם לכל הצעה.
  * חומר שאושר (גם בלי אלרגנים) נחשב «נבדק», ורק אז המדבקה מדפיסה «מכיל:».
  */
-import { openModal, closeModal } from '../modal.js?v=794';
-import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=794';
-import { db } from '../db.js?v=794';
+import { openModal, closeModal } from '../modal.js?v=795';
+import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=795';
+import { db } from '../db.js?v=795';
 import {
   PRODUCT_ALLERGENS, sanitizeProductAllergenIds, summarizeMaterialSpecs, updateRawMaterial,
-} from '../kitchen-db.js?v=794';
-import { normalizeSpecAllergenList } from '../spec-scan.js?v=794';
-import { loadUsedMaterialIds } from '../data-gaps.js?v=794';
+} from '../kitchen-db.js?v=795';
+import { normalizeSpecAllergenList } from '../spec-scan.js?v=795';
+import { loadUsedMaterialIds } from '../data-gaps.js?v=795';
 
 const SHORT = {
   gluten: 'גלוטן', milk: 'חלב', eggs: 'ביצים', peanuts: 'בוטנים', tree_nuts: 'אגוזים', sesame: 'שומשום',
@@ -25,7 +25,7 @@ const CHECK_HINTS = [
   [/משפר|פרימקס|פודינג|פטיסייר|קונפלור/, 'גלוטן, חלב, ביצים וסויה'],
   [/פירור|ביסקו|לקח|אבלט/, 'חלב, ביצים, סויה ושומשום'],
   [/ממרח|מלית|מחית|קרם/, 'חלב, אגוזים, סויה וסולפיטים'],
-  [/אבקת אפ|שמרים/, 'גלוטן'],
+  [/אבקת אפ|שמרים|עמילן/, 'גלוטן (חיטה)'],
   [/מרק/, 'גלוטן, סלרי, חלב וסויה'],
   [/תמצית|ארומה|פסטרום|pastarom|aroma/i, 'חלב, אגוזים וסולפיטים'],
   [/תפו"א|תפו״א|תפוחי אדמה|צימוק|מיובש/, 'סולפיטים'],
@@ -129,7 +129,7 @@ export async function openMaterialAllergenReview({ onClose } = {}) {
   document.getElementById('mat-allergen-scan').addEventListener('click', async () => {
     scanning = true;
     closeModal();
-    const { openSpecBatch } = await import('./spec-batch.js?v=794');
+    const { openSpecBatch } = await import('./spec-batch.js?v=795');
     openSpecBatch({ onDone: () => openMaterialAllergenReview({ onClose }) });
   });
   document.getElementById('mat-allergen-close')?.addEventListener('click', () => closeModal());
