@@ -1,7 +1,7 @@
 /**
  * «אריזות × ק״ג באריזה»: שורה אחת שממלאת את שדה הכמות בק״ג. משמשת בקליטה ידנית ובקליטה מחשבונית.
  */
-import { escapeAttr } from './utils.js?v=788';
+import { escapeAttr } from './utils.js?v=789';
 
 const clean = (unit) => String(unit || '').replace(/["״׳'`.\s]/g, '').toLowerCase();
 const KG = ['ק', 'קג', 'קילו', 'קילוגרם', 'kg'];
