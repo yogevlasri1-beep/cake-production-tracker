@@ -1,4 +1,4 @@
-import { db, ValidationError } from './db.js?v=785';
+import { db, ValidationError } from './db.js?v=786';
 import {
   getRawMaterials,
   getSupplierCategories,
@@ -14,10 +14,10 @@ import {
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=785';
-import { localDateTimeISO, roundDecimal, stockLotRef } from './utils.js?v=785';
-import { logAuditEvent } from './audit.js?v=785';
-import { KG_UNIT, isCountUnit, isKgUnit, packsToKg } from './pack-weight.js?v=785';
+} from './kitchen-db.js?v=786';
+import { localDateTimeISO, roundDecimal, stockLotRef } from './utils.js?v=786';
+import { logAuditEvent } from './audit.js?v=786';
+import { KG_UNIT, isCountUnit, isKgUnit, packsToKg } from './pack-weight.js?v=786';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -29,7 +29,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 export async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=785');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=786');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
@@ -527,7 +527,10 @@ export async function convertStockToKg(rawMaterialId, kgPerUnit) {
   return out;
 }
 
-export async function setInventoryMinQty(rawMaterialId, minQty) {
+export const MIN_ONLY_REASON = 'עדכון מינימום';
+
+/** unit — רק לחומר שעוד אין ממנו מלאי: באיזו יחידה המינימום נרשם */
+export async function setInventoryMinQty(rawMaterialId, minQty, { unit = '' } = {}) {
   const bal = await getInventoryBalanceForMaterial(rawMaterialId);
   const mat = await db.rawMaterials.get(Number(rawMaterialId));
   const current = bal ? Number(bal.qtyOnHand) || 0 : 0;
@@ -535,8 +538,8 @@ export async function setInventoryMinQty(rawMaterialId, minQty) {
     rawMaterialId,
     setQty: current,
     minQty,
-    reason: 'עדכון מינימום',
-    unit: bal?.unit || mat?.unit || '',
+    reason: MIN_ONLY_REASON,
+    unit: (current > 0 ? bal?.unit : unit || bal?.unit) || mat?.unit || '',
   });
 }
 
@@ -575,7 +578,7 @@ export async function computeWeeklyInventoryGaps(weekStart, { onlyShortage = tru
     computeWeeklyMaterialNeeds(weekStart, today ? { today } : {}),
     getInventoryBalances(),
     getRawMaterials(),
-    import('./process-stock.js?v=785'),
+    import('./process-stock.js?v=786'),
   ]);
   const round3 = (n) => Math.round(n * 1000) / 1000;
   const matById = new Map(materials.map((m) => [Number(m.id), m]));

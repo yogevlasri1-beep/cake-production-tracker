@@ -15892,6 +15892,8 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 #main-content .stock-bar + .stock-chips, #main-content .stock-menu + .stock-chips { gap: 4px; }
 #main-content .stock-bar + .stock-chips .stock-chip, #main-content .stock-menu + .stock-chips .stock-chip { flex: 1 1 auto; padding: 4px 5px; font-size: .8rem; }
 .count-list .count-row { padding: 5px 0; }
+.count-list .min-row { padding: 3px 0; }
+#stock-min-open[hidden] { display: none; }
 .count-list .count-input-wrap input { width: 82px; }
 .stock-row.is-open { background: #e1f0fa; }
 .stock-detail > td { border-top: 0; padding: 4px 6px 10px; background: #f5fafd; }

@@ -1,12 +1,13 @@
-import { openMaterialLabel } from '../material-label.js?v=785';
-import { escapeHtml, escapeAttr, showToast, formatDate, formatDateTime, formatDecimal, stockLotRef, weekStartISO, todayISO } from '../utils.js?v=785';
-import { openModal, closeModal } from '../modal.js?v=785';
-import { requestAutoBackupNow } from '../backup-service.js?v=785';
+import { openMaterialLabel } from '../material-label.js?v=786';
+import { escapeHtml, escapeAttr, showToast, formatDate, formatDateTime, formatDecimal, stockLotRef, weekStartISO, todayISO } from '../utils.js?v=786';
+import { openModal, closeModal } from '../modal.js?v=786';
+import { requestAutoBackupNow } from '../backup-service.js?v=786';
 import {
   getInventoryStockRows,
   getInventoryMovements,
   receiveInventoryLot, assignLooseStockLot,
   setInventoryMinQty,
+  MIN_ONLY_REASON,
   convertStockToKg,
   findExpiringStockLots,
   addInventoryItemToShortages,
@@ -15,13 +16,13 @@ import {
   formatWhatsAppGapOrderText,
   listActiveLots,
   applyStockCount,
-} from '../inventory-db.js?v=785';
-import { KG_UNIT, bindPackRow, isCountUnit, isKgUnit, packRowHTML, packsToKg, suggestedPackKg } from '../pack-weight.js?v=785';
-import { findRawMaterialsByBarcode, getRawMaterials, clusterMaterialRows } from '../kitchen-db.js?v=785';
-import { GROUP_ROLE_LABELS, getMaterialGroups, splitByMaterialGroups } from '../material-groups.js?v=785';
-import { getCurrentUserRole } from '../auth.js?v=785';
-import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=785';
-import { openBarcodeScanner } from '../barcode-scan.js?v=785';
+} from '../inventory-db.js?v=786';
+import { KG_UNIT, bindPackRow, isCountUnit, isKgUnit, packRowHTML, packsToKg, suggestedPackKg } from '../pack-weight.js?v=786';
+import { findRawMaterialsByBarcode, getRawMaterials, clusterMaterialRows } from '../kitchen-db.js?v=786';
+import { GROUP_ROLE_LABELS, getMaterialGroups, splitByMaterialGroups } from '../material-groups.js?v=786';
+import { getCurrentUserRole } from '../auth.js?v=786';
+import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=786';
+import { openBarcodeScanner } from '../barcode-scan.js?v=786';
 
 const TABS = [
   ['stock', 'מלאי', 'מה יש במחסן'],
@@ -123,6 +124,37 @@ export function collapseStockSiblings(rows, grouper, keep = (r) => r.have || r.i
   }
   const rest = new Set(spare.values());
   return rows.filter((r) => kept.has(r) || rest.has(r));
+}
+
+/** «חסר» נמדד על כל הספקים של החומר יחד: אם יש מספיק מספק אחר (באותה יחידה) — לא חסר. */
+export function settleLowAcrossSuppliers(rows, grouper) {
+  return rows.map((r) => {
+    if (!r.isLow) return r;
+    const ids = new Set(grouper.membersOf(r.material.id).map((m) => Number(m.id)));
+    const sameUnit = (x) => low(x.unit) === low(r.unit) || (isKgUnit(x.unit) && isKgUnit(r.unit));
+    const total = rows.filter((x) => (x === r || ids.has(Number(x.material.id))) && sameUnit(x)).reduce((n, x) => n + x.qtyOnHand, 0);
+    return total > r.minQty ? { ...r, isLow: false } : r;
+  });
+}
+
+/** חומר גלם שעוד אין ממנו מלאי נרשם בק״ג — כך גם קולטים אותו. אריזות, ניקיון, ליטר וגרם — ביחידה שלהם. */
+export function minUnitOf(r) {
+  const fresh = !(r.qtyOnHand > 0) && !r.lots?.length && r.minQty == null;
+  return fresh && !r.isPackaging && !r.isCleaning && (!r.unit || isCountUnit(r.unit)) ? KG_UNIT : r.unit;
+}
+
+/** שורה אחת לכל חומר: זו שכבר יש לה מינימום, אחרת זו שיש ממנה הכי הרבה. מים (חינם) לא צריכים מינימום. */
+export function minimumRows(rows, grouper) {
+  const best = new Map();
+  for (const r of rows) {
+    if (r.material.isFree || r.minQty != null) continue;
+    const key = grouper.canonicalOf(r.material.id) ?? r.material.id;
+    const cur = best.get(key);
+    if (!cur || r.qtyOnHand > cur.qtyOnHand || (r.qtyOnHand === cur.qtyOnHand && Number(r.material.id) === Number(key))) best.set(key, r);
+  }
+  const done = new Set(rows.filter((r) => r.minQty != null).map((r) => grouper.canonicalOf(r.material.id) ?? r.material.id));
+  const keep = new Set([...best].filter(([key]) => !done.has(key)).map(([, r]) => r));
+  return rows.filter((r) => r.minQty != null || keep.has(r));
 }
 
 /** מחלק לפי קבוצות המחסן ובסדר שלהן, ובתוך קבוצה לפי א׳-ב׳. עוד אין קבוצות — רשימה אחת בסדר שהתקבלה. */
@@ -270,7 +302,7 @@ function openStockModal({ title, bodyHTML, saveLabel, onSave, onDone }) {
 
 /** קליטה: חומר, כמות, מנה ותוקף — במסך אחד. בלי חומר (הקלדה) — בוחרים אותו כאן. */
 async function openReceiveModal({ material = null, unit = '', scannedBarcode = '', rows = [] }, onDone) {
-  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=785');
+  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=786');
   let picked = material;
   let pickedUnit = unit || material?.unit || '';
   let packKg = null;
@@ -467,12 +499,12 @@ function openMinModal(row, onDone) {
     onDone,
     bodyHTML: `
       <div class="form-group">
-        <label for="min-qty">התראה כשנשאר פחות מ־${row.unit ? ` (${escapeHtml(row.unit)})` : ''}</label>
+        <label for="min-qty">התראה כשנשאר עד${minUnitOf(row) ? ` (${escapeHtml(minUnitOf(row))})` : ''}</label>
         <input type="number" id="min-qty" min="0" step="any" inputmode="decimal" dir="ltr" value="${row.minQty != null ? escapeAttr(String(row.minQty)) : ''}">
       </div>
       <p class="form-hint">ריק = בלי התראה. הכמות במלאי לא משתנה.</p>`,
     onSave: async () => {
-      await setInventoryMinQty(row.material.id, document.getElementById('min-qty')?.value ?? '');
+      await setInventoryMinQty(row.material.id, document.getElementById('min-qty')?.value ?? '', { unit: minUnitOf(row) });
       return 'המינימום נשמר ✓';
     },
   });
@@ -486,7 +518,7 @@ function visibleStockRows(rows, grouper, opts) {
 
 async function renderStockTab() {
   const [base, lots, grouper] = await Promise.all([getInventoryStockRows(), listActiveLots(), loadStockGrouper()]);
-  const rows = base.map((r) => prepareStockRow(r, lots, todayISO()));
+  const rows = settleLowAcrossSuppliers(base.map((r) => prepareStockRow(r, lots, todayISO())), grouper);
   const allowAdjust = canAdjustInventory(getCurrentUserRole());
   return {
     rows,
@@ -506,9 +538,102 @@ async function renderStockTab() {
         <div class="stock-chips">
           ${STOCK_FILTERS.map(([id, label]) => `<button type="button" class="stock-chip" data-filter="${id}">${label} <b>${visibleStockRows(rows, grouper, { filter: id }).length}</b></button>`).join('')}
         </div>
+        ${allowAdjust ? '<div class="stock-actions" id="stock-min-open" hidden><button type="button" class="btn btn-secondary btn-sm" data-min-all>✏️ מינימום לכל החומרים</button></div>' : ''}
         <div id="stock-list"></div>
       </div>`,
   };
+}
+
+function minRowHtml(r, twice) {
+  const m = r.material;
+  const unit = minUnitOf(r);
+  const value = r.minQty != null ? String(r.minQty) : '';
+  const sub = [twice.has(low(m.name)) ? r.supplierName : '', r.have ? `יש ${formatDecimal(r.qtyOnHand)} ${r.unit}` : 'אין במלאי'].filter(Boolean);
+  return `
+    <div class="count-row min-row" data-name="${escapeAttr(low(`${m.name} ${m.sku || ''}`))}">
+      <div class="count-row-head">
+        <div class="count-row-main"><span class="stock-name">${escapeHtml(m.name)}</span>
+          <span class="stock-sub">${sub.map((x) => `<bdi>${escapeHtml(x)}</bdi>`).join(' · ')}</span></div>
+        <div class="count-input-wrap">
+          <input type="number" class="min-qty" data-material-id="${m.id}" data-unit="${escapeAttr(unit)}" data-was="${escapeAttr(value)}" value="${escapeAttr(value)}" min="0" step="any" inputmode="decimal" enterkeyhint="next" placeholder="—" aria-label="מינימום ${escapeAttr(m.name)}">
+          <span class="form-hint">${escapeHtml(unit || '')}</span>
+        </div>
+      </div>
+    </div>`;
+}
+
+/** מינימום לכל החומרים ברצף. נכתב לאותו מקום בדיוק כמו «מינימום» בכרטיס החומר. */
+async function renderMinimumsTab() {
+  const [base, lots, grouper] = await Promise.all([getInventoryStockRows(), listActiveLots(), loadStockGrouper()]);
+  const rows = minimumRows(base.map((r) => prepareStockRow(r, lots, todayISO())), grouper);
+  const twice = repeatedNames(rows);
+  const set = rows.filter((r) => r.minQty != null).length;
+  return {
+    html: `
+      <div class="card stock-card">
+        <div class="stock-bar">
+          <button type="button" class="btn btn-secondary" id="min-back">→ חזרה</button>
+          <input type="search" id="count-search" autocomplete="off" placeholder="חיפוש חומר או מק״ט">
+        </div>
+        <p class="stock-sub">מה שהגיע למינימום או פחות מופיע ב«חסר». ריק = בלי התראה. הוגדר ל־${set} מתוך ${rows.length}.</p>
+        <div class="count-list">
+          ${stockSections(rows, grouper).map((s) => `<section class="count-group">
+            ${s.title ? `<h3 class="stock-group-head${s.group ? '' : ' is-none'}">${groupTitleHtml(s)}</h3>` : ''}
+            ${s.items.map((r) => minRowHtml(r, twice)).join('')}</section>`).join('') || '<p class="form-hint">אין עדיין חומרים.</p>'}
+        </div>
+        <div class="count-save-bar"><button type="button" class="btn btn-primary" id="min-save" style="width:100%">שמור מינימום</button></div>
+      </div>`,
+  };
+}
+
+function bindMinimumsTab(container) {
+  bindGroupedSearch(container);
+  const inputs = [...container.querySelectorAll('.min-qty')];
+  const changed = () => inputs.filter((i) => i.value.trim() !== i.dataset.was || i.validity.badInput);
+  const save = container.querySelector('#min-save');
+  const mark = () => { const n = changed().length; save.textContent = n ? `שמור מינימום ל־${n} חומרים` : 'שמור מינימום'; };
+  const leave = (filter) => {
+    container.dataset.invTab = 'stock';
+    if (filter) container.dataset.invFilter = filter;
+    renderInventory(container);
+  };
+  inputs.forEach((input) => {
+    input.addEventListener('input', mark);
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const seen = inputs.filter((i) => i.offsetParent);
+      seen[seen.indexOf(input) + 1]?.focus();
+    });
+  });
+  const okToLeave = () => !changed().length || confirm(`יש ${changed().length} שינויים שלא נשמרו. לצאת בלי לשמור?`);
+  container.querySelector('#min-back')?.addEventListener('click', () => { if (okToLeave()) leave(); });
+  // מעבר ללשונית אחרת עם שינויים שלא נשמרו — שואלים קודם
+  container.querySelector('.stock-tabs')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-inv-tab]') && !okToLeave()) e.stopPropagation();
+  }, true);
+  save?.addEventListener('click', async () => {
+    if (save.disabled) return;
+    if (!canAdjustInventory(getCurrentUserRole())) { showToast(PERMISSION_DENIED_MESSAGE); return; }
+    const todo = changed();
+    if (!todo.length) { showToast('לא שינית כלום'); return; }
+    const bad = todo.find((i) => i.validity.badInput || Number(i.value) < 0);
+    if (bad) { showToast('יש מינימום לא תקין'); bad.focus(); return; }
+    save.disabled = true;
+    try {
+      for (const input of todo) {
+        await setInventoryMinQty(Number(input.dataset.materialId), input.value.trim(), { unit: input.dataset.unit });
+        input.dataset.was = input.value.trim();
+      }
+      requestAutoBackupNow();
+      showToast(`נשמר מינימום ל־${todo.length} חומרים ✓`);
+      leave('low');
+    } catch (err) {
+      save.disabled = false;
+      mark();
+      showToast(err.message || 'השמירה נכשלה');
+    }
+  });
 }
 
 function bindStockTab(container, rows, grouper) {
@@ -523,9 +648,13 @@ function bindStockTab(container, rows, grouper) {
     const filter = container.dataset.invFilter;
     container.querySelectorAll('.stock-chip').forEach((c) => c.classList.toggle('active', !search.trim() && c.dataset.filter === filter));
     const shown = visibleStockRows(rows, grouper, { filter, search });
+    const minOpen = container.querySelector('#stock-min-open');
+    if (minOpen) minOpen.hidden = filter !== 'low' || !!search.trim();
     // «תוקף קרוב» נשאר לפי תאריך — שם חשוב מה פג ראשון
     const byDate = filter === 'soon' && !search.trim();
-    list.innerHTML = stockTableHtml(shown, container.dataset.invOpen, { sections: byDate ? null : stockSections(shown, grouper), full: !!search.trim() });
+    list.innerHTML = filter === 'low' && !shown.length && !search.trim()
+      ? `<p class="form-hint stock-empty">${rows.some((r) => r.minQty != null) ? 'אין כרגע חומר שהגיע למינימום.' : 'עוד לא הוגדר מינימום לאף חומר.'}</p>`
+      : stockTableHtml(shown, container.dataset.invOpen, { sections: byDate ? null : stockSections(shown, grouper), full: !!search.trim() });
   };
   draw();
 
@@ -537,6 +666,8 @@ function bindStockTab(container, rows, grouper) {
     draw();
   }));
 
+  container.querySelector('[data-min-all]')?.addEventListener('click', () => { container.dataset.invTab = 'min'; renderInventory(container); });
+
   const menu = container.querySelector('#stock-menu');
   const menuBtn = container.querySelector('#stock-receive');
   const toggleMenu = (open) => { menu.hidden = !open; menuBtn.setAttribute('aria-expanded', String(open)); };
@@ -546,7 +677,7 @@ function bindStockTab(container, rows, grouper) {
     if (!kind) return;
     toggleMenu(false);
     if (kind === 'labels') {
-      const { openLabelBurstScanner } = await import('./label-burst.js?v=785');
+      const { openLabelBurstScanner } = await import('./label-burst.js?v=786');
       openLabelBurstScanner({ onDone: reload });
     } else if (kind === 'barcode') scanBarcodeToReceive(rows, reload);
     else openReceiveModal({ rows }, reload).catch((err) => showToast(err.message || 'שגיאה'));
@@ -568,7 +699,7 @@ function bindStockTab(container, rows, grouper) {
     try {
       if (label) await openMaterialLabel({ lotId: label.dataset.lotId });
       else if (finish) {
-        const { openFinishLotDialog } = await import('./home-cards.js?v=785');
+        const { openFinishLotDialog } = await import('./home-cards.js?v=786');
         await openFinishLotDialog(finish.dataset.lotId, { onDone: reload });
       } else if (act) {
         const id = act.closest('[data-material-id]').dataset.materialId;
@@ -741,7 +872,9 @@ async function renderCountTab(container) {
     if (!lotsByMat.has(k)) lotsByMat.set(k, []);
     lotsByMat.get(k).push(l);
   }
-  const counted = (r) => !!r.balance || lotsByMat.has(Number(r.material.id));
+  // רק מינימום, בלי שנספר או נקלט — לא נכנס לרשימת הספירה
+  const minOnly = (b) => !(Number(b.qtyOnHand) > 0) && !b.lastCountedAt && b.lastAdjustmentReason === MIN_ONLY_REASON;
+  const counted = (r) => (!!r.balance && !minOnly(r.balance)) || lotsByMat.has(Number(r.material.id));
   const shown = showAll ? collapseStockSiblings(rows, grouper, counted) : rows.filter(counted);
   const twice = repeatedNames(shown);
   return {
@@ -765,7 +898,8 @@ async function renderCountTab(container) {
   };
 }
 
-function bindCountTab(container) {
+/** חיפוש ברשימה מקובצת: קטגוריה בלי תוצאות נעלמת. מה שכבר הוקלד נשאר. */
+function bindGroupedSearch(container) {
   container.querySelector('#count-search')?.addEventListener('input', (e) => {
     const q = String(e.target.value || '').trim().toLocaleLowerCase('he');
     container.querySelectorAll('.count-row').forEach((row) => {
@@ -773,6 +907,10 @@ function bindCountTab(container) {
     });
     container.querySelectorAll('.count-group').forEach((g) => { g.hidden = !g.querySelector('.count-row:not([hidden])'); });
   });
+}
+
+function bindCountTab(container) {
+  bindGroupedSearch(container);
   container.querySelector('#count-show-all')?.addEventListener('change', (e) => {
     container.dataset.invCountAll = e.target.checked ? '1' : '0';
     renderInventory(container);
@@ -804,7 +942,7 @@ function bindCountTab(container) {
       for (const en of entries) {
         if (en.raw === '') {
           // סומן «נגמר» בלי כמות — מה שנשאר ב-lot יורד מהמלאי
-          const { finishStockLot } = await import('../inventory-db.js?v=785');
+          const { finishStockLot } = await import('../inventory-db.js?v=786');
           for (const id of en.closeLotIds) await finishStockLot(id, { note: 'ספירת מלאי' });
         } else {
           await applyStockCount({
@@ -827,7 +965,9 @@ function bindCountTab(container) {
 export async function renderInventory(container) {
   const tab = container.dataset.invTab || sessionStorage.getItem('yitzurInventoryTab') || 'stock';
   container.dataset.invTab = tab;
-  sessionStorage.setItem('yitzurInventoryTab', tab);
+  // «מינימום» הוא מסך בתוך «מלאי» — בכניסה הבאה חוזרים למלאי
+  sessionStorage.setItem('yitzurInventoryTab', tab === 'min' ? 'stock' : tab);
+  if (tab === 'min') container.dataset.invTab = 'stock';
 
   container.innerHTML = `<div class="card"><p class="form-hint">טוען מלאי...</p></div>`;
 
@@ -841,6 +981,8 @@ export async function renderInventory(container) {
   } else if (tab === 'count') {
     const res = await renderCountTab(container);
     body = res.html;
+  } else if (tab === 'min') {
+    body = (await renderMinimumsTab()).html;
   } else if (tab === 'gap') {
     const res = await renderGapTab(container);
     body = res.html;
@@ -856,7 +998,7 @@ export async function renderInventory(container) {
   if (titleEl) titleEl.textContent = inventoryMeta().subtitle;
 
   container.innerHTML = `
-    ${tabsHtml(tab)}
+    ${tabsHtml(tab === 'min' ? 'stock' : tab)}
     ${body}
   `;
 
@@ -869,6 +1011,7 @@ export async function renderInventory(container) {
   });
 
   if (tab === 'count') bindCountTab(container);
+  if (tab === 'min') bindMinimumsTab(container);
   if (tab === 'stock') bindStockTab(container, stockRows, stockGrouper);
 
   container.querySelector('#inv-move-filter')?.addEventListener('submit', (e) => {

@@ -2,14 +2,14 @@
  * רישום מדידה בנקודת בקרה (מגרסה 712): נקודה, אצווה ומספר.
  * האפליקציה משווה לגבול שבתכנית. נשמר ליומן הניטור הקיים — רשומה לכל גבול שנמדד.
  */
-import { db } from '../db.js?v=785';
-import { escapeHtml, showToast, todayISO, addDaysISO } from '../utils.js?v=785';
-import { openModal, closeModal } from '../modal.js?v=785';
-import { getCurrentUserDisplayName, getCurrentUserEmail } from '../auth.js?v=785';
+import { db } from '../db.js?v=786';
+import { escapeHtml, showToast, todayISO, addDaysISO } from '../utils.js?v=786';
+import { openModal, closeModal } from '../modal.js?v=786';
+import { getCurrentUserDisplayName, getCurrentUserEmail } from '../auth.js?v=786';
 import {
   addHaccpMonitoringLog, evaluateCriticalLimit, getConfirmedHaccpCcps, getHaccpCriticalLimits, getHaccpMonitoring,
   haccpLimitParameterLabel, suggestCorrectiveNoteForDeviation,
-} from '../haccp-db.js?v=785';
+} from '../haccp-db.js?v=786';
 
 const RECENT_DAYS = 3;
 const codeOf = (run) => String(run.processBatchCode || run.batchNumber || '');
