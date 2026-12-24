@@ -1262,6 +1262,10 @@
   :where(html.look-on[data-look="night"]) .mat-allergen-row.is-done { background: #22344e; border-color: #43b16a; }
   :where(html.look-on[data-look="night"]) .mat-allergen-chip { border: 1px solid #4a6485; }
   :where(html.look-on[data-look="night"]) .mat-allergen-chip:has(input:checked) { background: #2b405e; border-color: #7d98b9; }
+  :where(html.look-on[data-look="night"]) #mat-allergen-q { border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+  :where(html.look-on[data-look="night"]) .mat-allergen-none { color: var(--text-muted); }
+  :where(html.look-on[data-look="night"]) .mat-allergen-more { border: 0; background: none; color: var(--primary); }
+  :where(html.look-on[data-look="night"]) .mat-allergen-check { color: #dab13e; }
   :where(html.look-on[data-look="night"]) .run-label-allergen-warn { color: #dab13e; }
   :where(html.look-on[data-look="night"]) .recipe-baker-pct { color: #94b2f5; background: #22344e; }
   :where(html.look-on[data-look="night"]) .recipe-health-item { border: 1px solid #4a6485; }

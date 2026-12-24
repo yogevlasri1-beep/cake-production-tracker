@@ -14554,7 +14554,18 @@ details.card > summary.card-title {
 .mat-allergen-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .mat-allergen-chip { display: inline-flex; align-items: center; gap: 3px; border: 1px solid #e2e8f0; border-radius: 999px; padding: 2px 8px; font-size: 0.85rem; cursor: pointer; }
 .mat-allergen-chip:has(input:checked) { background: #fef3c7; border-color: #f59e0b; font-weight: 600; }
-.mat-allergen-row .mat-allergen-save { justify-self: start; }
+.mat-allergen-row .mat-allergen-save { width: auto; min-height: 40px; margin: 0; margin-inline-start: auto; }
+#mat-allergen-q { width: 100%; min-height: 44px; padding: 8px 12px; font-size: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); }
+.mat-allergen-row[hidden] { display: none; }
+.mat-allergen-row:not(.is-open) .mat-allergen-chip:not(:has(input:checked)) { display: none; }
+.mat-allergen-row.is-open :is(.mat-allergen-more, .mat-allergen-none), .mat-allergen-row:has(.mat-allergen-chip input:checked) .mat-allergen-none { display: none; }
+.mat-allergen-chips { align-items: center; }
+.mat-allergen-none { color: var(--text-muted); }
+.mat-allergen-more { min-height: 36px; padding: 0 10px; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
+.mat-allergen-check { margin: 0; font-size: .85rem; font-weight: 600; color: #92400e; }
+.mat-allergen-row .form-hint { margin: 0; }
+.mat-allergen-filters { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0; font-size: .9rem; }
+.mat-allergen-filters label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin: 0; }
 .run-label-allergen-warn { color: #b45309; }
 .run-label-may { margin: 6px 0 10px; }
 .run-label-may summary { cursor: pointer; font-weight: 600; }

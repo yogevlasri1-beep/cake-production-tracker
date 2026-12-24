@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=793';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=793';
+import { resolvePortionRefs } from './portion-resolve.js?v=794';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=794';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=793';
-import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=793';
-import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=793';
-import { logAuditEvent } from './audit.js?v=793';
-import { markMetaDeleted } from './sync/id-map.js?v=793';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=793';
+} from './validators.js?v=794';
+import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=794';
+import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=794';
+import { logAuditEvent } from './audit.js?v=794';
+import { markMetaDeleted } from './sync/id-map.js?v=794';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=794';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=793';
+} from './sync/recipe-catalog-repair.js?v=794';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -4016,12 +4016,12 @@ export function resolveProductStorageConditionId(product) {
 
 /** רמזי שם בעברית לזיהוי אלרגן מחומר/רכיב */
 export const ALLERGEN_NAME_HINTS = {
-  gluten: ['קמח', 'גלוטן', 'חיטה', 'שיפון', 'שעורה', 'כוסמין', 'סולת', 'פירורי', 'בצק'],
+  gluten: ['קמח', 'גלוטן', 'חיטה', 'שיפון', 'שעורה', 'כוסמין', 'סולת', 'פירורי', 'בצק', 'ביסקוויט', 'ביסקויט', 'לתת'],
   milk: ['חלב', 'חמאה', 'שמנת', 'גבינה', 'קוטג', 'ריקוטה', 'יוגורט', 'מארגרין'],
   eggs: ['ביצ', 'חלמון', 'חלבון ביצה'],
   peanuts: ['בוטן', 'בוטנים', 'חמאת בוטנים'],
   tree_nuts: ['אגוז', 'שקדים', 'שקדי', 'לוז', 'פקאן', 'קשיו', 'פיסטוק', 'מקדמיה'],
-  sesame: ['שומשום', 'טחינה'],
+  sesame: ['שומשום', 'טחינה', 'חלבה'],
   soy: ['סויה', 'טופו', 'לציטין'],
   mustard: ['חרדל'],
   celery: ['סלרי'],
@@ -4114,6 +4114,8 @@ export function sanitizeProductAllergensMode(raw) {
  */
 export const ALLERGEN_NAME_HINT_EXCLUDES = {
   milk: ['מחמאה', 'חלבה', 'חלבון'],
+  // אגוז מוסקט הוא תבלין, «צלולוז» מכיל «לוז»
+  tree_nuts: ['אגוז מוסקט', 'אגוזי מוסקט', 'צלולוז'],
 };
 
 /** זיהוי אלרגנים משם חומר/רכיב */
