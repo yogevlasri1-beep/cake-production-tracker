@@ -8,7 +8,7 @@
  *   'changed'     — שונה במכשיר, והענן לא השתנה מאז הסנכרון האחרון → המכשיר צודק
  *   'cloud-newer' — שונה, אבל הענן עודכן אחרי הסנכרון האחרון → לא נוגעים (המשיכה תטפל)
  */
-import { sameValue } from './merge-concurrent.js?v=781';
+import { sameValue } from './merge-concurrent.js?v=782';
 
 const IGNORED_FIELDS = new Set(['id', 'updatedAt', 'updated_at']);
 
