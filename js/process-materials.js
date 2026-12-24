@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow } from './db.js?v=781';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=781';
-import { todayISO, localDateTimeISO } from './utils.js?v=781';
+import { db, getProductionRun, getFlowStepsForFlow, getFlowCleaningTasks } from './db.js?v=782';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=782';
+import { todayISO, localDateTimeISO } from './utils.js?v=782';
 import {
   getRecipe,
   getRecipes,
@@ -14,7 +14,7 @@ import {
   getProductionMachineFields,
   getMachineSettingsForRecipe,
   machineValueForStep,
-} from './kitchen-db.js?v=781';
+} from './kitchen-db.js?v=782';
 import {
   addDaysToISO,
   expiryStatus,
@@ -49,7 +49,7 @@ import {
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=781';
+} from './process-materials-math.js?v=782';
 
 export {
   expiryStatus,
@@ -168,6 +168,66 @@ export async function createProcessFlow({
   });
   await syncProcessFlowStepsFromRecipe(flowId);
   return flowId;
+}
+
+const COPY_SKIP = new Set(['id', 'flowId', 'updatedAt', 'fromRecipePrep']);
+const copyFields = (row) => Object.fromEntries(Object.entries(row).filter(([key]) => !COPY_SKIP.has(key) && !key.endsWith('Sid')));
+
+/**
+ * שכפול תזרים חומר: הכול מועתק חוץ מהמתכון, שנבחר מחדש. מהמקור רק קוראים.
+ * חומרי המתכון באים מהמתכון החדש; משיכה מתזרים אחר נשמרת לחומר באותו שם.
+ */
+export async function duplicateProcessFlow(sourceFlowId, { name, recipeId = null } = {}) {
+  const source = await db.flows.get(Number(sourceFlowId));
+  if (!source || !isProcessFlow(source)) throw new ValidationError('תזרים חומר לא נמצא');
+  if (!String(name || '').trim()) throw new ValidationError('שם החומר לא תקין');
+  const cleanName = sanitizeName(name, 60);
+  if (!cleanName) throw new ValidationError('השם ארוך מ־60 תווים');
+  const flows = await listProcessFlows();
+  const conflict = processFlowConflict(flows, { name: cleanName, recipeId });
+  if (conflict) throw new ValidationError(processFlowConflictMessage(conflict));
+  const recipe = recipeId ? await getRecipe(Number(recipeId)) : null;
+  if (recipeId && !recipe) throw new ValidationError('המתכון לא נמצא');
+
+  const oldMaterials = source.materials || [];
+  const pulls = new Map(oldMaterials.filter((m) => m.kind === 'recipe' && Number(m.pullFlowId) > 0)
+    .map((m) => [looseName(m.name), m]));
+  const materials = [
+    ...(await materialsFromRecipe(recipe?.id)).map((m) => {
+      const pull = pulls.get(looseName(m.name));
+      return pull ? { ...m, pullFlowId: pull.pullFlowId, pullFlowName: pull.pullFlowName || null } : m;
+    }),
+    ...oldMaterials.filter((m) => m.kind !== 'recipe').map((m) => cleanMaterial({ ...m, id: null })).filter(Boolean),
+  ];
+  const [steps, cleans, checks] = await Promise.all([
+    getFlowStepsForFlow(source.id),
+    getFlowCleaningTasks(source.id),
+    db.flowChecklistItems.where('flowId').equals(source.id).toArray(),
+  ]);
+  return db.transaction('rw', db.flows, db.flowSteps, db.flowCleaningTasks, db.flowChecklistItems, async () => {
+    const flowId = await db.flows.add({
+      categoryId: source.categoryId || null,
+      categoryGroupId: source.categoryGroupId || null,
+      name: cleanName,
+      sortOrder: flows.reduce((max, flow) => Math.max(max, flow.sortOrder ?? 0), 0) + 1,
+      isDefault: false,
+      flowKind: 'process',
+      recipeId: recipe ? Number(recipe.id) : null,
+      recipeName: recipe?.name || null,
+      shelfLifeDays: source.shelfLifeDays ?? null,
+      frozenShelfLifeDays: source.frozenShelfLifeDays ?? null,
+      expectedYieldPct: source.expectedYieldPct ?? null,
+      linkedProductFlowIds: [...(source.linkedProductFlowIds || [])],
+      materials,
+      // לא לפי המתכון: זה היה מחליף את השלבים שהועתקו
+      followRecipePrep: false,
+      pushToRecipePrep: !!recipe && !(recipe.prepSteps || []).length,
+    });
+    for (const step of steps) await db.flowSteps.add({ ...structuredClone(copyFields(step)), flowId });
+    for (const task of cleans) await db.flowCleaningTasks.add({ ...copyFields(task), flowId });
+    for (const link of checks) await db.flowChecklistItems.add({ ...copyFields(link), flowId });
+    return flowId;
+  });
 }
 
 /** עדכון בלי לגעת בשם ובמתכון — רק אם התזרים עוקב אחרי המתכון */

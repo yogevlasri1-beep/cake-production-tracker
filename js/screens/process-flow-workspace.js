@@ -1,22 +1,23 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=781';
-import { db, getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=781';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=782';
+import { db, getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=782';
 import {
   getMachineUnitLabel, getProductionMachineFields, getProductionMachines, getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch,
-} from '../kitchen-db.js?v=781';
-import { markFieldsSaved } from '../update-quiet.js?v=781';
-import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=781';
+} from '../kitchen-db.js?v=782';
+import { markFieldsSaved } from '../update-quiet.js?v=782';
+import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=782';
 import {
-  bindSetupList, openParts, setPartOpen, setupListHTML, setupPartHTML, setupTopHTML,
-} from './flow-setup.js?v=781';
-import { openActionsMenu } from '../modal.js?v=781';
-import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=781';
-import { deleteWithUndo } from '../undo-delete.js?v=781';
+  bindModalForm, bindSetupList, openParts, setPartOpen, setupListHTML, setupPartHTML, setupTopHTML,
+} from './flow-setup.js?v=782';
+import { openActionsMenu, openModal } from '../modal.js?v=782';
+import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=782';
+import { deleteWithUndo } from '../undo-delete.js?v=782';
 import {
   addMissingRecipeMaterials,
   missingRecipeMaterials,
   addProcessMaterial,
   addProcessStep,
   deleteProcessStep,
+  duplicateProcessFlow,
   listProcessFlows,
   listProcessRuns,
   moveProcessStep,
@@ -26,11 +27,11 @@ import {
   setProcessMaterialPull,
   repairProcessMaterialLinks,
   updateProcessStep,
-} from '../process-materials.js?v=781';
+} from '../process-materials.js?v=782';
 import {
   PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, isProcessFlow, formatStepParams, inferProcessStepType,
   processStepLabel, sanitizeStepMachine,
-} from '../process-materials-math.js?v=781';
+} from '../process-materials-math.js?v=782';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -630,12 +631,51 @@ export async function renderProcessWorkspaceHTML(forcedMode, { historyDate = '',
     ${body}`;
 }
 
+/** חלון שכפול: שם ומתכון. כל השאר מועתק, והתזרים החדש נפתח לעריכה */
+async function openDuplicateFlow(flowId, onCreated) {
+  await saveChain;
+  const [flows, recipes] = await Promise.all([listProcessFlows(), getRecipes()]);
+  const flow = flows.find((row) => String(row.id) === String(flowId));
+  if (!flow) throw new Error('תזרים לא נמצא');
+  const used = new Set(flows.map((row) => Number(row.recipeId)).filter(Boolean));
+  const free = recipes.filter((recipe) => !used.has(Number(recipe.id)));
+  const names = new Set(flows.map((row) => row.name));
+  const base = flow.name.slice(0, 48);
+  let copyName = `${base} (עותק)`;
+  for (let i = 2; names.has(copyName); i += 1) copyName = `${base} (עותק ${i})`;
+  openModal({
+    title: `שכפול «${flow.name}»`,
+    bodyHTML: `
+      <div class="form-group"><label for="pm-dup-recipe">מתכון לתזרים החדש</label>
+        <select id="pm-dup-recipe"><option value="">בלי מתכון כרגע</option>
+          ${free.map((recipe) => `<option value="${recipe.id}">${escapeHtml(recipe.name)}</option>`).join('')}
+        </select>
+        <p class="form-hint">מופיעים רק מתכונים שאין להם עדיין תזרים. החומרים יגיעו מהמתכון שתבחרו.</p></div>
+      <div class="form-group"><label for="pm-dup-name">שם</label>
+        <input type="text" id="pm-dup-name" maxlength="60" value="${escapeHtml(copyName)}" enterkeyhint="done"></div>
+      <p class="form-hint">מועתקים: שלבים, מכונות, תוקף, תפוקה, שיוך למוצרים, הכנות וניקיון. «${escapeHtml(flow.name)}» לא משתנה.</p>`,
+    footerHTML: '<button type="button" class="btn btn-secondary modal-cancel">ביטול</button><button type="button" class="btn btn-primary" id="pm-dup-save">שכפל ופתח</button>',
+  });
+  const recipeEl = document.getElementById('pm-dup-recipe');
+  const nameEl = document.getElementById('pm-dup-name');
+  let typed = false;
+  nameEl.addEventListener('input', () => { typed = true; });
+  recipeEl.addEventListener('change', () => {
+    if (!typed) nameEl.value = (recipeEl.value && recipeEl.selectedOptions[0].textContent.trim().slice(0, 60)) || copyName;
+  });
+  bindModalForm('#pm-dup-save', '#pm-dup-name', async () => {
+    const id = await duplicateProcessFlow(flow.id, { name: nameEl.value, recipeId: Number(recipeEl.value) || null });
+    showToast('התזרים שוכפל ✓ אפשר לערוך');
+    onCreated(id);
+  });
+}
+
 export function bindProcessFlowBuilder(container, rerender) {
   const loadChecklists = async (item) => {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=781');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=782');
     const flowId = Number(host.dataset.flowId);
     const showCounts = () => {
       const n = (kind) => host.querySelectorAll(`[data-kind="${kind}"] .fcl-manage-item`).length;
@@ -665,8 +705,12 @@ export function bindProcessFlowBuilder(container, rerender) {
     },
     onMenu: (id) => openActionsMenu(container.querySelector(`[data-setup-flow="${id}"] .stock-name`)?.textContent.trim() || 'תזרים', [
       ['edit', '✏️ עריכה'],
+      ['copy', '📋 שכפול התזרים'],
       ['history', '🕘 היסטוריית אצוות'],
-    ], (act) => (act === 'edit' ? openEdit(id) : openHistory(id))),
+    ], (act) => {
+      if (act === 'copy') return openDuplicateFlow(id, openEdit);
+      return act === 'edit' ? openEdit(id) : openHistory(id);
+    }),
   });
   container.querySelector('[data-setup-back]')?.addEventListener('click', async () => {
     await saveChain;
@@ -675,9 +719,11 @@ export function bindProcessFlowBuilder(container, rerender) {
   editor?.querySelector('[data-setup-menu]')?.addEventListener('click', () => {
     openActionsMenu(editor.querySelector('.run-top h2').textContent, [
       ['rename', '✏️ שינוי שם'],
+      ['copy', '📋 שכפול התזרים'],
       ['history', '🕘 היסטוריית אצוות'],
       ['delete', '🗑 מחיקת התזרים', true],
     ], (act) => {
+      if (act === 'copy') return openDuplicateFlow(editor.dataset.pmFlow, openEdit);
       if (act === 'history') openHistory(editor.dataset.pmFlow);
       else if (act === 'delete') editor.querySelector('.pm-delete').click();
       else {
@@ -686,6 +732,7 @@ export function bindProcessFlowBuilder(container, rerender) {
         input.focus();
         input.select();
       }
+      return undefined;
     });
   });
   container.querySelectorAll('.pm-screen').forEach((btn) => {
@@ -842,7 +889,7 @@ export function bindProcessFlowBuilder(container, rerender) {
         return;
       }
       machineSelect.value = machineBefore;
-      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=781');
+      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=782');
       openMachineForm({ dataset: {} }, {
         starterFields: row.dataset.stepType === 'mix' ? MIXER_STARTER_FIELDS : [],
         onSaved: async (machineId) => setMachine((await getProductionMachines()).find((m) => m.id === machineId)?.name),
@@ -851,7 +898,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     row.querySelector('.pm-machine-field-add')?.addEventListener('click', async (event) => {
       const machineId = Number(event.currentTarget.dataset.machineId);
       await flush();
-      const { openMachineFieldForm } = await import('../recipes-machines.js?v=781');
+      const { openMachineFieldForm } = await import('../recipes-machines.js?v=782');
       openMachineFieldForm({ machineId, onSaved: rerender });
     });
 
