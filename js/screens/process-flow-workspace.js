@@ -1,16 +1,16 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=782';
-import { db, getAllFlowsOverview, getCategories, getCategoryGroups, getFlowStepsForFlow } from '../db.js?v=782';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=783';
+import { db, getAllFlowsOverview, getFlowStepsForFlow } from '../db.js?v=783';
 import {
-  getMachineUnitLabel, getProductionMachineFields, getProductionMachines, getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch,
-} from '../kitchen-db.js?v=782';
-import { markFieldsSaved } from '../update-quiet.js?v=782';
-import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=782';
+  addRecipeCategory, getMachineUnitLabel, getProductionMachineFields, getProductionMachines, getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch,
+} from '../kitchen-db.js?v=783';
+import { markFieldsSaved } from '../update-quiet.js?v=783';
+import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=783';
 import {
-  bindModalForm, bindSetupList, openParts, setPartOpen, setupListHTML, setupPartHTML, setupTopHTML,
-} from './flow-setup.js?v=782';
-import { openActionsMenu, openModal } from '../modal.js?v=782';
-import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=782';
-import { deleteWithUndo } from '../undo-delete.js?v=782';
+  askName, bindModalForm, bindSetupList, openParts, setPartOpen, setupListHTML, setupPartHTML, setupTopHTML,
+} from './flow-setup.js?v=783';
+import { openActionsMenu, openModal } from '../modal.js?v=783';
+import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=783';
+import { deleteWithUndo } from '../undo-delete.js?v=783';
 import {
   addMissingRecipeMaterials,
   missingRecipeMaterials,
@@ -18,6 +18,7 @@ import {
   addProcessStep,
   deleteProcessStep,
   duplicateProcessFlow,
+  listFlowCategories,
   listProcessFlows,
   listProcessRuns,
   moveProcessStep,
@@ -27,11 +28,11 @@ import {
   setProcessMaterialPull,
   repairProcessMaterialLinks,
   updateProcessStep,
-} from '../process-materials.js?v=782';
+} from '../process-materials.js?v=783';
 import {
-  PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, isProcessFlow, formatStepParams, inferProcessStepType,
+  PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, flowRecipeCategory, isProcessFlow, formatStepParams, inferProcessStepType,
   processStepLabel, sanitizeStepMachine,
-} from '../process-materials-math.js?v=782';
+} from '../process-materials-math.js?v=783';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -160,15 +161,11 @@ function screenMode() {
   }
 }
 
-function categoryOptions(groups, selected) {
-  const rows = [...(groups || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || String(a.name || '').localeCompare(String(b.name || ''), 'he'));
-  return `<option value="">בלי קטגוריה</option>${rows.map((group) => `<option value="${group.id}"${Number(selected) === Number(group.id) ? ' selected' : ''}>${escapeHtml(group.name)}</option>`).join('')}`;
-}
+const NEW_CATEGORY = '__new';
 
-function selectedGroupId(flow, categories) {
-  if (flow?.categoryGroupId) return flow.categoryGroupId;
-  const category = (categories || []).find((row) => Number(row.id) === Number(flow?.categoryId));
-  return category?.groupId || '';
+function categoryOptions(choices, selected) {
+  return `<option value="">בחרו קטגוריה</option>${choices.filter((c) => c.name !== 'ללא סיווג' || c.id === Number(selected))
+    .map((c) => `<option value="${c.id}"${Number(selected) === c.id ? ' selected' : ''}>${escapeHtml(c.label)}</option>`).join('')}<option value="${NEW_CATEGORY}">＋ קטגוריה חדשה…</option>`;
 }
 
 function stepOptions(selected) {
@@ -182,27 +179,12 @@ function materialLabel(row) {
   return 'מהמתכון';
 }
 
-function groupFlows(flows, categories, groups) {
-  const groupById = new Map((groups || []).map((group) => [Number(group.id), group]));
-  const buckets = new Map();
-  for (const flow of flows) {
-    const groupId = selectedGroupId(flow, categories);
-    const group = groupId ? groupById.get(Number(groupId)) : null;
-    const key = group ? String(group.id) : 'none';
-    if (!buckets.has(key)) {
-      buckets.set(key, {
-        key,
-        label: group ? group.name : 'בלי קטגוריה',
-        order: group ? Number(group.sortOrder ?? 0) : Number.MAX_SAFE_INTEGER,
-        flows: [],
-      });
-    }
-    buckets.get(key).flows.push(flow);
-  }
-  for (const bucket of buckets.values()) {
-    bucket.flows.sort((a, b) => compareFlowsByCatalog(a, b));
-  }
-  return [...buckets.values()].sort((a, b) => a.order - b.order || a.label.localeCompare(b.label, 'he'));
+/** התזרימים לפי קטגוריות המתכונים, בסדר של מסך המתכונים */
+function groupFlows(flows, recipes, choices) {
+  const buckets = new Map([...choices, null].map((c) => [c?.id ?? 'none', { key: String(c?.id ?? 'none'), label: c?.label || 'בלי קטגוריה', flows: [] }]));
+  for (const flow of flows) buckets.get(flowRecipeCategory(flow, recipes, choices).category?.id ?? 'none').flows.push(flow);
+  return [...buckets.values()].filter((b) => b.flows.length)
+    .map((b) => ({ ...b, flows: b.flows.sort((x, y) => compareFlowsByCatalog(x, y)) }));
 }
 
 function isOpenRun(run) {
@@ -282,7 +264,7 @@ function materialRunRowHTML(run, sub, chip, { inGroup = false } = {}) {
 
 const kgLabel = (kg) => `${formatDecimal(kg)} ק״ג`;
 
-async function quickStartHTML({ flows, runs, categories, groups, steps, today }) {
+async function quickStartHTML({ flows, runs, recipes, choices, steps, today }) {
   const flowById = new Map(flows.map((flow) => [Number(flow.id), flow]));
   const running = runs.filter(isRunningNow);
   const active = groupActiveMaterials(runs.filter((run) => isOpenRun(run) && !isRunningNow(run)), flowById);
@@ -295,7 +277,7 @@ async function quickStartHTML({ flows, runs, categories, groups, steps, today })
       <tr class="recipe-cat-row pm-active-head"><td colspan="3"><div><span>${escapeHtml(group.name)}</span>${group.totalKg > 0 ? `<span class="nowrap-part">סה״כ ${kgLabel(group.totalKg)}</span>` : ''}</div></td></tr>
       ${group.runs.map((run) => materialRunRowHTML(run, activeMaterialState(run), expiryChipHTML(run, flowById.get(Number(run.flowId)), today), { inGroup: true })).join('')}`);
   const head = (text) => `<tr class="recipe-cat-row"><td colspan="3">${text}</td></tr>`;
-  const buckets = groupFlows(flows, categories, groups);
+  const buckets = groupFlows(flows, recipes, choices);
   return `
     ${running.length || active.length ? `
     ${running.length ? runsTableHTML(head(`בהכנה עכשיו · ${running.length}`) + runningRows.join('')) : ''}
@@ -377,16 +359,16 @@ function supplierCatalog(materials, suppliers) {
 }
 
 /** מסך העריכה של תזרים חומר — אותה מסגרת כמו תזרים מוצר */
-function flowEditHTML(flow, { steps, productFlows, recipes, categories, groups, otherFlows, machines = [], missing = [] }) {
+function flowEditHTML(flow, { steps, productFlows, recipes, choices, otherFlows, machines = [], missing = [] }) {
   const parts = openParts();
   const part = (id, title, value, body, opts) => setupPartHTML(`${id}-${flow.id}`, title, value, body, opts);
   const materials = flow.materials || [];
-  const group = groups.find((g) => Number(g.id) === Number(selectedGroupId(flow, categories)));
+  const { category, fromRecipe } = flowRecipeCategory(flow, recipes, choices);
   const linkedCount = (flow.linkedProductFlowIds || []).length;
   const shelf = flow.shelfLifeDays ? `תוקף ${flow.shelfLifeDays} ימים` : 'חסר תוקף';
   return `
     <div class="pm-build-item fs-edit" data-pm-flow="${flow.id}">
-      ${setupTopHTML(flow.name, `${group?.name || 'בלי קטגוריה'} · חומר בתהליך`)}
+      ${setupTopHTML(flow.name, `${category?.label || 'בלי קטגוריה'} · חומר בתהליך`)}
       <div class="pm-save-status" role="status">כל שינוי נשמר לבד</div>
       <div class="run-secs" id="pm-edit-${flow.id}">
         ${part('msteps', 'שלבים', String(steps.length || 'אין'), `
@@ -408,11 +390,12 @@ function flowEditHTML(flow, { steps, productFlows, recipes, categories, groups, 
           <select class="pm-new-step-type" aria-label="סוג השלב">${stepOptions('plain')}</select>
           <button type="button" class="btn btn-secondary btn-sm pm-add-step" data-flow-id="${flow.id}">＋ הוסף</button>
         </div>`}`, { open: true, warn: !steps.length })}
-        ${part('details', 'מתכון ותוקף', [flow.recipeName || 'בלי מתכון', shelf].join(' · '), `
+        ${part('details', 'מתכון ותוקף', [category ? (flow.recipeName || 'בלי מתכון') : 'חסרה קטגוריה', shelf].join(' · '), `
         <div class="form-group">
           <label>קטגוריה</label>
-          <select class="pm-edit-category">${categoryOptions(groups, selectedGroupId(flow, categories))}</select>
-          <p class="form-hint">הקטגוריות הכלליות של המוצרים.</p>
+          ${fromRecipe ? `<p class="form-hint" style="margin:0"><b>${escapeHtml(category.label)}</b> · לפי המתכון. לשינוי מעבירים את המתכון לקטגוריה אחרת.</p>`
+    : `<select class="pm-edit-category" data-before="${category?.id || ''}">${categoryOptions(choices, category?.id)}</select>
+          <p class="form-hint">קטגוריות המתכונים. אם תבחרו מתכון, הקטגוריה תהיה שלו.</p>`}
         </div>
         <div class="form-group">
           <label>שם</label>
@@ -451,7 +434,7 @@ function flowEditHTML(flow, { steps, productFlows, recipes, categories, groups, 
           <label>תפוקה רגילה אחרי בישול או אפייה (%)</label>
           <input type="number" class="pm-edit-yield" min="1" max="100" step="0.1" value="${flow.expectedYieldPct || ''}" placeholder="למשל 60">
         </div>
-        `, { warn: !flow.shelfLifeDays })}
+        `, { warn: !flow.shelfLifeDays || !category })}
         ${part('materials', 'חומרים', materials.length ? `${materials.length}${missing.length ? ` · ${missing.length} חסרים מהמתכון` : ''}` : 'אין', `
         ${missing.length ? `
           <div class="pm-missing-recipe">
@@ -514,21 +497,22 @@ const SCREEN_TABS = [
   { id: 'build', label: 'הגדרת תזרימים' },
 ];
 
-function newFlowFormHTML({ groups, recipes, open }) {
+function newFlowFormHTML({ choices, recipes, open }) {
   return `
       <div class="card pm-new-flow${open ? '' : ' hidden'}">
         <div class="card-title">תזרים חומר חדש</div>
         <p class="form-hint">מתכון הוא התחלה, לא חובה. אפשר לבנות תזרים ולהוסיף אליו חומרים מהספק, או למשוך אצווה מתזרים חומר אחר.</p>
-        <div class="form-group">
-          <label for="pm-new-category">קטגוריה כללית</label>
-          <select id="pm-new-category">${categoryOptions(groups, '')}</select>
-        </div>
         <div class="form-group">
           <label for="pm-new-recipe">מתכון</label>
           <select id="pm-new-recipe">
             <option value="">בלי מתכון — אפשר לחבר אחר כך</option>
             ${recipes.map((recipe) => `<option value="${recipe.id}">${escapeHtml(recipe.name)}</option>`).join('')}
           </select>
+        </div>
+        <div class="form-group" id="pm-new-category-box">
+          <label for="pm-new-category">קטגוריה</label>
+          <select id="pm-new-category">${categoryOptions(choices, '')}</select>
+          <p class="form-hint">רק בלי מתכון. עם מתכון הקטגוריה מגיעה ממנו.</p>
         </div>
         <div class="form-group">
           <label for="pm-new-name">שם החומר</label>
@@ -569,7 +553,7 @@ function materialFlowRow(flow, stepCount) {
   };
 }
 
-async function editBodyHTML(flow, { flows, recipes, categories, groups, steps }) {
+async function editBodyHTML(flow, { flows, recipes, choices, steps }) {
   const [rawMaterials, suppliers, overview, machineRows, missing] = await Promise.all([
     getRawMaterials(), getSuppliers(), getAllFlowsOverview(), getProductionMachines(), missingRecipeMaterials(flow),
   ]);
@@ -580,7 +564,7 @@ async function editBodyHTML(flow, { flows, recipes, categories, groups, steps })
   return `
       <script type="application/json" id="pm-supplier-catalog">${JSON.stringify(supplierCatalog(rawMaterials, suppliers)).replace(/</g, '\\u003c')}</script>
       ${flowEditHTML(flow, {
-    steps, recipes, categories, groups, machines, missing,
+    steps, recipes, choices, machines, missing,
     productFlows: overview.filter((row) => !isProcessFlow(row)),
     otherFlows: flows.filter((item) => Number(item.id) !== Number(flow.id)),
   })}`;
@@ -589,12 +573,11 @@ async function editBodyHTML(flow, { flows, recipes, categories, groups, steps })
 export async function renderProcessWorkspaceHTML(forcedMode, { historyDate = '', historyLimit = HISTORY_PAGE } = {}) {
   // תיקון קישור שגוי לחומר גלם (שם החומר בתזרים ≠ שם חומר הגלם). לא עושה כלום כשהכול תקין.
   await repairProcessMaterialLinks().catch(() => 0);
-  const [flows, runs, recipes, categories, groups] = await Promise.all([
+  const [flows, runs, recipes, choices] = await Promise.all([
     listProcessFlows(),
     listProcessRuns(),
     getRecipes(),
-    getCategories(),
-    getCategoryGroups(),
+    listFlowCategories(),
   ]);
   const today = todayISO();
   const mode = SCREEN_MODES.includes(forcedMode) ? forcedMode : screenMode();
@@ -611,15 +594,15 @@ export async function renderProcessWorkspaceHTML(forcedMode, { historyDate = '',
     const edited = flows.find((flow) => String(flow.id) === String(openEditId()));
     editing = !!edited;
     body = edited
-      ? await editBodyHTML(edited, { flows, recipes, categories, groups, steps: steps.get(edited.id) || [] })
+      ? await editBodyHTML(edited, { flows, recipes, choices, steps: steps.get(edited.id) || [] })
       : `
-      ${newFlowFormHTML({ groups, recipes, open: !flows.length })}
-      ${setupListHTML(groupFlows(flows, categories, groups).map((bucket) => ({
+      ${newFlowFormHTML({ choices, recipes, open: !flows.length })}
+      ${setupListHTML(groupFlows(flows, recipes, choices).map((bucket) => ({
     label: bucket.label,
     rows: bucket.flows.map((flow) => materialFlowRow(flow, (steps.get(flow.id) || []).length)),
   })))}`;
   } else {
-    body = await quickStartHTML({ flows, runs, categories, groups, steps, today });
+    body = await quickStartHTML({ flows, runs, recipes, choices, steps, today });
   }
 
   if (editing) return body;
@@ -675,7 +658,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=782');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=783');
     const flowId = Number(host.dataset.flowId);
     const showCounts = () => {
       const n = (kind) => host.querySelectorAll(`[data-kind="${kind}"] .fcl-manage-item`).length;
@@ -889,7 +872,7 @@ export function bindProcessFlowBuilder(container, rerender) {
         return;
       }
       machineSelect.value = machineBefore;
-      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=782');
+      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=783');
       openMachineForm({ dataset: {} }, {
         starterFields: row.dataset.stepType === 'mix' ? MIXER_STARTER_FIELDS : [],
         onSaved: async (machineId) => setMachine((await getProductionMachines()).find((m) => m.id === machineId)?.name),
@@ -898,7 +881,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     row.querySelector('.pm-machine-field-add')?.addEventListener('click', async (event) => {
       const machineId = Number(event.currentTarget.dataset.machineId);
       await flush();
-      const { openMachineFieldForm } = await import('../recipes-machines.js?v=782');
+      const { openMachineFieldForm } = await import('../recipes-machines.js?v=783');
       openMachineFieldForm({ machineId, onSaved: rerender });
     });
 
@@ -1055,6 +1038,29 @@ export function bindProcessFlowBuilder(container, rerender) {
   }
 }
 
+/** «＋ קטגוריה חדשה» ברשימה: שם אחד, והיא נוצרת גם במסך המתכונים */
+export function askNewCategory(select, before, onCreated) {
+  select.value = before;
+  askName('קטגוריה חדשה', '', async (name) => onCreated(await addRecipeCategory(name)));
+}
+
+/** בחירת קטגוריה בטופס תזרים חדש: מוסתרת כשיש מתכון, כי אז היא מגיעה ממנו */
+export function bindNewFlowCategory() {
+  const select = document.getElementById('pm-new-category');
+  const recipe = document.getElementById('pm-new-recipe');
+  if (!select) return;
+  recipe?.addEventListener('change', () => { document.getElementById('pm-new-category-box').hidden = !!recipe.value; });
+  let before = '';
+  select.addEventListener('change', () => {
+    if (select.value !== NEW_CATEGORY) { before = select.value; return; }
+    askNewCategory(select, before, async (id) => {
+      select.innerHTML = categoryOptions(await listFlowCategories(), id);
+      before = select.value;
+    });
+  });
+}
+
 export function workspaceCategoryId() {
-  return document.getElementById('pm-new-category')?.value || '';
+  const value = document.getElementById('pm-new-category')?.value || '';
+  return value === NEW_CATEGORY || document.getElementById('pm-new-recipe')?.value ? '' : value;
 }

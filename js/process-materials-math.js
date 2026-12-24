@@ -1,6 +1,6 @@
 /** חישובים טהורים לחומר גלם בתהליך. בלי גישה למסד. */
 
-import { flowNameKey } from './sync/collections.js?v=782';
+import { flowNameKey } from './sync/collections.js?v=783';
 
 export function roundQty(n, digits = 3) {
   const x = Number(n);
@@ -101,6 +101,38 @@ export function resolveNamedRow(rows, id, name) {
     if (byName) return byName;
   }
   return byId || null;
+}
+
+/**
+ * קטגוריות המתכונים לתזרימי חומר. «ראשי» מוצג בשם הקבוצה שלו; שם שחוזר בכמה קבוצות מקבל את שם הקבוצה.
+ * @returns {Array<{id:number,label:string,name:string,group:string}>} לפי הסדר של מסך המתכונים
+ */
+export function recipeCategoryChoices(categories, groups) {
+  const byId = new Map((groups || []).map((g) => [Number(g.id), g]));
+  const order = (x) => Number(x?.sortOrder ?? 0);
+  const rows = (categories || []).map((c) => {
+    const g = byId.get(Number(c.groupId)) || null;
+    const name = String(c.name || '').trim();
+    const group = String(g?.name || '').trim();
+    return { id: Number(c.id), name, group, label: name === 'ראשי' && group ? group : name, sort: [order(g), order(c), Number(c.id)] };
+  }).sort((a, b) => a.sort[0] - b.sort[0] || a.sort[1] - b.sort[1] || a.sort[2] - b.sort[2]);
+  const count = new Map();
+  for (const r of rows) count.set(r.label, (count.get(r.label) || 0) + 1);
+  return rows.map(({ sort, ...r }) => ({ ...r, label: count.get(r.label) > 1 && r.group && r.label !== r.group ? `${r.group} · ${r.label}` : r.label }));
+}
+
+/**
+ * הקטגוריה של תזרים חומר: של המתכון שלו. בלי מתכון — מה שנבחר לתזרים (נשמר לפי שם, כי מזהים שונים בין מכשירים).
+ * @returns {{category: object|null, fromRecipe: boolean}}
+ */
+export function flowRecipeCategory(flow, recipes, choices) {
+  const recipe = flow?.recipeId || flow?.recipeName ? resolveNamedRow(recipes, flow.recipeId, flow.recipeName) : null;
+  const own = recipe ? (choices || []).find((c) => c.id === Number(recipe.categoryId)) : null;
+  if (own) return { category: own, fromRecipe: true };
+  const name = String(flow?.recipeCategoryName || '').trim();
+  const same = name ? (choices || []).filter((c) => c.name === name) : [];
+  const picked = same.find((c) => c.group === String(flow.recipeCategoryGroup || '').trim()) || (same.length === 1 ? same[0] : null);
+  return { category: picked, fromRecipe: false };
 }
 
 export function foldStepWeights(steps, weights) {
