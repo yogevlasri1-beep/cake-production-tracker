@@ -1,12 +1,12 @@
 /** 📋 הוראות הכנה, בתוך עמדת המוצרים: רשימת הדפים, ועריכת דף — שלבים ומוצרים משויכים. */
-import { getAllFlowsOverview, getProductsCatalogLayout } from '../db.js?v=791';
-import { closeModal, openActionsMenu, openModal } from '../modal.js?v=791';
+import { getAllFlowsOverview, getProductsCatalogLayout } from '../db.js?v=792';
+import { closeModal, openActionsMenu, openModal } from '../modal.js?v=792';
 import {
   assignPrepGuide, createPrepGuide, deletePrepGuide, deletePrepStep, hideProductStep, insertPrepStep, loadPrepGuides, loadProductPrep,
   isBakeStep, loadPullPlan, loadSetupChoices, orderPrepSteps, prepStepParams, prepStepSetup, withSetup, pullFromFlow, renamePrepGuide, resetProductStep, savePrepStep, saveProductStep, saveSharedStep, stepsFromFlow,
-} from '../prep-guides.js?v=791';
-import { escapeHtml, showToast } from '../utils.js?v=791';
-import { askName, bindModalForm, bindSetupParts, bindStepDrag, setupPartHTML, setupTopHTML } from './flow-setup.js?v=791';
+} from '../prep-guides.js?v=792';
+import { escapeHtml, showToast } from '../utils.js?v=792';
+import { askName, bindModalForm, bindSetupParts, bindStepDrag, setupPartHTML, setupTopHTML } from './flow-setup.js?v=792';
 
 let openId = '';
 let removed = null; // { guideId, step, index } — להחזרה

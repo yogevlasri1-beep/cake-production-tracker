@@ -131,9 +131,11 @@ export default async function handler(req, res) {
   const user = await requireManager(req);
   if (!user) return json(res, 401, { error: 'רק מנהל מחובר יכול להשתמש ב-AI', code: 'auth' });
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
-  if (!key) return json(res, 501, { error: 'ה-AI לא מוגדר בשרת', code: 'missing-key' });
   let body = {};
   try { body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}); } catch { /* נדחה למטה */ }
+  // האפליקציה שואלת אם יש מפתח, כדי לא להציג כפתורים שלא יעבדו
+  if (body?.mode === 'status') return json(res, 200, { result: { ready: !!key } });
+  if (!key) return json(res, 501, { error: 'ה-AI לא מוגדר בשרת', code: 'missing-key' });
   const input = buildInput(body);
   if (!input) return json(res, 400, { error: 'הבקשה לא תקינה', code: 'bad-request' });
   if (overLimit(user.id)) return json(res, 429, { error: 'הגעת למגבלת ה-AI להיום. אפשר שוב מחר', code: 'limit' });

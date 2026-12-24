@@ -2,15 +2,15 @@
  * «דוח למנכ״ל»: חלון עם הדוח, בחירת תקופה, הערה ושליחה. נפתח מהבית, מעמדת מנהל ומעמדת דוחות.
  * כתיבה יחידה: סימון «נשלח» / «נסגר» בהגדרות. שום נתון ייצור לא משתנה.
  */
-import { closeModal, openModal } from '../modal.js?v=791';
-import { escapeHtml, formatMoney, showToast, todayISO } from '../utils.js?v=791';
-import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=791';
-import { canAccessWorkspace } from '../permissions.js?v=791';
+import { closeModal, openModal } from '../modal.js?v=792';
+import { escapeHtml, formatMoney, showToast, todayISO } from '../utils.js?v=792';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=792';
+import { canAccessWorkspace } from '../permissions.js?v=792';
 import {
   dismissExecReport, dueReports, EXEC_TYPES, execChanged, execEnds, execKey, execPeriod, lastEnded, loadDueReports, loadExecRecords, loadExecReport, loadRealProfit, saveExecSent,
-} from '../exec-report.js?v=791';
-import { askAi, fillAnswer, loadAiOff, reportFacts } from '../ai-insights.js?v=791';
-import { execFiles, execKpis, execPrintHtml, execRealRows, materialLine } from '../exec-report-page.js?v=791';
+} from '../exec-report.js?v=792';
+import { aiReady, askAi, fillAnswer, loadAiOff, refreshAiReady, reportFacts } from '../ai-insights.js?v=792';
+import { execFiles, execKpis, execPrintHtml, execRealRows, materialLine } from '../exec-report-page.js?v=792';
 
 const MONEY_KEY = 'yitzur-exec-money';
 const COUNT = { weekly: 13, monthly: 13, yearly: 3 };
@@ -73,7 +73,7 @@ function render() {
     ${changed ? '<button type="button" class="rov-fix" id="exr-refresh"><span>המספרים השתנו מאז השליחה</span><b>הכן מחדש</b></button>' : ''}
     ${checks.length ? `<details class="exr-checks" open><summary>לבדוק לפני השליחה (${checks.length}). המנכ״ל לא רואה את זה</summary><ul>${checks.map((c) => `<li>${escapeHtml(c.text)}${c.fix ? ' <button type="button" class="btn btn-secondary btn-sm exr-fix">תקן</button>' : ''}</li>`).join('')}</ul></details>` : ''}
     ${execReportHTML(report, real)}
-    ${report.empty || readOnly ? '' : `<div class="exr-note-head"><label for="exr-note">הערה שלי (לא חובה)</label>${state.aiOff && !state.aiOff.has('summary') ? '<button type="button" class="btn btn-secondary btn-sm" id="exr-ai">✨ נסח לי</button>' : ''}</div>
+    ${report.empty || readOnly ? '' : `<div class="exr-note-head"><label for="exr-note">הערה שלי (לא חובה)</label>${aiReady() && state.aiOff && !state.aiOff.has('summary') ? '<button type="button" class="btn btn-secondary btn-sm" id="exr-ai">✨ נסח לי</button>' : ''}</div>
       <div class="exr-note"><textarea id="exr-note" rows="3" maxlength="400" placeholder="תופיע בראש הדוח">${escapeHtml(note)}</textarea></div>`}`;
   const canClose = !record && !readOnly && dueReports(state.today, [{ date: state.end, isWaste: false }], new Set(state.records.keys())).some((d) => d.type === state.type && d.end === state.end);
   document.getElementById('modal-footer').innerHTML = report.empty ? '' : `
@@ -168,12 +168,12 @@ function bind() {
   body().querySelectorAll('.exr-fix').forEach((b) => b.addEventListener('click', async () => {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
     closeModal();
-    const { navigateToWorkspace } = await import('../app.js?v=791');
+    const { navigateToWorkspace } = await import('../app.js?v=792');
     navigateToWorkspace('production', 'products');
   }));
   $('exr-send')?.addEventListener('click', (e) => send(e.currentTarget));
   $('exr-print')?.addEventListener('click', async () => {
-    const { printHtmlInFrame } = await import('../print-frame.js?v=791');
+    const { printHtmlInFrame } = await import('../print-frame.js?v=792');
     printHtmlInFrame(execPrintHtml(state.report, { note: state.note.trim(), real: state.money === 'real' ? state.real : null }), 'exec-report-print');
   });
   $('exr-dismiss')?.addEventListener('click', async () => {
@@ -188,13 +188,15 @@ function bind() {
 export function openExecReport({ type = 'weekly', end = '', onChange = null } = {}) {
   if (!canSeeExecReport()) return Promise.resolve();
   // נטען מראש, כדי שהשיתוף באייפון יקרה מיד אחרי הלחיצה
-  sharePromise = import('../batch-label.js?v=791');
+  sharePromise = import('../batch-label.js?v=792');
   sharePromise.catch(() => {});
   let money = 'gross';
   try { money = localStorage.getItem(MONEY_KEY) === 'real' ? 'real' : 'gross'; } catch { /* ignore */ }
   const today = todayISO();
   openModal({ title: 'דוח למנכ״ל', bodyHTML: '', modalClass: 'modal--exec', onCloseCallback: () => { state = null; } });
   state = { today, records: new Map(), note: '', money, real: null, onChange, readOnly: isCurrentUserReadOnly() };
+  // לא מציירים מחדש באמצע הקלדה
+  refreshAiReady(() => { if (state?.report && document.activeElement?.id !== 'exr-note') render(); });
   return load(type, end || lastEnded(type, today));
 }
 
