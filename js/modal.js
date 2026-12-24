@@ -1,4 +1,4 @@
-import { showToast } from './utils.js?v=787';
+import { showToast } from './utils.js?v=788';
 let onClose = null;
 let activeModalClass = null;
 

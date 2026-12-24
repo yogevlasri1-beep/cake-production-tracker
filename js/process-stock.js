@@ -6,14 +6,14 @@
  * - אין מספיק: יורד מה שיש, והחסר מוצג. הייצור לא נעצר.
  * - הרישום נשמר על האצווה (`stockIssue`) באותה טרנזקציה עם המלאי — לכן לא יורד פעמיים ולא יורד חלקית.
  */
-import { db, ValidationError } from './db.js?v=787';
-import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=787';
-import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=787';
-import { processStockNeeds, listProcessFlows } from './process-materials.js?v=787';
-import { isProcessRun } from './process-materials-math.js?v=787';
-import { localDateTimeISO, stockLotRef, todayISO } from './utils.js?v=787';
-import { isCountUnit, isKgUnit } from './pack-weight.js?v=787';
-import { logAuditEvent } from './audit.js?v=787';
+import { db, ValidationError } from './db.js?v=788';
+import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=788';
+import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=788';
+import { processStockNeeds, listProcessFlows } from './process-materials.js?v=788';
+import { isProcessRun } from './process-materials-math.js?v=788';
+import { localDateTimeISO, stockLotRef, todayISO } from './utils.js?v=788';
+import { isCountUnit, isKgUnit } from './pack-weight.js?v=788';
+import { logAuditEvent } from './audit.js?v=788';
 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 const EPS = 0.0005;
@@ -89,7 +89,9 @@ export function planStockTake({ needs = [], materials = [], balances = [], lots 
       takes.push({ b, lot, qty });
     };
     const balOf = (lot) => usable.find((b) => factor.has(b) && Number(b.rawMaterialId) === Number(lot.rawMaterialId));
-    for (const rec of need.lots || []) {
+    // קודם מנות עם ק״ג רשום. מנה בלי ק״ג לוקחת את כל מה שנשאר לחומר הזה
+    const byKg = (rec) => (Number(rec.kg) > 0 ? 0 : 1);
+    for (const rec of [...(need.lots || [])].sort((a, b) => byKg(a) - byKg(b))) {
       for (const lot of open) {
         if (!codeKey(rec.code) || codeKey(stockLotRef(lot)) !== codeKey(rec.code)) continue;
         const b = balOf(lot);
