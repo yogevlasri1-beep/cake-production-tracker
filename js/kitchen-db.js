@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=782';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=782';
+import { resolvePortionRefs } from './portion-resolve.js?v=783';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=783';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=782';
-import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=782';
-import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=782';
-import { logAuditEvent } from './audit.js?v=782';
-import { markMetaDeleted } from './sync/id-map.js?v=782';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=782';
+} from './validators.js?v=783';
+import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=783';
+import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=783';
+import { logAuditEvent } from './audit.js?v=783';
+import { markMetaDeleted } from './sync/id-map.js?v=783';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=783';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=782';
+} from './sync/recipe-catalog-repair.js?v=783';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -893,6 +893,13 @@ export async function addRecipeGroup({ name, linkedCategoryGroupId }) {
   return groupId;
 }
 
+/** תזרימי חומר בלי מתכון שומרים את הקטגוריה לפי שם — שינוי השם עובר גם אליהם */
+async function renameFlowCategory(matches, patch) {
+  for (const flow of await db.flows.toArray()) {
+    if (flow.recipeCategoryName && matches(flow)) await db.flows.update(flow.id, patch);
+  }
+}
+
 export async function updateRecipeGroup(id, patch) {
   const gid = sanitizeProductId(id);
   if (!gid) return;
@@ -901,7 +908,10 @@ export async function updateRecipeGroup(id, patch) {
     data.name = sanitizeName(data.name, 40);
     if (!data.name) throw new ValidationError('שם לא תקין');
   }
-  if (Object.keys(data).length) await db.recipeGroups.update(gid, data);
+  if (!Object.keys(data).length) return;
+  const before = data.name ? await db.recipeGroups.get(gid) : null;
+  await db.recipeGroups.update(gid, data);
+  if (before && before.name !== data.name) await renameFlowCategory((f) => f.recipeCategoryGroup === before.name, { recipeCategoryGroup: data.name });
 }
 
 export async function updateRecipeSubCategory(id, patch) {
@@ -916,7 +926,16 @@ export async function updateRecipeSubCategory(id, patch) {
     data.groupId = sanitizeProductId(data.groupId);
     if (!data.groupId) throw new ValidationError('קבוצת סידור לא תקינה');
   }
-  if (Object.keys(data).length) await db.recipeCategories.update(cid, data);
+  if (!Object.keys(data).length) return;
+  const before = await db.recipeCategories.get(cid);
+  const oldGroup = before ? await db.recipeGroups.get(before.groupId) : null;
+  await db.recipeCategories.update(cid, data);
+  const newName = data.name || before?.name;
+  const newGroup = data.groupId ? await db.recipeGroups.get(data.groupId) : oldGroup;
+  if (before && (newName !== before.name || newGroup?.id !== oldGroup?.id)) {
+    await renameFlowCategory((f) => f.recipeCategoryName === before.name && (f.recipeCategoryGroup || null) === (oldGroup?.name || null),
+      { recipeCategoryName: newName, recipeCategoryGroup: newGroup?.name || null });
+  }
 }
 
 export async function importRecipeGroupsFromProducts() {

@@ -1,7 +1,7 @@
-import { getAllFlowsOverview, getProductionRun } from '../db.js?v=782';
-import { getRecipes } from '../kitchen-db.js?v=782';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=782';
-import { deleteWithUndo } from '../undo-delete.js?v=782';
+import { getAllFlowsOverview, getProductionRun } from '../db.js?v=783';
+import { getRecipes } from '../kitchen-db.js?v=783';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=783';
+import { deleteWithUndo } from '../undo-delete.js?v=783';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -37,12 +37,12 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=782';
-import { addDaysToISO, expiryStatus, frozenExpiry, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=782';
-import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=782';
-import { openActionsMenu, openModal, closeModal } from '../modal.js?v=782';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=782';
-import { bindProcessFlowBuilder, goToProcessEdit, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, showFinishedMaterial, workspaceCategoryId } from './process-flow-workspace.js?v=782';
+} from '../process-materials.js?v=783';
+import { addDaysToISO, expiryStatus, frozenExpiry, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=783';
+import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=783';
+import { openActionsMenu, openModal, closeModal } from '../modal.js?v=783';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=783';
+import { askNewCategory, bindNewFlowCategory, bindProcessFlowBuilder, goToProcessEdit, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, showFinishedMaterial, workspaceCategoryId } from './process-flow-workspace.js?v=783';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -164,6 +164,7 @@ function openOpeningStockModal(flow, onSaved) {
 
 export function bindMaterialsWorkspace(container, rerender, { onFinish, onDelete } = {}) {
   bindMaterialModeTabs(container, rerender);
+  bindNewFlowCategory();
 
   const recipeSelect = document.getElementById('pm-new-recipe');
   const nameInput = document.getElementById('pm-new-name');
@@ -204,7 +205,7 @@ export function bindMaterialsWorkspace(container, rerender, { onFinish, onDelete
       const id = await createProcessFlow({
         name: typedName || (picked?.value ? picked.textContent.trim() : ''),
         recipeId: recipeSelect?.value,
-        categoryGroupId: workspaceCategoryId(),
+        recipeCategoryId: workspaceCategoryId(),
         shelfLifeDays: document.getElementById('pm-new-days')?.value,
         frozenShelfLifeDays: document.getElementById('pm-new-frozen-days')?.value,
         expectedYieldPct: document.getElementById('pm-new-yield')?.value,
@@ -227,16 +228,22 @@ export function bindMaterialsWorkspace(container, rerender, { onFinish, onDelete
   });
   const fieldPatch = {
     'pm-edit-name': (el) => ({ name: el.value }),
-    'pm-edit-category': (el) => ({ categoryGroupId: el.value }),
     'pm-edit-days': (el) => ({ shelfLifeDays: el.value }),
     'pm-edit-frozen-days': (el) => ({ frozenShelfLifeDays: el.value }),
     'pm-edit-yield': (el) => ({ expectedYieldPct: el.value }),
   };
   for (const [cls, patchOf] of Object.entries(fieldPatch)) {
     container.querySelectorAll(`.${cls}`).forEach((el) => {
-      el.addEventListener('change', () => saveDetails(el, patchOf(el), { refresh: cls === 'pm-edit-name' || cls === 'pm-edit-category' }));
+      el.addEventListener('change', () => saveDetails(el, patchOf(el), { refresh: cls === 'pm-edit-name' }));
     });
   }
+  container.querySelectorAll('.pm-edit-category').forEach((select) => {
+    const save = (id) => saveDetails(select, { recipeCategoryId: id }, { refresh: true });
+    select.addEventListener('change', () => {
+      if (select.value === '__new') askNewCategory(select, select.dataset.before, save);
+      else save(select.value);
+    });
+  });
   container.querySelectorAll('.pm-link-flow').forEach((box) => {
     box.addEventListener('change', () => saveDetails(box, {
       linkedProductFlowIds: [...box.closest('[data-pm-flow]').querySelectorAll('.pm-link-flow:checked')].map((input) => input.value),
@@ -328,7 +335,7 @@ export function bindMaterialsWorkspace(container, rerender, { onFinish, onDelete
       ], async (act) => {
         if (act === 'open') openRun(run.id);
         else if (act === 'finish') await onFinish?.(run);
-        else if (act === 'report') (await import('./trace-report.js?v=782')).openBatchReport(run.id);
+        else if (act === 'report') (await import('./trace-report.js?v=783')).openBatchReport(run.id);
         else if (act === 'delete') await onDelete?.(run);
         else await runProcessAction(act, run.id, rerender);
       });
@@ -997,7 +1004,7 @@ export function bindProcessSlot(container, run, rerender) {
   });
 
   root.querySelector('.pm-fill-last')?.addEventListener('click', async () => {
-    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=782');
+    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=783');
     const index = await loadRecentLots({ fresh: true });
     let filled = 0;
     let none = 0;
@@ -1015,7 +1022,7 @@ export function bindProcessSlot(container, run, rerender) {
         ? `מולאו ${filled} חומרים${none ? ` · ל־${none} אין רישום קודם` : ''}`
         : (none ? 'אין רישום קודם לחומרים החסרים' : 'כל החומרים כבר מולאו'));
       if (filled) {
-        const { clearRecentLotsCache } = await import('../recent-lots.js?v=782');
+        const { clearRecentLotsCache } = await import('../recent-lots.js?v=783');
         clearRecentLotsCache();
         rerender();
       }
@@ -1038,7 +1045,7 @@ export function bindProcessSlot(container, run, rerender) {
     }));
     try {
       await saveAllMaterialLots(run.id, groups);
-      (await import('../recent-lots.js?v=782')).clearRecentLotsCache();
+      (await import('../recent-lots.js?v=783')).clearRecentLotsCache();
       const filled = groups.filter((g) => g.lots.some((l) => String(l.code || '').trim())).length;
       showToast(`מספרי המנה נשמרו · ${filled}/${groups.length} חומרים ✓`);
       rerender();
