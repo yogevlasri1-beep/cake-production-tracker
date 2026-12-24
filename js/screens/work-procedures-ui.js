@@ -1,10 +1,10 @@
 /** עמדת מנהל → «📋 נהלי עבודה» (מגרסה 671) */
 import {
   loadWorkProcedures, saveWorkProcedure, loadCleaningTasksByFlow, buildWorkProceduresPrintHtml,
-} from '../work-procedures.js?v=794';
-import { HACCP_TEAM_ROLES, HACCP_PRP_STATUSES, haccpPrpStatusLabel } from '../haccp-db.js?v=794';
-import { printRecipeBookDocument } from '../recipe-book-a4.js?v=794';
-import { escapeHtml, showToast, formatDateHebrew, todayISO } from '../utils.js?v=794';
+} from '../work-procedures.js?v=795';
+import { HACCP_TEAM_ROLES, HACCP_PRP_STATUSES, haccpPrpStatusLabel } from '../haccp-db.js?v=795';
+import { printRecipeBookDocument } from '../recipe-book-a4.js?v=795';
+import { escapeHtml, showToast, formatDateHebrew, todayISO } from '../utils.js?v=795';
 
 async function buildPrintHtml() {
   const [{ procedures }, cleaningByFlow] = await Promise.all([loadWorkProcedures(), loadCleaningTasksByFlow()]);
