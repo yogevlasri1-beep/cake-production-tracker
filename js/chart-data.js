@@ -3,7 +3,7 @@
  * חישוב טהור (בלי מסד ובלי מסך). הסכומים מגיעים מ-computeProductionTotals — אותו חישוב של המספרים
  * למעלה ושל הדוחות: פחת לא נספר כייצור, והערך לפי המחיר שהיה באותו יום.
  */
-import { computeProductionTotals } from './calc.js?v=783';
+import { computeProductionTotals } from './calc.js?v=784';
 
 const pad = (n) => String(n).padStart(2, '0');
 const at = (iso) => new Date(`${iso}T12:00:00`);

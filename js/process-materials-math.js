@@ -1,6 +1,6 @@
 /** חישובים טהורים לחומר גלם בתהליך. בלי גישה למסד. */
 
-import { flowNameKey } from './sync/collections.js?v=783';
+import { flowNameKey } from './sync/collections.js?v=784';
 
 export function roundQty(n, digits = 3) {
   const x = Number(n);
@@ -119,6 +119,22 @@ export function recipeCategoryChoices(categories, groups) {
   const count = new Map();
   for (const r of rows) count.set(r.label, (count.get(r.label) || 0) + 1);
   return rows.map(({ sort, ...r }) => ({ ...r, label: count.get(r.label) > 1 && r.group && r.label !== r.group ? `${r.group} · ${r.label}` : r.label }));
+}
+
+/**
+ * מתכונים לבחירה, כמו במסך המתכונים: לפי קטגוריה, בסדר שנקבע שם, ותוספת מיד אחרי המתכון שלה.
+ * @returns {Array<{label:string,recipes:Array}>}
+ */
+export function groupRecipesForPick(recipes, choices) {
+  const sorted = [...(recipes || [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
+  const ids = new Set(sorted.map((r) => Number(r.id)));
+  const isSub = (r) => !!r.parentRecipeId && ids.has(Number(r.parentRecipeId));
+  const buckets = new Map([...(choices || []), null].map((c) => [c?.id ?? 'none', { label: c?.label || 'בלי קטגוריה', recipes: [] }]));
+  for (const r of sorted.filter((x) => !isSub(x))) {
+    const bucket = buckets.get(Number(r.categoryId)) || buckets.get('none');
+    bucket.recipes.push(r, ...sorted.filter((x) => isSub(x) && Number(x.parentRecipeId) === Number(r.id)));
+  }
+  return [...buckets.values()].filter((b) => b.recipes.length);
 }
 
 /**

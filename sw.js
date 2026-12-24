@@ -1,5 +1,5 @@
 /* Service Worker — offline: מטמון קודם ל-shell, רשת ברקע לעדכונים */
-const VERSION = '783';
+const VERSION = '784';
 const CACHE = `yitzur-v${VERSION}`;
 
 function v(path) {
