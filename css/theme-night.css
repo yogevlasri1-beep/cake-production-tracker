@@ -1917,6 +1917,7 @@
   :where(html.look-on[data-look="night"]) .ins-rel li { border-top: 1px solid var(--border, #4a6485); }
   :where(html.look-on[data-look="night"]) .ins-rel li:first-child { border-top: 0; }
   :where(html.look-on[data-look="night"]) .ins-rel .is-ok b { color: #57c15d; }
+  :where(html.look-on[data-look="night"]) .ins-ask input { border: 1px solid var(--border, #4a6485); background: var(--surface, #1d2d44); color: var(--text); }
   :where(html.look-on[data-look="night"]) body,
   :where(html.look-on[data-look="night"]) #app { background: var(--bg) !important; }
   :where(html.look-on[data-look="night"]) .app-header { background: var(--bg); color: var(--text); box-shadow: none; border-bottom: 1px solid transparent; }

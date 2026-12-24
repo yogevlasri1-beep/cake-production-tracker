@@ -4,14 +4,14 @@
  */
 import {
   getRawMaterials, getRecipes, getRecipeGroups, getRecipeSubCategories, addRecipeGroup, addRecipeSubCategory, normalizeRecipeImportKey,
-} from '../kitchen-db.js?v=790';
+} from '../kitchen-db.js?v=791';
 import {
   RECIPE_PROCESS_FIELDS, parseRecipeFile, scanMaterials, scanProblems, scanTotalKg, scanTotalMismatch, saveScannedRecipe,
-} from '../recipe-scan.js?v=790';
-import { SPEC_FILE_ACCEPT } from '../spec-scan.js?v=790';
-import { requestAutoBackupNow } from '../backup-service.js?v=790';
-import { openModal, closeModal } from '../modal.js?v=790';
-import { escapeHtml, showToast } from '../utils.js?v=790';
+} from '../recipe-scan.js?v=791';
+import { SPEC_FILE_ACCEPT } from '../spec-scan.js?v=791';
+import { requestAutoBackupNow } from '../backup-service.js?v=791';
+import { openModal, closeModal } from '../modal.js?v=791';
+import { escapeHtml, showToast } from '../utils.js?v=791';
 
 export const RECIPE_DRAFTS_KEY = 'yitzurRecipeDrafts';
 const PARALLEL = 2;

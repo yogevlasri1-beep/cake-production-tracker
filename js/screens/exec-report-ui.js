@@ -2,14 +2,15 @@
  * «דוח למנכ״ל»: חלון עם הדוח, בחירת תקופה, הערה ושליחה. נפתח מהבית, מעמדת מנהל ומעמדת דוחות.
  * כתיבה יחידה: סימון «נשלח» / «נסגר» בהגדרות. שום נתון ייצור לא משתנה.
  */
-import { closeModal, openModal } from '../modal.js?v=790';
-import { escapeHtml, formatMoney, showToast, todayISO } from '../utils.js?v=790';
-import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=790';
-import { canAccessWorkspace } from '../permissions.js?v=790';
+import { closeModal, openModal } from '../modal.js?v=791';
+import { escapeHtml, formatMoney, showToast, todayISO } from '../utils.js?v=791';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=791';
+import { canAccessWorkspace } from '../permissions.js?v=791';
 import {
   dismissExecReport, dueReports, EXEC_TYPES, execChanged, execEnds, execKey, execPeriod, lastEnded, loadDueReports, loadExecRecords, loadExecReport, loadRealProfit, saveExecSent,
-} from '../exec-report.js?v=790';
-import { execFiles, execKpis, execPrintHtml, execRealRows, materialLine } from '../exec-report-page.js?v=790';
+} from '../exec-report.js?v=791';
+import { askAi, fillAnswer, loadAiOff, reportFacts } from '../ai-insights.js?v=791';
+import { execFiles, execKpis, execPrintHtml, execRealRows, materialLine } from '../exec-report-page.js?v=791';
 
 const MONEY_KEY = 'yitzur-exec-money';
 const COUNT = { weekly: 13, monthly: 13, yearly: 3 };
@@ -72,7 +73,8 @@ function render() {
     ${changed ? '<button type="button" class="rov-fix" id="exr-refresh"><span>המספרים השתנו מאז השליחה</span><b>הכן מחדש</b></button>' : ''}
     ${checks.length ? `<details class="exr-checks" open><summary>לבדוק לפני השליחה (${checks.length}). המנכ״ל לא רואה את זה</summary><ul>${checks.map((c) => `<li>${escapeHtml(c.text)}${c.fix ? ' <button type="button" class="btn btn-secondary btn-sm exr-fix">תקן</button>' : ''}</li>`).join('')}</ul></details>` : ''}
     ${execReportHTML(report, real)}
-    ${report.empty || readOnly ? '' : `<label class="exr-note">הערה שלי (לא חובה)<textarea id="exr-note" rows="2" maxlength="300" placeholder="תופיע בראש הדוח">${escapeHtml(note)}</textarea></label>`}`;
+    ${report.empty || readOnly ? '' : `<div class="exr-note-head"><label for="exr-note">הערה שלי (לא חובה)</label>${state.aiOff && !state.aiOff.has('summary') ? '<button type="button" class="btn btn-secondary btn-sm" id="exr-ai">✨ נסח לי</button>' : ''}</div>
+      <div class="exr-note"><textarea id="exr-note" rows="3" maxlength="400" placeholder="תופיע בראש הדוח">${escapeHtml(note)}</textarea></div>`}`;
   const canClose = !record && !readOnly && dueReports(state.today, [{ date: state.end, isWaste: false }], new Set(state.records.keys())).some((d) => d.type === state.type && d.end === state.end);
   document.getElementById('modal-footer').innerHTML = report.empty ? '' : `
     <button type="button" class="btn btn-primary" id="exr-send">📤 שלח</button>
@@ -89,13 +91,14 @@ async function load(type, end) {
   bind();
   try {
     const finance = canAccessWorkspace(getCurrentUserRole(), 'finance', getCurrentWorkspaceAccess());
-    const [live, records, real] = await Promise.all([
-      loadExecReport(type, end, state.today), loadExecRecords(), finance ? loadRealProfit(type, end).catch(() => null) : null,
+    const [live, records, real, aiOff] = await Promise.all([
+     
+      loadExecReport(type, end, state.today), loadExecRecords(), finance ? loadRealProfit(type, end).catch(() => null) : null, loadAiOff(),
     ]);
     // נסגר או הוחלפה תקופה בזמן הטעינה
     if (state?.token !== token) return;
     const record = records.get(execKey(type, end)) || null;
-    Object.assign(state, { live, records, real, record, report: record?.report || live, note: record?.note || '' });
+    Object.assign(state, { live, records, real, aiOff, record, report: record?.report || live, note: record?.note || '' });
     render();
   } catch (err) {
     console.warn('exec report', err);
@@ -128,6 +131,28 @@ async function send(btn) {
 
 let sharePromise = null;
 
+/** טיוטה לתוך תיבת ההערה. יוגב מתקן ושולח; שום דבר לא נכנס לדוח בלי שראה */
+async function draftNote(btn) {
+  const cur = state;
+  btn.disabled = true;
+  btn.textContent = 'מנסח…';
+  try {
+    const sheet = reportFacts(cur.report);
+    const draft = fillAnswer((await askAi('summary', { facts: sheet.lines })).text, sheet);
+    if (state !== cur || !btn.isConnected) return;
+    const area = document.getElementById('exr-note');
+    area.value = [cur.note.trim(), draft].filter(Boolean).join('\n').slice(0, 400);
+    cur.note = area.value;
+    area.rows = 5;
+    showToast('הטיוטה מוכנה. כדאי לקרוא ולתקן לפני ששולחים');
+  } catch (err) {
+    showToast(err.message || 'ה-AI לא זמין כרגע');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✨ נסח לי';
+  }
+}
+
 function bind() {
   const $ = (id) => document.getElementById(id);
   body().querySelectorAll('[data-exr-type]').forEach((b) => b.addEventListener('click', () => load(b.dataset.exrType, lastEnded(b.dataset.exrType, state.today))));
@@ -138,16 +163,17 @@ function bind() {
     render();
   });
   $('exr-note')?.addEventListener('input', (e) => { state.note = e.target.value; });
+  $('exr-ai')?.addEventListener('click', (e) => draftNote(e.currentTarget));
   $('exr-refresh')?.addEventListener('click', () => { state.report = state.live; render(); });
   body().querySelectorAll('.exr-fix').forEach((b) => b.addEventListener('click', async () => {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
     closeModal();
-    const { navigateToWorkspace } = await import('../app.js?v=790');
+    const { navigateToWorkspace } = await import('../app.js?v=791');
     navigateToWorkspace('production', 'products');
   }));
   $('exr-send')?.addEventListener('click', (e) => send(e.currentTarget));
   $('exr-print')?.addEventListener('click', async () => {
-    const { printHtmlInFrame } = await import('../print-frame.js?v=790');
+    const { printHtmlInFrame } = await import('../print-frame.js?v=791');
     printHtmlInFrame(execPrintHtml(state.report, { note: state.note.trim(), real: state.money === 'real' ? state.real : null }), 'exec-report-print');
   });
   $('exr-dismiss')?.addEventListener('click', async () => {
@@ -162,7 +188,7 @@ function bind() {
 export function openExecReport({ type = 'weekly', end = '', onChange = null } = {}) {
   if (!canSeeExecReport()) return Promise.resolve();
   // נטען מראש, כדי שהשיתוף באייפון יקרה מיד אחרי הלחיצה
-  sharePromise = import('../batch-label.js?v=790');
+  sharePromise = import('../batch-label.js?v=791');
   sharePromise.catch(() => {});
   let money = 'gross';
   try { money = localStorage.getItem(MONEY_KEY) === 'real' ? 'real' : 'gross'; } catch { /* ignore */ }
