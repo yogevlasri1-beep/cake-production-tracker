@@ -1,13 +1,13 @@
 /**
  * דוחות עקיבות להצגה ולהדפסה: דוח לחיפוש (ריקול / ביקורת) ודוח אצווה.
  */
-import { escapeHtml, formatDate, formatDateTime, formatDecimal, formatMoney, showToast } from '../utils.js?v=789';
-import { openModal, closeModal } from '../modal.js?v=789';
-import { printReportElement } from '../report-page-export.js?v=789';
-import { db } from '../db.js?v=789';
-import { prepCardsHTML } from './run-plan-ui.js?v=789';
-import { loadTraceGraph } from '../lot-trace.js?v=789';
-import { batchReport, traceQuery } from '../trace-chain.js?v=789';
+import { escapeHtml, formatDate, formatDateTime, formatDecimal, formatMoney, showToast } from '../utils.js?v=790';
+import { openModal, closeModal } from '../modal.js?v=790';
+import { printReportElement } from '../report-page-export.js?v=790';
+import { db } from '../db.js?v=790';
+import { prepCardsHTML } from './run-plan-ui.js?v=790';
+import { loadTraceGraph } from '../lot-trace.js?v=790';
+import { batchReport, traceQuery } from '../trace-chain.js?v=790';
 
 function norm(v) {
   return String(v || '').trim().toLocaleLowerCase('he');
@@ -222,7 +222,7 @@ export async function openBatchReport(runId) {
     const planned = (await db.productionRuns.get(Number(runId)))?.plannedProducts || [];
     if (rep.node.kind === 'product') {
       try {
-        const { computeRunMaterialUsage, formatMaterialUsageQty } = await import('../kitchen-db.js?v=789');
+        const { computeRunMaterialUsage, formatMaterialUsageQty } = await import('../kitchen-db.js?v=790');
         const usage = await computeRunMaterialUsage(runId);
         ingredients = usage.items.map((it) => ({ name: it.name, qtyLabel: formatMaterialUsageQty(it.totalQty, it.unitKind) }));
       } catch { ingredients = null; }

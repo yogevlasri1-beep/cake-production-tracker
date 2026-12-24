@@ -1,8 +1,8 @@
 /** 📷 צילום תמונות ברצף בתוך «הזנת דאטה»: מוצר אחד על המסך, מצלמים, נשמר ועוברים לבא. */
-import { db, setProductCatalogImage } from '../db.js?v=789';
-import { compressImageForCatalog } from '../product-catalog.js?v=789';
-import { setGapNotRelevant } from '../data-gaps.js?v=789';
-import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=789';
+import { db, setProductCatalogImage } from '../db.js?v=790';
+import { compressImageForCatalog } from '../product-catalog.js?v=790';
+import { setGapNotRelevant } from '../data-gaps.js?v=790';
+import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=790';
 
 /** קטן מהרגיל: עשרות תמונות נכנסות לכל גיבוי */
 const SIZE = { maxSide: 640, quality: 0.7 };

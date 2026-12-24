@@ -2,8 +2,8 @@
  * הדוח למנכ״ל כעמוד A4: ציור לקנבס, ומשם ל-PDF או להדפסה. בלי ספרייה חיצונית.
  * הכול סינכרוני, כדי שהשיתוף באייפון יקרה בתוך הלחיצה.
  */
-import { formatMoney } from './utils.js?v=789';
-import { numText } from './exec-report.js?v=789';
+import { formatMoney } from './utils.js?v=790';
+import { numText } from './exec-report.js?v=790';
 
 const RATIO = 297 / 210;
 const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif';
@@ -173,7 +173,8 @@ function buildBlocks(ctx, W, r, { note, real }) {
     });
   }
   if (r.planLine) paragraph('מול התוכנית', [r.planLine], { size: 25 });
-  if (r.changes.length) paragraph('מה השתנה', r.changes.map((c) => `${c.name}: ${c.text}`), { size: 25, bullet: true });
+  const changed = [r.why, ...r.changes.map((c) => `${c.name}: ${c.text}`)].filter(Boolean);
+  if (changed.length) paragraph('מה השתנה', changed, { size: 25, bullet: true });
   if (r.materials.length) paragraph('חומרים שהתייקרו', r.materials.map((m) => `${m.name}: ${materialLine(m)}`), { size: 25, bullet: true });
   if (r.decisions.length) paragraph('דורש החלטה', r.decisions, { size: 25, bullet: true });
   paragraph('', [...r.notes, 'שווי ייצור הוא לפי מחיר ללקוח, ולא לפי מכירות.'], { size: 20, color: MUTED });
