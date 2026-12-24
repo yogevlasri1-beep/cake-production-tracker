@@ -1622,6 +1622,14 @@
   :where(html.look-on[data-look="night"]) .stock-menu button:first-child { border-top: 0; }
   :where(html.look-on[data-look="night"]) .stock-table th { color: var(--text-muted, #c3d2e3); }
   :where(html.look-on[data-look="night"]) .stock-table td { border-top: 1px solid var(--border, #4a6485); }
+  :where(html.look-on[data-look="night"]) .stock-table tr.stock-group th,
+  :where(html.look-on[data-look="night"]) .stock-group-head { border-bottom: 2px solid var(--primary, #3b6fe0); color: inherit; }
+  :where(html.look-on[data-look="night"]) .stock-table tr.stock-group.is-none th,
+  :where(html.look-on[data-look="night"]) .stock-group-head.is-none { border-bottom-color: #7d98b9; }
+  :where(html.look-on[data-look="night"]) .stock-table tr.stock-group + tr > td { border-top: 0; }
+  :where(html.look-on[data-look="night"]) .stock-group-count { color: var(--text-muted, #c3d2e3); }
+  :where(html.look-on[data-look="night"]) .stock-group-role { color: var(--text-muted, #c3d2e3); }
+  :where(html.look-on[data-look="night"]) .stock-row.is-out .stock-name { color: var(--text-muted, #c3d2e3); }
   :where(html.look-on[data-look="night"]) .stock-row.is-open { background: #224b66; }
   :where(html.look-on[data-look="night"]) .stock-detail > td { border-top: 0; background: #22344e; }
   :where(html.look-on[data-look="night"]) .stock-sub { color: var(--text-muted, #c3d2e3); }

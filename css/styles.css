@@ -15873,6 +15873,26 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .stock-table--gap th:last-child { width: 22%; }
 .stock-table td { padding: 6px 4px; border-top: 1px solid var(--border, #e2e8f0); vertical-align: middle; line-height: 1.3; }
 .stock-row { cursor: pointer; }
+/* מלאי לפי קבוצות המחסן (גרסה 785): כותרת דקה לקבוצה, שורה אחת לחומר */
+.stock-table tr.stock-group th, .stock-group-head { padding: 7px 4px 3px; border-bottom: 2px solid var(--primary, #3b6fe0); font-size: .88rem; font-weight: 700; color: inherit; text-align: right; }
+.stock-group-head { margin: 0; }
+.stock-table tr.stock-group.is-none th, .stock-group-head.is-none { border-bottom-color: #e6a23c; }
+.stock-table tr.stock-group + tr > td { border-top: 0; }
+.stock-group-count { margin-inline-start: 2px; font-size: .78rem; font-weight: 600; color: var(--text-muted, #64748b); }
+.stock-group-role { float: left; font-size: .74rem; font-weight: 600; color: var(--text-muted, #64748b); }
+.stock-table--tight td { padding: 5px 4px; }
+.stock-table--tight .stock-name, .count-row .stock-name { font-size: .92rem; line-height: 1.25; word-break: keep-all; overflow-wrap: normal; }
+.stock-table--tight .stock-num { white-space: nowrap; font-size: .86rem; }
+.stock-table--tight { table-layout: auto; }
+.stock-table--tight thead th:nth-child(n+2) { width: 1%; }
+.stock-table--tight .stock-num { padding-inline-start: 8px; }
+.stock-row.is-out .stock-name { font-weight: 400; color: var(--text-muted, #64748b); }
+.count-row-main { flex: 1; min-width: 0; }
+.count-input-wrap .form-hint { min-width: 44px; margin: 0; font-size: .78rem; }
+#main-content .stock-bar + .stock-chips, #main-content .stock-menu + .stock-chips { gap: 4px; }
+#main-content .stock-bar + .stock-chips .stock-chip, #main-content .stock-menu + .stock-chips .stock-chip { flex: 1 1 auto; padding: 4px 5px; font-size: .8rem; }
+.count-list .count-row { padding: 5px 0; }
+.count-list .count-input-wrap input { width: 82px; }
 .stock-row.is-open { background: #e1f0fa; }
 .stock-detail > td { border-top: 0; padding: 4px 6px 10px; background: #f5fafd; }
 .stock-name { display: block; font-weight: 600; }
