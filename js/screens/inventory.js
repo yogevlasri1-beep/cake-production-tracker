@@ -1,7 +1,7 @@
-import { openMaterialLabel } from '../material-label.js?v=784';
-import { escapeHtml, escapeAttr, showToast, formatDate, formatDateTime, formatDecimal, stockLotRef, weekStartISO, todayISO } from '../utils.js?v=784';
-import { openModal, closeModal } from '../modal.js?v=784';
-import { requestAutoBackupNow } from '../backup-service.js?v=784';
+import { openMaterialLabel } from '../material-label.js?v=785';
+import { escapeHtml, escapeAttr, showToast, formatDate, formatDateTime, formatDecimal, stockLotRef, weekStartISO, todayISO } from '../utils.js?v=785';
+import { openModal, closeModal } from '../modal.js?v=785';
+import { requestAutoBackupNow } from '../backup-service.js?v=785';
 import {
   getInventoryStockRows,
   getInventoryMovements,
@@ -15,12 +15,13 @@ import {
   formatWhatsAppGapOrderText,
   listActiveLots,
   applyStockCount,
-} from '../inventory-db.js?v=784';
-import { KG_UNIT, bindPackRow, isCountUnit, isKgUnit, packRowHTML, packsToKg, suggestedPackKg } from '../pack-weight.js?v=784';
-import { findRawMaterialsByBarcode } from '../kitchen-db.js?v=784';
-import { getCurrentUserRole } from '../auth.js?v=784';
-import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=784';
-import { openBarcodeScanner } from '../barcode-scan.js?v=784';
+} from '../inventory-db.js?v=785';
+import { KG_UNIT, bindPackRow, isCountUnit, isKgUnit, packRowHTML, packsToKg, suggestedPackKg } from '../pack-weight.js?v=785';
+import { findRawMaterialsByBarcode, getRawMaterials, clusterMaterialRows } from '../kitchen-db.js?v=785';
+import { GROUP_ROLE_LABELS, getMaterialGroups, splitByMaterialGroups } from '../material-groups.js?v=785';
+import { getCurrentUserRole } from '../auth.js?v=785';
+import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=785';
+import { openBarcodeScanner } from '../barcode-scan.js?v=785';
 
 const TABS = [
   ['stock', 'מלאי', 'מה יש במחסן'],
@@ -89,17 +90,86 @@ export function filterStockRows(rows, { filter = 'have', search = '' } = {}) {
     || String(a.material.name || '').localeCompare(String(b.material.name || ''), 'he'));
 }
 
+/**
+ * הקבוצות של המחסן (ספקים), לקריאה בלבד: אותן קבוצות, אותו סדר, ואותו איחוד של חומר משני ספקים.
+ * @returns {{ groups: Array, membersOf: Function, canonicalOf: Function }}
+ */
+export function buildStockGrouper(materials, groups) {
+  const byId = new Map();
+  for (const c of clusterMaterialRows(materials)) for (const m of c.members) byId.set(Number(m.id), c);
+  return {
+    groups: groups || [],
+    membersOf: (id) => byId.get(Number(id))?.members || [],
+    canonicalOf: (id) => byId.get(Number(id))?.canonical?.id ?? null,
+  };
+}
+
+async function loadStockGrouper() {
+  const [materials, groups] = await Promise.all([getRawMaterials(), getMaterialGroups().catch(() => null)]);
+  return buildStockGrouper(materials, groups);
+}
+
+/** חומר מכמה ספקים = שורה אחת: מה שיש ממנו (או חסר). אין בשום ספק — שורה אחת במקום כמה. */
+export function collapseStockSiblings(rows, grouper, keep = (r) => r.have || r.isLow) {
+  const kept = new Set();
+  const shown = new Set();
+  const keyOf = (r) => grouper.canonicalOf(r.material.id) ?? r.material.id;
+  for (const r of rows) if (keep(r)) { kept.add(r); shown.add(keyOf(r)); }
+  const spare = new Map();
+  for (const r of rows) {
+    const key = keyOf(r);
+    if (shown.has(key)) continue;
+    if (!spare.has(key) || Number(r.material.id) === Number(key)) spare.set(key, r);
+  }
+  const rest = new Set(spare.values());
+  return rows.filter((r) => kept.has(r) || rest.has(r));
+}
+
+/** מחלק לפי קבוצות המחסן ובסדר שלהן, ובתוך קבוצה לפי א׳-ב׳. עוד אין קבוצות — רשימה אחת בסדר שהתקבלה. */
+export function stockSections(rows, grouper, { idOf = (r) => r.material.id, nameOf = (r) => r.material.name } = {}) {
+  if (!grouper.groups.length) return rows.length ? [{ group: null, title: '', role: '', items: rows }] : [];
+  let lastRole = 'raw';
+  return splitByMaterialGroups(rows, grouper.groups, (r) => grouper.membersOf(idOf(r))).map(({ group, items }) => {
+    const role = group && group.role !== lastRole ? GROUP_ROLE_LABELS[group.role] || '' : '';
+    if (group) lastRole = group.role;
+    return {
+      group,
+      title: group ? group.name : 'בלי קבוצה',
+      role,
+      items: [...items].sort((a, b) => String(nameOf(a) || '').localeCompare(String(nameOf(b) || ''), 'he')),
+    };
+  });
+}
+
+/** כותרת קבוצה דקה: שם, כמה חומרים, וסוג (אריזות / ניקיון) כשהוא מתחלף */
+function groupTitleHtml(s) {
+  return `${escapeHtml(s.title)} <span class="stock-group-count">${s.items.length}</span>${s.role ? `<span class="stock-group-role">${escapeHtml(s.role)}</span>` : ''}`;
+}
+
+function groupedBodiesHtml(sections, cols, rowHtml) {
+  return sections.map((s) => `<tbody>${s.title ? `<tr class="stock-group${s.group ? '' : ' is-none'}"><th colspan="${cols}" scope="rowgroup">${groupTitleHtml(s)}</th></tr>` : ''}${s.items.map(rowHtml).join('')}</tbody>`).join('');
+}
+
+/** שמות שמופיעים יותר מפעם אחת ברשימה — רק להם מציגים ספק, כדי להבדיל */
+function repeatedNames(rows) {
+  const seen = new Set();
+  const twice = new Set();
+  for (const r of rows) { const n = low(r.material.name); if (seen.has(n)) twice.add(n); seen.add(n); }
+  return twice;
+}
+
 function expiryHtml(iso, status) {
   if (!iso) return '<span class="stock-muted">—</span>';
   return `<span class="stock-exp${status ? ` is-${status}` : ''}">${shortDate(iso)}</span>`;
 }
 
-function stockRowHtml(r, openId) {
+function stockRowHtml(r, openId, { full = false, twice = new Set() } = {}) {
   const m = r.material;
-  const sub = [m.sku ? `מק״ט ${m.sku}` : '', r.supplierName, r.lots.length > 1 ? `${r.lots.length} מנות` : ''].filter(Boolean);
+  // שורה אחת לחומר. מק״ט וספק — בפתיחה, בחיפוש, או כשאותו שם מופיע פעמיים
+  const sub = [full && m.sku ? `מק״ט ${m.sku}` : '', full || twice.has(low(m.name)) ? r.supplierName : '', r.lots.length > 1 ? `${r.lots.length} מנות` : ''].filter(Boolean);
   const isOpen = Number(openId) === Number(m.id);
   return `
-    <tr class="stock-row${isOpen ? ' is-open' : ''}${r.isLow ? ' is-low' : ''}" data-material-id="${m.id}" tabindex="0" role="button" aria-expanded="${isOpen}">
+    <tr class="stock-row${isOpen ? ' is-open' : ''}${r.isLow ? ' is-low' : ''}${r.have ? '' : ' is-out'}" data-material-id="${m.id}" tabindex="0" role="button" aria-expanded="${isOpen}">
       <td><span class="stock-name">${escapeHtml(m.name)}</span>${sub.length ? `<span class="stock-sub">${sub.map((x) => `<bdi>${escapeHtml(x)}</bdi>`).join(' · ')}</span>` : ''}</td>
       <td class="stock-num">${r.have || r.balance ? formatQty(r.qtyOnHand, r.unit) : '<span class="stock-muted">—</span>'}${r.isLow ? '<span class="stock-lowtag">חסר</span>' : ''}</td>
       <td class="stock-num">${expiryHtml(r.nearest, r.expiry)}</td>
@@ -117,6 +187,7 @@ function stockDetailHtml(r) {
   const inLots = r.lots.reduce((sum, l) => sum + (Number(l.qtyOnHand) || 0), 0);
   const loose = Math.round((r.qtyOnHand - inLots) * 1000) / 1000;
   return `
+    ${m.sku || r.supplierName ? `<p class="stock-sub">${[r.supplierName, m.sku ? `מק״ט ${m.sku}` : ''].filter(Boolean).map((x) => `<bdi>${escapeHtml(x)}</bdi>`).join(' · ')}</p>` : ''}
     <p class="stock-sub">מינימום: ${r.minQty != null ? formatQty(r.minQty, r.unit) : 'לא הוגדר'}${r.lastAdjustedAt ? ` · עודכן ${escapeHtml(formatDateTime(r.lastAdjustedAt))}` : ''}</p>
     ${r.lots.length ? `<ul class="stock-lot-list">${r.lots.map((l) => `
       <li>
@@ -137,12 +208,13 @@ function stockDetailHtml(r) {
     </div>`;
 }
 
-function stockTableHtml(rows, openId) {
+function stockTableHtml(rows, openId, { sections = null, full = false } = {}) {
   if (!rows.length) return '<p class="form-hint stock-empty">לא נמצא חומר.</p>';
+  const opts = { full, twice: repeatedNames(rows) };
   return `
-    <table class="stock-table">
+    <table class="stock-table stock-table--tight">
       <thead><tr><th>חומר</th><th>כמות</th><th>תוקף</th></tr></thead>
-      <tbody>${rows.map((r) => stockRowHtml(r, openId)).join('')}</tbody>
+      ${groupedBodiesHtml(sections || [{ title: '', items: rows }], 3, (r) => stockRowHtml(r, openId, opts))}
     </table>`;
 }
 
@@ -198,7 +270,7 @@ function openStockModal({ title, bodyHTML, saveLabel, onSave, onDone }) {
 
 /** קליטה: חומר, כמות, מנה ותוקף — במסך אחד. בלי חומר (הקלדה) — בוחרים אותו כאן. */
 async function openReceiveModal({ material = null, unit = '', scannedBarcode = '', rows = [] }, onDone) {
-  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=784');
+  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=785');
   let picked = material;
   let pickedUnit = unit || material?.unit || '';
   let packKg = null;
@@ -406,12 +478,19 @@ function openMinModal(row, onDone) {
   });
 }
 
+/** מה שמוצג במסך: כמו filterStockRows, וב«הכול» חומר מכמה ספקים מופיע פעם אחת. חיפוש מראה את כולם. */
+function visibleStockRows(rows, grouper, opts) {
+  const found = filterStockRows(rows, opts);
+  return opts.filter === 'all' && !low(opts.search) ? collapseStockSiblings(found, grouper) : found;
+}
+
 async function renderStockTab() {
-  const [base, lots] = await Promise.all([getInventoryStockRows(), listActiveLots()]);
+  const [base, lots, grouper] = await Promise.all([getInventoryStockRows(), listActiveLots(), loadStockGrouper()]);
   const rows = base.map((r) => prepareStockRow(r, lots, todayISO()));
   const allowAdjust = canAdjustInventory(getCurrentUserRole());
   return {
     rows,
+    grouper,
     html: `
       <div class="card stock-card">
         <div class="stock-bar">
@@ -425,14 +504,14 @@ async function renderStockTab() {
           <button type="button" data-receive="manual">✏️ הקלדה: חומר, כמות, מנה, תוקף</button>
         </div>` : ''}
         <div class="stock-chips">
-          ${STOCK_FILTERS.map(([id, label]) => `<button type="button" class="stock-chip" data-filter="${id}">${label} <b>${filterStockRows(rows, { filter: id }).length}</b></button>`).join('')}
+          ${STOCK_FILTERS.map(([id, label]) => `<button type="button" class="stock-chip" data-filter="${id}">${label} <b>${visibleStockRows(rows, grouper, { filter: id }).length}</b></button>`).join('')}
         </div>
         <div id="stock-list"></div>
       </div>`,
   };
 }
 
-function bindStockTab(container, rows) {
+function bindStockTab(container, rows, grouper) {
   const reload = () => renderInventory(container);
   const list = container.querySelector('#stock-list');
   const input = container.querySelector('#stock-search');
@@ -443,7 +522,10 @@ function bindStockTab(container, rows) {
     const search = container.dataset.invSearch || '';
     const filter = container.dataset.invFilter;
     container.querySelectorAll('.stock-chip').forEach((c) => c.classList.toggle('active', !search.trim() && c.dataset.filter === filter));
-    list.innerHTML = stockTableHtml(filterStockRows(rows, { filter, search }), container.dataset.invOpen);
+    const shown = visibleStockRows(rows, grouper, { filter, search });
+    // «תוקף קרוב» נשאר לפי תאריך — שם חשוב מה פג ראשון
+    const byDate = filter === 'soon' && !search.trim();
+    list.innerHTML = stockTableHtml(shown, container.dataset.invOpen, { sections: byDate ? null : stockSections(shown, grouper), full: !!search.trim() });
   };
   draw();
 
@@ -464,7 +546,7 @@ function bindStockTab(container, rows) {
     if (!kind) return;
     toggleMenu(false);
     if (kind === 'labels') {
-      const { openLabelBurstScanner } = await import('./label-burst.js?v=784');
+      const { openLabelBurstScanner } = await import('./label-burst.js?v=785');
       openLabelBurstScanner({ onDone: reload });
     } else if (kind === 'barcode') scanBarcodeToReceive(rows, reload);
     else openReceiveModal({ rows }, reload).catch((err) => showToast(err.message || 'שגיאה'));
@@ -486,7 +568,7 @@ function bindStockTab(container, rows) {
     try {
       if (label) await openMaterialLabel({ lotId: label.dataset.lotId });
       else if (finish) {
-        const { openFinishLotDialog } = await import('./home-cards.js?v=784');
+        const { openFinishLotDialog } = await import('./home-cards.js?v=785');
         await openFinishLotDialog(finish.dataset.lotId, { onDone: reload });
       } else if (act) {
         const id = act.closest('[data-material-id]').dataset.materialId;
@@ -573,6 +655,7 @@ async function renderGapTab(container) {
 
   const waText = formatWhatsAppGapOrderText({ weekStart, rows: result.allRows });
   const rows = result.rows;
+  const sections = stockSections(rows, await loadStockGrouper(), { idOf: (r) => r.rawMaterialId, nameOf: (r) => r.name });
 
   return {
     weekStart,
@@ -594,7 +677,7 @@ async function renderGapTab(container) {
         </div>` : ''}
         ${rows.length ? `<table class="stock-table stock-table--gap">
           <thead><tr><th>חומר</th><th>צריך</th><th>יש</th><th>חסר</th></tr></thead>
-          <tbody>${rows.map(gapRow).join('')}</tbody></table>`
+          ${groupedBodiesHtml(sections, 4, gapRow)}</table>`
     : `<p class="form-hint stock-empty">${gapEmptyText(result)}</p>`}
       </div>
       <textarea id="inv-gap-wa-text" class="hidden" aria-hidden="true">${escapeHtml(waText)}</textarea>
@@ -623,15 +706,15 @@ function gapRow(row) {
     </tr>`;
 }
 
-function countRowHtml(row, lots) {
+function countRowHtml(row, lots, twice) {
   const m = row.material;
   const last = row.balance?.lastCountedAt;
   return `
     <div class="count-row" data-material-id="${m.id}" data-name="${escapeAttr(low(`${m.name} ${m.sku || ''}`))}">
       <div class="count-row-head">
-        <div>
-          <strong>${escapeHtml(m.name)}</strong>
-          <p class="form-hint" style="margin:2px 0 0">${m.sku ? `מק״ט ${escapeHtml(m.sku)} · ` : ''}${escapeHtml(row.supplierName || row.categoryName)} · רשום: ${formatQty(row.qtyOnHand, row.unit)}${last ? ` · נספר ${shortDate(last)}` : ''}</p>
+        <div class="count-row-main">
+          <span class="stock-name">${escapeHtml(m.name)}</span>
+          <p class="stock-sub">${twice.has(low(m.name)) && row.supplierName ? `<bdi>${escapeHtml(row.supplierName)}</bdi> · ` : ''}רשום: ${formatQty(row.qtyOnHand, row.unit)}${last ? ` · נספר ${shortDate(last)}` : ''}</p>
         </div>
         <div class="count-input-wrap">
           <input type="number" class="count-qty" data-material-id="${m.id}" data-unit="${escapeAttr(row.unit)}" min="0" step="0.001" inputmode="decimal" placeholder="בפועל">
@@ -651,14 +734,16 @@ function countRowHtml(row, lots) {
 
 async function renderCountTab(container) {
   const showAll = container.dataset.invCountAll === '1';
-  const [rows, lots] = await Promise.all([getInventoryStockRows({}), listActiveLots()]);
+  const [rows, lots, grouper] = await Promise.all([getInventoryStockRows({}), listActiveLots(), loadStockGrouper()]);
   const lotsByMat = new Map();
   for (const l of lots) {
     const k = Number(l.rawMaterialId);
     if (!lotsByMat.has(k)) lotsByMat.set(k, []);
     lotsByMat.get(k).push(l);
   }
-  const shown = rows.filter((r) => showAll || r.balance || lotsByMat.has(Number(r.material.id)));
+  const counted = (r) => !!r.balance || lotsByMat.has(Number(r.material.id));
+  const shown = showAll ? collapseStockSiblings(rows, grouper, counted) : rows.filter(counted);
+  const twice = repeatedNames(shown);
   return {
     html: `
       <div class="card">
@@ -668,8 +753,10 @@ async function renderCountTab(container) {
         </div>
         <p class="stock-sub">רושמים כמה יש בפועל. מתעדכן רק מה שמילאת. מנה שנגמרה — מסמנים «נגמר».</p>
         <div class="count-list">
-          ${shown.length ? shown.map((r) => countRowHtml(r, lotsByMat.get(Number(r.material.id)) || [])).join('')
-    : '<p class="form-hint">אין עדיין חומרים עם מלאי. סמן «הצג את כל החומרים» כדי לספור מאפס.</p>'}
+          ${shown.length ? stockSections(shown, grouper).map((s) => `<section class="count-group">
+            ${s.title ? `<h3 class="stock-group-head${s.group ? '' : ' is-none'}">${groupTitleHtml(s)}</h3>` : ''}
+            ${s.items.map((r) => countRowHtml(r, lotsByMat.get(Number(r.material.id)) || [], twice)).join('')}</section>`).join('')
+    : '<p class="form-hint">אין עדיין חומרים עם מלאי. סמן «כל החומרים» כדי לספור מאפס.</p>'}
         </div>
         <div class="count-save-bar">
           <button type="button" class="btn btn-primary" id="count-save" style="width:100%">שמור ספירה</button>
@@ -684,6 +771,7 @@ function bindCountTab(container) {
     container.querySelectorAll('.count-row').forEach((row) => {
       row.hidden = !!q && !String(row.dataset.name || '').includes(q);
     });
+    container.querySelectorAll('.count-group').forEach((g) => { g.hidden = !g.querySelector('.count-row:not([hidden])'); });
   });
   container.querySelector('#count-show-all')?.addEventListener('change', (e) => {
     container.dataset.invCountAll = e.target.checked ? '1' : '0';
@@ -716,7 +804,7 @@ function bindCountTab(container) {
       for (const en of entries) {
         if (en.raw === '') {
           // סומן «נגמר» בלי כמות — מה שנשאר ב-lot יורד מהמלאי
-          const { finishStockLot } = await import('../inventory-db.js?v=784');
+          const { finishStockLot } = await import('../inventory-db.js?v=785');
           for (const id of en.closeLotIds) await finishStockLot(id, { note: 'ספירת מלאי' });
         } else {
           await applyStockCount({
@@ -745,6 +833,7 @@ export async function renderInventory(container) {
 
   let body = '';
   let stockRows = [];
+  let stockGrouper = null;
   let gapRows = [];
   if (tab === 'movements') {
     const res = await renderMovementsTab(container);
@@ -760,6 +849,7 @@ export async function renderInventory(container) {
     const res = await renderStockTab();
     body = res.html;
     stockRows = res.rows || [];
+    stockGrouper = res.grouper;
   }
 
   const titleEl = document.getElementById('page-subtitle');
@@ -779,7 +869,7 @@ export async function renderInventory(container) {
   });
 
   if (tab === 'count') bindCountTab(container);
-  if (tab === 'stock') bindStockTab(container, stockRows);
+  if (tab === 'stock') bindStockTab(container, stockRows, stockGrouper);
 
   container.querySelector('#inv-move-filter')?.addEventListener('submit', (e) => {
     e.preventDefault();

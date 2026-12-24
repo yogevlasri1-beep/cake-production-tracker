@@ -1,5 +1,5 @@
-import { escapeHtml } from './utils.js?v=784';
-import { RECIPE_OVEN_TYPES } from './kitchen-db.js?v=784';
+import { escapeHtml } from './utils.js?v=785';
+import { RECIPE_OVEN_TYPES } from './kitchen-db.js?v=785';
 
 const BAKING_PRINT_CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
