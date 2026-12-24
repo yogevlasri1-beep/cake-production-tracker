@@ -2,9 +2,9 @@
  * הדפסת האוגדן ככרך אחד: שער, תוכן עניינים, דף לכל מוצר ואחריהם הנהלים. לקריאה בלבד ובלי כסף.
  * המספר בתוכן הוא מספר הדף באוגדן (מוצר / נוהל), והוא מודפס גם בראש הדף. מוצר ארוך ממשיך לעוד עמוד עם אותו מספר.
  */
-import { PRODUCT_PRINT_CSS, loadProductSheet, productSheetPrintBody } from './product-sheet.js?v=793';
-import { PROCEDURE_PRINT_CSS, loadCleaningTasksByFlow, workProcedurePagesHTML } from './work-procedures.js?v=793';
-import { escapeHtml, formatDate, todayISO } from './utils.js?v=793';
+import { PRODUCT_PRINT_CSS, loadProductSheet, productSheetPrintBody } from './product-sheet.js?v=794';
+import { PROCEDURE_PRINT_CSS, loadCleaningTasksByFlow, workProcedurePagesHTML } from './work-procedures.js?v=794';
+import { escapeHtml, formatDate, todayISO } from './utils.js?v=794';
 
 const VOLUME_CSS = `
 .vol-cover { min-height: 250mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; border: 0; }

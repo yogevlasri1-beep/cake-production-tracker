@@ -3,15 +3,15 @@
  * לא רושם נתונים: כל שורה פותחת את המקום היחיד שבו הנתון נרשם. רק הסימון «לא רלוונטי» נשמר כאן.
  * לא כולל את התיעוד היומי (אצוות, מנות, ניקיונות, יומן ניטור).
  */
-import { db, getSetting, setSetting } from './db.js?v=793';
+import { db, getSetting, setSetting } from './db.js?v=794';
 import {
   buildMaterialsByNameKey, formatProductShelfLife, getMaterialEffectivePricePerKg, getRecipe, resolveRecipeIngredientMaterial,
-} from './kitchen-db.js?v=793';
-import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=793';
-import { withFlowPrep } from './process-materials.js?v=793';
-import { PLANT_SETTING_KEY } from './plant-db.js?v=793';
-import { loadBinder } from './binder.js?v=793';
-import { monthLabel, stockLotRef, todayISO } from './utils.js?v=793';
+} from './kitchen-db.js?v=794';
+import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=794';
+import { withFlowPrep } from './process-materials.js?v=794';
+import { PLANT_SETTING_KEY } from './plant-db.js?v=794';
+import { loadBinder } from './binder.js?v=794';
+import { monthLabel, stockLotRef, todayISO } from './utils.js?v=794';
 
 const text = (v) => String(v || '').trim();
 const num = (v) => Number(v) || 0;
@@ -187,6 +187,23 @@ export function buildDataGaps({
   };
 }
 
+/** חומרי הגלם שנכנסים למתכונים ולמנות: id → חומר */
+export function materialsInUse({ recipes, portions, materials }) {
+  const matById = new Map(materials.map((m) => [m.id, m]));
+  const byNameKey = buildMaterialsByNameKey(materials);
+  const used = new Map();
+  const add = (m) => { if (m && !used.has(m.id)) used.set(m.id, m); };
+  for (const r of recipes) for (const ing of r.ingredients || []) add(resolveRecipeIngredientMaterial(ing, { matById, byNameKey })?.mat);
+  for (const c of portions) add(matById.get(Number(c.rawMaterialId)));
+  return used;
+}
+
+export async function loadUsedMaterialIds() {
+  const [rows, portions, materials] = await Promise.all([db.recipes.toArray(), db.productPortionComponents.toArray(), db.rawMaterials.toArray()]);
+  const recipes = await withFlowPrep((await Promise.all(rows.map((r) => getRecipe(r.id)))).filter(Boolean));
+  return new Set(materialsInUse({ recipes, portions, materials }).keys());
+}
+
 export async function loadDataGaps() {
   // קודם האוגדן, אחר כך המתכונים — כדי לא לקרוא את אותו מתכון פעמיים במקביל
   const binderData = await loadBinder();
@@ -206,11 +223,7 @@ export async function loadDataGaps() {
 
   const recipes = await withFlowPrep((await Promise.all(recipeRows.map((r) => getRecipe(r.id)))).filter(Boolean));
   const matById = new Map(materials.map((m) => [m.id, m]));
-  const byNameKey = buildMaterialsByNameKey(materials);
-  const used = new Map();
-  const add = (m) => { if (m && !used.has(m.id)) used.set(m.id, m); };
-  for (const r of recipes) for (const ing of r.ingredients || []) add(resolveRecipeIngredientMaterial(ing, { matById, byNameKey })?.mat);
-  for (const c of portions) add(matById.get(Number(c.rawMaterialId)));
+  const used = materialsInUse({ recipes, portions, materials });
 
   const activeProducts = products.filter((p) => p.active !== false);
   const packaging = new Map(activeProducts.flatMap((p) => [p.packagingMaterialId, ...(p.packagingItems || []).map((i) => i.materialId)])
