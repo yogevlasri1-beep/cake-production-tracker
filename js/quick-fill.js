@@ -2,13 +2,13 @@
  * טבלה מהירה: שדה אחד לכל הפריטים שחסר בהם.
  * שומרת דרך אותן פונקציות של המסכים הרגילים (updateProduct, setRawMaterialPrice…) — אותו מקום רישום.
  */
-import { db, updateProduct } from './db.js?v=786';
+import { db, updateProduct } from './db.js?v=787';
 import {
   PRODUCT_SHELF_LIFE_UNITS, PRODUCT_STORAGE_CONDITIONS, formatProductShelfLife, packageWeightKgFromGrams, productStorageConditionLabel,
   rawMaterialPricingFromPerKg, setRawMaterialPrice, updateRawMaterial, updateSupplier,
-} from './kitchen-db.js?v=786';
-import { updateProcessFlow } from './process-materials.js?v=786';
-import { formatDecimal, todayISO } from './utils.js?v=786';
+} from './kitchen-db.js?v=787';
+import { updateProcessFlow } from './process-materials.js?v=787';
+import { formatDecimal, todayISO } from './utils.js?v=787';
 
 const positive = (v) => Number(v) > 0;
 const whole = (label) => (v) => (Number.isInteger(Number(v)) && positive(v) ? '' : `${label}: מספר שלם, 1 ומעלה`);

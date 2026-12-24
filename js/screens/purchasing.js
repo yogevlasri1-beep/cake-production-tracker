@@ -2,11 +2,11 @@ import {
   getPurchaseCategoryByKey, getPurchaseItems,
   addPurchaseItem, updatePurchaseItem, deletePurchaseItem,
   PURCHASE_CATEGORY_KEYS, PURCHASE_STATUS, PURCHASE_STATUS_LABELS, isPurchaseDone,
-} from '../purchasing-db.js?v=786';
-import { escapeHtml, showToast, formatMoney, formatDecimal } from '../utils.js?v=786';
-import { deleteWithUndo } from '../undo-delete.js?v=786';
-import { openModal, closeModal } from '../modal.js?v=786';
-import { requestAutoBackupNow } from '../backup-service.js?v=786';
+} from '../purchasing-db.js?v=787';
+import { escapeHtml, showToast, formatMoney, formatDecimal } from '../utils.js?v=787';
+import { deleteWithUndo } from '../undo-delete.js?v=787';
+import { openModal, closeModal } from '../modal.js?v=787';
+import { requestAutoBackupNow } from '../backup-service.js?v=787';
 
 const PURCHASING_TAB_KEY = 'yitzurPurchasingTab';
 

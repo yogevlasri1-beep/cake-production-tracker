@@ -1,8 +1,8 @@
-import { test, testAsync, assertEqual, assertOk, assertApprox, flushTests } from './runner.js?v=786';
+import { test, testAsync, assertEqual, assertOk, assertApprox, flushTests } from './runner.js?v=787';
 import {
   isValidISODate, sanitizeQuantity, sanitizeMoney, sanitizeName, sanitizeRecipeQuantity, roundMoney,
   sanitizeProductId,
-} from '../js/validators.js?v=786';
+} from '../js/validators.js?v=787';
 import {
   pct, pctDisplay, computeProductionTotals, computeReportRows,
   computeProcessSummary, weekRange, monthRange, sumEntryQuantities,
@@ -10,18 +10,18 @@ import {
   auditProductionData, sumCategoryTotals, buildProductMap, sortProductsForReport,
   isWasteProductionRecord, metricsProductionValueBreakdown, productLineValue,
   computeProductProfitability, LOW_MARGIN_PCT, findStaleOpenRuns, suggestRunFinishTime,
-} from '../js/calc.js?v=786';
+} from '../js/calc.js?v=787';
 import {
   errorMessageOf, shouldIgnoreClientError, clientErrorFingerprint, buildClientErrorRow, groupClientErrors,
-} from '../js/error-reporter.js?v=786';
-import { parseDate, parseQuantity, detectAndParse, parseImportFile } from '../js/import.js?v=786';
-import { enrichBackupData, summarizeBackupData, formatBackupSummary, countBackupRuns, describeBackupRestorePreview } from '../js/backup.js?v=786';
+} from '../js/error-reporter.js?v=787';
+import { parseDate, parseQuantity, detectAndParse, parseImportFile } from '../js/import.js?v=787';
+import { enrichBackupData, summarizeBackupData, formatBackupSummary, countBackupRuns, describeBackupRestorePreview } from '../js/backup.js?v=787';
 import {
   UNAMBIGUOUS_SUPPLIER_LINKS,
   planSupplierLinkRepair,
   applySupplierLinkRepair,
   hasNumericSupplierId,
-} from '../js/repair-supplier-links.js?v=786';
+} from '../js/repair-supplier-links.js?v=787';
 import {
   buildSupabaseRestUrl,
   buildSupabaseHeaders,
@@ -29,8 +29,8 @@ import {
   normalizeSupabaseUrl,
   isPrimaryBackupDevice,
   canUploadToSupabase,
-} from '../js/supabase-backup.js?v=786';
-import { isAutoBackupDue, shouldSaveLastLocalCopy } from '../js/backup-service.js?v=786';
+} from '../js/supabase-backup.js?v=787';
+import { isAutoBackupDue, shouldSaveLastLocalCopy } from '../js/backup-service.js?v=787';
 import {
   backupKindLabel,
   catalogDriftWarning,
@@ -42,22 +42,22 @@ import {
   protectedBackupFileName,
   safetyKindForAction,
   selectBackupsToPrune,
-} from '../js/backup-guard.js?v=786';
-import { inspectCatalogDuplicates, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../js/data-health.js?v=786';
+} from '../js/backup-guard.js?v=787';
+import { inspectCatalogDuplicates, formatCatalogDuplicateWarning, isCatalogUnsafe } from '../js/data-health.js?v=787';
 import {
   pickStableSyncId,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
   catalogRowsFromCloud,
-} from '../js/sync/catalog-identity.js?v=786';
+} from '../js/sync/catalog-identity.js?v=787';
 import {
   inferCategoryGroupName,
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from '../js/sync/category-groups-repair.js?v=786';
+} from '../js/sync/category-groups-repair.js?v=787';
 import {
   inferRecipeCategoryName, canonicalRecipeCategoryId, categoryNameForRecipe,
   planMissingRecipeCategoryRestore, planMissingRecipeGroupRestore,
@@ -66,7 +66,7 @@ import {
   assignOrphanRecipesToCategories, filterRestoredRecipeCatalogLayout,
   planExtraLocalRecipeCatalogRows, canonicalUserCategoryName,
   buildRecipesCatalogLayout, countLayoutRecipes, planRecipeCategoryHomeRemap,
-} from '../js/sync/recipe-catalog-repair.js?v=786';
+} from '../js/sync/recipe-catalog-repair.js?v=787';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_TTL_MS,
@@ -81,18 +81,18 @@ import {
   latestOtherDeviceAt,
   formatRestoreModeWarning,
   cloudTableWipePath,
-} from '../js/sync/restore-lock.js?v=786';
-import { shouldBlockViewerWrite, VIEWER_USER_INPUT_WINDOW_MS } from '../js/sync/viewer-mode.js?v=786';
-import { diffLocalToCloud, classifyLeftover } from '../js/sync/leftovers.js?v=786';
-import { shouldRescueDeferredUpsert, uniqueDeferredOps, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, shouldRunProductionSelfCheck, PRODUCTION_SELF_CHECK_INTERVAL_MS } from '../js/sync/remote-race.js?v=786';
-import { normalizeRecipeImportKey, resolveRecipeBaking, normalizeBakingProfileFields, computePricePerKg, computePackagePrice, packageWeightKgFromGrams, packageWeightGramsFromKg, rawMaterialPricingFromPerKg, normalizeMaterialKey, pickHighestPricedMaterial, pickRecipeDefaultMaterial, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, computeIngredientLineCost, computeRecipeMaterialsCostFiltered, getIngredientPriceSource, isProductRecipesCostSource, getMaterialPurchasePricePerKg, getMaterialEffectivePricePerKg, isFreeMaterial, getRecipeProductYieldInfo, scaleRecipeIngredientsForProductCount, recipeScaleRatioForProductCount, scaleRecipeIngredients, scaleIngredientsToTargetGrams, recipeTotalWeightGrams, buildRecipePortionPresetFields, formatSubdivisionWeight, gramsFromSubdivisionKg, buildMergedMaterialSynonyms, materialFieldFillPatch, shouldPreserveMaterialAsSupplierOffer, classifyMaterialsForMerge, pickMergeRecipeDefaultId, getMaterialPortionProductIds, buildProductProfileCompleteness, inferAllergensFromName, sanitizeProductAllergenIds, sanitizeProductAllergensMode, productAllergenLabel, formatProductShelfLife, resolveProductShelfLifeFields, resolveProductStorageConditionId, productStorageConditionLabel, inferRawMaterialSupplierRole, sanitizeSku, sanitizeMaterialNotes, sanitizeMinOrderQty, materialMatchesSearch, sanitizeBarcode, sanitizeMaterialBarcodes, getMaterialBarcodes, sameNumericId, compareSupplierCategories, isUntaggedRecipeVersionId, sameRecipeVersionId, homeRecipeVersionId, ingredientBelongsToRecipeVersion, planRecipeVersionIngredientRepair, addMaterialUsageToMap, formatMaterialUsageQty, groupMaterialUsageByCategory, isFullRecipeCompositionWeight, resolveRecipeUsagePerUnitGrams } from '../js/kitchen-db.js?v=786';
-import { materialLastUpdatedAt, packUnitsFromUsageQty, pickDefaultSupplierOffer, buildSupplierUsageOrderRows, formatWhatsAppUsageOrderText, normalizeWhatsAppPhone, buildWhatsAppSendUrl, listSupplierWhatsAppContacts, planMaterialMerge, isEmptyMaterialRow, looksLikeRecipeTextNotMaterial, clusterMaterialRows, sanitizeSkuVariants, getMaterialSkuLines, sanitizeKgPerLiter, getMaterialPricePerLiter, pricePerKgFromPerLiter, OIL_KG_PER_LITER } from '../js/kitchen-db.js?v=786';
-import { formatDateTime, formatDate, todayISO, todayDateButtonHTML, wrapDateInputWithToday, bindTodayDateButtons } from '../js/utils.js?v=786';
-import { shouldApplyRemote, orderedCollections, COLLECTION_TABLE, SYNC_ORDER, isSyncCollection, rowFingerprint, rowDedupeFingerprint, catalogMatchKey, buildCatalogNameMaps, POLYMORPHIC_FKS, ARRAY_FKS, OWNED_CHILD_COLLECTIONS, FLOW_TEMPLATE_PURGE_COLLECTIONS, shouldRetargetChildOnParentDedupe } from '../js/sync/collections.js?v=786';
-import { applyCloudFirstToCloudRow, canUploadLocalDatabase, CLOUD_CUTOVER_KEY, CLOUD_RESTORE_PULL_VERSION, cloudCutoverMarkerPresent, cloudRestoreMarkerPresent, cutoverRowUpdatedAt, entriesWithLocalProducts, isCloudFirstEnabled, localDatabaseHasRecords, mergeCatalogRecord, pickProductionProductId, planAdoptCloudFirst, planAppendOnlyPush, planCloudFirstCutover, planCloudJoin, planRestoreJoin, planCutoverSnapshot, planCloudFirstWrite, planDemoteForeignCutover, planLiveSyncAlwaysOn, planLiveSyncTick, planRestoreBackupReplaceCloud, planManualLiveSync, planPullToRefresh, planPullToRefreshGesture, pullToRefreshRubberPx, PULL_TO_REFRESH_THRESHOLD_PX, formatManualLiveSyncToast, planReleaseStaleHoldPulls, FULL_PULL_INTERVAL_MS, HIDDEN_PULL_INTERVAL_MS, PRODUCTION_PULL_INTERVAL_MS, planProductionHistoryPull, planProductionHistoryUpload, planProductionLabelPush, PRODUCTION_HISTORY_COLLECTIONS, PRODUCTION_LABEL_VERSION, PRODUCTION_PULL_VERSION, PRODUCTION_REPUSH_VERSION, cloudUpdatedAtForSentHistory, localISODate, planRecentProductionRepush, recentProductionDateFloor, recentProductionPullSince, shouldRepushRecentProductionRow, toCloudUpdatedAt, planReaderSync, planReaderQueueSend, planReaderCloudWrite, formatReaderSyncStatus, planReaderBlockedDanger } from '../js/sync/cloud-first.js?v=786';
-import { nestedScrollTopBetween, eventClientPoint, shouldIgnorePtrTarget, planPtrFingerMove, PTR_PULL_START_PX } from '../js/pull-to-refresh.js?v=786';
-import { CATALOG_ALL_CAT, isCatalogAllCat, resolveSupplierMatCat, catalogFilterCatId, catalogItemMissingPrice } from '../js/screens/suppliers.js?v=786';
-import { supplierCategoryRoleKey, classifyLiveSyncError, formatLiveSyncErrorForUi, isCloudWipeAllowed, PULL_PAGE_SIZE, buildCollectionPullPath, PULL_OVERLAP_MS, PULL_UNMEASURED_OVERLAP_MS, incrementalPullSince, noteServerClock, getServerClockOffsetMs, syncNowISO, collapseQueueItems, isLocalOnlySetting } from '../js/supabase-sync.js?v=786';
+} from '../js/sync/restore-lock.js?v=787';
+import { shouldBlockViewerWrite, VIEWER_USER_INPUT_WINDOW_MS } from '../js/sync/viewer-mode.js?v=787';
+import { diffLocalToCloud, classifyLeftover } from '../js/sync/leftovers.js?v=787';
+import { shouldRescueDeferredUpsert, uniqueDeferredOps, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, shouldRunProductionSelfCheck, PRODUCTION_SELF_CHECK_INTERVAL_MS } from '../js/sync/remote-race.js?v=787';
+import { normalizeRecipeImportKey, resolveRecipeBaking, normalizeBakingProfileFields, computePricePerKg, computePackagePrice, packageWeightKgFromGrams, packageWeightGramsFromKg, rawMaterialPricingFromPerKg, normalizeMaterialKey, pickHighestPricedMaterial, pickRecipeDefaultMaterial, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, computeIngredientLineCost, computeRecipeMaterialsCostFiltered, getIngredientPriceSource, isProductRecipesCostSource, getMaterialPurchasePricePerKg, getMaterialEffectivePricePerKg, isFreeMaterial, getRecipeProductYieldInfo, scaleRecipeIngredientsForProductCount, recipeScaleRatioForProductCount, scaleRecipeIngredients, scaleIngredientsToTargetGrams, recipeTotalWeightGrams, buildRecipePortionPresetFields, formatSubdivisionWeight, gramsFromSubdivisionKg, buildMergedMaterialSynonyms, materialFieldFillPatch, shouldPreserveMaterialAsSupplierOffer, classifyMaterialsForMerge, pickMergeRecipeDefaultId, getMaterialPortionProductIds, buildProductProfileCompleteness, inferAllergensFromName, sanitizeProductAllergenIds, sanitizeProductAllergensMode, productAllergenLabel, formatProductShelfLife, resolveProductShelfLifeFields, resolveProductStorageConditionId, productStorageConditionLabel, inferRawMaterialSupplierRole, sanitizeSku, sanitizeMaterialNotes, sanitizeMinOrderQty, materialMatchesSearch, sanitizeBarcode, sanitizeMaterialBarcodes, getMaterialBarcodes, sameNumericId, compareSupplierCategories, isUntaggedRecipeVersionId, sameRecipeVersionId, homeRecipeVersionId, ingredientBelongsToRecipeVersion, planRecipeVersionIngredientRepair, addMaterialUsageToMap, formatMaterialUsageQty, groupMaterialUsageByCategory, isFullRecipeCompositionWeight, resolveRecipeUsagePerUnitGrams } from '../js/kitchen-db.js?v=787';
+import { materialLastUpdatedAt, packUnitsFromUsageQty, pickDefaultSupplierOffer, buildSupplierUsageOrderRows, formatWhatsAppUsageOrderText, normalizeWhatsAppPhone, buildWhatsAppSendUrl, listSupplierWhatsAppContacts, planMaterialMerge, isEmptyMaterialRow, looksLikeRecipeTextNotMaterial, clusterMaterialRows, sanitizeSkuVariants, getMaterialSkuLines, sanitizeKgPerLiter, getMaterialPricePerLiter, pricePerKgFromPerLiter, OIL_KG_PER_LITER } from '../js/kitchen-db.js?v=787';
+import { formatDateTime, formatDate, todayISO, todayDateButtonHTML, wrapDateInputWithToday, bindTodayDateButtons } from '../js/utils.js?v=787';
+import { shouldApplyRemote, orderedCollections, COLLECTION_TABLE, SYNC_ORDER, isSyncCollection, rowFingerprint, rowDedupeFingerprint, catalogMatchKey, buildCatalogNameMaps, POLYMORPHIC_FKS, ARRAY_FKS, OWNED_CHILD_COLLECTIONS, FLOW_TEMPLATE_PURGE_COLLECTIONS, shouldRetargetChildOnParentDedupe } from '../js/sync/collections.js?v=787';
+import { applyCloudFirstToCloudRow, canUploadLocalDatabase, CLOUD_CUTOVER_KEY, CLOUD_RESTORE_PULL_VERSION, cloudCutoverMarkerPresent, cloudRestoreMarkerPresent, cutoverRowUpdatedAt, entriesWithLocalProducts, isCloudFirstEnabled, localDatabaseHasRecords, mergeCatalogRecord, pickProductionProductId, planAdoptCloudFirst, planAppendOnlyPush, planCloudFirstCutover, planCloudJoin, planRestoreJoin, planCutoverSnapshot, planCloudFirstWrite, planDemoteForeignCutover, planLiveSyncAlwaysOn, planLiveSyncTick, planRestoreBackupReplaceCloud, planManualLiveSync, planPullToRefresh, planPullToRefreshGesture, pullToRefreshRubberPx, PULL_TO_REFRESH_THRESHOLD_PX, formatManualLiveSyncToast, planReleaseStaleHoldPulls, FULL_PULL_INTERVAL_MS, HIDDEN_PULL_INTERVAL_MS, PRODUCTION_PULL_INTERVAL_MS, planProductionHistoryPull, planProductionHistoryUpload, planProductionLabelPush, PRODUCTION_HISTORY_COLLECTIONS, PRODUCTION_LABEL_VERSION, PRODUCTION_PULL_VERSION, PRODUCTION_REPUSH_VERSION, cloudUpdatedAtForSentHistory, localISODate, planRecentProductionRepush, recentProductionDateFloor, recentProductionPullSince, shouldRepushRecentProductionRow, toCloudUpdatedAt, planReaderSync, planReaderQueueSend, planReaderCloudWrite, formatReaderSyncStatus, planReaderBlockedDanger } from '../js/sync/cloud-first.js?v=787';
+import { nestedScrollTopBetween, eventClientPoint, shouldIgnorePtrTarget, planPtrFingerMove, PTR_PULL_START_PX } from '../js/pull-to-refresh.js?v=787';
+import { CATALOG_ALL_CAT, isCatalogAllCat, resolveSupplierMatCat, catalogFilterCatId, catalogItemMissingPrice } from '../js/screens/suppliers.js?v=787';
+import { supplierCategoryRoleKey, classifyLiveSyncError, formatLiveSyncErrorForUi, isCloudWipeAllowed, PULL_PAGE_SIZE, buildCollectionPullPath, PULL_OVERLAP_MS, PULL_UNMEASURED_OVERLAP_MS, incrementalPullSince, noteServerClock, getServerClockOffsetMs, syncNowISO, collapseQueueItems, isLocalOnlySetting } from '../js/supabase-sync.js?v=787';
 import {
   AUTH_RECONNECT_MESSAGE,
   jwtExpiryMs,
@@ -102,23 +102,23 @@ import {
   parseOAuthRedirect,
   buildGoogleAuthorizeUrl,
   oauthRedirectUrl,
-} from '../js/auth.js?v=786';
+} from '../js/auth.js?v=787';
 import {
   fetchWithTimeout,
   AUTH_FETCH_TIMEOUT_MS,
   SYNC_FETCH_TIMEOUT_MS,
-} from '../js/fetch-timeout.js?v=786';
+} from '../js/fetch-timeout.js?v=787';
 import {
   parsePackageWeightGrams, isSkipSheetName, detectSupplierSheetFormat, parseSupplierSheetRows,
   parseQuantityUnit, detectHeaderlessPriceListFormat, parseHeaderlessPriceListRows,
   detectImportPriceBasis, applyImportPriceBasis, previewImportPriceBasis,
   analyzeImportPriceBasis, flagImportEntriesForReview,
   PRICE_BASIS_PACKAGE, PRICE_BASIS_PER_KG,
-} from '../js/supplier-import.js?v=786';
-import { parseRecipesFromDocumentXml } from '../js/recipe-import.js?v=786';
-import { normalizeImportUnit } from '../js/recipe-import.js?v=786';
-import { normalizeRecipeUnitKind } from '../js/kitchen-db.js?v=786';
-import { productUnitCost, productProductionCost } from '../js/calc.js?v=786';
+} from '../js/supplier-import.js?v=787';
+import { parseRecipesFromDocumentXml } from '../js/recipe-import.js?v=787';
+import { normalizeImportUnit } from '../js/recipe-import.js?v=787';
+import { normalizeRecipeUnitKind } from '../js/kitchen-db.js?v=787';
+import { productUnitCost, productProductionCost } from '../js/calc.js?v=787';
 import {
   looseInvoiceName, normalizeSku, guessPriceBasis, extractPackageKgFromName,
   invoiceComparablePrices, compareInvoicePrice, scoreMaterialMatch,
@@ -129,22 +129,22 @@ import {
   computeInvoicePricePreview, guessMaterialKindFromLine, resolveInvoiceCategoryId,
   priceBasisLabel, materialKindLabel, planInvoicePriceUpdate, isNewSkuForMaterial, invoiceLineReceiveQty, invoiceReceivePlan,
   findDuplicateInvoiceScan,
-} from '../js/invoice-match.js?v=786';
-import { catalogForAi, invoiceParsePrompt, GEMINI_INVOICE_MODEL, GEMINI_INVOICE_FALLBACK_MODELS, geminiGenerateContentUrl, formatGeminiInvoiceError, isGeminiCapacityError, shouldTryNextGeminiModel, generateGeminiInvoiceJson, parseMaterialGroupResponse, suggestMaterialGroups, normalizeParsedInvoice } from '../js/invoice-ai.js?v=786';
-import { isFlowsReportType, isManagerReportType, normalizeReportType, groupRunsByFlow, filterProductionHistoryEntries, productIdsForHistoryScope, sortProductionHistoryEntries, managerRecordInDateRange, filterManagerTasksByRange, buildPnlDailyRows, sumProcessSummaryQty } from '../js/screens/reports.js?v=786';
-import { runStepsAllCompleted, findNextIncompleteStepIndex, parseNumericBatchNumber, computeNextBatchNumber, isProductWasteCategory, isWasteProductionEntry, computeRunMetrics, PRODUCT_WASTE_CATEGORY_NAME, uniqueProductsByName, uniqueFlowsByName, productsForFlowRun, categoryIdsForFlowRun, relatedSizeCategories, categoriesForFlowLayout, productMatchesFlowName, productsMatchingFlowName, idsEqual, idKey, mapGetById, buildFlowAliasLookup, canonicalFlowIdForRun, flowIdsForCanonical, buildProductsCatalogLayout, findLayoutCategory, overviewFlowsFromRows, uniqueHistoryFlowOptions } from '../js/db.js?v=786';
+} from '../js/invoice-match.js?v=787';
+import { catalogForAi, invoiceParsePrompt, GEMINI_INVOICE_MODEL, GEMINI_INVOICE_FALLBACK_MODELS, geminiGenerateContentUrl, formatGeminiInvoiceError, isGeminiCapacityError, shouldTryNextGeminiModel, generateGeminiInvoiceJson, parseMaterialGroupResponse, suggestMaterialGroups, normalizeParsedInvoice } from '../js/invoice-ai.js?v=787';
+import { isFlowsReportType, isManagerReportType, normalizeReportType, groupRunsByFlow, filterProductionHistoryEntries, productIdsForHistoryScope, sortProductionHistoryEntries, managerRecordInDateRange, filterManagerTasksByRange, buildPnlDailyRows, sumProcessSummaryQty } from '../js/screens/reports.js?v=787';
+import { runStepsAllCompleted, findNextIncompleteStepIndex, parseNumericBatchNumber, computeNextBatchNumber, isProductWasteCategory, isWasteProductionEntry, computeRunMetrics, PRODUCT_WASTE_CATEGORY_NAME, uniqueProductsByName, uniqueFlowsByName, productsForFlowRun, categoryIdsForFlowRun, relatedSizeCategories, categoriesForFlowLayout, productMatchesFlowName, productsMatchingFlowName, idsEqual, idKey, mapGetById, buildFlowAliasLookup, canonicalFlowIdForRun, flowIdsForCanonical, buildProductsCatalogLayout, findLayoutCategory, overviewFlowsFromRows, uniqueHistoryFlowOptions } from '../js/db.js?v=787';
 import {
   formatProcessBatchCode, isProcessBatchCode, julianDayCode, processRemainingKg,
   foldStepWeights, processFlowConflict, processStepLosesWeight, resolveEndQuantities, resolveNamedRow,
   validateProcessWeights, yieldOutsideBand, yieldPercent, rollingCostPerKg, kgFromOutputPercent,
-} from '../js/process-materials-math.js?v=786';
-import { resolvePortionRefs } from '../js/portion-resolve.js?v=786';
-import { portionProductPickerItems, portionProductMatches } from '../js/portion-product-picker.js?v=786';
-import { collectRecentLots, recentLotsFor } from '../js/recent-lots.js?v=786';
-import { buildTraceGraph, traceQuery, batchReport, splitLotText, supplierLotsOfRun } from '../js/trace-chain.js?v=786';
-import { haccpRoleLabel, HACCP_STEPS, evaluateCcpDecisionTree, formatCriticalLimit, haccpMonitorMethodLabel, haccpMonitorFrequencyLabel, haccpProductDispositionLabel, haccpVerificationMethodLabel, haccpVerificationFrequencyLabel, haccpDocKindLabel, haccpDocFormatLabel, haccpPrpTopicLabel, haccpPrpStatusLabel, HACCP_PRP_TOPICS, haccpMonitorLogResultLabel, buildHaccpTeamRoleCoverage } from '../js/haccp-db.js?v=786';
-import { buildHaccpPlanPrintHtml } from '../js/haccp-print.js?v=786';
-import { WORKSPACES } from '../js/workspaces.js?v=786';
+} from '../js/process-materials-math.js?v=787';
+import { resolvePortionRefs } from '../js/portion-resolve.js?v=787';
+import { portionProductPickerItems, portionProductMatches } from '../js/portion-product-picker.js?v=787';
+import { collectRecentLots, recentLotsFor } from '../js/recent-lots.js?v=787';
+import { buildTraceGraph, traceQuery, batchReport, splitLotText, supplierLotsOfRun } from '../js/trace-chain.js?v=787';
+import { haccpRoleLabel, HACCP_STEPS, evaluateCcpDecisionTree, formatCriticalLimit, haccpMonitorMethodLabel, haccpMonitorFrequencyLabel, haccpProductDispositionLabel, haccpVerificationMethodLabel, haccpVerificationFrequencyLabel, haccpDocKindLabel, haccpDocFormatLabel, haccpPrpTopicLabel, haccpPrpStatusLabel, HACCP_PRP_TOPICS, haccpMonitorLogResultLabel, buildHaccpTeamRoleCoverage } from '../js/haccp-db.js?v=787';
+import { buildHaccpPlanPrintHtml } from '../js/haccp-print.js?v=787';
+import { WORKSPACES } from '../js/workspaces.js?v=787';
 import {
   emptyPlant,
   seedDepartments,
@@ -157,20 +157,20 @@ import {
   menuHintFromSummary,
   normalizePlant,
   intervalLabel,
-} from '../js/plant-db.js?v=786';
-import { userRoleLabel, userStatusLabel } from '../js/auth.js?v=786';
-import { sanitizeAuditPayload, auditActionLabel, auditEntityLabel, formatAuditSnapshotSummary } from '../js/audit.js?v=786';
+} from '../js/plant-db.js?v=787';
+import { userRoleLabel, userStatusLabel } from '../js/auth.js?v=787';
+import { sanitizeAuditPayload, auditActionLabel, auditEntityLabel, formatAuditSnapshotSummary } from '../js/audit.js?v=787';
 import {
   serializeCell, rowsToAoa, uniqueSheetName, listDataTables, buildDataTablesWorkbookSpec, DATA_TABLE_LABELS,
-} from '../js/data-tables-export.js?v=786';
-import { resolveDownloadFilename } from '../js/download.js?v=786';
+} from '../js/data-tables-export.js?v=787';
+import { resolveDownloadFilename } from '../js/download.js?v=787';
 import {
   allowedWorkspaces, canAccessWorkspace, canAccessScreen, canAccessHaccpStep, canAccessRecipeTab, canAccessBackupFull, canManageAccounts,
   canEditRecipes, canManageFlows, canAdjustInventory,
   sanitizeWorkspaceAccess, defaultWorkspacesForRole, workspaceLabel,
-} from '../js/permissions.js?v=786';
-import { lotTraceEmptyHint } from '../js/lot-trace.js?v=786';
-import { pendingAccountsHint, applyPendingAccountsBadge } from '../js/pending-accounts.js?v=786';
+} from '../js/permissions.js?v=787';
+import { lotTraceEmptyHint } from '../js/lot-trace.js?v=787';
+import { pendingAccountsHint, applyPendingAccountsBadge } from '../js/pending-accounts.js?v=787';
 import {
   signedAmountForCategory,
   requireManualPeriod,
@@ -185,7 +185,7 @@ import {
   FINANCE_IMPORT_HARD_MAX_LINES,
   FINANCE_CATEGORIES,
   FINANCE_RESTORE_WIPE_QUESTION,
-} from '../js/finance-db.js?v=786';
+} from '../js/finance-db.js?v=787';
 import {
   detectCsvEncoding,
   parseCsvText,
@@ -196,7 +196,7 @@ import {
   mergeColumnMappingByReportType,
   FINANCE_COLUMN_ROLES,
   FINANCE_ENCODINGS,
-} from '../js/finance-import.js?v=786';
+} from '../js/finance-import.js?v=787';
 
 export async function runAllTests() {
   /* validators */
@@ -2556,7 +2556,7 @@ export async function runAllTests() {
   });
 
   test('inventoryMovementKindLabel', async () => {
-    const { inventoryMovementKindLabel, formatWhatsAppGapOrderText } = await import('../js/inventory-db.js?v=786');
+    const { inventoryMovementKindLabel, formatWhatsAppGapOrderText } = await import('../js/inventory-db.js?v=787');
     assertEqual(inventoryMovementKindLabel('receive'), 'קבלה');
     assertEqual(inventoryMovementKindLabel('issue'), 'ניפוק');
     assertEqual(inventoryMovementKindLabel('set'), 'הגדרה');
@@ -2569,7 +2569,7 @@ export async function runAllTests() {
   });
 
   test('receiveShortageToInventory — דורש מזהה', async () => {
-    const { receiveShortageToInventory } = await import('../js/inventory-db.js?v=786');
+    const { receiveShortageToInventory } = await import('../js/inventory-db.js?v=787');
     let threw = false;
     try {
       await receiveShortageToInventory(null);
@@ -2581,7 +2581,7 @@ export async function runAllTests() {
   });
 
   test('previewProductionStockIssue — דורש מספר מנות', async () => {
-    const { previewProductionStockIssue, formatProductionIssueConfirm } = await import('../js/inventory-db.js?v=786');
+    const { previewProductionStockIssue, formatProductionIssueConfirm } = await import('../js/inventory-db.js?v=787');
     let threw = false;
     try {
       await previewProductionStockIssue({ portionCount: 0 });
@@ -2730,7 +2730,7 @@ export async function runAllTests() {
   });
 
   test('HACCP — כלי בניית תכנית מיוצאים', async () => {
-    const mod = await import('../js/haccp-db.js?v=786');
+    const mod = await import('../js/haccp-db.js?v=787');
     assertOk(typeof mod.buildHaccpPlanDraft === 'function');
     assertOk(typeof mod.getHaccpPlanReadiness === 'function');
     assertOk(typeof mod.cloneHaccpPlan === 'function');
@@ -2757,7 +2757,7 @@ export async function runAllTests() {
   });
 
   test('HACCP — תבניות מאפייה לפי סוג', async () => {
-    const mod = await import('../js/haccp-db.js?v=786');
+    const mod = await import('../js/haccp-db.js?v=787');
     const ids = mod.HACCP_BAKERY_TEMPLATES.map((t) => t.id).sort().join(',');
     assertEqual(ids, 'cakes,creams,doughs,general');
     for (const t of mod.HACCP_BAKERY_TEMPLATES) {
@@ -2770,7 +2770,7 @@ export async function runAllTests() {
   });
 
   test('HACCP — דשבורד חריגות מסנן וממיין', async () => {
-    const mod = await import('../js/haccp-db.js?v=786');
+    const mod = await import('../js/haccp-db.js?v=787');
     const now = Date.parse('2026-08-06T12:00:00');
     const dash = mod.buildHaccpDeviationDashboard([
       {
@@ -2810,7 +2810,7 @@ export async function runAllTests() {
   });
 
   test('HACCP — אשף נועל שלבים לפי מוכנות', async () => {
-    const mod = await import('../js/haccp-db.js?v=786');
+    const mod = await import('../js/haccp-db.js?v=787');
     const emptyReady = {
       items: mod.HACCP_WIZARD_STEPS.map((stepId) => ({
         stepId,
@@ -3882,7 +3882,7 @@ export async function runAllTests() {
   });
 
   test('getBackupScopeId — מזהה קבוע לשחזור אחרי מחיקה', async () => {
-    const { getBackupScopeId, BACKUP_SCOPE_ID } = await import('../js/supabase-backup.js?v=786');
+    const { getBackupScopeId, BACKUP_SCOPE_ID } = await import('../js/supabase-backup.js?v=787');
     assertEqual(getBackupScopeId(), BACKUP_SCOPE_ID);
     assertEqual(BACKUP_SCOPE_ID, 'yitzur');
   });
@@ -4257,7 +4257,7 @@ export async function runAllTests() {
   });
 
   test('תזרים חומר — כמות בסוף מוצגת אחרי השלבים', async () => {
-    const { processEndQuantityHTML } = await import('../js/screens/process-materials-ui.js?v=786');
+    const { processEndQuantityHTML } = await import('../js/screens/process-materials-ui.js?v=787');
     const recipeHtml = processEndQuantityHTML({
       fromRecipe: true,
       recipeKg: 4.2,
@@ -4278,7 +4278,7 @@ export async function runAllTests() {
   });
 
   test('תזרים חומר — מסך הבנייה כולל קטגוריה והיסטוריה', async () => {
-    const { renderProcessWorkspaceHTML, supplierSearchHits } = await import('../js/screens/process-flow-workspace.js?v=786');
+    const { renderProcessWorkspaceHTML, supplierSearchHits } = await import('../js/screens/process-flow-workspace.js?v=787');
     const html = await renderProcessWorkspaceHTML('build');
     assertOk(html.includes('id="pm-new-category"') || html.includes('pm-new-category'));
     assertOk(html.includes('היסטוריה'));
@@ -4295,7 +4295,7 @@ export async function runAllTests() {
   });
 
   test('עמדת חומרים — שלוש לשוניות כמו במוצרים, הפעלה מהירה כברירת מחדל', async () => {
-    const { renderProcessWorkspaceHTML } = await import('../js/screens/process-flow-workspace.js?v=786');
+    const { renderProcessWorkspaceHTML } = await import('../js/screens/process-flow-workspace.js?v=787');
     try { sessionStorage.removeItem('yitzur-pm-screen'); } catch { /* ignore */ }
     const html = await renderProcessWorkspaceHTML();
     for (const id of ['start', 'build', 'history']) assertOk(html.includes(`data-pm-screen="${id}"`), id);
@@ -5282,7 +5282,7 @@ export async function runAllTests() {
   });
 
   test('חשבונית — כמה קבצים: חשבוניות נפרדות או עמודים של אחת', async () => {
-    const { buildInvoiceQueue } = await import('../js/screens/invoice-scan.js?v=786');
+    const { buildInvoiceQueue } = await import('../js/screens/invoice-scan.js?v=787');
     const f = (n) => ({ name: n });
     assertEqual(buildInvoiceQueue([f('a'), f('b'), f('c')]).length, 3);
     assertEqual(buildInvoiceQueue([f('a'), f('b')], { separate: false }).length, 1);
@@ -5319,7 +5319,7 @@ export async function runAllTests() {
   });
 
   test('מחסן — lot לפי תוקף קרוב קודם', async () => {
-    const { compareLotsByExpiry, sanitizeExpiryDate } = await import('../js/inventory-db.js?v=786');
+    const { compareLotsByExpiry, sanitizeExpiryDate } = await import('../js/inventory-db.js?v=787');
     const lots = [
       { id: 1, receivedAt: '2026-12-01', expiresAt: null },
       { id: 2, receivedAt: '2026-12-05', expiresAt: '2027-01-10' },
@@ -5330,7 +5330,7 @@ export async function runAllTests() {
   });
 
   test('מדבקה — קריאה, שיוך לחומר וכמות', async () => {
-    const ls = await import('../js/label-scan.js?v=786');
+    const ls = await import('../js/label-scan.js?v=787');
     const n = ls.normalizeLabelResult({ lot: ' L2634 ', expiresAt: '15/03/2027', barcode: '729-0001 234567', packageWeightKg: '25', confidence: 'x' });
     assertEqual(n.lot, 'L2634');
     assertEqual(n.expiresAt, '2027-03-15', 'תאריך ישראלי');
@@ -5354,7 +5354,7 @@ export async function runAllTests() {
   });
 
   test('אלרגנים במדבקה — רק כשמאושרים', async () => {
-    const K = await import('../js/kitchen-db.js?v=786');
+    const K = await import('../js/kitchen-db.js?v=787');
     assertEqual(K.formatAllergenLabelLine(['soy', 'gluten', 'milk']), 'מכיל: גלוטן (חיטה), חלב, סויה');
     assertEqual(K.formatAllergenLabelLine([]), '');
     const manual = K.resolveLabelAllergens({ allergensMode: 'manual', allergens: ['eggs'] }, null);
@@ -5368,14 +5368,14 @@ export async function runAllTests() {
     const good = K.resolveLabelAllergens({}, { allergenIds: ['gluten', 'tree_nuts'], ingredientCount: 3, unreviewed: [] });
     assertEqual(good.ok, true);
     assertEqual(good.line, 'מכיל: גלוטן (חיטה), אגוזים');
-    const L = await import('../js/batch-label.js?v=786');
+    const L = await import('../js/batch-label.js?v=787');
     const labels = L.buildBatchLabels({ batchNumber: '2634601', date: '2026-12-12', flowName: 'שטרודל' }, { products: [{ name: 'שטרודל אגוזים', allergens: 'מכיל: אגוזים' }] });
     assertEqual(labels[0].allergens, 'מכיל: אגוזים');
     assertOk(L.buildEzpx(labels[0]).includes('מכיל: אגוזים'));
   });
 
   test('סריקת מתכון — יחידות, שיוך לפי שם, כפילות וסה״כ', async () => {
-    const S = await import('../js/recipe-scan.js?v=786');
+    const S = await import('../js/recipe-scan.js?v=787');
     const api = await (await fetch('/api/parse-invoice.js')).text();
     assertOk(api.includes(S.recipeParsePrompt()), 'ההנחיה בשרת זהה ללקוח');
     const materials = [{ name: 'סוכר' }, { name: 'אבקת סוכר' }, { name: 'קמח לבן', synonyms: ['קמח 80%'] }, { name: 'קמח לבן' }, { name: 'קרטון סוכר', packagingKind: 'box' }];
@@ -5404,8 +5404,8 @@ export async function runAllTests() {
   });
 
   test('סריקת מפרט — אלרגנים מה-AI בעברית/אנגלית, אזהרת מק״ט, ושמירה רק של מפרט מאושר', async () => {
-    const S = await import('../js/spec-scan.js?v=786');
-    const K = await import('../js/kitchen-db.js?v=786');
+    const S = await import('../js/spec-scan.js?v=787');
+    const K = await import('../js/kitchen-db.js?v=787');
     assertEqual(S.normalizeSpecAllergenList(['milk', 'Soya lecithin', 'שומשום']).join(','), 'milk,sesame,soy');
     assertEqual(S.normalizeSpecAllergenList(['goat cheese powder']).join(','), 'milk', 'goat ≠ oat');
     assertEqual(S.normalizeSpecAllergenList(['peanuts']).join(','), 'peanuts', 'peanuts ≠ tree nuts');
@@ -5439,8 +5439,8 @@ export async function runAllTests() {
   });
 
   test('סריקת מפרטים — שיוך לפי מק״ט / ברקוד / שם, שדות נוספים ותרגום', async () => {
-    const S = await import('../js/spec-scan.js?v=786');
-    const K = await import('../js/kitchen-db.js?v=786');
+    const S = await import('../js/spec-scan.js?v=787');
+    const K = await import('../js/kitchen-db.js?v=787');
     const mats = [
       { id: 1, name: 'קמח לבן', sku: 'A-10', barcode: '7290000000017' },
       { id: 2, name: 'שוקולד מריר', sku: 'CH-1', skuVariants: [{ sku: 'CH 2', unitPrice: 5 }] },
@@ -5467,7 +5467,7 @@ export async function runAllTests() {
   });
 
   test('סדר הקטלוג — מוצרים, קטגוריות, תזרימים ומתכונים לפי הסדר שנקבע', async () => {
-    const C = await import('../js/catalog-order.js?v=786');
+    const C = await import('../js/catalog-order.js?v=787');
     const layout = {
       groups: [{ id: 1, name: 'מאפים', categories: [{ id: 10 }] }, { id: 2, name: 'עוגות', categories: [{ id: 20 }] }],
       allCategories: [
@@ -5510,7 +5510,7 @@ export async function runAllTests() {
   });
 
   test('תזרימים — הזזה למעלה/למטה בתוך אותה קטגוריה', async () => {
-    const { db, moveFlowOrder, getFlowsForCategory } = await import('../js/db.js?v=786');
+    const { db, moveFlowOrder, getFlowsForCategory } = await import('../js/db.js?v=787');
     const catId = await db.categories.add({ name: 'קטגוריית בדיקת סדר', sortOrder: 999 });
     const ids = [];
     for (const [i, name] of ['תזרים א', 'תזרים ב', 'תזרים ג'].entries()) ids.push(await db.flows.add({ name, categoryId: catId, sortOrder: i + 1 }));
@@ -5544,7 +5544,7 @@ export async function runAllTests() {
   });
 
   test('מתכונים — מצב מטבח, הקפצה, איבוד באפייה ודף ליקוט', async () => {
-    const K = await import('../js/kitchen-db.js?v=786');
+    const K = await import('../js/kitchen-db.js?v=787');
     const ings = [{ name: 'קמח', quantity: 10, unit: 'ק"ג' }, { name: 'קמח מלא', quantity: 2000, unit: 'גרם' }, { name: 'מים', quantity: 7, unit: 'ליטר' }];
     assertEqual(K.scaleFactorFromFlour(ings, '18'), 1.5);
     assertEqual(K.scaleFactorFromFlour(ings, ''), null);
@@ -5556,14 +5556,14 @@ export async function runAllTests() {
     const recs = K.pickListRecords({ 5: 2, 6: 0, 7: 1.5, 99: 3 }, [{ id: 5, name: 'א' }, { id: 6, name: 'ב' }, { id: 7, name: 'ג' }]);
     assertEqual(recs.map((r) => `${r.sourceRecipeId}:${r.count}`).join(','), '5:2,7:1.5');
 
-    const { formatScaledQty } = await import('../js/screens/recipe-kitchen.js?v=786');
+    const { formatScaledQty } = await import('../js/screens/recipe-kitchen.js?v=787');
     assertEqual(JSON.stringify(formatScaledQty(600, 'גרם', 2)), JSON.stringify({ qty: '1.2', unit: 'ק"ג' }));
     assertEqual(formatScaledQty(3, 'ק"ג', 1.5).qty, '4.5');
     assertEqual(formatScaledQty(350, 'גרם', 1).unit, 'גרם');
   });
 
   test('מתכונים — שלבי הכנה, פרמטרים ומחשבון מים', async () => {
-    const K = await import('../js/kitchen-db.js?v=786');
+    const K = await import('../js/kitchen-db.js?v=787');
     assertEqual(K.sanitizePrepSteps(['1. ללוש 8 דק׳', '  ', '2) לנוח']).join('|'), 'ללוש 8 דק׳|לנוח');
     assertEqual(K.sanitizePrepSteps('א\nב\n\nג').length, 3);
     assertEqual(K.sanitizePrepSteps(['', ' ']), null);
@@ -5581,7 +5581,7 @@ export async function runAllTests() {
     assertEqual(K.computeIceSplit({ totalWaterKg: 10, waterC: 25, tapC: 22 }), null);
     assertEqual(K.recipeWaterKg([{ name: 'מים', quantity: 3, unit: 'ליטר' }, { name: 'קרח', quantity: 500, unit: 'גרם' }, { name: 'קמח', quantity: 5, unit: 'ק"ג' }]), 3.5);
 
-    const { db } = await import('../js/db.js?v=786');
+    const { db } = await import('../js/db.js?v=787');
     const id = await db.recipes.add({ name: 'בדיקת שלבים', categoryId: 1 });
     try {
       await K.updateRecipe(id, { prepSteps: ['ללוש', ''], processParams: { mixMinutes: 6, proofTempC: 'x' } });
@@ -5592,15 +5592,15 @@ export async function runAllTests() {
       await db.recipes.delete(id);
     }
 
-    const B = await import('../js/recipe-book-a4.js?v=786');
+    const B = await import('../js/recipe-book-a4.js?v=787');
     const html = B.renderRecipePageHTML({ number: 1, name: 'בצק', matrix: B.buildVersionMatrix([]), params: chips, steps: ['ללוש', 'לנוח'] });
     assertOk(html.includes('שלבי הכנה') && html.includes('<li><span class="rb-check"></span>לנוח</li>'));
     assertOk(html.includes('1.5 שע׳'));
   });
 
   test('מיקסר — זמן איטי וזמן מהיר: מתכון ↔ תזרים', async () => {
-    const M = await import('../js/process-materials-math.js?v=786');
-    const K = await import('../js/kitchen-db.js?v=786');
+    const M = await import('../js/process-materials-math.js?v=787');
+    const K = await import('../js/kitchen-db.js?v=787');
     assertEqual(JSON.stringify(K.sanitizeProcessParams({ mixSlowMinutes: '4', mixFastMinutes: 6 })), '{"mixSlowMinutes":4,"mixFastMinutes":6}');
     assertOk(K.formatProcessParams({ mixSlowMinutes: 4 }).some((c) => c.label === 'מיקסר איטי' && c.value === '4 דק׳'));
     const steps = M.buildStepsFromRecipePrep({ prepSteps: ['ללוש במיקסר', 'מנוחה'], processParams: { mixSlowMinutes: 4, mixFastMinutes: 6 } });
@@ -5611,8 +5611,8 @@ export async function runAllTests() {
     assertEqual(`${back.params.mixSlowMinutes}/${back.params.mixFastMinutes}`, '3/8');
     assertEqual(back.prepSteps.join('|'), 'לישה|לקרר (איטי 2 דק׳)');
 
-    const { db } = await import('../js/db.js?v=786');
-    const P = await import('../js/process-materials.js?v=786');
+    const { db } = await import('../js/db.js?v=787');
+    const P = await import('../js/process-materials.js?v=787');
     const fid = await P.createProcessFlow({ name: 'בדיקת מיקסר מהירויות' });
     try {
       const sid = await P.addProcessStep(fid, { name: 'לישה', processType: 'mix' });
@@ -5634,7 +5634,7 @@ export async function runAllTests() {
   });
 
   test('עדכון גרסה מחכה לסוף ההקלדה', async () => {
-    const Q = await import('../js/update-quiet.js?v=786');
+    const Q = await import('../js/update-quiet.js?v=787');
     const t0 = Date.now();
     const box = document.createElement('div');
     box.innerHTML = '<input type="text" id="q-text"><input type="search" id="q-search">';
@@ -5671,11 +5671,11 @@ export async function runAllTests() {
   });
 
   test('תזרים חומר — מכונה בשלב: הגדרות, אצווה, שינוי שם ודרך הכנה', async () => {
-    const { db } = await import('../js/db.js?v=786');
-    const K = await import('../js/kitchen-db.js?v=786');
-    const P = await import('../js/process-materials.js?v=786');
-    const M = await import('../js/process-materials-math.js?v=786');
-    const { renderProcessWorkspaceHTML, setOpenProcessEdit } = await import('../js/screens/process-flow-workspace.js?v=786');
+    const { db } = await import('../js/db.js?v=787');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const P = await import('../js/process-materials.js?v=787');
+    const M = await import('../js/process-materials-math.js?v=787');
+    const { renderProcessWorkspaceHTML, setOpenProcessEdit } = await import('../js/screens/process-flow-workspace.js?v=787');
     const mid = await K.addProductionMachine({ name: 'מיקסר בדיקה' });
     const fid = await P.createProcessFlow({ name: 'בצק עם מכונה' });
     let runId = null;
@@ -5736,12 +5736,12 @@ export async function runAllTests() {
   });
 
   test('תזרים חומר — תוקף בהקפאה: חישוב, «🧊 הקפאתי» וביטול', async () => {
-    const M = await import('../js/process-materials-math.js?v=786');
+    const M = await import('../js/process-materials-math.js?v=787');
     assertEqual(M.frozenExpiry('2026-12-16', 30), '2027-01-15');
     assertEqual(M.frozenExpiry('2026-12-16', 2, '2026-12-20'), '2026-12-20', 'הקפאה לא מקצרת תוקף');
     assertEqual(M.frozenExpiry('2026-12-16', 0), null);
-    const { db } = await import('../js/db.js?v=786');
-    const P = await import('../js/process-materials.js?v=786');
+    const { db } = await import('../js/db.js?v=787');
+    const P = await import('../js/process-materials.js?v=787');
     const fid = await P.createProcessFlow({ name: 'בדיקת בצק קפוא', shelfLifeDays: 7, frozenShelfLifeDays: 30 });
     let runId = null;
     try {
@@ -5778,7 +5778,7 @@ export async function runAllTests() {
   });
 
   test('תזרים חומר — טבלת מספרי מנה צפופה ושמירה אחת לכולם', async () => {
-    const UI = await import('../js/screens/process-materials-ui.js?v=786');
+    const UI = await import('../js/screens/process-materials-ui.js?v=787');
     const materials = [
       { id: 'm1', name: 'קמח', kind: 'raw', quantity: 10, unit: 'ק״ג' },
       { id: 'm2', name: 'שמן', kind: 'raw', quantity: 2, unit: 'ליטר' },
@@ -5797,8 +5797,8 @@ export async function runAllTests() {
     const none = UI.processExpiryLineHTML({ date: '2026-12-16', expiresAt: null }, {}, '2026-12-16');
     assertOk(none.includes('בלי תוקף') && none.includes('ב«בנייה»') && !none.includes('הקפאתי'));
 
-    const { db } = await import('../js/db.js?v=786');
-    const P = await import('../js/process-materials.js?v=786');
+    const { db } = await import('../js/db.js?v=787');
+    const P = await import('../js/process-materials.js?v=787');
     const fid = await P.createProcessFlow({ name: 'בדיקת שמירת מנות' });
     let runId = null;
     try {
@@ -5825,7 +5825,7 @@ export async function runAllTests() {
   });
 
   test('תזרים חומר — כמה מנות, מחשבון יחס לפי חומר, סיכום וצ׳קליסטים', async () => {
-    const M = await import('../js/process-materials-math.js?v=786');
+    const M = await import('../js/process-materials-math.js?v=787');
     assertEqual(M.sanitizeRecipeMultiplier(''), 1);
     assertEqual(M.sanitizeRecipeMultiplier(2.5), 2.5);
     assertEqual(M.multiplierFromIngredient(50, 75), 1.5);
@@ -5833,10 +5833,10 @@ export async function runAllTests() {
     const sum = M.recipeBatchSummary({ baseKg: 81.4, multiplier: 2, portionWeightGrams: 3600, bakeLossPct: 10 });
     assertEqual(`${sum.totalKg}/${sum.portions}/${sum.afterBakeKg}`, '162.8/45.2/146.52');
 
-    const { db, ensureRunPreparationChecks, ensureRunCleaningChecks, addFlowPreparation, addFlowCleaningTask } = await import('../js/db.js?v=786');
-    const P = await import('../js/process-materials.js?v=786');
-    const UI = await import('../js/screens/process-materials-ui.js?v=786');
-    const C = await import('../js/screens/flow-checklists.js?v=786');
+    const { db, ensureRunPreparationChecks, ensureRunCleaningChecks, addFlowPreparation, addFlowCleaningTask } = await import('../js/db.js?v=787');
+    const P = await import('../js/process-materials.js?v=787');
+    const UI = await import('../js/screens/process-materials-ui.js?v=787');
+    const C = await import('../js/screens/flow-checklists.js?v=787');
     const gid = await db.categoryGroups.add({ name: 'קבוצת בדיקת מנות', sortOrder: 99 });
     const rid = await db.recipes.add({ name: 'בצק בדיקת מנות', categoryId: 1, portionWeightGrams: 3000 });
     await db.recipeIngredients.bulkAdd([
@@ -5905,7 +5905,7 @@ export async function runAllTests() {
   });
 
   test('טבלת ספקים — לשוניות לפי ספק, שורה לכל מק״ט, מחיר לק״ג ותאריך שינוי', async () => {
-    const S = await import('../js/screens/supplier-sheet.js?v=786');
+    const S = await import('../js/screens/supplier-sheet.js?v=787');
     const sheet = S.buildSupplierSheet({
       suppliers: [{ id: 1, name: 'טחנות' }, { id: 2, name: 'פלחפוח' }],
       categories: [{ id: 10, name: 'קמחים' }],
@@ -5933,7 +5933,7 @@ export async function runAllTests() {
   });
 
   test('טבלת ספקים — בתוך כל ספק חלוקה לפי הקבוצות (בסדר הקבוצות), «בלי קבוצה» בסוף; «הכל» — ספק ואז קבוצות', async () => {
-    const S = await import('../js/screens/supplier-sheet.js?v=786');
+    const S = await import('../js/screens/supplier-sheet.js?v=787');
     const groups = [
       { id: 'g-sugar', role: 'raw', name: 'סוכרים', sortOrder: 2 },
       { id: 'g-flour', role: 'raw', name: 'קמחים', sortOrder: 1 },
@@ -5964,7 +5964,7 @@ export async function runAllTests() {
   });
 
   test('בדיקה מול החשבוניות — אריזה שגויה, מק״ט כפול, מק״ט חסר, אריזות ביח׳, כפילות חומר; תואם = אין הערה', async () => {
-    const A = await import('../js/invoice-scan-audit.js?v=786');
+    const A = await import('../js/invoice-scan-audit.js?v=787');
     const categories = [{ id: 1, name: 'חומרי גלם' }, { id: 2, name: 'אריזות', isPackaging: true }];
     const suppliers = [{ id: 7, name: 'ספק א' }];
     const materials = [
@@ -6003,15 +6003,15 @@ export async function runAllTests() {
   });
 
   test('מתכון — מחיר לק״ג', async () => {
-    const R = await import('../js/screens/recipes.js?v=786');
+    const R = await import('../js/screens/recipes.js?v=787');
     assertEqual(R.recipeCostPerKg(2041.21, 143.55), 14.22);
     assertEqual(R.recipeCostPerKg(0, 10), null);
     assertEqual(R.recipeCostPerKg(100, 0), null);
   });
 
   test('איחוד «רק שם» — שם נרדף, מתכון עובר, המחיר לא עובר (מגרסה 662)', async () => {
-    const K = await import('../js/kitchen-db.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const sup = await db.suppliers.add({ name: 'ספק איחוד 662' });
     const keep = await db.rawMaterials.add({ name: 'מחית תפוחים 662', supplierId: sup, unitPrice: 80, packageWeightGrams: 10000, synonyms: [], updatedAt: '2020-01-01T00:00:00' });
     const drop = await db.rawMaterials.add({ name: 'רסק תפוח 662', unitPrice: 3, synonyms: ['תפוח טחון 662'] });
@@ -6039,8 +6039,8 @@ export async function runAllTests() {
   });
 
   test('מחשבון יחס — שמור כמתכון חדש: כמויות מחושבות, אפייה, בלי קישור למוצרים (מגרסה 670)', async () => {
-    const K = await import('../js/kitchen-db.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const groupId = await K.addRecipeGroup({ name: 'קבוצה 669', linkedCategoryGroupId: null });
     const catId = await K.addRecipeSubCategory({ groupId, name: 'קטגוריה 669', linkedCategoryId: null });
     const srcId = await K.addRecipe({ categoryId: catId, name: 'בצק 669', hasBaking: true, bakeTempC: 180, bakeTimeMinutes: 25 });
@@ -6078,9 +6078,9 @@ export async function runAllTests() {
   });
 
   test('מאזן בוחן מ-PDF — רק רווח והפסד, בדיקה מול סה״כ קבוצות, סיווג אוטומטי, שמירה ורווחיות (מגרסה 673)', async () => {
-    const T = await import('../js/trial-balance-import.js?v=786');
-    const F = await import('../js/finance-profit.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const T = await import('../js/trial-balance-import.js?v=787');
+    const F = await import('../js/finance-profit.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     // נתונים מומצאים (הריפו ציבורי)
     const raw = {
       periodStart: '01/11/31', periodEnd: '30/11/31',
@@ -6160,9 +6160,9 @@ export async function runAllTests() {
   });
 
   test('דוח מעסיק — ניקוי, בדיקה מול סה״כ, עלות לשעה, שמירה והחלפה, ושכר ברווחיות בלי כפילות (מגרסה 672)', async () => {
-    const P = await import('../js/payroll-import.js?v=786');
-    const F = await import('../js/finance-profit.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const P = await import('../js/payroll-import.js?v=787');
+    const F = await import('../js/finance-profit.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     // נתונים מומצאים (לא שכר אמיתי — הריפו ציבורי): [מספר עובד, עלות מעסיק, שעות בפועל]
     const rows = [[1,10000,160],[2,8000,160],[3,12000,150],[4,6000,100],[5,2000,10]];
     const raw = {
@@ -6221,9 +6221,9 @@ export async function runAllTests() {
   });
 
   test('נהלי עבודה — טקסט מוצע בלי כתיבה, שמירה לרשומת PRP אחת, הדפסה, והצטרפות לתכנית HACCP (מגרסה 671)', async () => {
-    const W = await import('../js/work-procedures.js?v=786');
-    const H = await import('../js/haccp-db.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const W = await import('../js/work-procedures.js?v=787');
+    const H = await import('../js/haccp-db.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const before = (await db.haccpPrpControls.toArray()).map((r) => r.id);
     const plansBefore = (await db.haccpPlans.toArray()).map((p) => p.id);
     let planId = null;
@@ -6263,9 +6263,9 @@ export async function runAllTests() {
   });
 
   test('מוצר בק״ג — העלות מההרכב נשמרת לק״ג ולא ליחידה שלמה, והטעות מתוקנת גם אחורה (מגרסה 745)', async () => {
-    const K = await import('../js/kitchen-db.js?v=786');
-    const H = await import('../js/product-price-history.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const H = await import('../js/product-price-history.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const mat = await db.rawMaterials.add({ name: 'ממרח 745', unitPrice: 6, packageWeightGrams: 1000 });
     const cat = await db.categories.add({ name: 'קטגוריה 745' });
     const base = { categoryId: cat, unitPrice: 18.5, packagingCost: 0, rawMaterialsCostSource: 'recipes', rawMaterialsCost: 9 };
@@ -6302,7 +6302,7 @@ export async function runAllTests() {
   });
 
   test('קישורים בין מכשירים — מספר שמצביע כאן על פריט אחר מתוקן לפי Sid או שם יחיד (מגרסה 746)', async () => {
-    const { relinkRow, nestedRefsToCloud, nestedRefsToLocal } = await import('../js/sync/nested-refs.js?v=786');
+    const { relinkRow, nestedRefsToCloud, nestedRefsToLocal } = await import('../js/sync/nested-refs.js?v=787');
     const lookupOf = (tables, sids) => ({
       all: async (t) => tables[t] || [],
       get: async (t, id) => (tables[t] || []).find((r) => r.id === Number(id)) || null,
@@ -6341,8 +6341,8 @@ export async function runAllTests() {
   });
 
   test('רשימת אריזה שלא מזוהה במכשיר — לא מאפסת עלות, ושם הפריט נשמר (מגרסה 746)', async () => {
-    const P = await import('../js/product-packaging.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const P = await import('../js/product-packaging.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const mat = await db.rawMaterials.add({ name: 'קרטון 746', unitPrice: 2.21 });
     const gone = mat + 100000;
     const add = (name, packagingCost, packagingItems) => db.products.add({ name, packagingCost, packagingItems });
@@ -6369,9 +6369,9 @@ export async function runAllTests() {
   });
 
   test('אריזה של מוצר בק״ג — רושמים 4 יחידות בקרטון, והעלות נשמרת לק״ג (מגרסה 748)', async () => {
-    const P = await import('../js/product-packaging.js?v=786');
-    const H = await import('../js/product-price-history.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const P = await import('../js/product-packaging.js?v=787');
+    const H = await import('../js/product-price-history.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const carton = await db.rawMaterials.add({ name: 'קרטון 748', unitPrice: 2.4 });
     const mat = await db.rawMaterials.add({ name: 'ממרח 748', unitPrice: 6, packageWeightGrams: 1000 });
     const items = [{ materialId: carton, productsPer: 4 }];
@@ -6401,9 +6401,9 @@ export async function runAllTests() {
   });
 
   test('אריזה למוצר — כמה פריטים, קרטון ל-10, מתעדכן כשמחיר משתנה (מגרסה 668)', async () => {
-    const P = await import('../js/product-packaging.js?v=786');
-    const K = await import('../js/kitchen-db.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const P = await import('../js/product-packaging.js?v=787');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const base = await db.rawMaterials.add({ name: 'תחתית 668', unitPrice: 0.73 });
     const lid = await db.rawMaterials.add({ name: 'מכסה 668', unitPrice: 1.29 });
     const carton = await db.rawMaterials.add({ name: 'קרטון 668', unitPrice: 3 });
@@ -6439,9 +6439,9 @@ export async function runAllTests() {
   });
 
   test('סריקה — מק״ט אחר נכנס כשורה נפרדת, אותו מק״ט רק מתעדכן (מגרסה 667)', async () => {
-    const S = await import('../js/invoice-scan-db.js?v=786');
-    const M = await import('../js/invoice-match.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const S = await import('../js/invoice-scan-db.js?v=787');
+    const M = await import('../js/invoice-match.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const sup = await db.suppliers.add({ name: 'ספק מק״טים 667' });
     const scat = await db.supplierCategories.add({ name: 'גלם בדיקה 667' });
     const id = await db.rawMaterials.add({ name: 'קמח 667', supplierId: sup, supplierCategoryId: scat, sku: 'A1', unitPrice: 100, packageWeightGrams: 10000, synonyms: [], updatedAt: '2020-01-01T00:00:00' });
@@ -6476,9 +6476,9 @@ export async function runAllTests() {
   });
 
   test('סריקה — חומר חדש עם מחיר לק״ג בלי אריזה נשמר עם המחיר, לא ₪0 (מגרסה 666)', async () => {
-    const S = await import('../js/invoice-scan-db.js?v=786');
-    const K = await import('../js/kitchen-db.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const S = await import('../js/invoice-scan-db.js?v=787');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const sup = await db.suppliers.add({ name: 'ספק תמציות 666' });
     let id = null;
     try {
@@ -6497,8 +6497,8 @@ export async function runAllTests() {
   });
 
   test('איחוד — מחיר מאריזה בגודל אחר מומר לאריזה של הראשי (מגרסה 665)', async () => {
-    const K = await import('../js/kitchen-db.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const sup = await db.suppliers.add({ name: 'ספק ביצים 665' });
     const keep = await db.rawMaterials.add({ name: 'ביצים 665', supplierId: sup, unitPrice: 31, packageWeightGrams: 2000, synonyms: [] });
     const drop = await db.rawMaterials.add({ name: 'ביצים 10 קג 665', supplierId: sup, unitPrice: 155, packageWeightGrams: 10000, synonyms: [] });
@@ -6519,8 +6519,8 @@ export async function runAllTests() {
   });
 
   test('קבוצות במחסן — הצעה, שיוך, עריכה (מגרסה 662)', async () => {
-    const G = await import('../js/material-groups.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const G = await import('../js/material-groups.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const groups = G.defaultMaterialGroups();
     const sug = (n, o) => G.suggestMaterialGroup(n, groups, o)?.name || null;
     assertEqual(sug('ממרח שוקולד'), 'ממרחים');
@@ -6566,7 +6566,7 @@ export async function runAllTests() {
       assertEqual(`${a.groupId}|${b.groupId}`, 'pkg-paper|pkg-paper', 'כל השורות של החומר באותה קבוצה');
       const pkgCat = (await db.supplierCategories.toArray()).find((c) => c.isPackaging);
       assertEqual(String(a.supplierCategoryId), String(pkgCat.id), 'עבר גם לאריזות');
-      const K = await import('../js/kitchen-db.js?v=786');
+      const K = await import('../js/kitchen-db.js?v=787');
       const catById = new Map((await db.supplierCategories.toArray()).map((c) => [String(c.id), c]));
       assertEqual(K.inferRawMaterialSupplierRole(a, catById), 'packaging', 'התיקון אחרי סנכרון לא מחזיר לחומרי גלם');
       assertEqual(K.inferRawMaterialSupplierRole({ name: 'שק זילוף', groupRole: 'cleaning' }, catById), 'cleaning');
@@ -6604,8 +6604,8 @@ export async function runAllTests() {
   });
 
   test('ספקים — חומרים ואצוות בלי ספק: רשימה ושיוך (מגרסה 660)', async () => {
-    const K = await import('../js/kitchen-db.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const cat = await db.supplierCategories.add({ name: 'בדיקת-יתומים-660', sortOrder: 999 });
     const sup = await db.suppliers.add({ name: 'ספק בדיקה 660', categoryId: cat });
     const ghost = 987654;
@@ -6638,10 +6638,10 @@ export async function runAllTests() {
   });
 
   test('ספקים וסריקה — זיהוי ספק, מיזוג כפולים, חומר מספק אחר, משקל אריזה (מגרסה 658)', async () => {
-    const M = await import('../js/invoice-match.js?v=786');
-    const K = await import('../js/kitchen-db.js?v=786');
-    const S = await import('../js/invoice-scan-db.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const M = await import('../js/invoice-match.js?v=787');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const S = await import('../js/invoice-scan-db.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     // זיהוי: בע״מ, מקף, שנה בסוגריים, אות אחת
     const sups = [{ id: 1, name: 'פלחפוח' }, { id: 2, name: 'פלסטווק' }, { id: 3, name: 'מים' }];
     assertEqual(M.suggestSupplierMatches('פלפוח בע״מ', sups)[0]?.supplier.id, 1);
@@ -6717,8 +6717,8 @@ export async function runAllTests() {
   });
 
   test('היסטוריית מחירים — מחיקת מחיר שגוי לא משנה את מחיר החומר (מגרסה 657)', async () => {
-    const K = await import('../js/kitchen-db.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const id = await db.rawMaterials.add({ name: 'גבינת בדיקת היסטוריה', unitPrice: 0, packageWeightGrams: 10000 });
     try {
       await K.addRawMaterialPriceEntry(id, { price: 160, effectiveDate: '2026-10-01' });
@@ -6743,8 +6743,8 @@ export async function runAllTests() {
   });
 
   test('חומר גלם — מחיר לאחר עיבוד ⇄ אחוז ומשקל שאבדו; שינוי מחיר קנייה שומר על היחס', async () => {
-    const K = await import('../js/kitchen-db.js?v=786');
-    const { db } = await import('../js/db.js?v=786');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const { db } = await import('../js/db.js?v=787');
     const loss = K.materialProcessingLoss({ unitPrice: 100, packageWeightGrams: 10000, processedPricePerKg: 17.65 });
     assertEqual(`${loss.yieldPct}/${loss.lossPct}/${loss.keptGramsPerKg}/${loss.lostGramsPerKg}`, '56.66/43.34/567/433');
     const id = await db.rawMaterials.add({ name: 'תפוחי בדיקת עיבוד', unitPrice: 100, packageWeightGrams: 10000 });
@@ -6782,10 +6782,84 @@ export async function runAllTests() {
     }
   });
 
+  test('תזרים חומר — תפוחים מבושלים במקום התפוחים שבמתכון (מגרסה 787)', async () => {
+    const { db } = await import('../js/db.js?v=787');
+    const P = await import('../js/process-materials.js?v=787');
+    const X = await import('../js/process-materials-math.js?v=787');
+    const UI = await import('../js/screens/process-materials-ui.js?v=787');
+    const rec = (id, name) => ({ id, name, kind: 'recipe' });
+    const pick = (name, rows, materials = []) => X.suggestPullTarget({ id: 9, name, materials }, rows)?.name ?? null;
+    assertEqual(pick('תפוחים מבושלים', [rec('a', 'מלית תפוחים'), rec('b', 'מחית תפוח'), rec('c', 'תפוחים')]), 'תפוחים');
+    assertEqual(pick('פירה', [rec('a', 'תפו"א'), rec('b', 'מלח')], [{ name: 'תפו״א' }]), 'תפו"א', 'לפי החומר היחיד בתזרים');
+    assertEqual(pick('בצק עלים', [rec('a', 'קמח'), rec('b', 'מלח')], [{ name: 'קמח' }, { name: 'מלח' }]), null, 'לא ברור — שואלים');
+
+    const gid = await db.categoryGroups.add({ name: 'קבוצת 787', sortOrder: 99 });
+    const rid = await db.recipes.add({ name: 'מילוי 787', categoryId: 1 });
+    await db.recipeIngredients.bulkAdd([
+      { recipeId: rid, name: 'תפוחים787', quantity: 103.6, unit: 'ק"ג', sortOrder: 1 },
+      { recipeId: rid, name: 'סוכר787', quantity: 15, unit: 'ק"ג', sortOrder: 2 },
+    ]);
+    const flowIds = []; const runIds = [];
+    try {
+      const cooked = await P.createProcessFlow({ name: 'תפוחים787 מבושלים', categoryGroupId: gid });
+      const fill = await P.createProcessFlow({ name: 'מילוי 787', recipeId: rid, categoryGroupId: gid });
+      flowIds.push(cooked, fill);
+      await P.addProcessStep(cooked, { name: 'ערבוב', processType: 'mix' });
+      await P.addProcessStep(fill, { name: 'ערבוב', processType: 'mix' });
+      const src = await P.startProcessRun({ flowId: cooked });
+      const run = await P.startProcessRun({ flowId: fill });
+      runIds.push(src, run);
+      await P.saveProcessWeights(src, { inputKg: 917.6, outputKg: 917.6, confirmed: true });
+      // בדיוק המצב של יוגב: שורה נפרדת ומשיכה ידנית
+      await P.addProcessMaterial(fill, { kind: 'process', name: 'תפוחים787 מבושלים', sourceFlowId: cooked, sourceFlowName: 'תפוחים787 מבושלים' });
+      await P.pullProcessMaterial({ consumerRunId: run, sourceRunId: src, kg: 621.6 });
+      const get = (id) => db.productionRuns.get(id);
+      const needs = async () => (await P.processStockNeeds(await get(run))).map((n) => `${n.name}:${n.qty}`).join();
+      assertEqual(await needs(), 'תפוחים787:103.6,סוכר787:15', 'לפני: התפוחים יורדים שוב');
+      const flows = await P.listProcessFlows();
+      const [double] = X.findPullDoubles(await db.flows.get(fill), flows);
+      assertEqual(double?.targetName, 'תפוחים787', 'הכפילות מזוהה');
+      assertOk((await UI.processStationParts(await get(run))).sections[0].body.includes('pm-run-fix-double'), 'אפשר לתקן מתוך האצווה');
+
+      await P.setProcessMaterialPull(fill, double.targetId, double.sourceFlowId);
+      const flow = await db.flows.get(fill);
+      assertEqual(flow.materials.filter((m) => m.kind === 'process').length, 0, 'נשארה שורה אחת');
+      assertEqual(X.findPullDoubles(flow, flows).length, 0);
+      let r = await get(run);
+      assertEqual(`${r.recipeMultiplier}|${r.processPulls.length}|${P.processRemainingKg(await get(src))}`, '6|1|296', 'המשיכה נשמרה ו-6 מנות חושבו');
+      assertEqual(await needs(), 'סוכר787:90', 'רק הסוכר יורד, ×6');
+      assertEqual(await P.processAutoWeightKg(r), 711.6, '6 × 118.6 — התפוחים נספרים פעם אחת');
+      let [plan] = await P.processRecipePulls(r);
+      assertEqual(`${plan.neededKg}/${plan.pulledKg}/${plan.usableKg}`, '621.6/621.6/917.6');
+      const card = UI.processScaleCardHTML(await P.processRecipeScale(r), [plan]);
+      assertOk(card.includes('6 מנות') && card.includes('296 ק״ג'), 'ק״ג ← מנות ומה שנשאר');
+      const station = await UI.processStationParts(r);
+      assertOk(!station.sections[0].body.includes('תפוחים787'), 'לא מבקשים מספר מנה לתפוחים');
+
+      // שינוי הכמות: אותה משיכה מתעדכנת
+      await P.saveProcessRecipeMultiplier(run, { ingredientKey: plan.recipeIngredientId, quantity: 640 });
+      r = await get(run);
+      [plan] = await P.processRecipePulls(r);
+      assertEqual(`${plan.pulledKg}|${r.processPulls.length}|${P.processRemainingKg(await get(src))}`, '640|1|277.6');
+      assertOk(Math.abs(r.recipeMultiplier - 6.178) < 0.001);
+
+      // «שניהם נכנסים» — בלי אזהרה
+      await P.setProcessMaterialPull(fill, double.targetId, null);
+      await P.addProcessMaterial(fill, { kind: 'process', asExtra: true, name: 'תפוחים787 מבושלים', sourceFlowId: cooked, sourceFlowName: 'תפוחים787 מבושלים' });
+      assertEqual(X.findPullDoubles(await db.flows.get(fill), flows).length, 0);
+    } finally {
+      for (const id of runIds) { await db.runStepStates.where('runId').equals(id).delete(); await db.productionRuns.delete(id); }
+      for (const id of flowIds) { await db.flowSteps.where('flowId').equals(id).delete(); await db.flows.delete(id); }
+      await db.recipeIngredients.where('recipeId').equals(rid).delete();
+      await db.recipes.delete(rid);
+      await db.categoryGroups.delete(gid);
+    }
+  });
+
   test('תזרים חומר — תפוחים מבושלים: עלות מספק, משיכה לפי מחשבון יחס ושארית', async () => {
-    const { db, completeRunStep } = await import('../js/db.js?v=786');
-    const P = await import('../js/process-materials.js?v=786');
-    const UI = await import('../js/screens/process-materials-ui.js?v=786');
+    const { db, completeRunStep } = await import('../js/db.js?v=787');
+    const P = await import('../js/process-materials.js?v=787');
+    const UI = await import('../js/screens/process-materials-ui.js?v=787');
     const gid = await db.categoryGroups.add({ name: 'קבוצת בדיקת תפוחים', sortOrder: 99 });
     const cocoa = await db.rawMaterials.add({ name: 'קקאו בדיקה', unitPrice: 50, packageWeightGrams: 1000 });
     const apple = await db.rawMaterials.add({ name: 'תפוחי בדיקה', unitPrice: 100, packageWeightGrams: 10000 });
@@ -6805,7 +6879,8 @@ export async function runAllTests() {
       await P.addProcessStep(cooked, { name: 'בישול', processType: 'cook' });
       // קישור שגוי (כמו «תפוחים» ← «קקאו») מתוקן לפי השם
       await P.addProcessMaterial(cooked, { kind: 'supplier', name: 'תפוחי בדיקה', rawMaterialId: cocoa });
-      assertOk((await P.repairProcessMaterialLinks()) >= 1);
+      // מסך שנפתח בבדיקה אחרת עלול לתקן ברקע רגע קודם — לכן בודקים את התוצאה ולא כמה תוקנו
+      await P.repairProcessMaterialLinks();
       assertEqual((await db.flows.get(cooked)).materials[0].rawMaterialId, apple, 'מקושר לתפוחים');
 
       const src = await P.startProcessRun({ flowId: cooked });
@@ -6860,7 +6935,7 @@ export async function runAllTests() {
 
       // «כל מה שנשאר»
       const cardB = UI.processScaleCardHTML(await P.processRecipeScale(await db.productionRuns.get(runB)), await P.processRecipePulls(await db.productionRuns.get(runB)));
-      assertOk(cardB.includes('pm-pull-all') && cardB.includes('data-qty="300"'));
+      assertOk(cardB.includes('pm-pull-all') && cardB.includes('data-qty="300"'), 'כפתור «הכול»');
       assertEqual(await P.saveProcessRecipeMultiplier(runB, { ingredientKey: keyB, quantity: 300 }), 3);
       assertEqual(P.processRemainingKg(await db.productionRuns.get(src)), 0, 'התפוחים המבושלים נגמרו');
       const runBRow = await db.productionRuns.get(runB);
@@ -6883,9 +6958,9 @@ export async function runAllTests() {
   });
 
   test('תזרים חומר — משקל אוטומטי בסוף + שיוך מתוך «מנות» בלי כפילויות (מגרסה 650)', async () => {
-    const { db, completeAllRunSteps } = await import('../js/db.js?v=786');
-    const P = await import('../js/process-materials.js?v=786');
-    const UI = await import('../js/screens/process-materials-ui.js?v=786');
+    const { db, completeAllRunSteps } = await import('../js/db.js?v=787');
+    const P = await import('../js/process-materials.js?v=787');
+    const UI = await import('../js/screens/process-materials-ui.js?v=787');
     const gid = await db.categoryGroups.add({ name: 'קבוצת בדיקת 🥣', sortOrder: 99 });
     const rid = await db.recipes.add({ name: 'בצק בדיקת 🥣', categoryId: 1, portionWeightGrams: 3000 });
     await db.recipeIngredients.bulkAdd([
@@ -7016,7 +7091,7 @@ export async function runAllTests() {
   });
 
   test('דוחות שלב א׳ — תקופות, השוואה, רווחיות ומגמה (מגרסה 652)', async () => {
-    const R = await import('../js/report-overview.js?v=786');
+    const R = await import('../js/report-overview.js?v=787');
     // תקופות
     let r = R.overviewPeriodRange('month', '2026-12-14');
     assertEqual(`${r.from}|${r.to}|${r.prevFrom}|${r.prevTo}`, '2026-12-01|2026-12-14|2026-11-01|2026-11-14', 'החודש מול אותם ימים בחודש שעבר');
@@ -7082,7 +7157,7 @@ export async function runAllTests() {
     assertEqual(`${cat1[0].value}/${cat1[0].cost}`, '2100/620', 'רק שטרודל + מאפה');
 
     // מסך: נבנה בלי שגיאות ובלי לכתוב כלום
-    const UI = await import('../js/screens/reports-overview.js?v=786');
+    const UI = await import('../js/screens/reports-overview.js?v=787');
     const box = document.createElement('div');
     box.innerHTML = await UI.renderReportsOverviewHTML(box);
     assertEqual(box.querySelectorAll('.rov-secs > details').length, 5, 'חמש שורות');
@@ -7091,7 +7166,7 @@ export async function runAllTests() {
   });
 
   test('דוחות שלב ב׳ — שינויי מחיר, זמני תזרים, השבוע מול הרגיל (מגרסה 654)', async () => {
-    const R = await import('../js/report-overview.js?v=786');
+    const R = await import('../js/report-overview.js?v=787');
     // מחירים: היסטוריה מעורבת — מחיר לק״ג ומחיר לשק 25 ק״ג, וגם טעות (185)
     const materials = [
       { id: 1, name: 'קמח', packageWeightGrams: 25000, unitPrice: 69.38 },
@@ -7183,7 +7258,7 @@ export async function runAllTests() {
   });
 
   test('תזרים חומר — שלבים מתוך «דרך הכנה» של המתכון', async () => {
-    const M = await import('../js/process-materials-math.js?v=786');
+    const M = await import('../js/process-materials-math.js?v=787');
     const built = M.buildStepsFromRecipePrep({
       prepSteps: ['ללוש במיקסר במהירות נמוכה ואחר כך במהירות גבוהה עד שהבצק חלק ומבריק ונפרד מהדפנות', 'מנוחה מכוסה', 'להתפיח', 'לאפות', ''],
       processParams: { mixMinutes: 8, doughTempC: 26, restMinutes: 20, proofMinutes: 60, proofTempC: 32, proofHumidity: 80 },
@@ -7198,9 +7273,9 @@ export async function runAllTests() {
     assertEqual(M.formatStepParams({ minutes: 45 }), '⏱ 45 דק׳');
     assertEqual(JSON.stringify(M.sanitizeStepParams({ minutes: '7,5', tempC: 'x', humidityPct: 150 })), '{"minutes":7.5,"tempC":null,"humidityPct":null,"slowMinutes":null,"fastMinutes":null}');
 
-    const { db, getFlowStepsForFlow } = await import('../js/db.js?v=786');
-    const K = await import('../js/kitchen-db.js?v=786');
-    const P = await import('../js/process-materials.js?v=786');
+    const { db, getFlowStepsForFlow } = await import('../js/db.js?v=787');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const P = await import('../js/process-materials.js?v=787');
     const rid = await db.recipes.add({ name: 'בדיקת תזרים מהכנה', categoryId: 1, prepSteps: ['לבשל', 'לקרר'], processParams: { bakeLossPct: 20 } });
     let fid = null;
     const runIds = [];
@@ -7251,7 +7326,7 @@ export async function runAllTests() {
   });
 
   test('תזרים חומר → «דרך הכנה» של המתכון (הכיוון ההפוך)', async () => {
-    const M = await import('../js/process-materials-math.js?v=786');
+    const M = await import('../js/process-materials-math.js?v=787');
     const out = M.buildRecipePrepFromSteps([
       { name: 'ללוש', processType: 'mix', minutes: 8, tempC: 26 },
       { name: 'מנוחה', processType: 'plain', minutes: 20 },
@@ -7265,9 +7340,9 @@ export async function runAllTests() {
     const back = M.buildStepsFromRecipePrep({ prepSteps: out.prepSteps, processParams: out.params });
     assertEqual(`${back[0].minutes}/${back[0].tempC}/${back[2].humidityPct}`, '8/26/80');
 
-    const { db, getFlowStepsForFlow } = await import('../js/db.js?v=786');
-    const K = await import('../js/kitchen-db.js?v=786');
-    const P = await import('../js/process-materials.js?v=786');
+    const { db, getFlowStepsForFlow } = await import('../js/db.js?v=787');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const P = await import('../js/process-materials.js?v=787');
     const rid = await db.recipes.add({ name: 'בדיקת מתכון מתזרים', categoryId: 1, processParams: { bakeLossPct: 12 } });
     const ids = [];
     try {
@@ -7302,7 +7377,7 @@ export async function runAllTests() {
   });
 
   test('דרך ההכנה נקראת ישר מהתזרים — גם בספר המתכונים, בלי עותק ישן', async () => {
-    const M = await import('../js/process-materials-math.js?v=786');
+    const M = await import('../js/process-materials-math.js?v=787');
     // כמה שלבי מיקסר — הזמן נשאר ליד השלב שלו
     const two = M.buildRecipePrepFromSteps([
       { name: 'מיקסר לאט', processType: 'mix', minutes: 4 },
@@ -7312,10 +7387,10 @@ export async function runAllTests() {
     assertEqual(two.prepSteps.join('|'), 'מיקסר לאט (4 דק׳)|מיקסר מהר (11 דק׳)|חלוקה: מנות של 3.6 ק״ג');
     assertEqual(JSON.stringify(two.params), '{}');
 
-    const { db, getFlowStepsForFlow } = await import('../js/db.js?v=786');
-    const K = await import('../js/kitchen-db.js?v=786');
-    const P = await import('../js/process-materials.js?v=786');
-    const B = await import('../js/recipe-book-a4.js?v=786');
+    const { db, getFlowStepsForFlow } = await import('../js/db.js?v=787');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const P = await import('../js/process-materials.js?v=787');
+    const B = await import('../js/recipe-book-a4.js?v=787');
     const rid = await db.recipes.add({ name: 'מי סוכר בדיקה', categoryId: 1, processParams: { mixMinutes: 15, bakeLossPct: 12 } });
     let fid = null;
     try {
@@ -7360,9 +7435,9 @@ export async function runAllTests() {
   });
 
   test('אפיות לפי קטגוריות — מוצר עם פרופיל משלו מופיע מתחת לקטגוריה ומנצח', async () => {
-    const { db } = await import('../js/db.js?v=786');
-    const K = await import('../js/kitchen-db.js?v=786');
-    const R = await import('../js/screens/recipes.js?v=786');
+    const { db } = await import('../js/db.js?v=787');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const R = await import('../js/screens/recipes.js?v=787');
     const g = await db.categoryGroups.add({ name: 'קבוצת אפייה', sortOrder: 1 });
     const c = await db.categories.add({ name: 'שטרודל טסט', groupId: g, sortOrder: 1 });
     const c2 = await db.categories.add({ name: 'קטגוריה בלי פרופיל', groupId: g, sortOrder: 2 });
@@ -7388,7 +7463,7 @@ export async function runAllTests() {
   });
 
   test('סריקת חשבוניות — שיוך: כל החומרים לפי קטגוריה + חיפוש', async () => {
-    const S = await import('../js/screens/invoice-scan.js?v=786');
+    const S = await import('../js/screens/invoice-scan.js?v=787');
     const cats = [{ id: 1, name: 'חומרי גלם' }, { id: 2, name: 'אריזות' }, { id: 3, name: 'ניקיון' }];
     const mats = [];
     for (let i = 1; i <= 60; i++) mats.push({ id: i, name: `חומר ${i}`, supplierCategoryId: 1 });
@@ -7408,7 +7483,7 @@ export async function runAllTests() {
   });
 
   test('גרפים בבית — טווחים, השוואה לתקופה קודמת, ובלי פחת', async () => {
-    const C = await import('../js/chart-data.js?v=786');
+    const C = await import('../js/chart-data.js?v=787');
     const today = '2026-12-23';
     const r = (p, a) => { const x = C.chartRange(p, a, today); return `${x.from}|${x.to}|${x.prev ? `${x.prev.from}|${x.prev.to}` : ''}`; };
     assertEqual(r('week', today), '2026-12-17|2026-12-23|2026-12-10|2026-12-16');
@@ -7443,13 +7518,13 @@ export async function runAllTests() {
     const y = C.buildChartModel({ period: 'year', range: C.chartRange('year', today, today), entries, productMap, categories });
     assertEqual(`${y.slots.length}|${y.slots[11].drill.period}`, '12|month');
     assertEqual(`${C.changePct(120, 100)}|${C.changePct(5, 0)}`, '20|null');
-    const { chartColors } = await import('../js/chart.js?v=786');
+    const { chartColors } = await import('../js/chart.js?v=787');
     const same = [{ id: 1, color: '#c0392b' }, { id: 2, color: '#c0392b' }];
     assertEqual(new Set(chartColors(same, same, '#121e31').values()).size, 2, 'שתי קטגוריות באותו צבע נבדלות');
   });
 
   test('דף אפיות A4 — תנור גדול ותנור קטן, כל אחד בעמוד A4 נפרד', async () => {
-    const B = await import('../js/baking-a4.js?v=786');
+    const B = await import('../js/baking-a4.js?v=787');
     const item = (name, group, temp) => ({ categoryName: name, groupName: group, baking: { profileName: 'פרופיל', bakeTempC: temp, bakeTimeMinutes: 30, bakeSteamSeconds: '', bakeDryMinutes: 5 } });
     const html = B.buildBakingA4Document({
       viewMode: 'category',
@@ -7471,7 +7546,7 @@ export async function runAllTests() {
   });
 
   test('הדפסת פרופילי אפייה בלבד — אותה טבלה, בלי מוצרים וקטגוריות', async () => {
-    const R = await import('../js/screens/recipes.js?v=786');
+    const R = await import('../js/screens/recipes.js?v=787');
     const html = await R.buildBakingProfilesA4Html([
       { id: 1, name: 'שטרודל', notes: 'להכניס קפוא\n<בלי ביצה>', ovenLargeEnabled: true, ovenSmallEnabled: true, largeBakeTempC: 250, largeBakeTimeMinutes: 16, smallBakeTempC: 220, smallBakeTimeMinutes: 15 },
       { id: 2, name: 'בחושות', notes: '', ovenLargeEnabled: true, ovenSmallEnabled: false, largeBakeTempC: 165, largeBakeTimeMinutes: 40 },
@@ -7487,7 +7562,7 @@ export async function runAllTests() {
   });
 
   test('מתכונים — אחוזי אופה, בדיקת תקינות ואלרגנים', async () => {
-    const K = await import('../js/kitchen-db.js?v=786');
+    const K = await import('../js/kitchen-db.js?v=787');
     const ings = [
       { name: 'קמח', quantity: 40, unit: 'ק"ג' }, { name: 'קמח מלא', quantity: 10, unit: 'ק"ג' },
       { name: 'מים', quantity: 30, unit: 'ליטר' }, { name: 'מלח', quantity: 900, unit: 'גרם' },
@@ -7517,7 +7592,7 @@ export async function runAllTests() {
     assertEqual(al.unreviewed.join(','), 'מלח');
     assertOk(K.recipeAppUrl('abc-1').endsWith('?recipe=abc-1'));
 
-    const B = await import('../js/recipe-book-a4.js?v=786');
+    const B = await import('../js/recipe-book-a4.js?v=787');
     const m = B.buildVersionMatrix([{ name: '', ingredients: ings }]);
     assertEqual(Math.round(m.rows[2].cells[0].pct), 60);
     const html = B.renderRecipePageHTML({ number: 1, name: 'בצק', matrix: m, qr: 'data:image/png;base64,AAA', allergens: 'מכיל: גלוטן (חיטה)' });
@@ -7526,7 +7601,7 @@ export async function runAllTests() {
   });
 
   test('ספר מתכונים A4 — טבלת גרסאות: עמודה לכל גרסה, משבצת ריקה, כוכב', async () => {
-    const B = await import('../js/recipe-book-a4.js?v=786');
+    const B = await import('../js/recipe-book-a4.js?v=787');
     const m = B.buildVersionMatrix([
       { name: 'גרסה 1', ingredients: [{ name: 'קמח', quantity: 12, unit: 'ק"ג' }, { name: 'סוכר', quantity: 7.5, unit: 'ק"ג' }], total: '19.5 ק"ג' },
       { name: '120 עוגות', isDefault: true, ingredients: [{ name: ' קמח ', quantity: 17, unit: 'ק"ג' }, { name: 'דבש', quantity: 700, unit: 'גרם' }] },
@@ -7550,7 +7625,7 @@ export async function runAllTests() {
   });
 
   test('ימי התראה לאצווה פתוחה — ערך תקין או ברירת מחדל', async () => {
-    const { sanitizeStaleDays } = await import('../js/db.js?v=786');
+    const { sanitizeStaleDays } = await import('../js/db.js?v=787');
     assertEqual(sanitizeStaleDays('4', 6), 4);
     assertEqual(sanitizeStaleDays(0, 6), 6);
     assertEqual(sanitizeStaleDays(99, 2), 2);
@@ -7560,12 +7635,12 @@ export async function runAllTests() {
   });
 
   test('עלול להכיל — בלי כפילות עם «מכיל», ומקום במדבקה', async () => {
-    const K = await import('../js/kitchen-db.js?v=786');
+    const K = await import('../js/kitchen-db.js?v=787');
     assertEqual(K.formatMayContainLine(['sesame', 'tree_nuts'], ['tree_nuts']), 'עלול להכיל: שומשום');
     assertEqual(K.formatMayContainLine(['tree_nuts'], ['tree_nuts']), '');
     assertEqual(K.formatMayContainLine([], []), '');
     assertEqual(K.resolveLabelAllergens({ allergensMode: 'manual', allergens: ['eggs'] }, null).ids.join(','), 'eggs');
-    const L = await import('../js/batch-label.js?v=786');
+    const L = await import('../js/batch-label.js?v=787');
     const [lab] = L.buildBatchLabels({ batchNumber: '2634601', date: '2026-12-12' }, { products: [{ name: 'קראנץ', allergens: 'מכיל: גלוטן (חיטה)', mayContain: 'עלול להכיל: אגוזים, שומשום' }] });
     assertEqual(lab.mayContain, 'עלול להכיל: אגוזים, שומשום');
     const x = L.buildEzpx(lab);
@@ -7577,7 +7652,7 @@ export async function runAllTests() {
   });
 
   test('אלרגנים בחומר גלם — הצעה לפי שם רק כשלא נבדק', async () => {
-    const { materialAllergenDraft } = await import('../js/screens/material-allergens-ui.js?v=786');
+    const { materialAllergenDraft } = await import('../js/screens/material-allergens-ui.js?v=787');
     const sug = materialAllergenDraft({ name: 'קמח לבן' });
     assertEqual(sug.ids.join(','), 'gluten');
     assertEqual(sug.suggested, true);
@@ -7586,7 +7661,7 @@ export async function runAllTests() {
   });
 
   test('תוקף במחסן — פג ומתקרב, בלי סגורים/ריקים/רחוקים', async () => {
-    const { findExpiringStockLots } = await import('../js/inventory-db.js?v=786');
+    const { findExpiringStockLots } = await import('../js/inventory-db.js?v=787');
     const r = findExpiringStockLots([
       { id: 1, qtyOnHand: 5, expiresAt: '2026-12-10' },
       { id: 2, qtyOnHand: 5, expiresAt: '2026-12-20' },
@@ -7603,7 +7678,7 @@ export async function runAllTests() {
   });
 
   test('ריקול מדומה — סיכום: אצוות, מוצרים, כמה מאותר וזמן', async () => {
-    const m = await import('../js/mock-recall.js?v=786');
+    const m = await import('../js/mock-recall.js?v=787');
     const traceLots = [{
       code: 'L77', material: 'קמח', supplier: 'טחנה',
       direct: [{ runId: 1, kg: 30 }, { runId: 2, kg: 15 }],
@@ -7637,7 +7712,7 @@ export async function runAllTests() {
   });
 
   test('escapeAttr — מרכאות בתוך ערך מאפיין', async () => {
-    const { escapeAttr } = await import('../js/utils.js?v=786');
+    const { escapeAttr } = await import('../js/utils.js?v=787');
     const div = document.createElement('div');
     div.innerHTML = `<input data-unit="${escapeAttr('ק"ג')}" value="${escapeAttr('<a>"x"')}">`;
     assertEqual(div.firstChild.dataset.unit, 'ק"ג');
@@ -7992,9 +8067,9 @@ export async function runAllTests() {
   });
 
   test('מעקב שגיאות — שגיאה זהה מזוהה גם בגרסה אחרת, ושורה נחתכת לגבולות', () => {
-    const a = clientErrorFingerprint('boom', 'Error: boom\n    at f (https://x/js/db.js?v=786:10:5)');
-    const b = clientErrorFingerprint('boom', 'Error: boom\n    at f (https://x/js/db.js?v=786:10:5)');
-    const c = clientErrorFingerprint('boom', 'Error: boom\n    at g (https://x/js/calc.js?v=786:3:1)');
+    const a = clientErrorFingerprint('boom', 'Error: boom\n    at f (https://x/js/db.js?v=787:10:5)');
+    const b = clientErrorFingerprint('boom', 'Error: boom\n    at f (https://x/js/db.js?v=787:10:5)');
+    const c = clientErrorFingerprint('boom', 'Error: boom\n    at g (https://x/js/calc.js?v=787:3:1)');
     assertEqual(a, b);
     assertOk(a !== c);
     const row = buildClientErrorRow({ message: 'x'.repeat(5000), stack: 's'.repeat(9000), repeatCount: 0 });
@@ -8175,7 +8250,7 @@ export async function runAllTests() {
   });
 
   test('מספר אצווה — שנה + יום בשנה + מספר רץ יומי', async () => {
-    const m = await import('../js/process-materials-math.js?v=786');
+    const m = await import('../js/process-materials-math.js?v=787');
     assertEqual(m.formatProductBatchNumber('2026-12-12', 1), '2634601');
     assertEqual(m.formatProductBatchNumber('2027-01-01', 12), '2700112');
     assertEqual(m.formatProductBatchNumber('2028-12-31', 3), '2836603', 'שנה מעוברת — יום 366');
@@ -8237,7 +8312,7 @@ export async function runAllTests() {
   });
 
   test('דף אצווה ציבורי — תצוגה, מספרי מנה, בלי מחירים, בריחה מ-HTML', async () => {
-    const { renderBatchPageHTML, collectBatchLots, isBatchId, batchAuthHeaders } = await import('../api/batch.js?v=786');
+    const { renderBatchPageHTML, collectBatchLots, isBatchId, batchAuthHeaders } = await import('../api/batch.js?v=787');
     assertEqual(Object.keys(batchAuthHeaders('sb_secret_x')).sort().join(','), 'Accept,apikey', 'מפתח חדש — בלי Authorization');
     assertEqual(batchAuthHeaders('eyJabc').Authorization, 'Bearer eyJabc', 'מפתח ישן');
     assertEqual(isBatchId('0b6f1c9e-2d3a-4c5b-8e7f-1a2b3c4d5e6f'), true, 'uuid');
@@ -8270,7 +8345,7 @@ export async function runAllTests() {
   });
 
   test('דף הסריקה — פרטי מוצר וחומרים בתהליך משויכים, בלי מחירים', async () => {
-    const B = await import('../api/batch.js?v=786');
+    const B = await import('../api/batch.js?v=787');
     const sid = '0b6f1c9e-2d3a-4c5b-8e7f-1a2b3c4d5e6f';
     const run = { batchNumber: '2634703', flowName: 'שטרודל תפוחים', date: '2026-12-13', status: 'active',
       labelInfo: { printedAt: '2026-12-19T13:40:00', products: [{ name: 'שטרודל תפוח 30', allergens: 'מכיל: גלוטן (חיטה)', mayContain: 'עלול להכיל: אגוזים' }] },
@@ -8289,7 +8364,7 @@ export async function runAllTests() {
   });
 
   test('מפרט מוצר — מהכבד לקל, רכיבי משנה מהמפרט, אלרגנים מודגשים', async () => {
-    const S = await import('../js/product-spec.js?v=786');
+    const S = await import('../js/product-spec.js?v=787');
     const spec = (ingredients) => ({ ingredients, contains: [], mayContain: [], confirmedAt: '2026-12-23T08:00:00Z' });
     const mats = [
       { id: 1, name: 'קמח לבן', allergens: ['gluten'], allergensReviewedAt: 'x', spec: spec('קמח חיטה') },
@@ -8311,7 +8386,7 @@ export async function runAllTests() {
   });
 
   test('אלרגנים ידניים — הבדל מהחומרים', async () => {
-    const { manualAllergenDiff: diff, manualAllergenDiffText: text } = await import('../js/kitchen-db.js?v=786');
+    const { manualAllergenDiff: diff, manualAllergenDiffText: text } = await import('../js/kitchen-db.js?v=787');
     const computed = { allergenIds: ['gluten', 'milk'], ingredientCount: 3, unreviewed: [] };
     const manual = (allergens) => ({ allergensMode: 'manual', allergens });
     assertEqual(diff({ allergensMode: 'auto', allergens: [] }, computed), null);
@@ -8322,8 +8397,8 @@ export async function runAllTests() {
   });
 
   test('ברקוד חומר גלם — קישור לדף, והסורק באפליקציה מקבל מספר מנה', async () => {
-    const K = await import('../js/lot-link.js?v=786');
-    const B = await import('../api/batch.js?v=786');
+    const K = await import('../js/lot-link.js?v=787');
+    const B = await import('../api/batch.js?v=787');
     const id = '0b6f1c9e-2d3a-4c5b-8e7f-1a2b3c4d5e6f';
     const base = 'https://yogevcakee.vercel.app/';
     const url = K.materialPageUrl(base, id, 'L/88 213');
@@ -8338,10 +8413,10 @@ export async function runAllTests() {
       assertOk(link && link.length <= 84, link);
       assertEqual(K.lotFromScan(link), ref);
     }
-    const { buildMaterialLabels } = await import('../js/material-label.js?v=786');
+    const { buildMaterialLabels } = await import('../js/material-label.js?v=787');
     const [lb] = buildMaterialLabels({ material: { name: 'שמן' }, lot: { packagingBatchNumber: '', expiresAt: '2026-12-25', invoiceNumber: '9' } });
     assertEqual(`${lb.batch}|${lb.url}|${lb.footer}`, 'תוקף 25.12.2026|תוקף 25.12.2026|חשבונית 9');
-    const { listKnownLots } = await import('../js/mock-recall.js?v=786');
+    const { listKnownLots } = await import('../js/mock-recall.js?v=787');
     const known = listKnownLots({ activeLots: [
       { rawMaterialId: 1, expiresAt: '2026-12-25' }, { rawMaterialId: 2, expiresAt: '2026-12-25' }, { rawMaterialId: 1, packagingBatchNumber: 'A1' }, { rawMaterialId: 1 },
     ], graphLots: [{ code: 'תוקף 25.12.2026', material: 'שמן' }], materialNames: new Map([[1, 'שמן'], [2, 'ביצים']]) });
@@ -8351,15 +8426,15 @@ export async function runAllTests() {
       assertEqual(B.expandId(url.split('/m/')[1].split('?')[0]), id);
       assertEqual(B.expandId('../../x'), '');
     }
-    const M = await import('../js/material-label.js?v=786');
+    const M = await import('../js/material-label.js?v=787');
     const lot = { packagingBatchNumber: '55' };
     assertEqual(M.buildMaterialLabels({ material: { name: 'א' }, lot, pageUrl: url })[0].url, url);
     assertEqual(M.buildMaterialLabels({ material: { name: 'א' }, lot })[0].url, '55', 'מנה שלא בענן');
   });
 
   test('דפי הברקוד — מפרט מוצר, תזרים חומרים וחומר גלם, בלי מחירים', async () => {
-    const B = await import('../api/batch.js?v=786');
-    const { PRODUCT_ALLERGENS } = await import('../js/kitchen-db.js?v=786');
+    const B = await import('../api/batch.js?v=787');
+    const { PRODUCT_ALLERGENS } = await import('../js/kitchen-db.js?v=787');
     assertEqual(JSON.stringify(B.ALLERGEN_LABELS), JSON.stringify(Object.fromEntries(PRODUCT_ALLERGENS.map((a) => [a.id, a.label]))), 'אותן תוויות');
     const spec = { ingredients: 'עיסת <i>קקאו</i>', kosher: 'OU Dairy', contains: ['soy'], mayContain: ['tree_nuts'], nutrition: { fat: 36 }, fileName: 'סודי.pdf', confirmedAt: 'x' };
     const choc = { name: 'שוקולד', supplierName: 'ספק א', allergens: ['soy'], mayContain: ['tree_nuts'], allergensReviewedAt: 'x', sku: '7', spec, unitPrice: 8765, skuVariants: [{ sku: '8', unitPrice: 4321 }] };
@@ -8379,7 +8454,7 @@ export async function runAllTests() {
   });
 
   test('גרסת מתכון — שתיים מסומנות ברירת מחדל: האחרונה שנבחרה', async () => {
-    const { pickDefaultRecipeVersion: pick } = await import('../js/kitchen-db.js?v=786');
+    const { pickDefaultRecipeVersion: pick } = await import('../js/kitchen-db.js?v=787');
     const v1 = { id: 1, sortOrder: 1, isDefault: true, createdAt: '2026-08-06T15:52:47Z' };
     const v2 = { id: 2, sortOrder: 2, isDefault: true, createdAt: '2026-12-13T10:44:50Z' };
     assertEqual(pick([v1, v2]).id, 2, 'בלי תאריך בחירה — החדשה');
@@ -8390,7 +8465,7 @@ export async function runAllTests() {
   });
 
   test('מחסן — טבלה: תוקף קרוב ראשון, וחיפוש מוצא גם מה שלא במלאי', async () => {
-    const { prepareStockRow, filterStockRows } = await import('../js/screens/inventory.js?v=786');
+    const { prepareStockRow, filterStockRows } = await import('../js/screens/inventory.js?v=787');
     const mk = (id, name, qty, extra = {}) => ({ material: { id, name, ...extra }, qtyOnHand: qty, isLow: false, supplierName: 'פוליבה', categoryName: 'חומרי גלם' });
     const lots = [
       { id: 1, rawMaterialId: 1, packagingBatchNumber: 'PS 26', qtyOnHand: 20, expiresAt: '2027-09-26' },
@@ -8410,7 +8485,7 @@ export async function runAllTests() {
   });
 
   test('מלאי — לפי קבוצות המחסן ובסדר שלהן, וחומר משני ספקים פעם אחת', async () => {
-    const { buildStockGrouper, stockSections, collapseStockSiblings } = await import('../js/screens/inventory.js?v=786');
+    const { buildStockGrouper, stockSections, collapseStockSiblings } = await import('../js/screens/inventory.js?v=787');
     const groups = [
       { id: 'p', role: 'packaging', name: 'קרטון', sortOrder: 1 },
       { id: 'b', role: 'raw', name: 'סוכרים', sortOrder: 1 },
@@ -8434,8 +8509,8 @@ export async function runAllTests() {
   });
 
   test('מדבקת חומר גלם — כל הפרטים, QR = מספר המנה, והכול בתוך המדבקה', async () => {
-    const L = await import('../js/batch-label.js?v=786');
-    const M = await import('../js/material-label.js?v=786');
+    const L = await import('../js/batch-label.js?v=787');
+    const M = await import('../js/material-label.js?v=787');
     const material = { id: 4, name: 'פוטסיום סורבט', sku: '10452', unit: 'ק"ג', barcode: '7290001234567' };
     const lot = { id: 9, rawMaterialId: 4, packagingBatchNumber: '26011347', invoiceNumber: 'PD11.26037753', supplierName: 'פוליבה בע"מ', expiresAt: '2027-10-19', receivedAt: '2026-12-16T13:28:46', unit: 'ק"ג' };
     const labels = M.buildMaterialLabels({ material, lot, allergens: 'מכיל: דגנים המכילים גלוטן', count: 4, qtyEach: 2.5, openedAt: '2026-12-19T10:00:00' });
@@ -8468,7 +8543,7 @@ export async function runAllTests() {
   });
 
   test('מדבקת חומר גלם — מוצאת את המנה הנכונה, ולא מנה של חומר אחר', async () => {
-    const { findLabelLot } = await import('../js/material-label.js?v=786');
+    const { findLabelLot } = await import('../js/material-label.js?v=787');
     const materials = [{ id: 1, name: 'סוכר' }, { id: 2, name: 'סוכר ' }, { id: 3, name: 'קמח' }];
     const lots = [
       { id: 10, rawMaterialId: 1, packagingBatchNumber: 'A1', status: 'closed' },
@@ -8483,7 +8558,7 @@ export async function runAllTests() {
   });
 
   test('מדבקת אצווה — מוצר לכל מדבקה, תפוגה לפי חיי מדף, ezpx תקין', async () => {
-    const { buildBatchLabels, labelExpiryISO, buildEzpx, labelFileBase } = await import('../js/batch-label.js?v=786');
+    const { buildBatchLabels, labelExpiryISO, buildEzpx, labelFileBase } = await import('../js/batch-label.js?v=787');
     assertEqual(labelExpiryISO('2026-12-03', { value: 3, unit: 'month' }), '2027-03-03', 'חודשים');
     assertEqual(labelExpiryISO('2026-12-30', { value: 5, unit: 'day' }), '2027-01-04', 'ימים');
     assertEqual(labelExpiryISO('2026-12-03', null), '', 'בלי חיי מדף');
@@ -8510,7 +8585,7 @@ export async function runAllTests() {
   });
 
   test('תוכנית עבודה מפורטת — «להיום» / «נשאר מאתמול» וה-A4 המודפס', async () => {
-    const { buildDailyWorkPlanModel, buildDailyWorkPlanPrintHtml } = await import('../js/daily-work-plan.js?v=786');
+    const { buildDailyWorkPlanModel, buildDailyWorkPlanPrintHtml } = await import('../js/daily-work-plan.js?v=787');
     const info = new Map([[1, { name: 'בצק שמרים', kind: 'material' }], [2, { name: 'קראנץ', kind: 'product' }], [3, { name: 'קרם', kind: 'material' }]]);
     const today = [
       { id: 1, itemKind: 'product', label: 'עוגת קראנץ', quantity: 4, sortOrder: 1 },
@@ -8537,8 +8612,8 @@ export async function runAllTests() {
   });
 
   test('תוכנית שבועית — דף A4 לכל יום, ימים ריקים לא מודפסים, «העתק מהיום הקודם» רק ליום ריק', async () => {
-    const { buildDailyWorkPlanModel, buildWeeklyWorkPlanPrintHtml, copyDailyPlanDay } = await import('../js/daily-work-plan.js?v=786');
-    const { addManagerPlanItem, getManagerPlanItems, clearManagerPlanItems } = await import('../js/db.js?v=786');
+    const { buildDailyWorkPlanModel, buildWeeklyWorkPlanPrintHtml, copyDailyPlanDay } = await import('../js/daily-work-plan.js?v=787');
+    const { addManagerPlanItem, getManagerPlanItems, clearManagerPlanItems } = await import('../js/db.js?v=787');
     const info = new Map([[2, { name: 'קראנץ', kind: 'product' }]]);
     const full = buildDailyWorkPlanModel([
       { id: 1, itemKind: 'product', label: 'עוגת קראנץ', quantity: 4 },
@@ -8574,9 +8649,9 @@ export async function runAllTests() {
   });
 
   test('הדפסה (מחשבון יחס, תוכנית יומית, HACCP) — דרך iframe ולא נחסמת כחלון קופץ', async () => {
-    const { buildRatioPrintHtml, printRatioHtml } = await import('../js/ratio-print.js?v=786');
-    const { printDailyPlanHtml } = await import('../js/daily-plan-export.js?v=786');
-    const { printHaccpHtml } = await import('../js/haccp-print.js?v=786');
+    const { buildRatioPrintHtml, printRatioHtml } = await import('../js/ratio-print.js?v=787');
+    const { printDailyPlanHtml } = await import('../js/daily-plan-export.js?v=787');
+    const { printHaccpHtml } = await import('../js/haccp-print.js?v=787');
     const html = buildRatioPrintHtml({
       recipeName: 'בצק פריך', anchorName: 'קמח', anchorUnit: 'ק״ג', baseQty: 1, targetQty: 2, ratioFactor: 2,
       rows: [{ name: 'קמח', origQty: '1', scaledQty: '2', unit: 'ק״ג', isAnchor: true }], printedAt: '20/12/2026',
@@ -8611,7 +8686,7 @@ export async function runAllTests() {
   });
 
   test('מדבקת אצווה — QR בקובץ ezpx לפי הדוגמה מ-GoLabel, בלי לעלות על טקסט', async () => {
-    const L = await import('../js/batch-label.js?v=786');
+    const L = await import('../js/batch-label.js?v=787');
     const url = 'https://yogevcakee.vercel.app/b/bf1bad96-5dc8-48a6-8f35-012d3395f866';
     const long = 'מכיל: גלוטן (חיטה), ביצים, חלב, סויה, שומשום, אגוזי לוז, שקדים, בוטנים ועוד';
     const base = { title: 'שטרודל תפוח ללס 40', subtitle: 'שטרודל תפוחים', prodDate: '13/12/2026', batch: '2634703', url };
@@ -8649,7 +8724,7 @@ export async function runAllTests() {
   });
 
   test('מדבקת אצווה — מספר עגלה / מנה נוסף בלי להזיז כלום, וכמות הדפסה ל-GoLabel', async () => {
-    const L = await import('../js/batch-label.js?v=786');
+    const L = await import('../js/batch-label.js?v=787');
     const run = { batchNumber: '2634703', processBatchCode: 'P-26355-01', date: '2026-12-13', flowName: 'תפוחים' };
     const url = 'https://yogevcakee.vercel.app/b/bf1bad96-5dc8-48a6-8f35-012d3395f866';
     const long = 'מכיל: גלוטן (חיטה), ביצים, חלב, סויה, שומשום, אגוזי לוז, שקדים, בוטנים ועוד';
@@ -8685,8 +8760,8 @@ export async function runAllTests() {
   });
 
   test('פעמון realtime — מצטרף, מצלצל רק על מכשיר אחר, נופל לבדיקה רגילה', async () => {
-    const { createRealtimeDoorbell, realtimeSocketUrl } = await import('../js/sync/realtime.js?v=786');
-    const { planLiveSyncTick } = await import('../js/sync/cloud-first.js?v=786');
+    const { createRealtimeDoorbell, realtimeSocketUrl } = await import('../js/sync/realtime.js?v=787');
+    const { planLiveSyncTick } = await import('../js/sync/cloud-first.js?v=787');
     assertEqual(realtimeSocketUrl('https://x.supabase.co/', 'k'), 'wss://x.supabase.co/realtime/v1/websocket?apikey=k&vsn=1.0.0');
     const sockets = [];
     class FakeWS {
@@ -8744,7 +8819,7 @@ export async function runAllTests() {
   });
 
   test('מיזוג עריכה משני מכשירים — אצווה ושלב', async () => {
-    const { mergeConcurrentRow, mergeList } = await import('../js/sync/merge-concurrent.js?v=786');
+    const { mergeConcurrentRow, mergeList } = await import('../js/sync/merge-concurrent.js?v=787');
     const base = { status: 'active', currentStepIndex: 0, note: '', runPortionLogs: [{ id: 1, n: 'a' }, { id: 2, n: 'b' }] };
     const local = { status: 'active', currentStepIndex: 0, note: 'שלי', runPortionLogs: [{ id: 1, n: 'a' }, { id: 2, n: 'b' }, { id: 4, n: 'd' }] };
     const remote = { status: 'active', currentStepIndex: 2, note: '', runPortionLogs: [{ id: 1, n: 'a-edited' }, { id: 3, n: 'c' }] };
@@ -8768,7 +8843,7 @@ export async function runAllTests() {
   });
 
   test('בדיקת השלמה — מתי ומאיזה זמן', async () => {
-    const { planCatchUpPull, CATCH_UP_INTERVAL_MS } = await import('../js/sync/cloud-first.js?v=786');
+    const { planCatchUpPull, CATCH_UP_INTERVAL_MS } = await import('../js/sync/cloud-first.js?v=787');
     const now = Date.parse('2026-12-12T10:00:00Z');
     const first = planCatchUpPull({ now, lastCatchUpAt: 0 });
     assertEqual(first.since, '2026-12-05T10:00:00.000Z', 'בפתיחה — שבוע אחורה');
@@ -8779,7 +8854,7 @@ export async function runAllTests() {
   });
 
   test('סנכרון מספרים פנימיים — שני מכשירים עם מספור שונה', async () => {
-    const { nestedRefsToCloud, nestedRefsToLocal } = await import('../js/sync/nested-refs.js?v=786');
+    const { nestedRefsToCloud, nestedRefsToLocal } = await import('../js/sync/nested-refs.js?v=787');
     // מכשיר: אוספים לפי מספר מקומי + מיפוי מספר↔מזהה ענן
     const device = (tables) => {
       const bySid = new Map();
@@ -8842,8 +8917,8 @@ export async function runAllTests() {
   });
 
   test('כספים — רווחיות חודשית: ייצור מול חשבשבת', async () => {
-    const F = await import('../js/finance-profit.js?v=786');
-    const V = await import('../js/screens/finance.js?v=786');
+    const F = await import('../js/finance-profit.js?v=787');
+    const V = await import('../js/screens/finance.js?v=787');
     const products = new Map([
       [1, { id: 1, name: 'שטרודל', unitPrice: 20, rawMaterialsCost: 6, packagingCost: 1, additionalCosts: 1 }],
       [2, { id: 2, name: 'בלי מחיר', unitPrice: 0, rawMaterialsCost: 3 }],
@@ -8914,7 +8989,7 @@ export async function runAllTests() {
   });
 
   test('סנכרון — רישומי ייצור שלא בענן: סיווג', async () => {
-    const S = await import('../js/supabase-sync.js?v=786');
+    const S = await import('../js/supabase-sync.js?v=787');
     const e = { id: 1, date: '2026-12-13', productName: 'פרסבורגר', quantity: 740, isWaste: false, updatedAt: '2026-12-13T10:00:00Z' };
     const key = S.productionEntryCloudKey(e);
     assertEqual(key, '2026-12-13|פרסבורגר|740|0|2026-12-13T10:00:00Z');
@@ -8935,9 +9010,9 @@ export async function runAllTests() {
   });
 
   test('מכונות — סוגי נתונים חדשים, העתקת פרמטרים ופרופיל למתכון/מוצר/קטגוריה', async () => {
-    const { db } = await import('../js/db.js?v=786');
-    const K = await import('../js/kitchen-db.js?v=786');
-    const R = await import('../js/screens/recipes.js?v=786');
+    const { db } = await import('../js/db.js?v=787');
+    const K = await import('../js/kitchen-db.js?v=787');
+    const R = await import('../js/screens/recipes.js?v=787');
     assertEqual(K.formatMachineValue({ measureKind: 'length', unit: 'mm' }, 2.5), '2.5 מ"מ');
     assertEqual(K.formatMachineValue({ measureKind: 'speed', unit: 'level' }, 4), 'מדרגה 4');
     assertEqual(K.formatMachineValue({ measureKind: 'speed', unit: 'm_min' }, 12), '12 מטר לדקה');
@@ -9007,7 +9082,7 @@ export async function runAllTests() {
   });
 
   await testAsync('מחיר לפי תאריך — כללי ההיסטוריה', async () => {
-    const H = await import('../js/product-price-history.js?v=786');
+    const H = await import('../js/product-price-history.js?v=787');
     const base = { id: 1, unitPrice: 10, priceUnit: 'unit', rawMaterialsCost: 4, packagingCost: 1, additionalCosts: 0 };
     const apply = (p, patch, opts) => ({ ...p, ...H.withPriceHistory(p, patch, opts) });
     const price = (p, d) => H.productAtDate(p, d).unitPrice;
@@ -9035,8 +9110,8 @@ export async function runAllTests() {
   });
 
   await testAsync('מחיר לפי תאריך — סיכומים, רווחיות וערך אצווה', async () => {
-    const C = await import('../js/calc.js?v=786');
-    const F = await import('../js/finance-profit.js?v=786');
+    const C = await import('../js/calc.js?v=787');
+    const F = await import('../js/finance-profit.js?v=787');
     const p = { id: 1, categoryId: 5, name: 'עוגה', unitPrice: 2, priceUnit: 'kg', rawMaterialsCost: 1,
       priceHistory: [{ until: '2026-12-10', unitPrice: 20, priceUnit: 'unit', rawMaterialsCost: 5 }] };
     const map = C.buildProductMap([p]);

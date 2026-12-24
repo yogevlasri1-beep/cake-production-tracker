@@ -1,6 +1,6 @@
 /** שורות של אצוות — אותה תצוגה בתזרימי מוצר ובחומרים בתהליך. */
-import { daysBetweenISO } from '../process-materials-math.js?v=786';
-import { todayISO } from '../utils.js?v=786';
+import { daysBetweenISO } from '../process-materials-math.js?v=787';
+import { todayISO } from '../utils.js?v=787';
 
 export const HISTORY_PAGE = 30;
 
