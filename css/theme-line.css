@@ -95,3 +95,4 @@
 @keyframes lk-pulse { 50% { opacity: 0.25; } }
 @keyframes lk-up { from { transform: scaleY(0); } }
 @keyframes lk-wide { from { transform: scaleX(0); } }
+html.look-on[data-look="night"] .ins-group--price { border-inline-start-color: #f0a83a; }

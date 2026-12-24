@@ -2,14 +2,14 @@
  * «דוח למנכ״ל»: חלון עם הדוח, בחירת תקופה, הערה ושליחה. נפתח מהבית, מעמדת מנהל ומעמדת דוחות.
  * כתיבה יחידה: סימון «נשלח» / «נסגר» בהגדרות. שום נתון ייצור לא משתנה.
  */
-import { closeModal, openModal } from '../modal.js?v=789';
-import { escapeHtml, formatMoney, showToast, todayISO } from '../utils.js?v=789';
-import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=789';
-import { canAccessWorkspace } from '../permissions.js?v=789';
+import { closeModal, openModal } from '../modal.js?v=790';
+import { escapeHtml, formatMoney, showToast, todayISO } from '../utils.js?v=790';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=790';
+import { canAccessWorkspace } from '../permissions.js?v=790';
 import {
   dismissExecReport, dueReports, EXEC_TYPES, execChanged, execEnds, execKey, execPeriod, lastEnded, loadDueReports, loadExecRecords, loadExecReport, loadRealProfit, saveExecSent,
-} from '../exec-report.js?v=789';
-import { execFiles, execKpis, execPrintHtml, execRealRows, materialLine } from '../exec-report-page.js?v=789';
+} from '../exec-report.js?v=790';
+import { execFiles, execKpis, execPrintHtml, execRealRows, materialLine } from '../exec-report-page.js?v=790';
 
 const MONEY_KEY = 'yitzur-exec-money';
 const COUNT = { weekly: 13, monthly: 13, yearly: 3 };
@@ -35,7 +35,7 @@ export function execReportHTML(r, real = null) {
       ${section(r.trendTitle, `<div class="exr-bars">${r.trend.map((t) => `<div title="${escapeHtml(t.label)}: ${t.value > 0 ? formatMoney(Math.round(t.value)) : 'אין רישום'}"><i style="height:${Math.round((t.value / max) * 80)}%"></i><span>${escapeHtml(t.label.replace(/\/\d+$/, ''))}</span></div>`).join('')}</div>${r.bestLine ? `<p class="rov-sub">${escapeHtml(r.bestLine)}</p>` : ''}`)}
       ${section(`${r.type === 'yearly' ? '10' : '5'} המוצרים המובילים`, `<ul class="exr-top">${r.top.map((p) => `<li><b>${escapeHtml(p.name)}</b><span>${escapeHtml(p.qty)} · ${formatMoney(p.value)}${p.pct == null ? '' : ` · נשאר ${p.pct}%`}</span></li>`).join('')}</ul>`)}
       ${section('מול התוכנית', r.planLine ? `<p>${escapeHtml(r.planLine)}</p>` : '')}
-      ${section('מה השתנה', r.changes.length ? `<ul>${r.changes.map((c) => row(`${c.name}:`, c.text)).join('')}</ul>` : '')}
+      ${section('מה השתנה', r.why || r.changes.length ? `<ul>${r.why ? `<li>${escapeHtml(r.why)}</li>` : ''}${r.changes.map((c) => row(`${c.name}:`, c.text)).join('')}</ul>` : '')}
       ${section('חומרים שהתייקרו', r.materials.length ? `<ul>${r.materials.map((m) => row(`${m.name}:`, materialLine(m))).join('')}</ul>` : '')}
       ${section('דורש החלטה', r.decisions.length ? `<ul>${r.decisions.map((d) => `<li>${escapeHtml(d)}</li>`).join('')}</ul>` : '')}
       ${r.notes.map((n) => `<p class="rov-sub">${escapeHtml(n)}</p>`).join('')}
@@ -142,12 +142,12 @@ function bind() {
   body().querySelectorAll('.exr-fix').forEach((b) => b.addEventListener('click', async () => {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
     closeModal();
-    const { navigateToWorkspace } = await import('../app.js?v=789');
+    const { navigateToWorkspace } = await import('../app.js?v=790');
     navigateToWorkspace('production', 'products');
   }));
   $('exr-send')?.addEventListener('click', (e) => send(e.currentTarget));
   $('exr-print')?.addEventListener('click', async () => {
-    const { printHtmlInFrame } = await import('../print-frame.js?v=789');
+    const { printHtmlInFrame } = await import('../print-frame.js?v=790');
     printHtmlInFrame(execPrintHtml(state.report, { note: state.note.trim(), real: state.money === 'real' ? state.real : null }), 'exec-report-print');
   });
   $('exr-dismiss')?.addEventListener('click', async () => {
@@ -162,7 +162,7 @@ function bind() {
 export function openExecReport({ type = 'weekly', end = '', onChange = null } = {}) {
   if (!canSeeExecReport()) return Promise.resolve();
   // נטען מראש, כדי שהשיתוף באייפון יקרה מיד אחרי הלחיצה
-  sharePromise = import('../batch-label.js?v=789');
+  sharePromise = import('../batch-label.js?v=790');
   sharePromise.catch(() => {});
   let money = 'gross';
   try { money = localStorage.getItem(MONEY_KEY) === 'real' ? 'real' : 'gross'; } catch { /* ignore */ }
