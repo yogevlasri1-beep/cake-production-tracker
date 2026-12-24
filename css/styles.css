@@ -16652,3 +16652,38 @@ summary.acc-line { cursor: pointer; }
 .acc-name input { flex: 1; min-width: 0; min-height: 44px; margin: 0; font-size: 16px; padding: 6px 10px; border: 1px solid var(--border, #94a3b8); border-radius: 8px; }
 #main-content .acc-name .btn { flex: 0 0 auto; width: auto; min-height: 44px; margin: 0; }
 .login-gate-logo { display: block; width: 84px; height: 84px; margin: 0 auto 8px; }
+
+/* ── דוח למנכ״ל (מגרסה 789) ── */
+@media (min-width: 720px) { #modal-overlay .modal--exec { max-width: 680px; } }
+#modal-overlay .modal--exec { max-height: 94dvh; }
+#modal-overlay .modal--exec .modal-footer { padding-top: 8px; padding-bottom: calc(8px + var(--safe-bottom)); gap: 6px; }
+#modal-overlay .modal--exec .modal-footer .btn { min-height: 46px; padding: 6px 8px; white-space: nowrap; }
+.exr-tools { display: grid; gap: 6px; margin-bottom: 8px; }
+.exr-types { display: flex; gap: 6px; }
+.exr-types .btn { flex: 1; min-height: 40px; }
+.exr-tools select { width: 100%; min-height: 42px; padding: 6px 10px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; background-color: var(--surface, #fff); color: var(--text); font-size: 1rem; font-weight: 700; }
+.exr h4 { margin: 14px 0 4px; font-size: .95rem; }
+.exr p { margin: 0; }
+.exr ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; font-size: .9rem; }
+.exr-sum { margin-bottom: 8px !important; line-height: 1.5; }
+.exr-nums { grid-template-columns: 1fr 1fr; justify-content: stretch; }
+.exr-nums > div { align-content: start; }
+.exr-nums strong { white-space: normal; font-size: .98rem; }
+.exr-cat { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: .9rem; margin-bottom: 5px; }
+.exr-cat i { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--primary); }
+.exr-bars { display: flex; align-items: stretch; gap: 3px; height: 96px; }
+.exr-bars > div { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; }
+.exr-bars i { min-height: 1px; border-radius: 3px 3px 0 0; background: var(--primary); }
+.exr-bars span { flex: none; font-size: .64rem; line-height: 1.5; color: var(--text-muted, #64748b); white-space: nowrap; }
+.exr-top li { display: grid; border-top: 1px solid var(--border, #e2e8f0); padding-top: 4px; }
+.exr-top span { font-size: .84rem; color: var(--text-muted, #64748b); }
+.exr-real li { display: flex; justify-content: space-between; gap: 8px; }
+.exr-checks { margin-bottom: 8px; padding: 6px 10px; border-radius: 10px; background: #fff4de; color: #7a4100; font-size: .86rem; }
+.exr-checks summary { min-height: 32px; line-height: 32px; font-weight: 700; cursor: pointer; }
+.exr-checks ul { margin: 0; padding: 0 16px 4px 0; display: grid; gap: 5px; }
+.exr-checks .btn { width: auto; min-height: 32px; padding: 2px 10px; }
+.exr-note { display: grid; gap: 4px; margin-top: 12px; font-size: .88rem; font-weight: 700; }
+.exr-note textarea { width: 100%; min-height: 56px; padding: 8px 10px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; background: var(--surface, #fff); color: var(--text); font: inherit; font-weight: 400; font-size: 1rem; }
+.exr-due { display: grid; gap: 8px; }
+.exr-due > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.exr-due .btn { width: auto; }
