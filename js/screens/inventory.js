@@ -1,7 +1,7 @@
-import { openMaterialLabel } from '../material-label.js?v=795';
-import { escapeHtml, escapeAttr, showToast, formatDate, formatDateTime, formatDecimal, stockLotRef, weekStartISO, todayISO } from '../utils.js?v=795';
-import { openModal, closeModal } from '../modal.js?v=795';
-import { requestAutoBackupNow } from '../backup-service.js?v=795';
+import { openMaterialLabel } from '../material-label.js?v=796';
+import { escapeHtml, escapeAttr, showToast, formatDate, formatDateTime, formatDecimal, stockLotRef, weekStartISO, todayISO } from '../utils.js?v=796';
+import { openModal, closeModal } from '../modal.js?v=796';
+import { requestAutoBackupNow } from '../backup-service.js?v=796';
 import {
   getInventoryStockRows,
   getInventoryMovements,
@@ -16,13 +16,13 @@ import {
   formatWhatsAppGapOrderText,
   listActiveLots,
   applyStockCount,
-} from '../inventory-db.js?v=795';
-import { KG_UNIT, bindPackRow, isCountUnit, isKgUnit, packRowHTML, packsToKg, suggestedPackKg } from '../pack-weight.js?v=795';
-import { findRawMaterialsByBarcode, getRawMaterials, clusterMaterialRows } from '../kitchen-db.js?v=795';
-import { GROUP_ROLE_LABELS, getMaterialGroups, splitByMaterialGroups } from '../material-groups.js?v=795';
-import { getCurrentUserRole } from '../auth.js?v=795';
-import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=795';
-import { openBarcodeScanner } from '../barcode-scan.js?v=795';
+} from '../inventory-db.js?v=796';
+import { KG_UNIT, bindPackRow, isCountUnit, isKgUnit, packRowHTML, packsToKg, suggestedPackKg } from '../pack-weight.js?v=796';
+import { findRawMaterialsByBarcode, getRawMaterials, clusterMaterialRows } from '../kitchen-db.js?v=796';
+import { GROUP_ROLE_LABELS, getMaterialGroups, splitByMaterialGroups } from '../material-groups.js?v=796';
+import { getCurrentUserRole } from '../auth.js?v=796';
+import { canAdjustInventory, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=796';
+import { openBarcodeScanner } from '../barcode-scan.js?v=796';
 
 const TABS = [
   ['stock', 'מלאי', 'מה יש במחסן'],
@@ -302,7 +302,7 @@ function openStockModal({ title, bodyHTML, saveLabel, onSave, onDone }) {
 
 /** קליטה: חומר, כמות, מנה ותוקף — במסך אחד. בלי חומר (הקלדה) — בוחרים אותו כאן. */
 async function openReceiveModal({ material = null, unit = '', scannedBarcode = '', rows = [] }, onDone) {
-  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=795');
+  const { renderLotPickerFieldHTML, bindLotPickerFields } = await import('../lot-picker.js?v=796');
   let picked = material;
   let pickedUnit = unit || material?.unit || '';
   let packKg = null;
@@ -677,7 +677,7 @@ function bindStockTab(container, rows, grouper) {
     if (!kind) return;
     toggleMenu(false);
     if (kind === 'labels') {
-      const { openLabelBurstScanner } = await import('./label-burst.js?v=795');
+      const { openLabelBurstScanner } = await import('./label-burst.js?v=796');
       openLabelBurstScanner({ onDone: reload });
     } else if (kind === 'barcode') scanBarcodeToReceive(rows, reload);
     else openReceiveModal({ rows }, reload).catch((err) => showToast(err.message || 'שגיאה'));
@@ -699,7 +699,7 @@ function bindStockTab(container, rows, grouper) {
     try {
       if (label) await openMaterialLabel({ lotId: label.dataset.lotId });
       else if (finish) {
-        const { openFinishLotDialog } = await import('./home-cards.js?v=795');
+        const { openFinishLotDialog } = await import('./home-cards.js?v=796');
         await openFinishLotDialog(finish.dataset.lotId, { onDone: reload });
       } else if (act) {
         const id = act.closest('[data-material-id]').dataset.materialId;
@@ -942,7 +942,7 @@ function bindCountTab(container) {
       for (const en of entries) {
         if (en.raw === '') {
           // סומן «נגמר» בלי כמות — מה שנשאר ב-lot יורד מהמלאי
-          const { finishStockLot } = await import('../inventory-db.js?v=795');
+          const { finishStockLot } = await import('../inventory-db.js?v=796');
           for (const id of en.closeLotIds) await finishStockLot(id, { note: 'ספירת מלאי' });
         } else {
           await applyStockCount({

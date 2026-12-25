@@ -450,6 +450,7 @@
   :where(html.look-on[data-look="night"]) .modal-overlay { background: rgba(15, 23, 42, 0.4); }
   :where(html.look-on[data-look="night"]) .modal { background: var(--surface); box-shadow: var(--shadow-lg); }
   :where(html.look-on[data-look="night"]) .barcode-scan-video-wrap { background: #000000; }
+  :where(html.look-on[data-look="night"]) .barcode-scan-result img { background: #000000; }
   :where(html.look-on[data-look="night"]) .modal-header { border-bottom: 1px solid var(--border); }
   :where(html.look-on[data-look="night"]) .modal-close { background: var(--primary-soft); border: none; color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .modal-footer { border-top: 1px solid var(--border); background: #22344e; }

@@ -7,16 +7,16 @@
  */
 import {
   db, ValidationError, getRunPortionLogs, getLinkedProductsForFlow,
-} from './db.js?v=795';
-import { sanitizePortionCount } from './validators.js?v=795';
+} from './db.js?v=796';
+import { sanitizePortionCount } from './validators.js?v=796';
 import {
   getRawMaterials, clusterMaterialRows, getMaterialPortionProductIds, materialMatchesSearch,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
-} from './kitchen-db.js?v=795';
-import { planStockTake, writeStockIssue, writeStockReturn } from './process-stock.js?v=795';
-import { currentUserStamp } from './inventory-db.js?v=795';
-import { localDateTimeISO, todayISO } from './utils.js?v=795';
-import { logAuditEvent } from './audit.js?v=795';
+} from './kitchen-db.js?v=796';
+import { planStockTake, writeStockIssue, writeStockReturn } from './process-stock.js?v=796';
+import { currentUserStamp } from './inventory-db.js?v=796';
+import { localDateTimeISO, todayISO } from './utils.js?v=796';
+import { logAuditEvent } from './audit.js?v=796';
 
 const KG = 'ק"ג';
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;

@@ -5,7 +5,7 @@
  */
 import {
   planPullToRefreshGesture,
-} from './sync/cloud-first.js?v=795';
+} from './sync/cloud-first.js?v=796';
 
 export const PTR_PULL_START_PX = 10;
 
@@ -35,6 +35,7 @@ export function shouldIgnorePtrTarget(target) {
 export function defaultPullToRefreshCanStart(event) {
   const overlay = document.getElementById('modal-overlay');
   if (overlay && !overlay.classList.contains('hidden')) return false;
+  if (document.querySelector('.barcode-scan-overlay')) return false;
   const drawer = document.getElementById('workspace-drawer');
   if (drawer && !drawer.classList.contains('hidden')) return false;
   if (shouldIgnorePtrTarget(event?.target)) return false;
