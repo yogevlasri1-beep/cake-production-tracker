@@ -3,13 +3,13 @@
  * דף = הגדרה אחת `prepGuide.<מזהה>` (מסתנכרן ומגובה כמו כל הגדרה). מוצר = prepGuideId + prepChanges.
  * המזהים קבועים ולא מספר מקומי, כי המספר המקומי שונה בין מכשירים.
  */
-import { db, getFlow, getFlowStepsForFlow, resolveFlowsForProduct, updateProduct } from './db.js?v=796';
+import { db, getFlow, getFlowStepsForFlow, resolveFlowsForProduct, updateProduct } from './db.js?v=797';
 import {
   formatBakingProfileOvensSummary, getBakingProfiles, getMachineSettingsForProduct, getProductBakingProfileLink, listMachineSetups,
   loadMachineContext, machineFieldsText,
-} from './kitchen-db.js?v=796';
-import { formatStepParams, inferProcessStepType, PROCESS_STEP_PARAM_FIELDS } from './process-materials-math.js?v=796';
-import { ensureSyncId, getMetaBySyncId } from './sync/id-map.js?v=796';
+} from './kitchen-db.js?v=797';
+import { formatStepParams, inferProcessStepType, PROCESS_STEP_PARAM_FIELDS } from './process-materials-math.js?v=797';
+import { ensureSyncId, getMetaBySyncId } from './sync/id-map.js?v=797';
 
 const PREFIX = 'prepGuide.';
 const newId = () => crypto.randomUUID();
@@ -81,6 +81,21 @@ async function cleanGuideName(name, exceptId) {
 export async function createPrepGuide(name, steps = [], flowSid = null) {
   const guide = { id: newId(), name: await cleanGuideName(name), steps: steps.map((s) => cleanPrepStep({ ...s, id: null })), ...(flowSid ? { flowSid } : {}) };
   await db.settings.put({ key: PREFIX + guide.id, value: guide });
+  return guide;
+}
+
+/** שם פנוי לשכפול: «בחושות», «בחושות 2»… */
+export function freeGuideName(name, guides) {
+  const taken = new Set(guides.map((g) => g.name));
+  let free = text(name, 60);
+  for (let n = 2; taken.has(free); n += 1) free = `${text(name, 55)} ${n}`;
+  return free;
+}
+
+/** דף חדש ונפרד עם אותם שלבים, משויך למוצרים שנבחרו. הדף המקורי לא משתנה */
+export async function copyPrepGuide(name, steps, productIds = []) {
+  const guide = await createPrepGuide(name, steps);
+  await assignPrepGuide(guide.id, productIds, true);
   return guide;
 }
 
@@ -199,9 +214,7 @@ export function pullFromFlow(flowId, productIds) {
     if (!guide) {
       const steps = await stepsFromFlow(flow.id);
       if (!steps.length) throw new Error(`בתזרים «${flow.name}» אין שלבים`);
-      let name = text(flow.name, 60) || 'תזרים';
-      for (let n = 2; guides.some((g) => g.name === name); n += 1) name = `${text(flow.name, 55)} ${n}`;
-      guide = await createPrepGuide(name, steps, flowSid);
+      guide = await createPrepGuide(freeGuideName(flow.name || 'תזרים', guides), steps, flowSid);
     }
     await assignPrepGuide(guide.id, ids, true);
     return { guide, created: !found, count: ids.length };

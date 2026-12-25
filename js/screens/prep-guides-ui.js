@@ -1,12 +1,12 @@
 /** 📋 הוראות הכנה, בתוך עמדת המוצרים: רשימת הדפים, ועריכת דף — שלבים ומוצרים משויכים. */
-import { getAllFlowsOverview, getProductsCatalogLayout } from '../db.js?v=796';
-import { closeModal, openActionsMenu, openModal } from '../modal.js?v=796';
+import { getAllFlowsOverview, getProductsCatalogLayout } from '../db.js?v=797';
+import { closeModal, openActionsMenu, openModal } from '../modal.js?v=797';
 import {
-  assignPrepGuide, createPrepGuide, deletePrepGuide, deletePrepStep, hideProductStep, insertPrepStep, loadPrepGuides, loadProductPrep,
+  assignPrepGuide, copyPrepGuide, createPrepGuide, deletePrepGuide, deletePrepStep, freeGuideName, hideProductStep, insertPrepStep, loadPrepGuides, loadProductPrep,
   isBakeStep, loadPullPlan, loadSetupChoices, orderPrepSteps, prepStepParams, prepStepSetup, withSetup, pullFromFlow, renamePrepGuide, resetProductStep, savePrepStep, saveProductStep, saveSharedStep, stepsFromFlow,
-} from '../prep-guides.js?v=796';
-import { escapeHtml, showToast } from '../utils.js?v=796';
-import { askName, bindModalForm, bindSetupParts, bindStepDrag, setupPartHTML, setupTopHTML } from './flow-setup.js?v=796';
+} from '../prep-guides.js?v=797';
+import { escapeHtml, showToast } from '../utils.js?v=797';
+import { askName, bindModalForm, bindSetupParts, bindStepDrag, setupPartHTML, setupTopHTML } from './flow-setup.js?v=797';
 
 let openId = '';
 let removed = null; // { guideId, step, index } — להחזרה
@@ -151,14 +151,109 @@ async function openNewGuide(guides, rerender) {
   document.getElementById('pg-new-name').focus();
 }
 
+async function loadProductCats() {
+  const layout = await getProductsCatalogLayout();
+  return [...layout.groups.flatMap((g) => g.categories), ...layout.ungrouped]
+    .map((c) => ({ ...c, products: (c.products || []).filter((p) => p.active !== false) })).filter((c) => c.products.length);
+}
+
+/** חיפוש ו«סמן הכל» ברשימת מוצרים. toggle(boxes, on) — מה עושים בסימון */
+function bindProductList(root, toggle) {
+  const cats = [...root.querySelectorAll('.pg-cat')].map((cat) => {
+    const btn = cat.querySelector('.pg-cat-all');
+    const visible = () => [...cat.querySelectorAll('.fs-check:not(.hidden) .pg-product')];
+    const allOn = () => visible().every((b) => b.checked);
+    const label = () => { btn.textContent = allOn() ? 'נקה' : 'סמן הכל'; };
+    btn.addEventListener('click', () => {
+      const on = !allOn();
+      const boxes = visible().filter((b) => b.checked !== on);
+      if (boxes.length) toggle(boxes, on);
+      label();
+    });
+    cat.addEventListener('change', (e) => { toggle([e.target], e.target.checked); label(); });
+    label();
+    return { cat, label };
+  });
+  const search = root.querySelector('#pg-search');
+  search.addEventListener('input', () => {
+    const q = search.value.trim().toLowerCase();
+    for (const { cat, label } of cats) {
+      const rows = [...cat.querySelectorAll('.fs-check')];
+      rows.forEach((row) => row.classList.toggle('hidden', !!q && !row.dataset.name.includes(q)));
+      cat.classList.toggle('hidden', rows.every((row) => row.classList.contains('hidden')));
+      label();
+    }
+  });
+}
+
+/**
+ * שכפול דף: שם ומוצרים באותו חלון. steps — של הדף, או של מוצר אחד כולל מה ששונה בו.
+ * onCopied(guide, ids) אחרי שמירה, onCancel בביטול, onClose בסגירת החלון ב-×.
+ */
+async function openCopyGuide(guide, steps, { onCopied, onCancel = closeModal, onClose }) {
+  const [guides, cats] = await Promise.all([loadPrepGuides(), loadProductCats()]);
+  const nameById = new Map(guides.map((g) => [g.id, g.name]));
+  const byId = new Map(cats.flatMap((c) => c.products).map((p) => [String(p.id), p]));
+  openModal({
+    title: `שכפול «${guide.name}»`,
+    bodyHTML: `
+      <div class="form-group"><label for="pg-copy-name">שם הדף החדש</label><input type="text" id="pg-copy-name" maxlength="60" value="${escapeHtml(freeGuideName(`${guide.name} (עותק)`, guides))}" enterkeyhint="done"></div>
+      <b>לאילו מוצרים?</b>
+      <p class="form-hint">אפשר גם לבחור אחר כך. הדף המקורי לא משתנה.</p>
+      ${productsHTML(cats, { id: '' }, nameById)}`,
+    footerHTML: '<button type="button" class="btn btn-secondary modal-cancel">ביטול</button><button type="button" class="btn btn-primary" id="pg-copy-save"></button>',
+    onCloseCallback: onClose,
+  });
+  const body = document.getElementById('modal-body');
+  const name = document.getElementById('pg-copy-name');
+  const save = document.getElementById('pg-copy-save');
+  const picked = () => [...body.querySelectorAll('.pg-product:checked')].map((b) => byId.get(b.value));
+  let typed = false;
+  const show = () => {
+    const list = picked();
+    save.textContent = list.length ? `שכפל ל${list.length === 1 ? 'מוצר אחד' : `-${list.length} מוצרים`}` : 'שכפל בלי מוצר';
+    // מוצר אחד: השם שלו הוא השם הצפוי. שם שהוקלד לא משתנה
+    if (!typed) name.value = freeGuideName(list.length === 1 ? list[0].name : `${guide.name} (עותק)`, guides);
+  };
+  name.addEventListener('input', () => { typed = true; });
+  bindProductList(body, (boxes, on) => { boxes.forEach((b) => { b.checked = on; }); show(); });
+  show();
+  document.querySelector('.modal-cancel').addEventListener('click', onCancel);
+  const run = async () => {
+    if (save.disabled) return;
+    const list = picked();
+    const moving = list.filter((p) => nameById.has(p.prepGuideId));
+    if (moving.length && !confirm(`${moving.map((p) => p.name).join(', ')}\n${moving.length === 1 ? 'כבר משויך לדף אחר. להעביר אותו' : 'כבר משויכים לדף אחר. להעביר אותם'} לדף החדש?`)) return;
+    save.disabled = true;
+    try {
+      const ids = list.map((p) => p.id);
+      const copy = await copyPrepGuide(name.value, steps, ids);
+      showToast(`נוצר «${copy.name}» ✓ עכשיו אפשר לערוך`);
+      await onCopied(copy, ids);
+    } catch (err) {
+      save.disabled = false;
+      showToast(err.message || 'לא נשמר');
+    }
+  };
+  save.addEventListener('click', run);
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+}
+
+const renameGuide = (guide, rerender) => askName('שינוי שם הדף', guide.name, async (name) => { await renamePrepGuide(guide.id, name); showToast('השם נשמר ✓'); rerender(); });
+const copyGuide = (guide, rerender) => openCopyGuide(guide, guide.steps, {
+  onCopied: (copy) => { closeModal(); resetPrepGuides(copy.id); rerender(); },
+});
+
+const guideButtonsHTML = '<div class="stock-actions pg-do"><button type="button" class="btn btn-secondary btn-sm" data-guide-do="rename">✏️ שינוי שם</button><button type="button" class="btn btn-secondary btn-sm" data-guide-do="copy">📋 שכפול</button></div>';
+
 function openGuideMenu(guide, rerender) {
   openActionsMenu(guide.name, [['rename', '✏️ שינוי שם'], ['copy', '📋 שכפול'], ['delete', '🗑 מחיקת הדף', true]], async (act) => {
     if (act === 'rename') {
-      askName('שינוי שם הדף', guide.name, async (name) => { await renamePrepGuide(guide.id, name); rerender(); });
+      renameGuide(guide, rerender);
       return;
     }
     if (act === 'copy') {
-      askName('שכפול דף הוראות', `${guide.name} (עותק)`, async (name) => { openId = (await createPrepGuide(name, guide.steps)).id; rerender(); });
+      await copyGuide(guide, rerender);
       return;
     }
     if (!confirm(`למחוק את דף ההוראות «${guide.name}»?`)) return;
@@ -269,9 +364,7 @@ async function renderPullView(container, products, rerender) {
 }
 
 export async function renderPrepGuides(container, { rerender, onExit }) {
-  const [guides, layout] = await Promise.all([loadPrepGuides(), getProductsCatalogLayout()]);
-  const cats = [...layout.groups.flatMap((g) => g.categories), ...layout.ungrouped]
-    .map((c) => ({ ...c, products: (c.products || []).filter((p) => p.active !== false) })).filter((c) => c.products.length);
+  const [guides, cats] = await Promise.all([loadPrepGuides(), loadProductCats()]);
   const products = cats.flatMap((c) => c.products);
   if (pullView) { await renderPullView(container, products, rerender); return; }
   const guide = guides.find((g) => g.id === openId);
@@ -304,6 +397,7 @@ export async function renderPrepGuides(container, { rerender, onExit }) {
   container.innerHTML = `
     <div class="card stock-card products-station pg-station fs-edit" data-guide="${escapeHtml(guide.id)}">
       ${setupTopHTML(guide.name, 'שינוי כאן מתעדכן בכל המוצרים שלו')}
+      ${guideButtonsHTML}
       <div class="run-secs">
         ${setupPartHTML(`pg-steps-${guide.id}`, 'שלבים', String(steps.length || 'אין'), `${undo}
           ${steps.length ? `<ol class="fs-steps">${shown.map((s, i) => `
@@ -319,6 +413,8 @@ export async function renderPrepGuides(container, { rerender, onExit }) {
   bindSetupParts(container);
   container.querySelector('[data-setup-back]').addEventListener('click', () => { resetPrepGuides(); rerender(); });
   container.querySelector('[data-setup-menu]').addEventListener('click', () => openGuideMenu(guide, rerender));
+  container.querySelector('[data-guide-do="rename"]').addEventListener('click', () => renameGuide(guide, rerender));
+  container.querySelector('[data-guide-do="copy"]').addEventListener('click', () => copyGuide(guide, rerender).catch((err) => showToast(err.message || 'שגיאה')));
 
   const input = container.querySelector('#pg-add-name');
   const addBtn = container.querySelector('#pg-add');
@@ -371,26 +467,7 @@ export async function renderPrepGuides(container, { rerender, onExit }) {
     saving = saving.then(() => assignPrepGuide(guide.id, boxes.map((b) => Number(b.value)), on))
       .catch((err) => showToast(err.message || 'לא נשמר')).then(() => { if (container.contains(input)) rerender(); });
   };
-  container.querySelectorAll('.pg-product').forEach((box) => box.addEventListener('change', () => assign([box], box.checked)));
-  const search = container.querySelector('#pg-search');
-  search.addEventListener('input', () => {
-    const q = search.value.trim().toLowerCase();
-    container.querySelectorAll('.pg-cat').forEach((cat) => {
-      const rows = [...cat.querySelectorAll('.fs-check')];
-      rows.forEach((row) => row.classList.toggle('hidden', !!q && !row.dataset.name.includes(q)));
-      cat.classList.toggle('hidden', rows.every((row) => row.classList.contains('hidden')));
-    });
-  });
-  container.querySelectorAll('.pg-cat').forEach((cat) => {
-    const visible = () => [...cat.querySelectorAll('.fs-check:not(.hidden) .pg-product')];
-    const btn = cat.querySelector('.pg-cat-all');
-    const allOn = visible().every((b) => b.checked);
-    if (allOn) btn.textContent = 'נקה';
-    btn.addEventListener('click', () => {
-      const boxes = visible().filter((b) => b.checked === allOn);
-      if (boxes.length) assign(boxes, !allOn);
-    });
-  });
+  bindProductList(container, assign);
 }
 
 /* ───────── הוראות של מוצר אחד ───────── */
@@ -404,7 +481,7 @@ export function profilePrepHTML({ guide, steps, shared, flows = [] }) {
   return `
     <p class="form-hint">דף «${escapeHtml(guide.name)}» · ${productsText(shared)}. לחיצה על שלב פותחת אותו לעריכה.</p>
     <ol class="fs-steps">${steps.map((s, i) => `<li class="fs-step"><span class="fs-step-num">${i + 1}</span>${productStepHTML(s)}</li>`).join('')}</ol>
-    <button type="button" class="btn btn-secondary btn-sm" data-prep-edit>✏️ עריכה, הוספה והחלפת דף</button>`;
+    <button type="button" class="btn btn-secondary btn-sm" data-prep-edit>✏️ עריכה, שינוי שם ושכפול</button>`;
 }
 
 /**
@@ -432,7 +509,7 @@ export async function openProductPrep(productId, { onDone, stepId } = {}) {
         <select id="pp-guide"><option value="">${guide ? 'בלי הוראות' : 'בחר דף…'}</option>
           ${guides.map((g) => `<option value="${escapeHtml(g.id)}"${g.id === guide?.id ? ' selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}
           ${guide ? '' : '<option value="__new__">＋ דף חדש למוצר הזה</option>'}</select></div>
-      ${guide ? `<ol class="fs-steps">${all.map((s) => `
+      ${guide ? `${guideButtonsHTML}<ol class="fs-steps">${all.map((s) => `
         <li class="fs-step${s.hidden ? ' pp-hidden' : ''}"><span class="fs-step-num">${s.hidden ? '–' : visible.indexOf(s) + 1}</span>
           ${s.hidden
     ? `<span class="fs-step-open"><s>${escapeHtml(s.name)}</s></span><button type="button" class="btn btn-secondary btn-sm pp-show" data-id="${escapeHtml(s.id)}">↩ החזרה</button>`
@@ -468,6 +545,25 @@ export async function openProductPrep(productId, { onDone, stepId } = {}) {
     await insertPrepStep(guide.id, step, index);
     removed = null;
   }));
+  body.querySelector('[data-guide-do="rename"]')?.addEventListener('click', () => {
+    openModal({
+      title: 'שינוי שם הדף',
+      bodyHTML: `<div class="form-group"><label for="pp-name">שם</label><input type="text" id="pp-name" maxlength="60" value="${escapeHtml(guide.name)}" enterkeyhint="done"></div>${shared > 1 ? `<p class="form-hint">השם יתעדכן בכל ${shared} המוצרים של הדף.</p>` : ''}`,
+      footerHTML: '<button type="button" class="btn btn-secondary modal-cancel">ביטול</button><button type="button" class="btn btn-primary" id="pp-name-save">שמור</button>',
+      onCloseCallback: onDone,
+    });
+    const input = document.getElementById('pp-name');
+    const save = () => act(async () => { await renamePrepGuide(guide.id, input.value); showToast('השם נשמר ✓'); });
+    document.querySelector('.modal-cancel').addEventListener('click', again);
+    document.getElementById('pp-name-save').addEventListener('click', save);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+  });
+  // העותק כולל את מה ששונה במוצר הזה. אחריו נפתח המוצר שקיבל אותו, כדי לערוך בו את ההבדלים
+  body.querySelector('[data-guide-do="copy"]')?.addEventListener('click', () => openCopyGuide(guide, visible, {
+    onCopied: (copy, ids) => openProductPrep(ids[0] || product.id, { onDone }),
+    onCancel: again,
+    onClose: onDone,
+  }).catch((err) => showToast(err.message || 'שגיאה')));
   const edit = (step) => openProductStep({ product, guide, shared, visible, step, again, act, onDone });
   body.querySelectorAll('.pg-step-open').forEach((btn) => btn.addEventListener('click', () => edit(all.find((s) => s.id === btn.dataset.id))));
   document.getElementById('pp-add')?.addEventListener('click', () => edit(null));
