@@ -44,7 +44,7 @@ export function canUpdateNow(now = Date.now()) {
   const idle = now - lastTouchAt;
   if (idle < QUIET_AFTER_MS) return false;
   if (idle >= ABANDONED_AFTER_MS && lastTouchAt) return true;
-  if (document.querySelector('#modal-overlay:not(.hidden), .material-label-overlay')) return false;
+  if (document.querySelector('#modal-overlay:not(.hidden), .material-label-overlay, .barcode-scan-overlay')) return false;
   return !hasUnsavedTyping();
 }
 

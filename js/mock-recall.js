@@ -2,10 +2,10 @@
  * ריקול מדומה (תרגיל): בוחרים מספר מנה של ספק → רואים מה התקבל, לאן נכנס, מה נשאר במחסן,
  * כמה מהכמות «מאותרת», וכמה זמן לקח. התרגיל נשמר להיסטוריה (לביקורת HACCP).
  */
-import { db, getSetting, setSetting } from './db.js?v=795';
-import { stockLotRef } from './utils.js?v=795';
-import { traceQuery } from './trace-chain.js?v=795';
-import { loadTraceGraph } from './lot-trace.js?v=795';
+import { db, getSetting, setSetting } from './db.js?v=796';
+import { stockLotRef } from './utils.js?v=796';
+import { traceQuery } from './trace-chain.js?v=796';
+import { loadTraceGraph } from './lot-trace.js?v=796';
 
 const DRILLS_KEY = 'mockRecallDrills';
 const MAX_DRILLS = 30;

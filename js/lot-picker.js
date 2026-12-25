@@ -1,6 +1,6 @@
-import { escapeHtml, escapeAttr, formatDecimal, showToast, stockLotRef, todayISO } from './utils.js?v=795';
-import { openBarcodeScanner } from './barcode-scan.js?v=795';
-import { lotFromScan } from './lot-link.js?v=795';
+import { escapeHtml, escapeAttr, formatDecimal, showToast, stockLotRef, todayISO } from './utils.js?v=796';
+import { openBarcodeScanner } from './barcode-scan.js?v=796';
+import { lotFromScan } from './lot-link.js?v=796';
 
 let uid = 0;
 
@@ -15,7 +15,7 @@ export function renderLotPickerFieldHTML({ inputHtml, rawMaterialId = null, mate
     <div class="lot-picker-field" data-lot-picker-id="${wid}" data-raw-material-id="${rawMaterialId ?? ''}" data-material-name="${escapeAttr(materialName || '')}"${suggestEarliest ? ' data-suggest-earliest="1"' : ''}>
       <div class="lot-picker-input-row">
         ${inputHtml}
-        <button type="button" class="btn btn-secondary btn-sm btn-icon lot-picker-scan-btn" title="סרוק מספר מנה">📷</button>
+        <button type="button" class="btn btn-secondary btn-sm btn-icon lot-picker-scan-btn" title="צלם או סרוק מספר מנה" aria-label="צלם או סרוק מספר מנה">📷</button>
         ${expiry ? `<span class="btn btn-secondary btn-sm btn-icon lot-picker-exp-btn" title="אין מספר מנה? רשום תוקף">📅<input type="date" class="lot-picker-exp-date" aria-label="תוקף במקום מספר מנה${materialName ? ` — ${escapeAttr(materialName)}` : ''}"></span>` : ''}
         <button type="button" class="btn btn-secondary btn-sm btn-icon lot-picker-label-btn" title="הדפס מדבקה לכלי" aria-label="הדפס מדבקה" hidden>🏷</button>
       </div>
@@ -63,16 +63,16 @@ export async function bindLotPickerFields(root) {
 
   let listLotsForMaterial = null;
   if (wrappers.some((w) => w.dataset.rawMaterialId || w.dataset.materialName)) {
-    ({ listLotsForMaterial } = await import('./inventory-db.js?v=795'));
+    ({ listLotsForMaterial } = await import('./inventory-db.js?v=796'));
   }
 
   let recentIndex = null;
   try {
-    const { loadRecentLots } = await import('./recent-lots.js?v=795');
+    const { loadRecentLots } = await import('./recent-lots.js?v=796');
     recentIndex = await loadRecentLots();
   } catch { recentIndex = null; }
   let recentLotsFor = null;
-  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=795'));
+  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=796'));
 
   for (const wrap of wrappers) {
     const input = wrap.querySelector('input');
@@ -121,7 +121,7 @@ export async function bindLotPickerFields(root) {
     bindExpiryDate(wrap, input);
     labelBtn?.addEventListener('click', async () => {
       try {
-        const { openMaterialLabel } = await import('./material-label.js?v=795');
+        const { openMaterialLabel } = await import('./material-label.js?v=796');
         await openMaterialLabel({
           rawMaterialId: wrap.dataset.rawMaterialId || null, name: labelName, code: input.value.trim(),
         });
@@ -129,7 +129,14 @@ export async function bindLotPickerFields(root) {
     });
 
     wrap.querySelector('.lot-picker-scan-btn')?.addEventListener('click', () => {
-      openBarcodeScanner({ onDecode: (text) => setInputValue(input, text) });
+      openBarcodeScanner({
+        photo: { allowExpiry: !!wrap.querySelector('.lot-picker-exp-date') },
+        onDecode: (text) => {
+          if (!input.isConnected) { showToast(`המסך התרענן. מספר המנה: ${text} — סרוק שוב`); return; }
+          setInputValue(input, text);
+          showToast(`נרשם: ${text}`);
+        },
+      });
     });
 
     const rawMaterialId = wrap.dataset.rawMaterialId ? Number(wrap.dataset.rawMaterialId) : null;
