@@ -1132,6 +1132,9 @@
   :where(html.look-on[data-look="night"]) .plant-room-meta { color: #dab13e; }
   :where(html.look-on[data-look="night"]) .plant-room-edit input { border: 1px solid var(--border); }
   :where(html.look-on[data-look="night"]) .plant-room-edit button { border: 1px solid var(--border); background: #22344e; }
+  :where(html.look-on[data-look="night"]) .plant-move li { border-bottom: 1px solid var(--border); }
+  :where(html.look-on[data-look="night"]) .plant-move li small { color: var(--text-muted); }
+  :where(html.look-on[data-look="night"]) .plant-move select { color: var(--text); background: var(--surface, #1d2d44); border: 1px solid var(--border); }
   :where(html.look-on[data-look="night"]) .plant-cat-btn { border: 1px solid var(--border); background: #1d2d44; }
   :where(html.look-on[data-look="night"]) .plant-cat-btn small { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .plant-cat-btn.is-active { border-color: #1d4ed8; background: #22344e; }

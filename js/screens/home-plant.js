@@ -2,18 +2,18 @@
  * «שיפור המפעל» במסך הבית: הוספה מהירה ורשימה קצרה לפי מחלקות.
  * כותב לאותו רישום בדיוק של עמדת «שיפור המפעל» — אין כאן מקום נוסף לנתונים.
  */
-import { escapeHtml, showToast, todayISO } from '../utils.js?v=799';
+import { escapeHtml, showToast, todayISO } from '../utils.js?v=800';
 import {
-  LANES, LANE_LABELS, activeItems, addPlantItem, departmentTracks, loadPlant, openPlantByDepartment, peekPlant,
-  refreshPlantMenuHint, savePlant, summarizePlant,
-} from '../plant-db.js?v=799';
-import { lookIcon } from '../look.js?v=799';
-import { homeFold } from './home-cards.js?v=799';
+  LANES, LANE_LABELS, activeItems, addPlantItem, countOpenPlant, departmentTracks, loadPlant, openPlantByDepartment, peekPlant,
+  refreshPlantMenuHint, savePlant,
+} from '../plant-db.js?v=800';
+import { lookIcon } from '../look.js?v=800';
+import { homeFold } from './home-cards.js?v=800';
 
 const KINDS = [
   ['improve', 'שיפור/תקלה', 'מה לשפר או לתקן'],
   ['maintain', 'תחזוקה', 'מה עושים, למשל ניקוי פילטר'],
-  ['invest', 'השקעה', 'מה קונים או משנים'],
+  ['invest', 'רכישה/השקעה', 'מה קונים או משנים'],
 ];
 const EVERY = [[1, 'כל יום'], [7, 'כל שבוע'], [30, 'כל חודש'], [90, 'כל 3 חודשים']];
 
@@ -58,9 +58,9 @@ export async function homePlantHTML(openKeys) {
   const data = await peekPlant();
   const today = todayISO();
   const groups = openPlantByDepartment(data, today);
-  const total = groups.reduce((sum, group) => sum + group.items.length, 0);
-  const { red, due } = summarizePlant(data, today);
-  const urgent = red + due;
+  const open = countOpenPlant(groups);
+  const { total } = open;
+  const urgent = open.urgent.length;
   if (draft.departmentId && !activeItems(data.departments).some((d) => d.id === draft.departmentId)) draft.departmentId = '';
   const status = total ? `${urgent ? `<b>${urgent === 1 ? 'דחוף אחד' : `${urgent} דחופים`}</b> · ` : ''}${total === 1 ? 'פתוח אחד' : `${total} פתוחים`}` : '';
   return `<div class="card home-plant-card">${homeFold('plant', openKeys, `
@@ -98,7 +98,7 @@ export function bindHomePlant(container, { rerender, focus = null }) {
       form.elements.title.focus();
       return;
     }
-    const { parseCost } = await import('./plant.js?v=799');
+    const { parseCost } = await import('./plant.js?v=800');
     const cost = parseCost(draft.cost);
     if (draft.kind === 'invest' && draft.cost.trim() && cost == null) {
       showToast('עלות לא תקינה');
@@ -126,9 +126,9 @@ export function bindHomePlant(container, { rerender, focus = null }) {
   });
   container.querySelectorAll('[data-plant-dept]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { setPlantView } = await import('./plant.js?v=799');
+      const { setPlantView } = await import('./plant.js?v=800');
       setPlantView(btn.dataset.plantDept, btn.dataset.plantCat);
-      const { navigateToWorkspace } = await import('../app.js?v=799');
+      const { navigateToWorkspace } = await import('../app.js?v=800');
       navigateToWorkspace('plant', 'plant');
     });
   });

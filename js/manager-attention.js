@@ -1,13 +1,13 @@
 /**
  * «דורש טיפול» בעמדת המנהל (מגרסה 712).
  *
- * רק קורא ממה שכבר רשום: אצוות פתוחות, ניקיונות, תוקף, עלויות, משימות ותקלות.
+ * רק קורא ממה שכבר רשום: אצוות פתוחות, ניקיונות, תוקף, עלויות, משימות ושיפור המפעל.
  * לא שומר כלום, ואין כאן מקום נוסף לרשום משהו.
  */
-import { db } from './db.js?v=799';
-import { findStaleOpenRuns, productHasCost } from './calc.js?v=799';
-import { listExpiryNotices } from './process-materials.js?v=799';
-import { addDaysISO } from './utils.js?v=799';
+import { db } from './db.js?v=800';
+import { findStaleOpenRuns, productHasCost } from './calc.js?v=800';
+import { listExpiryNotices } from './process-materials.js?v=800';
+import { addDaysISO } from './utils.js?v=800';
 
 const CLEANING_DAYS = 14;
 
@@ -19,12 +19,11 @@ const count = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
 
 /** חישוב טהור מתוך הרשומות — כל שורה: מה, פירוט, ואילו אצוות נפתחות בלחיצה */
 export function buildManagerAttention({
-  runs = [], cleaningChecks = [], expiry = [], products = [], tasks = [], incidents = [], today, nowMs = Date.now(),
+  runs = [], cleaningChecks = [], expiry = [], products = [], tasks = [], plantUrgent = [], today, nowMs = Date.now(),
 }) {
   const out = [];
-  const openIncidents = incidents.filter((i) => i.status !== 'resolved');
-  if (openIncidents.length) {
-    out.push({ key: 'incidents', title: count(openIncidents.length, 'תקלה פתוחה', 'תקלות פתוחות'), sub: openIncidents[0].title || '', tab: 'incidents' });
+  if (plantUrgent.length) {
+    out.push({ key: 'plant', title: `שיפור המפעל: ${count(plantUrgent.length, 'דבר דחוף אחד', 'דברים דחופים')}`, sub: plantUrgent[0].title || '', tab: 'plant' });
   }
   const urgent = tasks.filter((t) => t.kind === 'task' && t.status !== 'done' && (t.priority === 'high' || (t.dueDate && t.dueDate <= today)));
   if (urgent.length) {
@@ -54,11 +53,11 @@ export function buildManagerAttention({
   return out;
 }
 
-export async function loadManagerAttention(today, { products = [], tasks = [], incidents = [] } = {}) {
+export async function loadManagerAttention(today, { products = [], tasks = [], plantUrgent = [] } = {}) {
   const [runs, cleaningChecks, expiry] = await Promise.all([
     db.productionRuns.toArray(),
     db.runCleaningChecks.toArray(),
     listExpiryNotices(today).catch(() => []),
   ]);
-  return buildManagerAttention({ runs, cleaningChecks, expiry, products, tasks, incidents, today });
+  return buildManagerAttention({ runs, cleaningChecks, expiry, products, tasks, plantUrgent, today });
 }
