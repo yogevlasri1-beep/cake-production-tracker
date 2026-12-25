@@ -2,25 +2,25 @@
  * עמדת דוחות: ארבעה מספרים, רווחיות מוצרים, ושורות סגורות לשאר (מגרסה 711 — צפוף).
  * קריאה בלבד: לא כותב שום דבר לדאטה.
  */
-import { db, getCategories, getProducts, getEntriesInRange } from '../db.js?v=800';
-import { computeHomeMaterialUsage, getPlannedProduction } from '../kitchen-db.js?v=800';
-import { findStaleOpenRuns } from '../calc.js?v=800';
-import { listExpiryNotices } from '../process-materials.js?v=800';
+import { db, getCategories, getProducts, getEntriesInRange } from '../db.js?v=801';
+import { computeHomeMaterialUsage, getPlannedProduction } from '../kitchen-db.js?v=801';
+import { findStaleOpenRuns } from '../calc.js?v=801';
+import { listExpiryNotices } from '../process-materials.js?v=801';
 import {
   buildProductMap, computeProductProfitability, productLineValue, productUnitCost, productHasCost,
-} from '../calc.js?v=800';
-import { escapeHtml, formatMoney, formatDecimal, todayISO, runDurationMs, formatDuration, weekStartISO } from '../utils.js?v=800';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=800';
-import { printReportElement } from '../report-page-export.js?v=800';
-import { openActionsMenu } from '../modal.js?v=800';
-import { canSeeExecReport, openExecReport } from './exec-report-ui.js?v=800';
-import { bindInsights, renderInsightsHTML } from './insights-ui.js?v=800';
-import { bindSetupParts, openParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=800';
+} from '../calc.js?v=801';
+import { escapeHtml, formatMoney, formatDecimal, todayISO, runDurationMs, formatDuration, weekStartISO } from '../utils.js?v=801';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=801';
+import { printReportElement } from '../report-page-export.js?v=801';
+import { openActionsMenu } from '../modal.js?v=801';
+import { canSeeExecReport, openExecReport } from './exec-report-ui.js?v=801';
+import { bindInsights, renderInsightsHTML } from './insights-ui.js?v=801';
+import { bindSetupParts, openParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=801';
 import {
   OVERVIEW_PERIODS, overviewPeriodRange, entriesInRange, summarizePeriod, changePct,
   lastMonths, monthlyTrend, sortProfitRows, shortMonth, monthLabel,
   addDays, priceChangesInRange, monthlyPriceImpact, flowDurations, weekVsUsual, missingDataRows,
-} from '../report-overview.js?v=800';
+} from '../report-overview.js?v=801';
 
 const STATUS_LABELS = {
   low: 'רווח נמוך',
@@ -610,12 +610,12 @@ export function bindReportsOverview(container, rerender, { tools = [], onTool } 
   root.querySelectorAll('[data-ov-product]').forEach((btn) => btn.addEventListener('click', async () => {
     // התיקון עצמו נעשה רק בכרטיס המוצר
     try { sessionStorage.setItem('yitzur-products-open', btn.dataset.ovProduct); } catch { /* ignore */ }
-    const { navigate } = await import('../app.js?v=800');
+    const { navigate } = await import('../app.js?v=801');
     navigate('products');
   }));
   root.querySelectorAll('[data-ov-recipe]').forEach((btn) => btn.addEventListener('click', async () => {
-    const { requestOpenRecipe } = await import('./recipes.js?v=800');
-    const { navigateToWorkspace } = await import('../app.js?v=800');
+    const { requestOpenRecipe } = await import('./recipes.js?v=801');
+    const { navigateToWorkspace } = await import('../app.js?v=801');
     requestOpenRecipe(Number(btn.dataset.ovRecipe));
     await navigateToWorkspace('recipes', 'recipes');
   }));
@@ -630,7 +630,7 @@ export function bindReportsOverview(container, rerender, { tools = [], onTool } 
   root.querySelector('[data-ov-fix]')?.addEventListener('click', async () => {
     // עמדת מוצרים נפתחת ישר על «חסר נתון»
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
-    const { navigate } = await import('../app.js?v=800');
+    const { navigate } = await import('../app.js?v=801');
     navigate('products');
   });
 }

@@ -1,5 +1,5 @@
-import { getSetting, setSetting } from './db.js?v=800';
-import { addDaysISO, todayISO } from './utils.js?v=800';
+import { getSetting, setSetting } from './db.js?v=801';
+import { addDaysISO, todayISO } from './utils.js?v=801';
 
 /** נשמר כהגדרה אחת שכבר מסתנכרנת בין המכשירים — בלי לגעת בטבלאות הייצור. */
 export const PLANT_SETTING_KEY = 'plantImprovement';
@@ -182,6 +182,8 @@ export function normalizePlant(raw) {
       benefit: asText(row.benefit, 280),
       cost: Number.isFinite(cost) && cost >= 0 ? Math.round(cost * 100) / 100 : null,
       status: asStatus(row.status),
+      doneAt: asStatus(row.status) === 'done' ? (asStamp(row.doneAt) || item.updatedAt || null) : null,
+      statusBefore: asStatus(row.statusBefore),
     });
   }
 
@@ -403,9 +405,10 @@ export function openPlantByDepartment(data, today) {
     add(item, { kind: 'improve', category: 'improve', note: item.note, tag: LANE_LABELS[item.lane], rank: LANES.findIndex((lane) => lane.id === item.lane) });
   }
   for (const item of activeItems(data?.maintenance)) {
+    // תחזוקה שעוד לא הגיע הזמן שלה (גם כזו שבוצעה) מופיעה בלשונית «תחזוקה», וחוזרת לכאן ביום שלה
     const urgency = maintenanceUrgency(item, today);
-    const tag = urgency === 'overdue' ? 'תחזוקה באיחור' : (urgency === 'today' ? 'תחזוקה להיום' : `תחזוקה ${item.nextDue.slice(8)}.${item.nextDue.slice(5, 7)}`);
-    add(item, { kind: 'maintain', category: 'maintain', note: '', tag, rank: urgency === 'later' ? 3 : 0 });
+    if (urgency === 'later') continue;
+    add(item, { kind: 'maintain', category: 'maintain', note: '', tag: urgency === 'overdue' ? 'תחזוקה באיחור' : 'תחזוקה להיום', rank: 0 });
   }
   for (const item of activeItems(data?.investments).filter((row) => row.status !== 'done')) {
     add(item, { kind: 'invest', category: 'invest', note: item.benefit, tag: item.status === 'idea' ? 'רכישה' : INVEST_STATUSES.find((row) => row.id === item.status).label, rank: 4 });
@@ -415,6 +418,37 @@ export function openPlantByDepartment(data, today) {
   }
   return [...groups, general].filter((group) => group.items.length)
     .map((group) => ({ ...group, items: group.items.sort((a, b) => a.rank - b.rank) }));
+}
+
+const DONE_LISTS = { improve: 'improvements', maintain: 'maintenance', invest: 'investments', note: 'notes' };
+
+/** «בוצע» / «החזר» לכל סוג פריט. תחזוקה מתוזמנת לפעם הבאה, והחזרה מחזירה אותה ליום שבו סומנה */
+export function setPlantItemDone(data, kind, id, done, today, now) {
+  const item = (data[DONE_LISTS[kind]] || []).find((row) => row.id === id && !row.deletedAt);
+  if (!item) return false;
+  if (kind === 'maintain') {
+    if (done) Object.assign(item, completeMaintenance(item, today, now));
+    else if (item.lastDone) Object.assign(item, { nextDue: item.lastDone, lastDone: '' });
+  } else if (kind === 'invest') {
+    if (done && item.status !== 'done') Object.assign(item, { statusBefore: item.status, status: 'done', doneAt: now });
+    else if (!done) Object.assign(item, { status: item.statusBefore && item.statusBefore !== 'done' ? item.statusBefore : 'idea', doneAt: null });
+  } else {
+    item.doneAt = done ? now : null;
+  }
+  item.updatedAt = now;
+  return true;
+}
+
+/** מה שבוצע מתאריך מסוים, האחרון למעלה */
+export function donePlantItems(data, from, to = '9999') {
+  const depts = new Map(activeItems(data?.departments).map((dept) => [dept.id, dept.name]));
+  return Object.entries(DONE_LISTS).flatMap(([kind, list]) => activeItems(data?.[list]).map((item) => {
+    const at = (kind === 'maintain' ? item.lastDone : item.doneAt) || '';
+    const local = at.length > 10 ? new Date(at) : null;
+    const date = local ? `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, '0')}-${String(local.getDate()).padStart(2, '0')}` : at;
+    return { id: item.id, kind, title: item.title || item.text, dept: depts.get(item.departmentId) || '', date, stamp: item.updatedAt || '' };
+  })).filter((item) => item.date && item.date >= from && item.date <= to)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.stamp.localeCompare(a.stamp));
 }
 
 export function summarizePlant(data, today) {

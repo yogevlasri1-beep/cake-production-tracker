@@ -2,13 +2,14 @@
  * «שיפור המפעל» במסך הבית: הוספה מהירה ורשימה קצרה לפי מחלקות.
  * כותב לאותו רישום בדיוק של עמדת «שיפור המפעל» — אין כאן מקום נוסף לנתונים.
  */
-import { escapeHtml, showToast, todayISO } from '../utils.js?v=800';
+import { addDaysISO, escapeHtml, showToast, todayISO } from '../utils.js?v=801';
 import {
-  LANES, LANE_LABELS, activeItems, addPlantItem, countOpenPlant, departmentTracks, loadPlant, openPlantByDepartment, peekPlant,
-  refreshPlantMenuHint, savePlant,
-} from '../plant-db.js?v=800';
-import { lookIcon } from '../look.js?v=800';
-import { homeFold } from './home-cards.js?v=800';
+  LANES, LANE_LABELS, activeItems, addPlantItem, countOpenPlant, departmentTracks, donePlantItems, loadPlant, openPlantByDepartment, peekPlant,
+  refreshPlantMenuHint, savePlant, setPlantItemDone,
+} from '../plant-db.js?v=801';
+import { isCurrentUserReadOnly } from '../auth.js?v=801';
+import { lookIcon } from '../look.js?v=801';
+import { homeFold } from './home-cards.js?v=801';
 
 const KINDS = [
   ['improve', 'שיפור/תקלה', 'מה לשפר או לתקן'],
@@ -19,6 +20,7 @@ const EVERY = [[1, 'כל יום'], [7, 'כל שבוע'], [30, 'כל חודש'], 
 
 /** מה שהוקלד ועוד לא נשמר — רענון מהענן מצייר את הבית מחדש, וזה לא נמחק */
 const EMPTY = { departmentId: '', kind: 'improve', title: '', lane: 'yellow', every: '7', cost: '' };
+const DONE_DAYS = 30;
 let draft = { ...EMPTY };
 let saving = false;
 
@@ -43,15 +45,27 @@ function formHTML(data) {
     </form>`;
 }
 
+const doneButton = (item, done) => (isCurrentUserReadOnly() ? '' : `
+        <button type="button" class="btn btn-secondary btn-sm home-plant-done" data-plant-done="${done ? 1 : 0}" data-kind="${item.kind}" data-id="${attr(item.id)}" aria-label="${done ? 'בוצע' : 'החזר לרשימה'}: ${attr(item.title)}">${done ? '✓ בוצע' : 'החזר'}</button>`);
+
+function doneHTML(items, openKeys) {
+  if (!items.length) return '';
+  return homeFold('plant-done', openKeys, `<span>✓ בוצעו ב-${DONE_DAYS} הימים האחרונים (${items.length})</span>`, `
+    <ul class="home-plant-items is-done">${items.map((item) => `
+      <li><span class="home-plant-name">${escapeHtml(item.title)} <small>${item.dept ? `${escapeHtml(item.dept)} · ` : ''}${item.date.slice(8)}.${item.date.slice(5, 7)}</small></span>${doneButton(item, false)}
+      </li>`).join('')}</ul>`);
+}
+
 function listHTML(groups) {
   if (!groups.length) return '<p class="home-plant-empty">אין כרגע משהו פתוח</p>';
   return groups.map((group) => `
     <div class="home-plant-dept">${escapeHtml(group.label)}</div>
     <ul class="home-plant-items">${group.items.map((item) => `
-      <li><button type="button" data-plant-dept="${attr(group.id)}" data-plant-cat="${attr(item.category)}">
+      <li><button type="button" class="home-plant-open" data-plant-dept="${attr(group.id)}" data-plant-cat="${attr(item.category)}">
         <span class="home-plant-name">${escapeHtml(item.title)}${item.note ? ` <small>${escapeHtml(item.note)}</small>` : ''}</span>
         <span class="home-plant-tag${item.rank === 0 ? ' is-urgent' : ''}">${escapeHtml(item.tag)}</span>
-      </button></li>`).join('')}</ul>`).join('');
+      </button>${doneButton(item, true)}
+      </li>`).join('')}</ul>`).join('');
 }
 
 export async function homePlantHTML(openKeys) {
@@ -64,7 +78,7 @@ export async function homePlantHTML(openKeys) {
   if (draft.departmentId && !activeItems(data.departments).some((d) => d.id === draft.departmentId)) draft.departmentId = '';
   const status = total ? `${urgent ? `<b>${urgent === 1 ? 'דחוף אחד' : `${urgent} דחופים`}</b> · ` : ''}${total === 1 ? 'פתוח אחד' : `${total} פתוחים`}` : '';
   return `<div class="card home-plant-card">${homeFold('plant', openKeys, `
-    <span class="home-plant-head">${lookIcon('tools', '🛠')} שיפור המפעל</span><span class="home-plant-status">${status}</span>`, `${formHTML(data)}${listHTML(groups)}`)}</div>`;
+    <span class="home-plant-head">${lookIcon('tools', '🛠')} שיפור המפעל</span><span class="home-plant-status">${status}</span>`, `${isCurrentUserReadOnly() ? '' : formHTML(data)}${listHTML(groups)}${doneHTML(donePlantItems(data, addDaysISO(today, -DONE_DAYS)), openKeys)}`)}</div>`;
 }
 
 /** השדה שבו מקלידים כרגע, כדי להחזיר אליו את הסמן אחרי ציור מחדש */
@@ -73,7 +87,40 @@ export function homePlantFocus() {
   return el?.closest?.('#home-plant-form') && el.name ? { name: el.name, at: el.name === 'title' ? el.selectionStart : null } : null;
 }
 
+function bindRows(container, rerender) {
+  container.querySelectorAll('[data-plant-done]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (saving) return;
+      saving = true;
+      btn.disabled = true;
+      const done = btn.dataset.plantDone === '1';
+      try {
+        const data = await loadPlant();
+        if (setPlantItemDone(data, btn.dataset.kind, btn.dataset.id, done, todayISO(), new Date().toISOString())) await savePlant(data);
+        showToast(done ? 'בוצע ✓' : 'חזר לרשימה');
+        refreshPlantMenuHint().catch(() => {});
+        await rerender();
+      } catch (err) {
+        console.error(err);
+        btn.disabled = false;
+        showToast('לא נשמר, נסה שוב');
+      } finally {
+        saving = false;
+      }
+    });
+  });
+  container.querySelectorAll('[data-plant-dept]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const { setPlantView } = await import('./plant.js?v=801');
+      setPlantView(btn.dataset.plantDept, btn.dataset.plantCat);
+      const { navigateToWorkspace } = await import('../app.js?v=801');
+      navigateToWorkspace('plant', 'plant');
+    });
+  });
+}
+
 export function bindHomePlant(container, { rerender, focus = null }) {
+  bindRows(container, rerender);
   const form = container.querySelector('#home-plant-form');
   if (!form) return;
   if (focus) {
@@ -98,7 +145,7 @@ export function bindHomePlant(container, { rerender, focus = null }) {
       form.elements.title.focus();
       return;
     }
-    const { parseCost } = await import('./plant.js?v=800');
+    const { parseCost } = await import('./plant.js?v=801');
     const cost = parseCost(draft.cost);
     if (draft.kind === 'invest' && draft.cost.trim() && cost == null) {
       showToast('עלות לא תקינה');
@@ -123,13 +170,5 @@ export function bindHomePlant(container, { rerender, focus = null }) {
     } finally {
       saving = false;
     }
-  });
-  container.querySelectorAll('[data-plant-dept]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const { setPlantView } = await import('./plant.js?v=800');
-      setPlantView(btn.dataset.plantDept, btn.dataset.plantCat);
-      const { navigateToWorkspace } = await import('../app.js?v=800');
-      navigateToWorkspace('plant', 'plant');
-    });
   });
 }
