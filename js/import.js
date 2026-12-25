@@ -104,7 +104,7 @@ function textToGrid(text) {
 }
 
 async function loadXLSX() {
-  const { loadXLSX: load } = await import('./xlsx-loader.js?v=798');
+  const { loadXLSX: load } = await import('./xlsx-loader.js?v=799');
   return load();
 }
 

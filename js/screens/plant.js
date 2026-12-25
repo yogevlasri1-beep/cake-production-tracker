@@ -5,7 +5,7 @@ import {
   formatDate,
   formatMoney,
   bindTodayDateButtons,
-} from '../utils.js?v=798';
+} from '../utils.js?v=799';
 import {
   LANES,
   INVEST_STATUSES,
@@ -15,6 +15,8 @@ import {
   departmentTracks,
   nextDepartmentNumber,
   shiftDepartment,
+  placeDepartment,
+  addPlantItem,
   toggleDepartmentTrack,
   daysApart,
   maintenanceUrgency,
@@ -25,12 +27,12 @@ import {
   loadPlant,
   savePlant,
   refreshPlantMenuHint,
-} from '../plant-db.js?v=798';
+} from '../plant-db.js?v=799';
 
 const TABS = [
   { id: 'today', label: 'היום' },
   { id: 'map', label: 'מפה' },
-  { id: 'improve', label: 'שיפורים' },
+  { id: 'improve', label: 'שיפורים/תקלות' },
   { id: 'maintain', label: 'תחזוקה' },
   { id: 'invest', label: 'השקעות' },
 ];
@@ -91,7 +93,7 @@ function inDept(item, departmentId) {
 
 function subtitleFor(dept) {
   if (dept) return `${dept.number} · ${dept.name}`;
-  if (ui.tab === 'today') return 'תחזוקה להיום ושיפורים שאפשר לסגור עכשיו';
+  if (ui.tab === 'today') return 'תחזוקה להיום ושיפורים/תקלות שאפשר לסגור עכשיו';
   if (ui.tab === 'map') return 'סכמת המחלקות, מהכניסה עד המוצר המוגמר';
   if (ui.tab === 'improve') return 'אדום עכשיו, צהוב לתכנון, ירוק כשמתפנה';
   if (ui.tab === 'maintain') return 'רשימה מחזורית — סימון אחד וזה חוזר בתור';
@@ -181,7 +183,7 @@ function improvementCard(item, data, { done = false } = {}) {
       <span class="form-hint">${esc(deptLabel(data, item.departmentId))}</span>
     </div>
     ${editing ? `<form data-form="rename" data-kind="improvements" data-id="${item.id}" class="form-group plant-edit-form">
-      <label>שיפור<input name="title" required maxlength="80" value="${esc(item.title)}"></label>
+      <label>שיפור / תקלה<input name="title" required maxlength="80" value="${esc(item.title)}"></label>
       <label>פירוט<input name="note" maxlength="280" value="${esc(item.note || '')}" placeholder="לא חובה"></label>
       <label>מחלקה<select name="departmentId">${assignOptions(data, item.departmentId)}</select></label>
       <button type="submit" class="btn btn-primary plant-inline">שמור</button>
@@ -260,9 +262,9 @@ function laneBoard(data, departmentId) {
 
 function addImproveBlock(data, departmentId) {
   return `<div class="card plant-add-card" data-block="add-improve">
-    <h3 class="card-title">שיפור חדש</h3>
+    <h3 class="card-title">שיפור / תקלה</h3>
     <div class="form-group">
-      <label>מה לשפר<input name="title" maxlength="80" placeholder="למשל להחליף אטם במיקסר"></label>
+      <label>מה לשפר או לתקן<input name="title" maxlength="80" placeholder="למשל להחליף אטם במיקסר"></label>
       ${departmentId ? `<input type="hidden" name="departmentId" value="${esc(departmentId)}">` : `<label>מחלקה<select name="departmentId">${assignOptions(data, '')}</select></label>`}
       <label>פירוט<input name="note" maxlength="280" placeholder="לא חובה"></label>
     </div>
@@ -320,11 +322,11 @@ function todayHtml(data, today, summary) {
     blocks.push(`<section><h3 class="plant-section-title">תחזוקה להיום</h3>${dueToday.map((item) => maintenanceRow(item, data, today)).join('')}</section>`);
   }
   if (reds.length) {
-    blocks.push(`<section><h3 class="plant-section-title">שיפורים אדומים — דחוף ואפשר עכשיו</h3>${reds.map((item) => improvementCard(item, data)).join('')}</section>`);
+    blocks.push(`<section><h3 class="plant-section-title">שיפורים/תקלות באדום — דחוף ואפשר עכשיו</h3>${reds.map((item) => improvementCard(item, data)).join('')}</section>`);
   }
   const empty = !blocks.length ? `<div class="card plant-empty">
     <strong>אין משימה דחופה להיום.</strong>
-    <p class="form-hint">תחזוקה שמגיעה היום ושיפורים אדומים מופיעים כאן, כדי שלא צריך לחפש במפה באמצע העבודה.</p>
+    <p class="form-hint">תחזוקה שמגיעה היום ושיפורים/תקלות באדום מופיעים כאן, כדי שלא צריך לחפש במפה באמצע העבודה.</p>
     <button type="button" class="btn btn-secondary plant-inline" data-act="tab" data-tab="map">פתח את מפת המפעל</button>
   </div>` : '';
   const soon = upcoming.length ? `<details class="plant-done">
@@ -332,7 +334,7 @@ function todayHtml(data, today, summary) {
     ${upcoming.map((item) => maintenanceRow(item, data, today)).join('')}
   </details>` : '';
   const more = summary.yellow + summary.green > 0
-    ? `<button type="button" class="btn btn-secondary plant-inline" data-act="tab" data-tab="improve">עוד ${summary.yellow + summary.green} שיפורים בצהוב ובירוק</button>`
+    ? `<button type="button" class="btn btn-secondary plant-inline" data-act="tab" data-tab="improve">עוד ${summary.yellow + summary.green} שיפורים/תקלות בצהוב ובירוק</button>`
     : '';
   return `${empty}${blocks.join('')}${soon}${more}`;
 }
@@ -345,7 +347,7 @@ function mapHtml(data, today) {
       const red = activeItems(data.improvements).filter((item) => item.departmentId === dept.id && !item.doneAt && item.lane === 'red').length;
       const bits = [];
       if (due) bits.push(due === 1 ? 'תחזוקה להיום' : `${due} תחזוקה`);
-      if (red) bits.push(red === 1 ? 'שיפור אדום' : `${red} אדומים`);
+      if (red) bits.push(red === 1 ? 'דחוף אחד' : `${red} דחופים`);
       return `${i ? '<span class="plant-arrow" aria-hidden="true">←</span>' : ''}
         <div class="plant-room">
           <button type="button" class="plant-room-open" data-act="open-dept" data-id="${dept.id}">
@@ -354,6 +356,7 @@ function mapHtml(data, today) {
             ${bits.length ? `<span class="plant-room-meta">${esc(bits.join(' · '))}</span>` : ''}
           </button>
           ${ui.mapEdit ? `<div class="plant-room-edit">
+            <label>מקום <input type="number" min="1" max="99" inputmode="numeric" data-role="dept-no" data-id="${dept.id}" value="${esc(dept.number)}"></label>
             <button type="button" data-act="shift" data-id="${dept.id}" data-dir="-1">ימינה</button>
             <button type="button" data-act="shift" data-id="${dept.id}" data-dir="1">שמאלה</button>
             <button type="button" data-act="track" data-id="${dept.id}">${(dept.row || 0) > 0 ? 'למסלול הראשי' : 'מסלול מקביל'}</button>
@@ -378,8 +381,9 @@ function mapHtml(data, today) {
     <details class="card plant-add-card">
       <summary class="card-title">מחלקה חדשה</summary>
       <form data-form="add-dept" class="form-group">
-        <label>מספר<input name="number" maxlength="12" value="${esc(nextDepartmentNumber(data.departments))}"></label>
+        <label>מספר (המקום במפה)<input name="number" type="number" min="1" max="99" inputmode="numeric" value="${esc(nextDepartmentNumber(data.departments))}"></label>
         <label>שם<input name="name" required maxlength="40" placeholder="למשל מחסן אריזות"></label>
+        <p class="form-hint">מספר שכבר קיים? המחלקה תיכנס במקומו, והשאר יזוזו מספר אחד קדימה.</p>
         <button type="submit" class="btn btn-primary">הוסף למפה</button>
       </form>
     </details>
@@ -466,12 +470,12 @@ function departmentHtml(data, dept, today) {
   return `<button type="button" class="btn btn-secondary plant-inline" data-act="back">חזרה למפה</button>
     <form data-form="dept-meta" class="card plant-dept-head form-group">
       <div class="plant-dept-fields">
-        <label>מספר<input name="number" maxlength="12" value="${esc(dept.number)}"></label>
+        <label>מספר במפה<input name="number" inputmode="numeric" maxlength="12" value="${esc(dept.number)}"></label>
         <label>שם המחלקה<input name="name" required maxlength="40" value="${esc(dept.name)}"></label>
       </div>
       <button type="submit" class="btn btn-primary plant-inline">שמור שם ומספר</button>
     </form>
-    <p class="form-hint">קטגוריות המחלקה. שיפורים, תחזוקה והשקעות תמיד כאן, ואפשר להוסיף קטגוריה משלך.</p>
+    <p class="form-hint">קטגוריות המחלקה. שיפורים/תקלות, תחזוקה והשקעות תמיד כאן, ואפשר להוסיף קטגוריה משלך.</p>
     ${picker}
     ${body}`;
 }
@@ -530,7 +534,23 @@ function tombstone(list, id, now) {
   return true;
 }
 
-function parseCost(raw) {
+function readDeptNumber(raw) {
+  const n = Number(String(raw || '').trim());
+  if (Number.isInteger(n) && n >= 1 && n <= 99) return n;
+  showToast('המספר צריך להיות בין 1 ל-99');
+  return 0;
+}
+
+/** פתיחה ממסך הבית: ישר למחלקה ולקטגוריה. בלי מחלקה — ללשונית הכללית */
+export function setPlantView(departmentId, category) {
+  ui.departmentId = departmentId || '';
+  ui.category = departmentId ? category : '';
+  ui.tab = departmentId ? 'map' : (['maintain', 'invest'].includes(category) ? category : 'improve');
+  ui.filterDept = '';
+  ui.editKey = '';
+}
+
+export function parseCost(raw) {
   const text = String(raw || '').trim().replace(/,/g, '');
   if (!text) return null;
   const n = Number(text);
@@ -594,20 +614,11 @@ function onClick(container, event) {
     const departmentId = block?.querySelector('[name="departmentId"]')?.value || '';
     const lane = btn.dataset.lane || 'yellow';
     if (!String(title).trim()) {
-      showToast('חסר תיאור לשיפור');
+      showToast('חסר תיאור');
       return;
     }
     commit(container, (data, now) => {
-      data.improvements.push({
-        id: plantId(),
-        departmentId,
-        title,
-        note,
-        lane,
-        doneAt: null,
-        updatedAt: now,
-        deletedAt: null,
-      });
+      addPlantItem(data, 'improve', { departmentId, title, note, lane }, now);
       return data;
     });
     return;
@@ -707,8 +718,8 @@ function onClick(container, event) {
     const kind = btn.dataset.kind;
     const id = btn.dataset.id;
     const labels = {
-      departments: 'למחוק את המחלקה מהמפה? השיפורים והתחזוקה שלה יישארו תחת «כללי».',
-      improvements: 'למחוק את השיפור?',
+      departments: 'למחוק את המחלקה מהמפה? השיפורים, התקלות והתחזוקה שלה יישארו תחת «כללי».',
+      improvements: 'למחוק את השיפור / התקלה?',
       maintenance: 'למחוק את פריט התחזוקה?',
       investments: 'למחוק את ההשקעה?',
       notes: 'למחוק את הרשומה?',
@@ -740,16 +751,7 @@ async function onSubmit(container, event) {
       return;
     }
     commit(container, (data, now) => {
-      data.maintenance.push({
-        id: plantId(),
-        departmentId: String(fd.get('departmentId') || ''),
-        title,
-        everyDays,
-        nextDue: String(fd.get('nextDue') || todayISO()),
-        lastDone: '',
-        updatedAt: now,
-        deletedAt: null,
-      });
+      addPlantItem(data, 'maintain', { departmentId: fd.get('departmentId'), title, everyDays, nextDue: String(fd.get('nextDue') || '') }, now);
       return data;
     });
     return;
@@ -766,16 +768,7 @@ async function onSubmit(container, event) {
       return;
     }
     commit(container, (data, now) => {
-      data.investments.push({
-        id: plantId(),
-        departmentId: String(fd.get('departmentId') || ''),
-        title,
-        benefit: String(fd.get('benefit') || ''),
-        cost,
-        status: 'idea',
-        updatedAt: now,
-        deletedAt: null,
-      });
+      addPlantItem(data, 'invest', { departmentId: fd.get('departmentId'), title, benefit: fd.get('benefit'), cost }, now);
       return data;
     });
     return;
@@ -786,36 +779,33 @@ async function onSubmit(container, event) {
       showToast('חסר שם מחלקה');
       return;
     }
+    const number = readDeptNumber(fd.get('number'));
+    if (!number) return;
     commit(container, (data, now) => {
-      const rowItems = activeItems(data.departments).filter((dept) => (dept.row || 0) === 0);
-      const col = rowItems.reduce((max, dept) => Math.max(max, dept.col || 0), -1) + 1;
-      data.departments.push({
-        id: plantId(),
-        number: String(fd.get('number') || nextDepartmentNumber(data.departments)).trim() || nextDepartmentNumber(data.departments),
-        name,
-        row: 0,
-        col,
-        categories: [],
-        updatedAt: now,
-        deletedAt: null,
-      });
+      const id = plantId();
+      const col = activeItems(data.departments).reduce((max, dept) => Math.max(max, dept.col || 0), -1) + 1;
+      data.departments.push({ id, number: '', name, row: 0, col, categories: [], updatedAt: now, deletedAt: null });
+      data.departments = placeDepartment(data.departments, id, number, now);
       return data;
     });
     return;
   }
   if (kind === 'dept-meta') {
     const name = String(fd.get('name') || '').trim();
-    const number = String(fd.get('number') || '').trim();
-    if (!name || !number) {
-      showToast('צריך שם ומספר');
+    if (!name) {
+      showToast('חסר שם מחלקה');
       return;
     }
+    const raw = String(fd.get('number') || '').trim();
+    const before = form.querySelector('[name="number"]').defaultValue;
+    const number = raw === before ? 0 : readDeptNumber(raw);
+    if (raw !== before && !number) return;
     commit(container, (data, now) => {
       const dept = data.departments.find((row) => row.id === ui.departmentId && !row.deletedAt);
       if (!dept) return data;
       dept.name = name;
-      dept.number = number;
       dept.updatedAt = now;
+      if (number) data.departments = placeDepartment(data.departments, dept.id, number, now);
       return data;
     });
     return;
@@ -919,6 +909,18 @@ async function onSubmit(container, event) {
 
 function onChange(container, event) {
   const select = event.target;
+  if (select.dataset?.role === 'dept-no') {
+    const number = readDeptNumber(select.value);
+    if (!number) {
+      select.value = select.defaultValue;
+      return;
+    }
+    commit(container, (data, now) => {
+      data.departments = placeDepartment(data.departments, select.dataset.id, number, now);
+      return data;
+    });
+    return;
+  }
   if (!(select instanceof HTMLSelectElement)) return;
   if (select.dataset.role === 'filter') {
     ui.filterDept = select.value || '';

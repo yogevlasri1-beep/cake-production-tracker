@@ -1,5 +1,5 @@
 /* Service Worker — offline: מטמון קודם ל-shell, רשת ברקע לעדכונים */
-const VERSION = '798';
+const VERSION = '799';
 const CACHE = `yitzur-v${VERSION}`;
 
 function v(path) {
@@ -60,6 +60,7 @@ const PRECACHE = [
   v('./js/kitchen-db.js'),
   v('./js/screens/home.js'),
   v('./js/screens/home-cards.js'),
+  v('./js/screens/home-plant.js'),
   v('./js/screens/login.js'),
   v('./js/print-frame.js'),
   v('./js/process-materials-math.js'),
