@@ -82,11 +82,6 @@ export function getSavedWorkspace() {
     if (id === 'purchasing') {
       id = 'manager';
       localStorage.setItem(STORAGE_KEY, 'manager');
-      try {
-        sessionStorage.setItem(MANAGER_TAB_KEY, 'purchasing');
-      } catch {
-        /* ignore */
-      }
     }
     return WORKSPACES[id] ? id : 'production';
   } catch {

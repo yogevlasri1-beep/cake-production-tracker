@@ -1,5 +1,5 @@
-import { getSetting, setSetting } from './db.js?v=799';
-import { addDaysISO, todayISO } from './utils.js?v=799';
+import { getSetting, setSetting } from './db.js?v=800';
+import { addDaysISO, todayISO } from './utils.js?v=800';
 
 /** נשמר כהגדרה אחת שכבר מסתנכרנת בין המכשירים — בלי לגעת בטבלאות הייצור. */
 export const PLANT_SETTING_KEY = 'plantImprovement';
@@ -16,14 +16,14 @@ export const LANE_LABELS = { red: 'דחוף', yellow: 'לתכנון', green: 'כ
 export const INVEST_STATUSES = [
   { id: 'idea', label: 'רעיון' },
   { id: 'checking', label: 'בבדיקה' },
-  { id: 'approved', label: 'אושר' },
+  { id: 'approved', label: 'אושר/הוזמן' },
   { id: 'done', label: 'בוצע' },
 ];
 
 export const CORE_CATEGORIES = [
   { id: 'improve', label: 'שיפורים/תקלות' },
   { id: 'maintain', label: 'תחזוקה' },
-  { id: 'invest', label: 'השקעות ליעילות' },
+  { id: 'invest', label: 'רכישות/השקעות' },
 ];
 
 const DEFAULT_DEPARTMENTS = [
@@ -174,12 +174,12 @@ export function normalizePlant(raw) {
   for (const row of Array.isArray(raw.investments) ? raw.investments : []) {
     const item = baseItem(row);
     if (!item) continue;
-    const cost = Number(row.cost);
+    const cost = row.cost == null || row.cost === '' ? NaN : Number(row.cost);
     data.investments.push({
       ...item,
       departmentId: asId(row.departmentId),
       title: asText(row.title, 80) || 'השקעה',
-      benefit: asText(row.benefit, 140),
+      benefit: asText(row.benefit, 280),
       cost: Number.isFinite(cost) && cost >= 0 ? Math.round(cost * 100) / 100 : null,
       status: asStatus(row.status),
     });
@@ -386,6 +386,12 @@ export function addPlantItem(data, kind, fields, now) {
   return base;
 }
 
+/** ספירה אחת לבית, לעמדת מנהל ולהתראות */
+export function countOpenPlant(groups) {
+  const items = groups.flatMap((group) => group.items);
+  return { total: items.length, urgent: items.filter((item) => item.rank === 0) };
+}
+
 /** כל מה שפתוח, לפי סדר המחלקות במפה. בלי מחלקה (או מחלקה שנמחקה) — «כללי» בסוף */
 export function openPlantByDepartment(data, today) {
   const groups = departmentTracks(data?.departments).flatMap(([, list]) => list)
@@ -402,7 +408,7 @@ export function openPlantByDepartment(data, today) {
     add(item, { kind: 'maintain', category: 'maintain', note: '', tag, rank: urgency === 'later' ? 3 : 0 });
   }
   for (const item of activeItems(data?.investments).filter((row) => row.status !== 'done')) {
-    add(item, { kind: 'invest', category: 'invest', note: item.benefit, tag: 'השקעה', rank: 4 });
+    add(item, { kind: 'invest', category: 'invest', note: item.benefit, tag: item.status === 'idea' ? 'רכישה' : INVEST_STATUSES.find((row) => row.id === item.status).label, rank: 4 });
   }
   for (const item of activeItems(data?.notes).filter((row) => !row.doneAt)) {
     add({ ...item, title: item.text }, { kind: 'note', category: item.category, note: '', tag: item.category, rank: 5 });

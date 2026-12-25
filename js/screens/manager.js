@@ -8,8 +8,7 @@ import {
   getPortionPresetsForProduct, getAllFlowsOverview, getFlowStepsForFlow,
   collectPlanProductFlowsForExport,
   getActiveProductionRuns, ensureRunPreparationChecks, ensureRunCleaningChecks,
-  getManagerTasks, addManagerTask, updateManagerTask, deleteManagerTask, setImprovementOrder,
-  getManagerIncidents, addManagerIncident, updateManagerIncident, deleteManagerIncident,
+  getManagerTasks, addManagerTask, updateManagerTask, deleteManagerTask,
   getManagerShiftNotes, addManagerShiftNote, deleteManagerShiftNote,
   getTargets,
   getManagerResponsibilityAreas, addManagerResponsibilityArea, updateManagerResponsibilityArea, deleteManagerResponsibilityArea,
@@ -17,32 +16,35 @@ import {
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=799';
+} from '../db.js?v=800';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
   weekStartISO, weekDayLabels, addDaysISO, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=799';
-import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=799';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=799';
-import { loadManagerAttention } from '../manager-attention.js?v=799';
-import { loadWorkProcedures } from '../work-procedures.js?v=799';
-import { renderTargets } from './targets.js?v=799';
-import { renderPurchasingInManager } from './purchasing.js?v=799';
-import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=799';
-import { forceAppUpdate } from '../sw-register.js?v=799';
-import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=799';
-import { bindFlowChecklistDragLists, bindImprovementDragLists } from '../product-drag.js?v=799';
+} from '../utils.js?v=800';
+import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=800';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=800';
+import { loadManagerAttention } from '../manager-attention.js?v=800';
+import { loadWorkProcedures } from '../work-procedures.js?v=800';
+import { renderTargets } from './targets.js?v=800';
+import { countOpenPlant, openPlantByDepartment, peekPlant } from '../plant-db.js?v=800';
+import { loadPendingManagerItems } from '../plant-import.js?v=800';
+import { getCurrentUserRole, getCurrentWorkspaceAccess } from '../auth.js?v=800';
+import { canAccessWorkspace } from '../permissions.js?v=800';
+import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=800';
+import { forceAppUpdate } from '../sw-register.js?v=800';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=800';
+import { bindFlowChecklistDragLists } from '../product-drag.js?v=800';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=799';
+} from '../daily-plan-export.js?v=800';
 import {
   listFlowsForPlanProduct, addProductWorkToDailyPlan, loadDailyWorkPlanModel,
   renderDailyWorkPlanHTML, buildDailyWorkPlanPrintHtml,
   loadWeeklyWorkPlan, copyDailyPlanDay, buildWeeklyWorkPlanPrintHtml,
-} from '../daily-work-plan.js?v=799';
-import { fillTargetWeek, isFillRow, undoWeekFill } from '../week-fill.js?v=799';
-import { openWeekFill } from './week-fill-ui.js?v=799';
+} from '../daily-work-plan.js?v=800';
+import { fillTargetWeek, isFillRow, undoWeekFill } from '../week-fill.js?v=800';
+import { openWeekFill } from './week-fill-ui.js?v=800';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();
@@ -59,8 +61,9 @@ function syncManagerPlanNavigation(container) {
 /** שורות המסך הראשי (מגרסה 712): כל שורה פותחת מסך, ולפעמים שני מסכים קרובים יחד */
 const SECTIONS = [
   { title: 'תוכנית עבודה', tabs: [['daily', 'יומית'], ['weekly', 'שבועית']] },
-  { title: 'משימות ותקלות', tabs: [['tasks', 'משימות'], ['incidents', 'תקלות']] },
-  { title: 'שיפורים ורכישות', tabs: [['improvements', 'שיפור העסק'], ['purchasing', 'רכישות']] },
+  { title: 'משימות', tabs: [['tasks', 'משימות']] },
+  // תקלות, שיפורים ורכישות נרשמים רק בעמדת «שיפור המפעל» (מגרסה 800)
+  { title: 'שיפור המפעל', tabs: [['plant', 'שיפור המפעל']] },
   { title: 'נהלי עבודה', tabs: [['procedures', 'נהלים']] },
   { title: 'ניקוי מחלקות', tabs: [['cleaning', 'ניקוי']] },
   { title: 'צוות והערות משמרת', tabs: [['team', 'צוות'], ['notes', 'הערות']] },
@@ -93,8 +96,6 @@ function setDismissedRunIds(set) {
 
 const PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const STATUS_LABELS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
-const SEVERITY_LABELS = { minor: 'קל', major: 'חמור', critical: 'קריטי' };
-const INCIDENT_STATUS_LABELS = { open: 'פתוח', investigating: 'בבדיקה', resolved: 'טופל' };
 
 let managerDeptsCache = [];
 
@@ -140,12 +141,21 @@ function bindManagerTabs(container) {
   });
 }
 
+const canOpenPlant = () => canAccessWorkspace(getCurrentUserRole(), 'plant', getCurrentWorkspaceAccess());
+
+async function openPlant() {
+  const { setPlantView } = await import('./plant.js?v=800');
+  setPlantView('', 'improve');
+  const { navigateToWorkspace } = await import('../app.js?v=800');
+  await navigateToWorkspace('plant', 'plant');
+}
+
 async function openRunFromManager(ref) {
   const main = document.getElementById('main-content');
   if (ref.date) main.dataset.selectedDate = ref.date;
   main.dataset.view = 'run';
   main.dataset.runId = ref.id;
-  const { navigateToWorkspace } = await import('../app.js?v=799');
+  const { navigateToWorkspace } = await import('../app.js?v=800');
   await navigateToWorkspace('production', 'process');
 }
 
@@ -155,7 +165,7 @@ async function openAttention(container, item) {
     renderManager(container);
   } else if (item.products) {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
-    const { navigateToWorkspace } = await import('../app.js?v=799');
+    const { navigateToWorkspace } = await import('../app.js?v=800');
     await navigateToWorkspace('production', 'products');
   } else if (item.runs.length === 1) {
     await openRunFromManager(item.runs[0]);
@@ -167,26 +177,28 @@ async function openAttention(container, item) {
 async function renderOverview(container) {
   syncManagerPlanNavigation(container);
   const today = todayISO();
-  const [products, allTasks, incidents, rawPlan, procedures, lists, employees, targets] = await Promise.all([
+  const [products, allTasks, plant, rawPlan, procedures, lists, employees, targets] = await Promise.all([
     getProducts(),
     getManagerTasks(),
-    getManagerIncidents(),
+    peekPlant(),
     getManagerPlanItems('daily', today),
     loadWorkProcedures(),
     getDepartmentCleaningLists(),
     getManagerEmployees({ activeOnly: true }),
     getTargets(),
   ]);
-  const attention = await loadManagerAttention(today, { products, tasks: allTasks, incidents });
+  const showPlant = canOpenPlant();
+  const plantOpen = countOpenPlant(openPlantByDepartment(plant, today));
+  const toMove = showPlant ? (await loadPendingManagerItems(plant).catch(() => [])).length : 0;
+  const attention = await loadManagerAttention(today, { products, tasks: allTasks, plantUrgent: showPlant ? plantOpen.urgent : [] });
   const open = (kind) => allTasks.filter((t) => t.status !== 'done' && t.kind === kind).length;
   const plan = rawPlan.filter((i) => i.anchorDate === today && i.itemKind !== 'flow_ref');
-  const openTasks = open('task') + incidents.filter((i) => i.status !== 'resolved').length;
-  const openIdeas = open('improvement') + open('purchase');
+  const openTasks = open('task');
   const saved = procedures.procedures.filter((p) => p.saved).length;
   const values = {
     daily: plan.length ? `${plan.filter((i) => i.done).length} מתוך ${plan.length}` : 'אין להיום',
     tasks: openTasks ? `${openTasks} פתוחות` : 'אין פתוחות',
-    improvements: openIdeas ? `${openIdeas} פתוחים` : 'אין',
+    plant: toMove ? `${toMove} להעברה` : (plantOpen.total ? `${plantOpen.total} פתוחים` : 'אין פתוחים'),
     procedures: saved ? `${saved} מתוך ${procedures.procedures.length} נשמרו` : `${procedures.procedures.length} נהלים`,
     cleaning: lists.length ? `${lists.length} רשימות` : 'אין רשימות',
     team: employees.length ? `${employees.length} עובדים` : 'אין עובדים',
@@ -207,24 +219,22 @@ async function renderOverview(container) {
           <button type="button" class="mg-row" data-attention="${i}">
             <span><b>${escapeHtml(a.title)}</b><small>${escapeHtml(a.sub)}</small></span><i aria-hidden="true">◂</i>
           </button>`).join('')}</div>` : '<p class="mg-clear">✓ אין כרגע משהו שדורש טיפול</p>'}
-      <div class="mg-rows">${SECTIONS.map(({ title, tabs: [[id]] }) => `
+      <div class="mg-rows">${SECTIONS.filter((x) => showPlant || x.tabs[0][0] !== 'plant').map(({ title, tabs: [[id]] }) => `
         <button type="button" class="mg-row" data-mg-tab="${id}">
           <b>${title}</b><span class="mg-value" data-mg-value="${id}">${escapeHtml(values[id])}</span><i aria-hidden="true">◂</i>
         </button>`).join('')}</div>
     </div>`;
 
   bindManagerTabs(container);
-  import('./exec-report-ui.js?v=799').then((m) => m.showExecDue(container.querySelector('#mg-exec-slot'))).catch((err) => console.warn('דוח למנכ״ל', err));
+  import('./exec-report-ui.js?v=800').then((m) => m.showExecDue(container.querySelector('#mg-exec-slot'))).catch((err) => console.warn('דוח למנכ״ל', err));
   container.querySelectorAll('[data-attention]').forEach((btn) => {
     btn.addEventListener('click', () => openAttention(container, attention[Number(btn.dataset.attention)]));
   });
   container.querySelector('#mg-add')?.addEventListener('click', () => {
     openActionsMenu('הוספה', [
-      ['task', '✅ משימה'], ['incident', '⚠️ תקלה'], ['improvement', '💡 רעיון לשיפור'], ['purchasing', '🛒 פריט לרכישה'], ['notes', '📝 הערת משמרת'],
+      ['task', '✅ משימה'], ...(showPlant ? [['plant', '🛠 תקלה / שיפור / רכישה']] : []), ['notes', '📝 הערת משמרת'],
     ], (act) => {
       if (act === 'task') openTaskModal(container, 'task');
-      else if (act === 'incident') openIncidentModal(container);
-      else if (act === 'improvement') openImprovementModal(container);
       else {
         container.dataset.managerTab = act;
         renderManager(container);
@@ -2221,312 +2231,6 @@ async function renderTaskList(container, kind) {
   document.getElementById('add-task-btn')?.addEventListener('click', () => openTaskModal(container, kind));
 }
 
-const IMPROVEMENT_URGENCY = {
-  red: { label: 'דחוף', hint: 'אדום' },
-  yellow: { label: 'בינוני', hint: 'צהוב' },
-  green: { label: 'נמוך', hint: 'ירוק' },
-};
-
-function improvementUrgencyColor(item) {
-  if (item?.urgencyColor && IMPROVEMENT_URGENCY[item.urgencyColor]) return item.urgencyColor;
-  if (item?.priority === 'high') return 'red';
-  if (item?.priority === 'low') return 'green';
-  return 'yellow';
-}
-
-function improvementRow(item) {
-  const color = improvementUrgencyColor(item);
-  const urgency = IMPROVEMENT_URGENCY[color];
-  return `
-    <div class="improvement-item improvement-urgency-${color}${item.status === 'done' ? ' improvement-item--done' : ''}" data-idea-id="${item.id}">
-      <span class="improvement-drag-handle product-drag-handle" role="button" tabindex="0" aria-label="גרור לשינוי סדר">⠿</span>
-      <span class="improvement-order-num" aria-label="מיקום">1</span>
-      <span class="improvement-urgency-strip" title="${urgency.label} · ${urgency.hint}"></span>
-      <div class="improvement-body">
-        <div class="improvement-title">${escapeHtml(item.title)}</div>
-        ${item.body ? `<div class="improvement-desc">${escapeHtml(item.body)}</div>` : ''}
-        <span class="improvement-urgency-label">${urgency.hint} · ${urgency.label}</span>
-      </div>
-      <div class="improvement-actions">
-        <button type="button" class="btn btn-secondary btn-sm" data-action="edit" title="עריכה">✏️</button>
-        <button type="button" class="btn btn-danger btn-sm" data-action="delete" title="מחק">🗑</button>
-      </div>
-    </div>`;
-}
-
-function urgencyColorPickerHTML(selected = 'yellow') {
-  return `
-    <div class="form-group">
-      <label>דחיפות (צבע)</label>
-      <div class="improvement-urgency-picker">
-        ${Object.entries(IMPROVEMENT_URGENCY).map(([id, meta]) => `
-          <label class="improvement-urgency-option improvement-urgency-option--${id}${selected === id ? ' is-selected' : ''}">
-            <input type="radio" name="improvement-urgency" value="${id}" ${selected === id ? 'checked' : ''}>
-            <span class="improvement-urgency-swatch"></span>
-            <span>${meta.hint} ${meta.label}</span>
-          </label>`).join('')}
-      </div>
-    </div>`;
-}
-
-function openImprovementModal(container, { taskId = null, defaultDepartment = 'production' } = {}) {
-  openModal({
-    title: taskId ? 'עריכת רעיון' : 'רעיון לשיפור',
-    bodyHTML: `<div id="improvement-modal-loading">טוען...</div>`,
-    footerHTML: `<button class="btn btn-secondary modal-cancel">ביטול</button><button class="btn btn-primary" id="save-improvement">שמור</button>`,
-  });
-  document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
-
-  (async () => {
-    let task = null;
-    if (taskId) {
-      const all = await getManagerTasks({ kind: 'improvement' });
-      task = all.find((t) => t.id === taskId);
-    }
-    const urgency = improvementUrgencyColor(task);
-    document.getElementById('improvement-modal-loading').outerHTML = `
-      <div class="form-group"><label>רעיון</label><input type="text" id="improvement-title" value="${escapeHtml(task?.title || '')}" maxlength="120"></div>
-      <div class="form-group"><label>פירוט</label><textarea id="improvement-body" rows="3" maxlength="1000">${escapeHtml(task?.body || '')}</textarea></div>
-      <div class="form-group"><label>מחלקה</label><select id="improvement-dept">${deptOptions(task?.department || defaultDepartment)}</select></div>
-      ${urgencyColorPickerHTML(urgency)}`;
-
-    document.getElementById('save-improvement')?.addEventListener('click', async () => {
-      const urgencyEl = document.querySelector('input[name="improvement-urgency"]:checked');
-      const payload = {
-        title: document.getElementById('improvement-title').value,
-        body: document.getElementById('improvement-body').value,
-        department: document.getElementById('improvement-dept').value,
-        urgencyColor: urgencyEl?.value || 'yellow',
-      };
-      try {
-        if (taskId) {
-          await updateManagerTask(taskId, payload);
-        } else {
-          await addManagerTask({ ...payload, kind: 'improvement' });
-        }
-        closeModal();
-        showToast('נשמר ✓');
-        container.dataset.managerTab = 'improvements';
-        renderManager(container);
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
-
-    document.querySelectorAll('.improvement-urgency-option input').forEach((input) => {
-      input.addEventListener('change', () => {
-        document.querySelectorAll('.improvement-urgency-option').forEach((el) => {
-          el.classList.toggle('is-selected', el.querySelector('input')?.checked);
-        });
-      });
-    });
-  })();
-}
-
-function bindImprovementBoard(container) {
-  container.querySelectorAll('.improvement-item [data-action="edit"]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const row = btn.closest('.improvement-item');
-      openImprovementModal(container, { taskId: Number(row?.dataset.ideaId) });
-    });
-  });
-  container.querySelectorAll('.improvement-item [data-action="delete"]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const id = Number(btn.closest('.improvement-item')?.dataset.ideaId);
-      deleteWithUndo({
-        text: 'רעיון',
-        row: `.improvement-item[data-idea-id="${id}"]`,
-        commit: () => deleteManagerTask(id),
-        refresh: () => renderManager(container),
-      });
-    });
-  });
-  container.querySelectorAll('[data-add-improvement-dept]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      openImprovementModal(container, { defaultDepartment: btn.dataset.addImprovementDept });
-    });
-  });
-  bindImprovementDragLists(container, async (department, ids) => {
-    try {
-      await setImprovementOrder(department, ids);
-      showToast('סדר עודכן ✓');
-    } catch (err) {
-      showToast(err.message || 'שגיאה');
-      renderManager(container);
-    }
-  });
-}
-
-async function renderImprovementsBoard(container) {
-  const [ideas, departments] = await Promise.all([
-    getManagerTasks({ kind: 'improvement' }),
-    getManagerDepartments(),
-  ]);
-  const byDept = new Map();
-  for (const dept of departments) byDept.set(dept.deptKey, []);
-  for (const idea of ideas) {
-    const key = idea.department || 'general';
-    if (!byDept.has(key)) byDept.set(key, []);
-    byDept.get(key).push(idea);
-  }
-
-  const sections = departments.map((dept) => {
-    const items = byDept.get(dept.deptKey) || [];
-    return `
-      <div class="card improvement-dept-card">
-        <div class="improvement-dept-header">
-          <h3 class="improvement-dept-title">${dept.icon} ${escapeHtml(dept.label)}</h3>
-          <span class="improvement-dept-count">${items.length} רעיונות</span>
-          <button type="button" class="btn btn-secondary btn-sm" data-add-improvement-dept="${escapeHtml(dept.deptKey)}">+ רעיון</button>
-        </div>
-        ${items.length
-    ? `<p class="product-drag-hint">גרור ⠿ לשינוי סדר בתוך המחלקה</p>
-           <div class="improvement-sortable" data-department="${escapeHtml(dept.deptKey)}">
-             ${items.map((item) => improvementRow(item)).join('')}
-           </div>`
-    : '<p class="form-hint improvement-dept-empty">אין רעיונות במחלקה זו — לחץ + רעיון</p>'}
-      </div>`;
-  }).join('');
-
-  container.innerHTML = `
-    ${managerTabsHTML('improvements', { improvements: ideas.filter((i) => i.status !== 'done').length || null })}
-    <div class="card">
-      <p class="form-hint" style="margin-bottom:0">מחולק לפי מחלקות · בחר צבע לפי דחיפות: אדום / צהוב / ירוק</p>
-    </div>
-    ${sections || '<div class="card"><p class="form-hint">הגדר מחלקות בשורה «צוות והערות משמרת»</p></div>'}`;
-
-  bindManagerTabs(container);
-  bindImprovementBoard(container);
-}
-
-function incidentRow(inc) {
-  return `
-    <div class="manager-incident-item manager-incident-${inc.severity}" data-id="${inc.id}">
-      <div class="manager-incident-header">
-        <span class="manager-severity manager-severity-${inc.severity}">${SEVERITY_LABELS[inc.severity]}</span>
-        <strong>${escapeHtml(inc.title)}</strong>
-        <span class="manager-incident-status">${INCIDENT_STATUS_LABELS[inc.status]}</span>
-      </div>
-      ${inc.description ? `<p class="manager-incident-desc">${escapeHtml(inc.description)}</p>` : ''}
-      <div class="manager-task-meta">
-        <span>${deptIcon(inc.department)} ${deptLabel(inc.department)}</span>
-        <span>${formatDate(inc.occurredAt)}</span>
-      </div>
-      ${inc.resolution ? `<p class="manager-incident-resolution"><strong>טיפול:</strong> ${escapeHtml(inc.resolution)}</p>` : ''}
-      <div class="manager-task-actions" style="margin-top:8px">
-        <button type="button" class="btn btn-secondary btn-sm" data-action="edit">✏️</button>
-        <button type="button" class="btn btn-danger btn-sm" data-action="delete">🗑</button>
-      </div>
-    </div>`;
-}
-
-function openIncidentModal(container, incidentId = null) {
-  openModal({
-    title: incidentId ? 'עריכת תקלה' : 'דיווח תקלה / מחדל',
-    bodyHTML: `<div id="inc-modal-loading">טוען...</div>`,
-    footerHTML: `<button class="btn btn-secondary modal-cancel">ביטול</button><button class="btn btn-primary" id="save-incident">שמור</button>`,
-  });
-  document.querySelector('.modal-cancel')?.addEventListener('click', closeModal);
-
-  (async () => {
-    let inc = null;
-    if (incidentId) {
-      const all = await getManagerIncidents();
-      inc = all.find((i) => i.id === incidentId);
-    }
-    document.getElementById('inc-modal-loading').outerHTML = `
-      <div class="form-group"><label>כותרת</label><input type="text" id="inc-title" value="${escapeHtml(inc?.title || '')}"></div>
-      <div class="form-group"><label>תיאור</label><textarea id="inc-desc" rows="3" placeholder="מה קרה? מה ההשפעה?">${escapeHtml(inc?.description || '')}</textarea></div>
-      <div class="form-group"><label>מחלקה</label><select id="inc-dept">${deptOptions(inc?.department || 'production')}</select></div>
-      <div class="form-group"><label>חומרה</label>
-        <select id="inc-severity">
-          <option value="minor" ${!inc || inc.severity === 'minor' ? 'selected' : ''}>קל</option>
-          <option value="major" ${inc?.severity === 'major' ? 'selected' : ''}>חמור</option>
-          <option value="critical" ${inc?.severity === 'critical' ? 'selected' : ''}>קריטי</option>
-        </select>
-      </div>
-      <div class="form-group"><label>תאריך</label><input type="date" id="inc-date" value="${inc?.occurredAt || todayISO()}"></div>
-      ${inc ? `
-      <div class="form-group"><label>סטטוס</label>
-        <select id="inc-status">
-          <option value="open" ${inc.status === 'open' ? 'selected' : ''}>פתוח</option>
-          <option value="investigating" ${inc.status === 'investigating' ? 'selected' : ''}>בבדיקה</option>
-          <option value="resolved" ${inc.status === 'resolved' ? 'selected' : ''}>טופל</option>
-        </select>
-      </div>
-      <div class="form-group"><label>טיפול / פעולה</label><textarea id="inc-resolution" rows="2">${escapeHtml(inc.resolution || '')}</textarea></div>
-      <div class="form-group"><label>פעולה מנעתית</label><textarea id="inc-action" rows="2">${escapeHtml(inc.actionTaken || '')}</textarea></div>` : ''}`;
-
-    document.getElementById('save-incident')?.addEventListener('click', async () => {
-      try {
-        if (incidentId) {
-          await updateManagerIncident(incidentId, {
-            title: document.getElementById('inc-title').value,
-            description: document.getElementById('inc-desc').value,
-            severity: document.getElementById('inc-severity').value,
-            occurredAt: document.getElementById('inc-date').value,
-            status: document.getElementById('inc-status')?.value,
-            resolution: document.getElementById('inc-resolution')?.value,
-            actionTaken: document.getElementById('inc-action')?.value,
-          });
-        } else {
-          await addManagerIncident({
-            title: document.getElementById('inc-title').value,
-            description: document.getElementById('inc-desc').value,
-            department: document.getElementById('inc-dept').value,
-            severity: document.getElementById('inc-severity').value,
-            occurredAt: document.getElementById('inc-date').value,
-          });
-        }
-        closeModal();
-        showToast('נשמר ✓');
-        container.dataset.managerTab = 'incidents';
-        renderManager(container);
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  })();
-}
-
-async function renderIncidents(container) {
-  const deptFilter = container.dataset.deptFilter || '';
-  const incidents = await getManagerIncidents({ department: deptFilter || undefined });
-  const openCount = incidents.filter((i) => i.status !== 'resolved').length;
-
-  container.innerHTML = `
-    ${managerTabsHTML('incidents', { incidents: openCount || null })}
-    <div class="card">
-      <div class="filter-row" style="margin-bottom:0">
-        <select id="dept-filter" style="flex:1">
-          <option value="">כל המחלקות</option>
-          ${deptOptions(deptFilter)}
-        </select>
-        <button type="button" class="btn btn-primary btn-sm" id="add-incident">+ דווח תקלה</button>
-      </div>
-    </div>
-    ${incidents.length
-      ? incidents.map((i) => incidentRow(i)).join('')
-      : '<div class="card"><p class="form-hint">אין תקלות רשומות</p></div>'}`;
-
-  bindManagerTabs(container);
-  container.querySelectorAll('.manager-incident-item').forEach((row) => {
-    const id = Number(row.dataset.id);
-    row.querySelector('[data-action="edit"]')?.addEventListener('click', () => openIncidentModal(container, id));
-    row.querySelector('[data-action="delete"]')?.addEventListener('click', () => deleteWithUndo({
-      text: incidents.find((x) => x.id === id)?.title || 'תקלה',
-      row: `.manager-incident-item[data-id="${id}"]`,
-      commit: () => deleteManagerIncident(id),
-      refresh: () => renderManager(container),
-    }));
-  });
-  document.getElementById('dept-filter')?.addEventListener('change', (e) => {
-    container.dataset.deptFilter = e.target.value;
-    renderManager(container);
-  });
-  document.getElementById('add-incident')?.addEventListener('click', () => openIncidentModal(container));
-}
-
 async function renderNotes(container) {
   const date = container.dataset.notesDate || todayISO();
   const notes = await getManagerShiftNotes(date);
@@ -2614,7 +2318,7 @@ async function renderTeam(container) {
     ${managerTabsHTML('team')}
     <div class="card">
       <div class="card-title">מחלקות</div>
-      <p class="form-hint" style="margin-bottom:10px">הגדר מחלקות לשיוך משימות, תקלות והערות משמרת</p>
+      <p class="form-hint" style="margin-bottom:10px">הגדר מחלקות לשיוך משימות והערות משמרת</p>
       <div class="filter-row" style="margin-bottom:8px">
         <input type="text" id="new-dept-name" placeholder="שם מחלקה חדשה" style="flex:1">
         <input type="text" id="new-dept-icon" placeholder="אייקון" value="📋" maxlength="4" style="width:4rem;text-align:center">
@@ -3112,19 +2816,12 @@ export async function renderManager(container) {
     case 'team': return renderTeam(container);
     case 'cleaning': return renderDepartmentCleaning(container);
     case 'tasks': return renderTaskList(container, 'task');
-    case 'improvements': return renderImprovementsBoard(container);
-    case 'purchasing': {
-      container.innerHTML = managerTabsHTML('purchasing');
-      bindManagerTabs(container);
-      const inner = document.createElement('div');
-      inner.className = 'manager-purchasing-embed';
-      container.appendChild(inner);
-      await renderPurchasingInManager(inner, {
-        rootContainer: container,
-        refresh: () => renderManager(container),
-      });
-      return;
-    }
+    case 'plant':
+    case 'incidents':
+    case 'improvements':
+    case 'purchasing':
+      container.dataset.managerTab = 'overview';
+      return canOpenPlant() ? openPlant() : renderOverview(container);
     case 'procedures': {
       container.innerHTML = managerTabsHTML('procedures');
       bindManagerTabs(container);
@@ -3141,7 +2838,6 @@ export async function renderManager(container) {
       await renderWorkProceduresInManager(inner, { refresh });
       return;
     }
-    case 'incidents': return renderIncidents(container);
     case 'notes': return renderNotes(container);
     case 'apperrors': return renderAppErrors(container);
     default: return renderOverview(container);

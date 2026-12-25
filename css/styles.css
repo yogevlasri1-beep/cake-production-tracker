@@ -14085,6 +14085,12 @@ details.card > summary.card-title {
   cursor: pointer;
 }
 
+.plant-status-row { margin-bottom: 8px; }
+.plant-move ul { list-style: none; margin: 0 0 10px; padding: 0; }
+.plant-move li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
+.plant-move li > span { flex: 1 1 auto; min-width: 0; font-weight: 650; }
+.plant-move li small { color: var(--text-muted); font-weight: 400; white-space: nowrap; }
+.plant-move select { flex: 0 0 44%; width: 44%; min-height: 40px; margin: 0; padding: 4px 6px; font: inherit; font-size: 16px; color: var(--text); background: var(--surface, #fff); border: 1px solid var(--border); border-radius: 10px; }
 .plant-cat-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

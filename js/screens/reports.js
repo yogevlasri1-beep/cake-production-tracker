@@ -1,4 +1,4 @@
-import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=799';
+import { compareProductsByCatalog, compareFlowsByCatalog } from '../catalog-order.js?v=800';
 import {
   getCategories, getProducts, getEntriesForDate, getEntriesForMonth,
   getEntriesInRange, getProductionTotals, getProcessLogsInRange,
@@ -12,36 +12,37 @@ import {
   getManagerShiftNotes, getManagerEmployees, getManagerResponsibilityAreas,
   getDepartmentCleaningLists, getDepartmentCleaningTasks, getTargets,
   getFlowAliasLookup, canonicalFlowIdForRun,
-} from '../db.js?v=799';
+} from '../db.js?v=800';
 import {
   todayISO, formatDate, formatDateHebrew, formatMoney, currentMonth,
   showToast, escapeHtml, formatPortionCount, formatPortionWeightKg, formatDecimal, formatDuration, runDurationMs, stepDurationMs, formatDateTime, formatProductQuantity,
   addDaysISO,
-} from '../utils.js?v=799';
+} from '../utils.js?v=800';
 import {
   exportProductionExcel, exportProcessExcel, exportCombinedExcel,
   summarizeProcessLogs, monthRange, weekRange,
-} from '../export.js?v=799';
-import { openModal, closeModal } from '../modal.js?v=799';
+} from '../export.js?v=800';
+import { openModal, closeModal } from '../modal.js?v=800';
 import {
   renderSheetsStatusHTML, bindSheetsStatusEvents, exportReportToSheets,
   openSheetsSetupModal,
-} from '../sheets-flow.js?v=799';
-import { isSheetsConfigured } from '../google-sheets.js?v=799';
+} from '../sheets-flow.js?v=800';
+import { isSheetsConfigured } from '../google-sheets.js?v=800';
 import {
   buildProductMap, sumCategoryTotals, productProductionValue, productProductionCost,
   mapGetById, sortProductsForReport, compareReportProducts,
   productUnitCost, productLineValue, productAtDate, entryQuantityForProduct, productCountsForProfit, productHasCost,
   metricsProductionValueBreakdown, computeProductProfitability, LOW_MARGIN_PCT, SUSPECT_COST_PCT, shownSteps,
-} from '../calc.js?v=799';
-import { defaultColorForIndex } from '../chart.js?v=799';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=799';
-import { bindSetupParts, setupPartHTML } from './flow-setup.js?v=799';
-import { renderReportsOverviewHTML, bindReportsOverview } from './reports-overview.js?v=799';
-import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=799';
+} from '../calc.js?v=800';
+import { defaultColorForIndex } from '../chart.js?v=800';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=800';
+import { bindSetupParts, setupPartHTML } from './flow-setup.js?v=800';
+import { renderReportsOverviewHTML, bindReportsOverview } from './reports-overview.js?v=800';
+import { saveReportPageAsHtml, printReportElement } from '../report-page-export.js?v=800';
 import {
   getPurchaseCategories, getPurchaseItems, PURCHASE_STATUS_LABELS,
-} from '../purchasing-db.js?v=799';
+} from '../purchasing-db.js?v=800';
+import { openPlantByDepartment, peekPlant } from '../plant-db.js?v=800';
 
 const MANAGER_PRIORITY_LABELS = { low: 'נמוך', medium: 'בינוני', high: 'גבוה' };
 const MANAGER_TASK_STATUS = { open: 'פתוח', progress: 'בתהליך', done: 'הושלם' };
@@ -365,7 +366,7 @@ async function collectShiftNotesInRange(from, to) {
 async function fetchManagerReportData(from, to, { categories, productMap } = {}) {
   const [
     departments, allTasks, incidents, employees, areas,
-    cleaningLists, targets, purchaseCategories,
+    cleaningLists, targets, purchaseCategories, plant,
   ] = await Promise.all([
     getManagerDepartments(),
     getManagerTasks(),
@@ -375,6 +376,7 @@ async function fetchManagerReportData(from, to, { categories, productMap } = {})
     getDepartmentCleaningLists(),
     getTargets(),
     getPurchaseCategories(),
+    peekPlant(),
   ]);
 
   const deptMap = new Map(departments.map((d) => [d.deptKey, d]));
@@ -382,8 +384,8 @@ async function fetchManagerReportData(from, to, { categories, productMap } = {})
   const catMap = new Map((categories || []).map((c) => [c.id, c.name]));
 
   const tasks = filterManagerTasksByRange(allTasks.filter((t) => t.kind === 'task'), from, to);
-  const improvements = filterManagerTasksByRange(allTasks.filter((t) => t.kind === 'improvement'), from, to);
-  const filteredIncidents = incidents.filter((i) => managerRecordInDateRange(i.occurredAt, from, to));
+  const improvements = filterManagerTasksByRange(allTasks.filter((t) => t.kind === 'improvement' && t.status === 'done'), from, to);
+  const filteredIncidents = incidents.filter((i) => i.status === 'resolved' && managerRecordInDateRange(i.occurredAt, from, to));
   const shiftNotes = await collectShiftNotesInRange(from, to);
 
   const cleaning = await Promise.all(cleaningLists.map(async (list) => ({
@@ -393,7 +395,7 @@ async function fetchManagerReportData(from, to, { categories, productMap } = {})
 
   const purchases = await Promise.all(purchaseCategories.map(async (cat) => ({
     category: cat,
-    items: await getPurchaseItems(cat.id),
+    items: (await getPurchaseItems(cat.id)).filter((item) => item.status === 'received'),
   })));
 
   const targetRows = (targets || []).map((t) => {
@@ -408,6 +410,8 @@ async function fetchManagerReportData(from, to, { categories, productMap } = {})
   return {
     departments, deptMap, areaMap, tasks, improvements, incidents: filteredIncidents,
     shiftNotes, employees, areas, cleaning, targets: targetRows, purchases,
+    plantOpen: openPlantByDepartment(plant, todayISO()),
+    plantDone: plant.improvements.filter((i) => !i.deletedAt && i.doneAt && managerRecordInDateRange(i.doneAt.slice(0, 10), from, to)),
   };
 }
 
@@ -473,6 +477,22 @@ function buildManagerReportHTML(data, ctx) {
     </tr>`),
   );
 
+  const plantHtml = renderManagerTable(
+    ['מחלקה', 'מה', 'מצב'],
+    data.plantOpen.flatMap((group) => group.items.map((item) => `<tr>
+      <td>${escapeHtml(group.label)}</td>
+      <td class="report-cell-text">${escapeHtml(item.title)}${item.note ? `<div class="form-hint">${escapeHtml(item.note)}</div>` : ''}</td>
+      <td>${escapeHtml(item.tag)}</td>
+    </tr>`)),
+  );
+  const plantDoneHtml = renderManagerTable(
+    ['מה', 'בוצע'],
+    data.plantDone.map((item) => `<tr>
+      <td class="report-cell-text">${escapeHtml(item.title)}</td>
+      <td>${formatDate(item.doneAt.slice(0, 10))}</td>
+    </tr>`),
+  );
+
   const notesHtml = renderManagerTable(
     ['תאריך', 'מחלקה', 'סוג', 'תוכן'],
     data.shiftNotes.map((n) => `<tr>
@@ -535,13 +555,15 @@ function buildManagerReportHTML(data, ctx) {
   return `
     <p class="form-hint report-manager-intro">דוח עמדת מנהל · ${escapeHtml(ctx.label)} · ללא תוכנית יומית ושבועית</p>
     ${renderManagerReportSection('✅ משימות', tasksHtml, 'אין משימות בתקופה')}
-    ${renderManagerReportSection('💡 שיפור העסק', improvementsHtml, 'אין נקודות שיפור בתקופה')}
-    ${renderManagerReportSection('⚠️ תקלות', incidentsHtml, 'אין תקלות בתקופה')}
+    ${renderManagerReportSection('🛠 שיפור המפעל — פתוח עכשיו', plantHtml, 'אין כרגע משהו פתוח')}
+    ${plantDoneHtml ? renderManagerReportSection('✓ שיפורים/תקלות שבוצעו', plantDoneHtml) : ''}
+    ${improvementsHtml ? renderManagerReportSection('💡 שיפורים שהושלמו (רישום קודם)', improvementsHtml) : ''}
+    ${incidentsHtml ? renderManagerReportSection('⚠️ תקלות שטופלו (רישום קודם)', incidentsHtml) : ''}
     ${renderManagerReportSection('📝 הערות משמרת', notesHtml, 'אין הערות משמרת בתקופה')}
     ${renderManagerReportSection('👥 צוות ומחלקות', teamHtml, 'אין נתוני צוות')}
     ${renderManagerReportSection('🧹 ניקוי מחלקות', cleaningHtml, 'אין רשימות ניקוי')}
     ${renderManagerReportSection('🎯 יעדים', targetsHtml, 'לא הוגדרו יעדים')}
-    ${renderManagerReportSection('🛒 רכישות לשיפור העסק', purchasesHtml, 'אין פריטי רכישה')}`;
+    ${purchasesHtml ? renderManagerReportSection('🛒 רכישות שבוצעו (רישום קודם)', purchasesHtml) : ''}`;
 }
 
 function parseMonthValue(value, fallbackYear, fallbackMonth) {
@@ -2185,8 +2207,8 @@ async function bindProfitCostFix(container) {
   const ids = String(host.dataset.ids || '').split(',').map(Number).filter(Boolean);
   if (!ids.length) return;
   try {
-    const { db } = await import('../db.js?v=799');
-    const kd = await import('../kitchen-db.js?v=799');
+    const { db } = await import('../db.js?v=800');
+    const kd = await import('../kitchen-db.js?v=800');
     const [rc, pc] = await Promise.all([
       db.productRecipeComponents ? db.productRecipeComponents.toArray() : [],
       db.productPortionComponents ? db.productPortionComponents.toArray() : [],
@@ -3001,7 +3023,7 @@ function renderManagerFiltersHTML(ctx) {
         <input type="date" id="report-to" value="${ctx.to}">
       </div>
     </div>
-    <p class="form-hint">משימות, שיפורים, תקלות ומשמרות לפי תאריך · צוות, ניקוי, יעדים ורכישות — מצב נוכחי</p>`;
+    <p class="form-hint">משימות ומשמרות לפי תאריך · שיפור המפעל, צוות, ניקוי ויעדים — מצב נוכחי</p>`;
 }
 
 function renderFlowsFiltersHTML(ctx, flowsOverview = []) {
@@ -3836,8 +3858,8 @@ export async function renderReports(container) {
   });
 
   document.getElementById('reports-template-btn')?.addEventListener('click', async () => {
-    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=799');
-    const { downloadBlob } = await import('../download.js?v=799');
+    const { CSV_TEMPLATE_BLOCKS } = await import('../import.js?v=800');
+    const { downloadBlob } = await import('../download.js?v=800');
     const blob = new Blob(['\ufeff' + CSV_TEMPLATE_BLOCKS], { type: 'text/csv;charset=utf-8' });
     await downloadBlob(blob, 'dugma-yitzur.csv');
     showToast('קובץ דוגמה — שמור או שתף');
@@ -3847,7 +3869,7 @@ export async function renderReports(container) {
     const file = e.target.files?.[0];
     if (!file) return;
     e.target.value = '';
-    const { handleProductionImportFile } = await import('../import-flow.js?v=799');
+    const { handleProductionImportFile } = await import('../import-flow.js?v=800');
     await handleProductionImportFile(file, {
       onComplete: async () => renderReports(container),
     });
@@ -3859,7 +3881,7 @@ export async function renderReports(container) {
     btn.disabled = true;
     btn.textContent = 'בודק...';
     try {
-      const { runProductionAudit, formatAuditIssue } = await import('../integrity.js?v=799');
+      const { runProductionAudit, formatAuditIssue } = await import('../integrity.js?v=800');
       const audit = await runProductionAudit();
       if (audit.ok) {
         resultsEl.innerHTML = `

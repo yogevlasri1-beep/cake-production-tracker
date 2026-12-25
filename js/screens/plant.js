@@ -5,7 +5,7 @@ import {
   formatDate,
   formatMoney,
   bindTodayDateButtons,
-} from '../utils.js?v=799';
+} from '../utils.js?v=800';
 import {
   LANES,
   INVEST_STATUSES,
@@ -27,14 +27,14 @@ import {
   loadPlant,
   savePlant,
   refreshPlantMenuHint,
-} from '../plant-db.js?v=799';
+} from '../plant-db.js?v=800';
 
 const TABS = [
   { id: 'today', label: 'היום' },
   { id: 'map', label: 'מפה' },
   { id: 'improve', label: 'שיפורים/תקלות' },
   { id: 'maintain', label: 'תחזוקה' },
-  { id: 'invest', label: 'השקעות' },
+  { id: 'invest', label: 'רכישות/השקעות' },
 ];
 
 const ui = {
@@ -47,6 +47,8 @@ const ui = {
 };
 
 let saving = false;
+/** פריטים מהרישום הישן בעמדת מנהל שעוד לא עברו לכאן */
+let pending = [];
 
 function esc(value) {
   return escapeHtml(value == null ? '' : String(value)).replace(/"/g, '&quot;');
@@ -55,7 +57,7 @@ function esc(value) {
 export function plantMeta() {
   return {
     title: 'שיפור המפעל',
-    subtitle: 'מה שדחוף היום, מפת מחלקות, תחזוקה והשקעות',
+    subtitle: 'מה שדחוף היום, מפת מחלקות, תחזוקה ורכישות',
   };
 }
 
@@ -97,7 +99,7 @@ function subtitleFor(dept) {
   if (ui.tab === 'map') return 'סכמת המחלקות, מהכניסה עד המוצר המוגמר';
   if (ui.tab === 'improve') return 'אדום עכשיו, צהוב לתכנון, ירוק כשמתפנה';
   if (ui.tab === 'maintain') return 'רשימה מחזורית — סימון אחד וזה חוזר בתור';
-  return 'השקעות שמקצרות או מייעלות את הייצור';
+  return 'מה לקנות או לשנות, מרעיון ועד בוצע';
 }
 
 function tabsHtml(summary) {
@@ -206,8 +208,8 @@ function investmentCard(item, data) {
       <span class="form-hint">${esc(deptLabel(data, item.departmentId))}</span>
     </div>
     ${editing ? `<form data-form="rename" data-kind="investments" data-id="${item.id}" class="form-group plant-edit-form">
-      <label>השקעה<input name="title" required maxlength="80" value="${esc(item.title)}"></label>
-      <label>מה זה מייעל<input name="benefit" maxlength="140" value="${esc(item.benefit || '')}"></label>
+      <label>מה קונים או משנים<input name="title" required maxlength="80" value="${esc(item.title)}"></label>
+      <label>פירוט<input name="benefit" maxlength="280" value="${esc(item.benefit || '')}"></label>
       <label>עלות משוערת ₪<input name="cost" inputmode="decimal" value="${item.cost == null ? '' : esc(item.cost)}"></label>
       <label>מחלקה<select name="departmentId">${assignOptions(data, item.departmentId)}</select></label>
       <button type="submit" class="btn btn-primary plant-inline">שמור</button>
@@ -288,12 +290,12 @@ function addMaintainBlock(data, departmentId, today) {
 
 function addInvestBlock(data, departmentId) {
   return `<form data-form="add-invest" class="card plant-add-card form-group">
-    <h3 class="card-title">השקעה ליעילות</h3>
+    <h3 class="card-title">רכישה / השקעה</h3>
     <label>מה קונים או משנים<input name="title" required maxlength="80" placeholder="למשל מיקסר שני"></label>
-    <label>איך זה מייעל את הייצור<input name="benefit" maxlength="140" placeholder="למשל מקצר ערבוב בחצי שעה"></label>
+    <label>פירוט<input name="benefit" maxlength="280" placeholder="ספק, כמות, או איך זה מייעל"></label>
     <label>עלות משוערת ₪<input name="cost" inputmode="decimal" placeholder="לא חובה"></label>
     ${departmentId ? `<input type="hidden" name="departmentId" value="${esc(departmentId)}">` : `<label>מחלקה<select name="departmentId">${assignOptions(data, '')}</select></label>`}
-    <button type="submit" class="btn btn-primary">הוסף השקעה</button>
+    <button type="submit" class="btn btn-primary">הוסף</button>
   </form>`;
 }
 
@@ -408,7 +410,7 @@ function investList(data, departmentId) {
   const items = activeItems(data.investments)
     .filter((item) => inDept(item, departmentId || ui.filterDept))
     .sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9));
-  if (!items.length) return '<p class="form-hint">עוד אין השקעות. כאן רושמים מה שווה לקנות או לשנות כדי לייעל ייצור.</p>';
+  if (!items.length) return '<p class="form-hint">עוד אין רכישות. כאן רושמים מה לקנות או לשנות.</p>';
   return items.map((item) => investmentCard(item, data)).join('');
 }
 
@@ -475,7 +477,7 @@ function departmentHtml(data, dept, today) {
       </div>
       <button type="submit" class="btn btn-primary plant-inline">שמור שם ומספר</button>
     </form>
-    <p class="form-hint">קטגוריות המחלקה. שיפורים/תקלות, תחזוקה והשקעות תמיד כאן, ואפשר להוסיף קטגוריה משלך.</p>
+    <p class="form-hint">קטגוריות המחלקה. שיפורים/תקלות, תחזוקה ורכישות תמיד כאן, ואפשר להוסיף קטגוריה משלך.</p>
     ${picker}
     ${body}`;
 }
@@ -492,6 +494,19 @@ function bodyHtml(data, today, summary) {
   return `${filterBar(data)}${addInvestBlock(data, '')}${investList(data, '')}`;
 }
 
+function moveCard(data) {
+  if (!pending.length) return '';
+  return `<div class="card plant-move">
+    <h3 class="card-title">${pending.length} פריטים מעמדת מנהל</h3>
+    <p class="form-hint">מעכשיו תקלות, שיפורים ורכישות נרשמים רק כאן. אפשר לבחור מחלקה עכשיו או אחר כך. הרישום הישן נשאר שמור.</p>
+    <ul>${pending.map((item) => `<li>
+      <span>${esc(item.title)} <small>${esc(item.from)}</small></span>
+      <select data-role="move-dept" data-id="${esc(item.id)}" aria-label="מחלקה ל${esc(item.title)}">${assignOptions(data, '').replace('כללי — בלי מחלקה', 'מחלקה')}</select>
+    </li>`).join('')}</ul>
+    <button type="button" class="btn btn-primary" data-act="move-manager">העבר ${pending.length} פריטים לכאן</button>
+  </div>`;
+}
+
 function paint(container, data) {
   const today = todayISO();
   const summary = summarizePlant(data, today);
@@ -501,7 +516,7 @@ function paint(container, data) {
     ui.category = '';
     dept = null;
   }
-  container.innerHTML = `<div class="plant-screen">${tabsHtml(summary)}${dept ? departmentHtml(data, dept, today) : bodyHtml(data, today, summary)}</div>`;
+  container.innerHTML = `<div class="plant-screen">${tabsHtml(summary)}${dept ? '' : moveCard(data)}${dept ? departmentHtml(data, dept, today) : bodyHtml(data, today, summary)}</div>`;
   const sub = document.getElementById('page-subtitle');
   if (sub) sub.textContent = subtitleFor(dept);
   bindTodayDateButtons(container);
@@ -605,6 +620,23 @@ function onClick(container, event) {
     const key = `${btn.dataset.kind}:${btn.dataset.id}`;
     ui.editKey = ui.editKey === key ? '' : key;
     loadPlant().then((data) => paint(container, data)).catch(() => showToast('לא נטען'));
+    return;
+  }
+  if (act === 'move-manager') {
+    if (saving) return;
+    saving = true;
+    const chosen = {};
+    container.querySelectorAll('[data-role="move-dept"]').forEach((el) => { chosen[el.dataset.id] = el.value; });
+    import('../plant-import.js?v=800').then(async (m) => {
+      const n = await m.moveManagerItems(chosen);
+      pending = await m.loadPendingManagerItems();
+      paint(container, await loadPlant());
+      showToast(`עברו ${n} פריטים ✓`);
+      refreshPlantMenuHint().catch(() => {});
+    }).catch((err) => {
+      console.error(err);
+      showToast('לא נשמר, נסה שוב');
+    }).finally(() => { saving = false; });
     return;
   }
   if (act === 'add-improve') {
@@ -721,7 +753,7 @@ function onClick(container, event) {
       departments: 'למחוק את המחלקה מהמפה? השיפורים, התקלות והתחזוקה שלה יישארו תחת «כללי».',
       improvements: 'למחוק את השיפור / התקלה?',
       maintenance: 'למחוק את פריט התחזוקה?',
-      investments: 'למחוק את ההשקעה?',
+      investments: 'למחוק את הרכישה / ההשקעה?',
       notes: 'למחוק את הרשומה?',
     };
     if (!labels[kind] || !confirm(labels[kind])) return;
@@ -759,7 +791,7 @@ async function onSubmit(container, event) {
   if (kind === 'add-invest') {
     const title = String(fd.get('title') || '');
     if (!title.trim()) {
-      showToast('חסר שם להשקעה');
+      showToast('חסר שם');
       return;
     }
     const cost = parseCost(fd.get('cost'));
@@ -942,6 +974,10 @@ export async function renderPlant(container) {
     container.addEventListener('change', (event) => onChange(container, event));
   }
   const data = await loadPlant();
+  pending = await import('../plant-import.js?v=800').then((m) => m.loadPendingManagerItems(data)).catch((err) => {
+    console.warn('העברה מעמדת מנהל', err);
+    return [];
+  });
   paint(container, data);
   refreshPlantMenuHint().catch(() => {});
 }

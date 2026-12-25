@@ -6,13 +6,13 @@
  * אם יש תכנית HACCP — עובדים על הרשומות שלה (הראשונה); אם אין — על רשומות כלליות בלי תכנית.
  * כל עוד נוהל לא נשמר — מוצג טקסט מוצע בלבד (לא נכתב כלום למסד).
  */
-import { INK_SAVER_CSS } from './print-ink.js?v=799';
-import { db } from './db.js?v=799';
+import { INK_SAVER_CSS } from './print-ink.js?v=800';
+import { db } from './db.js?v=800';
 import {
   HACCP_PRP_TOPICS, HACCP_PRP_STATUSES, haccpPrpStatusLabel, haccpRoleLabel, updateHaccpPrpControl,
-} from './haccp-db.js?v=799';
-import { escapeHtml, todayISO, formatDateHebrew } from './utils.js?v=799';
-import { APP_VERSION } from './version.js?v=799';
+} from './haccp-db.js?v=800';
+import { escapeHtml, todayISO, formatDateHebrew } from './utils.js?v=800';
+import { APP_VERSION } from './version.js?v=800';
 
 export const WORK_PROCEDURES = [
   {
@@ -101,7 +101,7 @@ export const WORK_PROCEDURES = [
         'בדיקה: קריאת מדחום פעמיים ביום; מדחום ידני לבדיקת מוצרים ולכיול חד-חודשי מול מים עם קרח (0°C).',
         'חריגה: מקרר מעל 5°C או מקפיא חם מ-‎-15°C — מעבירים את הסחורה למקרר / מקפיא תקין, בודקים כמה זמן הייתה בחריגה ומה הטמפרטורה של המוצר. מוצר רגיש שהיה מעל 5°C יותר מכמה שעות — לא משתמשים, ומדווחים למנהל. מזמינים טכנאי.',
       ].join('\n'),
-      records: 'יומן טמפרטורות מקררים ומקפיאים (יומי); רישום חריגות בעמדת המנהל → «תקלות».',
+      records: 'יומן טמפרטורות מקררים ומקפיאים (יומי); רישום חריגות ב«שיפור המפעל» → «שיפורים/תקלות».',
     },
   },
   {
