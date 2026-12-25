@@ -76,23 +76,14 @@
   html.look-on .home-expiry-card.has-expired { border-color: var(--lk-line); }
   html.look-on .home-cat-target.is-done { color: var(--lk-accent); }
 
-  /* אצווה שפתוחה יותר מדי זמן: פס לפי מספר הימים, ונקודה מהבהבת */
-  html.look-on .home-run-row.is-stale { position: relative; padding-bottom: 12px; }
-  html.look-on .home-stale-bar { display: block; position: absolute; inset-inline: 0; bottom: 4px; height: 4px; border-radius: 2px; background: var(--lk-line); }
-  .home-stale-bar i { display: block; height: 100%; border-radius: 2px; background: var(--lk-accent); transform-origin: right; }
-  html.look-on .home-stale-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--lk-accent); flex: 0 0 auto; }
 
   html.look-on button { transition: transform 0.12s, background-color 0.2s; }
   html.look-on button:active { transform: scale(0.95); }
 
   @media (prefers-reduced-motion: no-preference) {
-    html.look-on .home-stale-dot { animation: lk-pulse 1.8s ease-in-out infinite; }
     /* רק בכניסה למסך, לא בכל רענון מהענן */
     html.look-on .home-enter .home-spark-bars i { animation: lk-up 0.6s ease-out backwards; }
-    html.look-on .home-enter .home-stale-bar i { animation: lk-wide 0.7s ease-out backwards; }
   }
 }
-@keyframes lk-pulse { 50% { opacity: 0.25; } }
 @keyframes lk-up { from { transform: scaleY(0); } }
-@keyframes lk-wide { from { transform: scaleX(0); } }
 html.look-on[data-look="night"] .ins-group--price { border-inline-start-color: #f0a83a; }

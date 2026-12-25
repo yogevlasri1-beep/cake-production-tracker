@@ -2,15 +2,15 @@
  * «דוח למנכ״ל»: חלון עם הדוח, בחירת תקופה, הערה ושליחה. נפתח מהבית, מעמדת מנהל ומעמדת דוחות.
  * כתיבה יחידה: סימון «נשלח» / «נסגר» בהגדרות. שום נתון ייצור לא משתנה.
  */
-import { closeModal, openModal } from '../modal.js?v=797';
-import { escapeHtml, formatMoney, showToast, todayISO } from '../utils.js?v=797';
-import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=797';
-import { canAccessWorkspace } from '../permissions.js?v=797';
+import { closeModal, openModal } from '../modal.js?v=798';
+import { escapeHtml, formatMoney, showToast, todayISO } from '../utils.js?v=798';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=798';
+import { canAccessWorkspace } from '../permissions.js?v=798';
 import {
   dismissExecReport, dueReports, EXEC_TYPES, execChanged, execEnds, execKey, execPeriod, lastEnded, loadDueReports, loadExecRecords, loadExecReport, loadRealProfit, saveExecSent,
-} from '../exec-report.js?v=797';
-import { aiReady, askAi, fillAnswer, loadAiOff, refreshAiReady, reportFacts } from '../ai-insights.js?v=797';
-import { execFiles, execKpis, execPrintHtml, execRealRows, materialLine } from '../exec-report-page.js?v=797';
+} from '../exec-report.js?v=798';
+import { aiReady, askAi, fillAnswer, loadAiOff, refreshAiReady, reportFacts } from '../ai-insights.js?v=798';
+import { execFiles, execKpis, execPrintHtml, execRealRows, materialLine } from '../exec-report-page.js?v=798';
 
 const MONEY_KEY = 'yitzur-exec-money';
 const COUNT = { weekly: 13, monthly: 13, yearly: 3 };
@@ -168,12 +168,12 @@ function bind() {
   body().querySelectorAll('.exr-fix').forEach((b) => b.addEventListener('click', async () => {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
     closeModal();
-    const { navigateToWorkspace } = await import('../app.js?v=797');
+    const { navigateToWorkspace } = await import('../app.js?v=798');
     navigateToWorkspace('production', 'products');
   }));
   $('exr-send')?.addEventListener('click', (e) => send(e.currentTarget));
   $('exr-print')?.addEventListener('click', async () => {
-    const { printHtmlInFrame } = await import('../print-frame.js?v=797');
+    const { printHtmlInFrame } = await import('../print-frame.js?v=798');
     printHtmlInFrame(execPrintHtml(state.report, { note: state.note.trim(), real: state.money === 'real' ? state.real : null }), 'exec-report-print');
   });
   $('exr-dismiss')?.addEventListener('click', async () => {
@@ -188,7 +188,7 @@ function bind() {
 export function openExecReport({ type = 'weekly', end = '', onChange = null } = {}) {
   if (!canSeeExecReport()) return Promise.resolve();
   // נטען מראש, כדי שהשיתוף באייפון יקרה מיד אחרי הלחיצה
-  sharePromise = import('../batch-label.js?v=797');
+  sharePromise = import('../batch-label.js?v=798');
   sharePromise.catch(() => {});
   let money = 'gross';
   try { money = localStorage.getItem(MONEY_KEY) === 'real' ? 'real' : 'gross'; } catch { /* ignore */ }
@@ -208,10 +208,22 @@ export async function showExecDue(slot) {
   slot.innerHTML = due.length ? `
     <div class="card exr-due">
       <strong>📄 ${due.length > 1 ? 'הדוחות למנכ״ל מוכנים' : 'הדוח למנכ״ל מוכן'}</strong>
-      <div>${due.map((d, i) => `<button type="button" class="btn btn-primary btn-sm" data-exr-due="${i}">${EXEC_TYPES[d.type]} · ${escapeHtml(d.label)}</button>`).join('')}</div>
+      <div>${due.map((d, i) => `<span class="exr-due-one"><button type="button" class="btn btn-primary btn-sm" data-exr-due="${i}">${EXEC_TYPES[d.type]} · ${escapeHtml(d.label)}</button><button type="button" class="exr-due-x" data-exr-x="${i}" aria-label="הסרת ההתראה · ${EXEC_TYPES[d.type]}">✕</button></span>`).join('')}</div>
     </div>` : '';
   slot.querySelectorAll('[data-exr-due]').forEach((b) => b.addEventListener('click', () => {
     const d = due[Number(b.dataset.exrDue)];
     openExecReport({ type: d.type, end: d.end, onChange: () => showExecDue(slot).catch(() => {}) });
+  }));
+  slot.querySelectorAll('[data-exr-x]').forEach((b) => b.addEventListener('click', async () => {
+    b.disabled = true;
+    const d = due[Number(b.dataset.exrX)];
+    try {
+      await dismissExecReport(d.type, d.end);
+      showToast('ההתראה הוסרה. הדוח נשאר בעמדת הדוחות');
+      await showExecDue(slot);
+    } catch (err) {
+      b.disabled = false;
+      showToast(err.message || 'לא נשמר');
+    }
   }));
 }
