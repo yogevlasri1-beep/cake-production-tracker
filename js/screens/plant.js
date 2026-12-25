@@ -5,7 +5,7 @@ import {
   formatDate,
   formatMoney,
   bindTodayDateButtons,
-} from '../utils.js?v=800';
+} from '../utils.js?v=801';
 import {
   LANES,
   INVEST_STATUSES,
@@ -17,6 +17,7 @@ import {
   shiftDepartment,
   placeDepartment,
   addPlantItem,
+  setPlantItemDone,
   toggleDepartmentTrack,
   daysApart,
   maintenanceUrgency,
@@ -27,7 +28,7 @@ import {
   loadPlant,
   savePlant,
   refreshPlantMenuHint,
-} from '../plant-db.js?v=800';
+} from '../plant-db.js?v=801';
 
 const TABS = [
   { id: 'today', label: 'היום' },
@@ -627,7 +628,7 @@ function onClick(container, event) {
     saving = true;
     const chosen = {};
     container.querySelectorAll('[data-role="move-dept"]').forEach((el) => { chosen[el.dataset.id] = el.value; });
-    import('../plant-import.js?v=800').then(async (m) => {
+    import('../plant-import.js?v=801').then(async (m) => {
       const n = await m.moveManagerItems(chosen);
       pending = await m.loadPendingManagerItems();
       paint(container, await loadPlant());
@@ -690,6 +691,10 @@ function onClick(container, event) {
     commit(container, (data, now) => {
       const item = data.investments.find((row) => row.id === btn.dataset.id && !row.deletedAt);
       if (!item || !INVEST_STATUSES.some((status) => status.id === btn.dataset.status)) return data;
+      if (btn.dataset.status === 'done') {
+        setPlantItemDone(data, 'invest', item.id, true, todayISO(), now);
+        return data;
+      }
       item.status = btn.dataset.status;
       item.updatedAt = now;
       return data;
@@ -974,7 +979,7 @@ export async function renderPlant(container) {
     container.addEventListener('change', (event) => onChange(container, event));
   }
   const data = await loadPlant();
-  pending = await import('../plant-import.js?v=800').then((m) => m.loadPendingManagerItems(data)).catch((err) => {
+  pending = await import('../plant-import.js?v=801').then((m) => m.loadPendingManagerItems(data)).catch((err) => {
     console.warn('העברה מעמדת מנהל', err);
     return [];
   });

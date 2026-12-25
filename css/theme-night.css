@@ -1603,7 +1603,9 @@
   :where(html.look-on[data-look="night"]) .home-plant-form select,
   :where(html.look-on[data-look="night"]) .home-plant-form input { color: var(--text); background: var(--surface, #1d2d44); border: 1px solid var(--border); }
   :where(html.look-on[data-look="night"]) .home-plant-dept { color: var(--text-muted); }
-  :where(html.look-on[data-look="night"]) .home-plant-items button { border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; }
+  :where(html.look-on[data-look="night"]) .home-plant-items li { border-bottom: 1px solid var(--border); }
+  :where(html.look-on[data-look="night"]) .home-plant-items.is-done .home-plant-name { color: var(--text-muted); }
+  :where(html.look-on[data-look="night"]) .home-plant-open { border: 0; background: none; color: inherit; }
   :where(html.look-on[data-look="night"]) .home-plant-name small { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .home-plant-tag { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .home-plant-tag.is-urgent { color: var(--danger); }
