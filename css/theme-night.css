@@ -1899,6 +1899,7 @@
   :where(html.look-on[data-look="night"]) .exr-top span { color: var(--text-muted, #c3d2e3); }
   :where(html.look-on[data-look="night"]) .exr-checks { background: #2b405e; color: #e1bf60; }
   :where(html.look-on[data-look="night"]) .exr-note textarea { border: 1px solid var(--border, #4a6485); background: var(--surface, #1d2d44); color: var(--text); }
+  :where(html.look-on[data-look="night"]) .exr-due-x { border: 0; background: none; color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .ins-tabs button { border: 1px solid var(--border, #4a6485); background: var(--surface, #1d2d44); color: var(--text); }
   :where(html.look-on[data-look="night"]) .ins-tabs button.active { background: #0b7285; border-color: var(--primary); color: #ffffff; }
   :where(html.look-on[data-look="night"]) .ins-warn { background: #2b405e; color: #e1bf60; }

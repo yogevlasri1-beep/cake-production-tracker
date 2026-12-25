@@ -16708,6 +16708,8 @@ summary.acc-line { cursor: pointer; }
 .exr-due { display: grid; gap: 8px; }
 .exr-due > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .exr-due .btn { width: auto; }
+.exr-due-one { display: inline-flex; align-items: center; }
+.exr-due-x { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; }
 
 /* ── תובנות ── */
 .ins-tabs { display: flex; gap: 6px; margin-bottom: 8px; }

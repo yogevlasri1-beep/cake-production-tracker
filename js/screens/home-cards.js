@@ -1,12 +1,11 @@
 /**
- * כרטיסי עמדת בית: אצוות פתוחות (כרטיס אחד), תוקף (חומרי מחסן + חומרים בתהליך), וכפתור «סיימתי».
+ * כרטיסי עמדת בית: תזרימים פתוחים (מוצרים, ומתחת חומרים), תוקף (חומרי מחסן + חומרים בתהליך), וכפתור «סיימתי».
  * כלל: בכל שורה מופיע מספר אצווה / lot, ואם אין — מק״ט או מספר חשבונית.
  */
-import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=797';
-import { findStaleOpenRuns } from '../calc.js?v=797';
-import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=797';
-import { lookIcon } from '../look.js?v=797';
-import { openModal, closeModal } from '../modal.js?v=797';
+import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=798';
+import { isProcessRun, processRemainingKg } from '../process-materials-math.js?v=798';
+import { lookIcon } from '../look.js?v=798';
+import { openModal, closeModal } from '../modal.js?v=798';
 
 const dots = (iso) => {
   const m = String(iso || '').match(/^\d{4}-(\d{2})-(\d{2})/);
@@ -18,35 +17,32 @@ export function runCode(run) {
   return String(run?.processBatchCode || run?.batchNumber || '').trim();
 }
 
-/** כל אצווה פתוחה מופיעה פעם אחת בלבד: דורשת טיפול / מוצר בעבודה / חומר בתהליך. */
-export function groupOpenRuns(activeRuns, days, nowMs = Date.now()) {
-  const stale = findStaleOpenRuns(activeRuns, nowMs, days?.productDays, days?.processDays);
-  const staleIds = new Set(stale.map((x) => Number(x.run.id)));
-  const rest = (activeRuns || []).filter((run) => !staleIds.has(Number(run.id)));
-  const products = rest.filter((run) => !isProcessRun(run));
-  const materials = rest.filter((run) => {
-    if (!isProcessRun(run) || run.closedManually) return false;
-    const remaining = processRemainingKg(run);
-    return remaining == null || remaining > 0;
-  });
-  return { stale, products, materials, total: stale.length + products.length + materials.length };
+/** התזרימים הפתוחים בשתי רשימות, הישן למעלה. חומר שנוצל עד הסוף או נסגר לא מופיע. */
+export function groupOpenRuns(activeRuns) {
+  const day = (run) => String(run.date || run.startedAt || '').slice(0, 10);
+  const oldestFirst = (x, y) => day(x).localeCompare(day(y)) || runCode(x).localeCompare(runCode(y), 'en', { numeric: true });
+  const runs = activeRuns || [];
+  return {
+    products: runs.filter((run) => !isProcessRun(run)).sort(oldestFirst),
+    materials: runs.filter((run) => {
+      if (!isProcessRun(run) || run.closedManually) return false;
+      const remaining = processRemainingKg(run);
+      return remaining == null || remaining > 0;
+    }).sort(oldestFirst),
+  };
 }
 
 /** שורה אחת: שם התזרים ומספר האצווה (בחירת יוגב 21.12). השלב והמשקל — בכניסה לאצווה. */
-function openRunRow(run, { title, days = null, barPct = 0 }) {
-  const isProcess = isProcessRun(run);
+function openRunRow(run, title) {
   const code = runCode(run);
   return `
-    <li class="home-row home-run-row${days != null ? ' is-stale' : ''}" data-run-id="${run.id}" data-run-date="${escapeHtml(run.date || '')}" role="button" tabindex="0">
-      ${days != null ? '<span class="home-stale-dot look-only" aria-hidden="true"></span>' : ''}
+    <li class="home-row home-run-row" data-run-id="${run.id}" data-run-date="${escapeHtml(run.date || '')}" role="button" tabindex="0">
       <span class="home-row-main home-run-line">
         <span class="home-row-name">${escapeHtml(title)}</span>
         <span class="home-row-sub">${code ? ltr(code) : 'בלי מספר אצווה'}</span>
       </span>
-      ${days != null ? `<span class="home-tag">${days} ימים</span>` : `<span class="home-row-side">מ-${dots(run.date || run.startedAt)}</span>`}
-      ${days != null && !isProcess ? `<button type="button" class="btn btn-primary btn-sm home-stale-finish" data-run-id="${run.id}">✓ סיים</button>` : ''}
+      <span class="home-row-side">מ-${dots(run.date || run.startedAt)}</span>
       <span class="home-row-go" aria-hidden="true">‹</span>
-      ${days != null ? `<span class="home-stale-bar look-only" aria-hidden="true"><i style="width:${barPct}%"></i></span>` : ''}
     </li>`;
 }
 
@@ -59,23 +55,14 @@ export function homeFold(key, openKeys, summaryHTML, bodyHTML, className = '') {
     </details>`;
 }
 
-export function openBatchesCardHTML(groups, { titleOf, openKeys }) {
-  if (!groups.total) return '';
-  // הפס יחסי לאצווה שפתוחה הכי הרבה זמן
-  const longest = Math.max(1, ...groups.stale.map((x) => x.days));
-  const list = (runs) => `<ul class="home-rows">${runs.map((run) => openRunRow(run, { title: titleOf(run) })).join('')}</ul>`;
-  return `
+/** שתי רשימות פתוחות: מוצרים למעלה, חומרים למטה. בלי סימון של «פתוח יותר מדי זמן» (בקשת יוגב 25.12) */
+export function openBatchesCardHTML({ products, materials }, { titleOf }) {
+  const card = (title, runs) => (runs.length ? `
     <div class="card home-open-batches">
-      <div class="home-card-head">
-        <h3>${lookIcon('clock', '⏳')} אצוות פתוחות (${groups.total})</h3>
-        <button type="button" class="btn btn-secondary btn-sm btn-icon" id="home-stale-days-edit" title="אחרי כמה ימים להתריע" aria-label="אחרי כמה ימים להתריע">${lookIcon('settings', '⚙️')}</button>
-      </div>
-      ${groups.stale.length ? `
-      <div class="home-group-label">לטיפול — פתוחות יותר מדי זמן (${groups.stale.length})</div>
-      <ul class="home-rows">${groups.stale.map((x) => openRunRow(x.run, { title: titleOf(x.run), days: x.days, barPct: Math.round((x.days / longest) * 100) })).join('')}</ul>` : ''}
-      ${groups.products.length ? homeFold('open-products', openKeys, `<span>${lookIcon('route', '⚡')} תזרימי מוצר בעבודה (${groups.products.length})</span>`, list(groups.products)) : ''}
-      ${groups.materials.length ? homeFold('open-materials', openKeys, `<span>${lookIcon('bowl', '🥣')} חומרים בתהליך (${groups.materials.length})</span>`, list(groups.materials)) : ''}
-    </div>`;
+      <div class="home-card-head"><h3>${title} (${runs.length})</h3></div>
+      <ul class="home-rows">${runs.map((run) => openRunRow(run, titleOf(run))).join('')}</ul>
+    </div>` : '');
+  return card(`${lookIcon('route', '⚡')} תזרימי מוצר פתוחים`, products) + card(`${lookIcon('bowl', '🥣')} תזרימי חומרים פתוחים`, materials);
 }
 
 export function daysLeftText(days) {
@@ -144,7 +131,7 @@ function processExpiryRow(notice, days) {
 
 /** «סיימתי חומר גלם»: השתמשנו / נזרק → יורד מהמלאי ונעלם מההתראה. */
 export async function openFinishLotDialog(lotId, { onDone } = {}) {
-  const { db } = await import('../db.js?v=797');
+  const { db } = await import('../db.js?v=798');
   const lot = await db.activeLots.get(Number(lotId));
   if (!lot || lot.status === 'closed') {
     showToast('המנה כבר נסגרה');
@@ -174,11 +161,11 @@ export async function openFinishLotDialog(lotId, { onDone } = {}) {
     if (btn.disabled) return;
     buttons.forEach((b) => { b.disabled = true; });
     try {
-      const { finishStockLot } = await import('../inventory-db.js?v=797');
+      const { finishStockLot } = await import('../inventory-db.js?v=798');
       const res = await finishStockLot(lot.id, { outcome: btn.dataset.outcome });
       closeModal();
       showToast(`${material?.name || 'החומר'}: ירדו ${formatDecimal(res.qty)} ${lot.unit || ''} מהמלאי ✓`);
-      import('../backup-service.js?v=797').then((m) => m.requestAutoBackupNow()).catch(() => {});
+      import('../backup-service.js?v=798').then((m) => m.requestAutoBackupNow()).catch(() => {});
       onDone?.();
     } catch (err) {
       buttons.forEach((b) => { b.disabled = false; });
