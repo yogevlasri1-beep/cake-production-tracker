@@ -1,5 +1,5 @@
-import { getSetting, setSetting } from './db.js?v=798';
-import { addDaysISO, todayISO } from './utils.js?v=798';
+import { getSetting, setSetting } from './db.js?v=799';
+import { addDaysISO, todayISO } from './utils.js?v=799';
 
 /** נשמר כהגדרה אחת שכבר מסתנכרנת בין המכשירים — בלי לגעת בטבלאות הייצור. */
 export const PLANT_SETTING_KEY = 'plantImprovement';
@@ -10,6 +10,9 @@ export const LANES = [
   { id: 'green', label: 'ירוק', hint: 'שיפור כשמתפנה זמן' },
 ];
 
+/** שמות קצרים למסך הבית */
+export const LANE_LABELS = { red: 'דחוף', yellow: 'לתכנון', green: 'כשמתפנה' };
+
 export const INVEST_STATUSES = [
   { id: 'idea', label: 'רעיון' },
   { id: 'checking', label: 'בבדיקה' },
@@ -18,7 +21,7 @@ export const INVEST_STATUSES = [
 ];
 
 export const CORE_CATEGORIES = [
-  { id: 'improve', label: 'שיפורים' },
+  { id: 'improve', label: 'שיפורים/תקלות' },
   { id: 'maintain', label: 'תחזוקה' },
   { id: 'invest', label: 'השקעות ליעילות' },
 ];
@@ -230,12 +233,53 @@ export function activeItems(list) {
   return (list || []).filter((item) => item && !item.deletedAt);
 }
 
+function departmentNo(dept) {
+  const n = parseInt(String(dept?.number ?? '').replace(/\D/g, ''), 10);
+  return Number.isFinite(n) ? n : Infinity;
+}
+
+/** המספר של המחלקה הוא המקום שלה במפה */
 export function departmentOrder(departments) {
-  return [...(departments || [])].sort((a, b) => (
-    (a.row || 0) - (b.row || 0)
-    || (a.col || 0) - (b.col || 0)
-    || String(a.number).localeCompare(String(b.number), 'he', { numeric: true })
-  ));
+  return [...(departments || [])].sort((a, b) => {
+    if ((a.row || 0) !== (b.row || 0)) return (a.row || 0) - (b.row || 0);
+    const x = departmentNo(a);
+    const y = departmentNo(b);
+    return x === y ? (a.col || 0) - (b.col || 0) : (x < y ? -1 : 1);
+  });
+}
+
+/**
+ * שם מחלקה במספר מבוקש. מספר תפוס: המחלקות שמשם והלאה זזות אחת קדימה, עד המקום הפנוי הראשון.
+ * כשמחלקה קיימת עוברת קדימה, אלה שביניהן סוגרות את המקום שהתפנה, כדי שלא יישאר חור.
+ */
+export function placeDepartment(departments, id, number, now) {
+  const target = Math.round(Number(number));
+  const list = (departments || []).map((dept) => ({ ...dept }));
+  const current = list.find((dept) => dept.id === id && !dept.deletedAt);
+  if (!current || !(target > 0)) return departments || [];
+  const others = list.filter((dept) => !dept.deletedAt && dept.id !== id);
+  const at = (n) => others.filter((dept) => departmentNo(dept) === n);
+  const set = (dept, n) => {
+    if (String(dept.number) === String(n)) return;
+    dept.number = String(n);
+    dept.updatedAt = now;
+  };
+  const from = departmentNo(current);
+  if (at(target).length && from < target && !at(from).length) {
+    others.filter((dept) => departmentNo(dept) > from && departmentNo(dept) <= target)
+      .forEach((dept) => set(dept, departmentNo(dept) - 1));
+  } else {
+    let n = target;
+    let hit = at(n);
+    while (hit.length) {
+      const next = at(n + 1);
+      hit.forEach((dept) => set(dept, n + 1));
+      hit = next;
+      n += 1;
+    }
+  }
+  set(current, target);
+  return list;
 }
 
 export function departmentTracks(departments) {
@@ -262,15 +306,15 @@ export function shiftDepartment(departments, id, delta, now) {
   const current = list.find((dept) => dept.id === id && !dept.deletedAt);
   if (!current || !delta) return departments || [];
   const row = current.row || 0;
-  const rowItems = list
-    .filter((dept) => !dept.deletedAt && (dept.row || 0) === row)
-    .sort((a, b) => (a.col || 0) - (b.col || 0));
+  const rowItems = departmentOrder(list.filter((dept) => !dept.deletedAt && (dept.row || 0) === row));
   const index = rowItems.findIndex((dept) => dept.id === id);
   const swap = index + delta;
   if (index < 0 || swap < 0 || swap >= rowItems.length) return departments || [];
   const moved = rowItems[index];
   rowItems[index] = rowItems[swap];
   rowItems[swap] = moved;
+  // המספר קובע את המקום, ולכן שתי השכנות מחליפות מספרים
+  [rowItems[index].number, rowItems[swap].number] = [rowItems[swap].number, rowItems[index].number];
   rowItems.forEach((dept, col) => {
     dept.col = col;
     dept.updatedAt = now;
@@ -324,6 +368,49 @@ export function intervalLabel(days) {
   return `כל ${n} ימים`;
 }
 
+const ITEM_LISTS = { improve: 'improvements', maintain: 'maintenance', invest: 'investments' };
+
+/** הוספת פריט — אותו רישום בדיוק ממסך «שיפור המפעל» וממסך הבית */
+export function addPlantItem(data, kind, fields, now) {
+  const base = {
+    id: plantId(), departmentId: String(fields.departmentId || ''), title: fields.title, updatedAt: now, deletedAt: null,
+  };
+  if (kind === 'maintain') {
+    Object.assign(base, { everyDays: fields.everyDays || 7, nextDue: fields.nextDue || todayISO(), lastDone: '' });
+  } else if (kind === 'invest') {
+    Object.assign(base, { benefit: String(fields.benefit || ''), cost: fields.cost ?? null, status: 'idea' });
+  } else {
+    Object.assign(base, { note: String(fields.note || ''), lane: asLane(fields.lane), doneAt: null });
+  }
+  data[ITEM_LISTS[kind] || 'improvements'].push(base);
+  return base;
+}
+
+/** כל מה שפתוח, לפי סדר המחלקות במפה. בלי מחלקה (או מחלקה שנמחקה) — «כללי» בסוף */
+export function openPlantByDepartment(data, today) {
+  const groups = departmentTracks(data?.departments).flatMap(([, list]) => list)
+    .map((dept) => ({ id: dept.id, label: `${dept.number} · ${dept.name}`, items: [] }));
+  const general = { id: '', label: 'כללי', items: [] };
+  const byId = new Map(groups.map((group) => [group.id, group]));
+  const add = (item, extra) => (byId.get(item.departmentId) || general).items.push({ id: item.id, title: item.title, ...extra });
+  for (const item of activeItems(data?.improvements).filter((row) => !row.doneAt)) {
+    add(item, { kind: 'improve', category: 'improve', note: item.note, tag: LANE_LABELS[item.lane], rank: LANES.findIndex((lane) => lane.id === item.lane) });
+  }
+  for (const item of activeItems(data?.maintenance)) {
+    const urgency = maintenanceUrgency(item, today);
+    const tag = urgency === 'overdue' ? 'תחזוקה באיחור' : (urgency === 'today' ? 'תחזוקה להיום' : `תחזוקה ${item.nextDue.slice(8)}.${item.nextDue.slice(5, 7)}`);
+    add(item, { kind: 'maintain', category: 'maintain', note: '', tag, rank: urgency === 'later' ? 3 : 0 });
+  }
+  for (const item of activeItems(data?.investments).filter((row) => row.status !== 'done')) {
+    add(item, { kind: 'invest', category: 'invest', note: item.benefit, tag: 'השקעה', rank: 4 });
+  }
+  for (const item of activeItems(data?.notes).filter((row) => !row.doneAt)) {
+    add({ ...item, title: item.text }, { kind: 'note', category: item.category, note: '', tag: item.category, rank: 5 });
+  }
+  return [...groups, general].filter((group) => group.items.length)
+    .map((group) => ({ ...group, items: group.items.sort((a, b) => a.rank - b.rank) }));
+}
+
 export function summarizePlant(data, today) {
   const improvements = activeItems(data?.improvements).filter((item) => !item.doneAt);
   const maintenance = activeItems(data?.maintenance);
@@ -343,27 +430,31 @@ export function summarizePlant(data, today) {
 export function menuHintFromSummary(summary) {
   const n = (summary?.due || 0) + (summary?.red || 0);
   if (n > 0) return `${n} להיום`;
-  return 'מפה, שיפורים, תחזוקה להיום';
+  return 'מפה, שיפורים/תקלות, תחזוקה להיום';
 }
 
 export function restoreDefaultDepartments(data, now) {
   const next = normalizePlant(data);
   const byId = new Map(next.departments.map((dept) => [dept.id, dept]));
+  const restored = [];
   for (const seed of seedDepartments(now)) {
     const prev = byId.get(seed.id);
     if (!prev) {
-      next.departments.push(seed);
+      next.departments.push({ ...seed, number: '—' });
+      restored.push(seed);
       continue;
     }
     if (prev.deletedAt) {
       prev.deletedAt = null;
       prev.updatedAt = now;
       prev.name = seed.name;
-      prev.number = seed.number;
+      prev.number = '—';
       prev.row = 0;
       prev.col = seed.col;
+      restored.push(seed);
     }
   }
+  for (const seed of restored) next.departments = placeDepartment(next.departments, seed.id, seed.number, now);
   return next;
 }
 
@@ -381,6 +472,12 @@ export function savePlant(next) {
   const run = saveChain.then(() => savePlantNow(next));
   saveChain = run.then(() => {}, () => {});
   return run;
+}
+
+/** קריאה בלבד, למסך הבית: לא יוצרת רשומה כשעוד אין כזו */
+export async function peekPlant() {
+  const raw = await getSetting(PLANT_SETTING_KEY);
+  return raw == null ? { ...emptyPlant(), departments: seedDepartments() } : normalizePlant(raw);
 }
 
 export async function loadPlant() {

@@ -1,15 +1,15 @@
 /**
  * מסך ריקול מדומה: בוחרים מנה של ספק, מקבלים דוח מוכן להדפסה, ושומרים את התרגיל עם הזמן שלקח.
  */
-import { openModal, closeModal } from '../modal.js?v=798';
-import { escapeHtml, escapeAttr, showToast, formatDate, formatDateTime, formatDecimal } from '../utils.js?v=798';
-import { db } from '../db.js?v=798';
-import { loadTraceGraph } from '../lot-trace.js?v=798';
-import { printReportElement } from '../report-page-export.js?v=798';
-import { renderTraceQueryHTML, bindBatchReportButtons } from './trace-report.js?v=798';
+import { openModal, closeModal } from '../modal.js?v=799';
+import { escapeHtml, escapeAttr, showToast, formatDate, formatDateTime, formatDecimal } from '../utils.js?v=799';
+import { db } from '../db.js?v=799';
+import { loadTraceGraph } from '../lot-trace.js?v=799';
+import { printReportElement } from '../report-page-export.js?v=799';
+import { renderTraceQueryHTML, bindBatchReportButtons } from './trace-report.js?v=799';
 import {
   listKnownLots, runMockRecall, traceRecallLot, saveMockRecallDrill, listMockRecallDrills,
-} from '../mock-recall.js?v=798';
+} from '../mock-recall.js?v=799';
 
 function kgText(v) {
   return v == null ? '—' : `${formatDecimal(v)} ק״ג`;
@@ -128,7 +128,7 @@ export async function openMockRecall({ onSaved } = {}) {
         e.currentTarget.disabled = true;
         try {
           let userName = '';
-          try { userName = (await import('../auth.js?v=798')).getCurrentUserDisplayName?.() || ''; } catch { /* ignore */ }
+          try { userName = (await import('../auth.js?v=799')).getCurrentUserDisplayName?.() || ''; } catch { /* ignore */ }
           await saveMockRecallDrill(summary, { note: body.querySelector('#recall-note')?.value || '', userName });
           showToast(`התרגיל נשמר · ${summary.minutes != null ? `${formatDecimal(summary.minutes)} דק׳` : ''}`);
           close();

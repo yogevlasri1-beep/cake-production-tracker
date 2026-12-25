@@ -1,9 +1,9 @@
-import { escapeAttr, escapeHtml, showToast, formatDateHebrew } from '../utils.js?v=798';
+import { escapeAttr, escapeHtml, showToast, formatDateHebrew } from '../utils.js?v=799';
 import {
   getStoredSession,
   userRoleLabel,
   userStatusLabel,
-} from '../auth.js?v=798';
+} from '../auth.js?v=799';
 import {
   listAccountProfiles,
   updateAccountProfile,
@@ -12,28 +12,28 @@ import {
   confirmAccountEmail,
   roleOptionsHtml,
   effectiveWorkspaceAccess,
-} from '../accounts-api.js?v=798';
+} from '../accounts-api.js?v=799';
 import {
   MANAGEABLE_WORKSPACES,
   workspaceLabel,
   defaultWorkspacesForRole,
   sanitizeWorkspaceAccess,
-} from '../permissions.js?v=798';
+} from '../permissions.js?v=799';
 import {
   fetchAuditEvents,
   auditActionLabel,
   auditEntityLabel,
   auditKnownEntityTables,
-} from '../audit.js?v=798';
-import { auditSummary, groupAuditEvents } from '../audit-view.js?v=798';
-import { openModal, closeModal } from '../modal.js?v=798';
+} from '../audit.js?v=799';
+import { auditSummary, groupAuditEvents } from '../audit-view.js?v=799';
+import { openModal, closeModal } from '../modal.js?v=799';
 import {
   getAppShareUrl,
   createAppQrDataUrl,
   downloadAppQrImage,
   copyTextToClipboard,
-} from '../app-qr.js?v=798';
-import { describeDownloadMethod } from '../download.js?v=798';
+} from '../app-qr.js?v=799';
+import { describeDownloadMethod } from '../download.js?v=799';
 
 const TAB_KEY = 'yitzurAccountsTab';
 const TAB_SUBTITLES = {
@@ -221,7 +221,7 @@ async function renderUsersTab(container) {
       </div>`;
   }
 
-  import('../pending-accounts.js?v=798')
+  import('../pending-accounts.js?v=799')
     .then((mod) => mod.applyPendingAccountsBadge(profiles.filter((p) => p.status === 'pending').length))
     .catch(() => {});
   return usersTabHtml(profiles, selfId);

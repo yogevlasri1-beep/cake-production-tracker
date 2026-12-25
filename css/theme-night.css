@@ -1130,6 +1130,7 @@
   :where(html.look-on[data-look="night"]) .plant-room-open { border: 0; background: transparent; }
   :where(html.look-on[data-look="night"]) .plant-room-no { background: #0b7285; color: #ffffff; }
   :where(html.look-on[data-look="night"]) .plant-room-meta { color: #dab13e; }
+  :where(html.look-on[data-look="night"]) .plant-room-edit input { border: 1px solid var(--border); }
   :where(html.look-on[data-look="night"]) .plant-room-edit button { border: 1px solid var(--border); background: #22344e; }
   :where(html.look-on[data-look="night"]) .plant-cat-btn { border: 1px solid var(--border); background: #1d2d44; }
   :where(html.look-on[data-look="night"]) .plant-cat-btn small { color: var(--text-muted); }
@@ -1593,6 +1594,17 @@
   :where(html.look-on[data-look="night"]) .home-fold > summary::after { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .home-cats-card > .home-fold:first-child,
   :where(html.look-on[data-look="night"]) .home-materials-card > .home-fold:first-child { border-top: 0; }
+  :where(html.look-on[data-look="night"]) .home-plant-card > .home-fold { border-top: 0; }
+  :where(html.look-on[data-look="night"]) .home-plant-status { color: var(--text-muted); }
+  :where(html.look-on[data-look="night"]) .home-plant-status b { color: var(--danger); }
+  :where(html.look-on[data-look="night"]) .home-plant-form select,
+  :where(html.look-on[data-look="night"]) .home-plant-form input { color: var(--text); background: var(--surface, #1d2d44); border: 1px solid var(--border); }
+  :where(html.look-on[data-look="night"]) .home-plant-dept { color: var(--text-muted); }
+  :where(html.look-on[data-look="night"]) .home-plant-items button { border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; }
+  :where(html.look-on[data-look="night"]) .home-plant-name small { color: var(--text-muted); }
+  :where(html.look-on[data-look="night"]) .home-plant-tag { color: var(--text-muted); }
+  :where(html.look-on[data-look="night"]) .home-plant-tag.is-urgent { color: var(--danger); }
+  :where(html.look-on[data-look="night"]) .home-plant-empty { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .home-cat-target { color: var(--primary); }
   :where(html.look-on[data-look="night"]) .home-cat-target.is-done { color: #2beeb1; }
   :where(html.look-on[data-look="night"]) .home-prod-row { border-bottom: 1px solid var(--border); }
