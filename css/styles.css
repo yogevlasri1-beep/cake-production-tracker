@@ -16630,6 +16630,7 @@ button.spec-row { cursor: pointer; }
 .pp-hidden .fs-step-open { opacity: .65; }
 .pp-hidden .btn { flex: none; width: auto; }
 .pg-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pg-do { margin-bottom: 8px; }
 .pg-cat { margin-top: 10px; }
 .pg-cat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pg-cat-head .btn { flex: none; width: auto; }
