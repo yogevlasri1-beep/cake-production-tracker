@@ -5,7 +5,7 @@ import {
   formatDate,
   formatMoney,
   bindTodayDateButtons,
-} from '../utils.js?v=801';
+} from '../utils.js?v=802';
 import {
   LANES,
   INVEST_STATUSES,
@@ -28,7 +28,7 @@ import {
   loadPlant,
   savePlant,
   refreshPlantMenuHint,
-} from '../plant-db.js?v=801';
+} from '../plant-db.js?v=802';
 
 const TABS = [
   { id: 'today', label: 'היום' },
@@ -628,7 +628,7 @@ function onClick(container, event) {
     saving = true;
     const chosen = {};
     container.querySelectorAll('[data-role="move-dept"]').forEach((el) => { chosen[el.dataset.id] = el.value; });
-    import('../plant-import.js?v=801').then(async (m) => {
+    import('../plant-import.js?v=802').then(async (m) => {
       const n = await m.moveManagerItems(chosen);
       pending = await m.loadPendingManagerItems();
       paint(container, await loadPlant());
@@ -979,7 +979,7 @@ export async function renderPlant(container) {
     container.addEventListener('change', (event) => onChange(container, event));
   }
   const data = await loadPlant();
-  pending = await import('../plant-import.js?v=801').then((m) => m.loadPendingManagerItems(data)).catch((err) => {
+  pending = await import('../plant-import.js?v=802').then((m) => m.loadPendingManagerItems(data)).catch((err) => {
     console.warn('העברה מעמדת מנהל', err);
     return [];
   });

@@ -9,11 +9,11 @@
  */
 import {
   mapGetById, productAtDate, productLineValue, entryQuantityForProduct, isWasteProductionRecord, productCountsForProfit, productHasCost, productUnitCost,
-} from './calc.js?v=801';
-import { roundMoney } from './validators.js?v=801';
+} from './calc.js?v=802';
+import { roundMoney } from './validators.js?v=802';
 import {
   FINANCE_CATEGORIES, FINANCE_CATEGORY_LABELS, isIncomeCategory, isExpenseCategory, isIgnoredCategory,
-} from './finance-db.js?v=801';
+} from './finance-db.js?v=802';
 
 /** קטגוריות הוצאה לפי סדר התצוגה בלוח */
 export const PROFIT_EXPENSE_ORDER = [
@@ -106,7 +106,7 @@ export function summarizeFinanceByMonth({ imports = [], lines = [], accounts = [
     const month = monthOf(imp.periodStart);
     if (!month) continue;
     const m = (out[month] ||= {
-      incomeSigned: 0, expenses: {}, unclassified: [], importIds: new Set(), fileNames: new Set(),
+      incomeSigned: 0, expenses: {}, accounts: [], unclassified: [], importIds: new Set(), fileNames: new Set(),
     });
     m.importIds.add(imp.id);
     if (imp.fileName) m.fileNames.add(imp.fileName);
@@ -116,7 +116,12 @@ export function summarizeFinanceByMonth({ imports = [], lines = [], accounts = [
     if (!category) { m.unclassified.push(line.accountCode); continue; }
     if (isIgnoredCategory(category)) continue;
     if (isIncomeCategory(category)) m.incomeSigned += amount;
-    else if (isExpenseCategory(category)) m.expenses[category] = (m.expenses[category] || 0) - amount;
+    else if (isExpenseCategory(category)) {
+      m.expenses[category] = (m.expenses[category] || 0) - amount;
+      m.accounts.push({
+        code: String(line.accountCode).trim(), name: account.accountName || '', category, behavior: account.behavior || 'fixed', amount: -amount, assignTo: account.assignTo || null,
+      });
+    }
   }
   for (const m of Object.values(out)) {
     m.revenue = roundMoney(Math.abs(m.incomeSigned));
@@ -238,7 +243,7 @@ export function expenseCategoryLabel(category) {
 
 /** טוען הכול מהמכשיר ומחזיר שורות חודשיות */
 export async function loadMonthlyProfitability() {
-  const { db } = await import('./db.js?v=801');
+  const { db } = await import('./db.js?v=802');
   const [entries, products, imports, lines, accounts] = await Promise.all([
     db.productionEntries.toArray(),
     db.products.toArray(),

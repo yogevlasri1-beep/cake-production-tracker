@@ -1945,6 +1945,15 @@
   :where(html.look-on[data-look="night"]) .wfill-row small { color: var(--text-muted); }
   :where(html.look-on[data-look="night"]) .wfill-row > input { border: 1px solid var(--border); background: var(--surface); color: var(--text); }
   :where(html.look-on[data-look="night"]) .wfill-row > i { color: var(--text-muted); }
+  :where(html.look-on[data-look="night"]) .tc-item { border-top: 1px solid var(--border, #4a6485); }
+  :where(html.look-on[data-look="night"]) .tc-row { border: 0; background: none; color: inherit; }
+  :where(html.look-on[data-look="night"]) .tc-name::after { color: var(--text-muted, #c3d2e3); }
+  :where(html.look-on[data-look="night"]) .tc-cell small { color: var(--text-muted, #c3d2e3); }
+  :where(html.look-on[data-look="night"]) .tc-none { color: var(--text-muted, #c3d2e3); }
+  :where(html.look-on[data-look="night"]) .tc-lines small { color: var(--text-muted, #c3d2e3); }
+  :where(html.look-on[data-look="night"]) .tc-lines i { color: var(--text-muted, #c3d2e3); }
+  :where(html.look-on[data-look="night"]) .tc-sub { border: 0; border-top: 1px solid var(--border, #4a6485); background: none; box-shadow: none; }
+  :where(html.look-on[data-look="night"]) .tc-sub > summary::after { color: var(--text-muted, #c3d2e3); }
   :where(html.look-on[data-look="night"]) body,
   :where(html.look-on[data-look="night"]) #app { background: var(--bg) !important; }
   :where(html.look-on[data-look="night"]) .app-header { background: var(--bg); color: var(--text); box-shadow: none; border-bottom: 1px solid transparent; }

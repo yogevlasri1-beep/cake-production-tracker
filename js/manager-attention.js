@@ -4,10 +4,10 @@
  * רק קורא ממה שכבר רשום: אצוות פתוחות, ניקיונות, תוקף, עלויות, משימות ושיפור המפעל.
  * לא שומר כלום, ואין כאן מקום נוסף לרשום משהו.
  */
-import { db } from './db.js?v=801';
-import { findStaleOpenRuns, productHasCost } from './calc.js?v=801';
-import { listExpiryNotices } from './process-materials.js?v=801';
-import { addDaysISO } from './utils.js?v=801';
+import { db } from './db.js?v=802';
+import { findStaleOpenRuns, productHasCost } from './calc.js?v=802';
+import { listExpiryNotices } from './process-materials.js?v=802';
+import { addDaysISO } from './utils.js?v=802';
 
 const CLEANING_DAYS = 14;
 
