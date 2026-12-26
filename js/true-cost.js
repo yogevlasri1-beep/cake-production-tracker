@@ -7,8 +7,8 @@
  */
 import {
   productHasCost, productLineValue, productUnitCost, entryQuantityForProduct, isWasteProductionRecord,
-} from './calc.js?v=806';
-import { roundMoney } from './validators.js?v=806';
+} from './calc.js?v=807';
+import { roundMoney } from './validators.js?v=807';
 
 export const DEFAULT_TARGET_PCT = 15;
 /** חלק מהשעות ששולמו שבאמת עובדים בו על מוצר. השאר: הפסקות, ניקיון, מעברים */
@@ -40,6 +40,9 @@ export function profitAtPrice(price, cost) {
 /** יום העבודה, וכמה עובדים אם לא נרשם אחרת בתזרים (קבע יוגב, 26.12.2026) */
 export const DAY_START = 6;
 export const DAY_END = 16;
+/** הפסקה, בדקות מתחילת היממה: 12:00–12:30 */
+export const BREAK_START = 12 * 60;
+export const BREAK_END = 12 * 60 + 30;
 export const DEFAULT_WORKERS = { product: 5, process: 2 };
 /** אצווה שנפתחה ונסגרה בתוך פחות מזה תועדה בדיעבד, ואז השעון שלה לא אומר כלום */
 const BACKFILL_MINUTES = 30;
@@ -54,7 +57,7 @@ const at = (iso) => {
 
 /**
  * דקות שעון לכל אצווה, מתוך התזרימים. נספרים רק ימים שבהם נרשם בה משהו (פתיחה, סגירת שלב, ייצור),
- * ורק בין 06:00 ל-16:00. ביום הפתיחה מתחילים מהפתיחה, וביום הסגירה עוצרים בסגירה.
+ * ורק בין 06:00 ל-16:00, בלי ההפסקה. ביום הפתיחה מתחילים מהפתיחה, וביום הסגירה עוצרים בסגירה.
  * אותו צוות עובד על הכול, ולכן כל דקה מתחלקת שווה בין האצוות שפעילות בה.
  */
 export function autoRunMinutes(runs, steps = [], entries = []) {
@@ -89,8 +92,9 @@ export function autoRunMinutes(runs, steps = [], entries = []) {
       }
       if (b > a) spans.push({ id: Number(run.id), a, b });
     }
-    const cuts = [...new Set(spans.flatMap((s) => [s.a, s.b]))].sort((x, y) => x - y);
+    const cuts = [...new Set([BREAK_START, BREAK_END, ...spans.flatMap((s) => [s.a, s.b])])].sort((x, y) => x - y);
     for (let i = 1; i < cuts.length; i += 1) {
+      if (cuts[i - 1] >= BREAK_START && cuts[i] <= BREAK_END) continue;
       const now = spans.filter((s) => s.a <= cuts[i - 1] && s.b >= cuts[i]);
       for (const s of now) out.set(s.id, (out.get(s.id) || 0) + (cuts[i] - cuts[i - 1]) / now.length);
     }

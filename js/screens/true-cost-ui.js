@@ -2,18 +2,18 @@
  * «עלות אמיתית ומחיר»: השורה האחרונה בעמדת הדוחות, סגורה בהתחלה. רק למורשי כספים.
  * קריאה בלבד. החישוב ב-true-cost.js.
  */
-import { db, getTargetPct, setTargetPct, updateProduct } from '../db.js?v=806';
-import { computeProductCompositionCostTotals } from '../kitchen-db.js?v=806';
-import { FINANCE_CATEGORIES, isExpenseCategory, setFinanceAccountAssign } from '../finance-db.js?v=806';
-import { summarizeFinanceByMonth, summarizePayrollByMonth } from '../finance-profit.js?v=806';
+import { db, getTargetPct, setTargetPct, updateProduct } from '../db.js?v=807';
+import { computeProductCompositionCostTotals } from '../kitchen-db.js?v=807';
+import { FINANCE_CATEGORIES, isExpenseCategory, setFinanceAccountAssign } from '../finance-db.js?v=807';
+import { summarizeFinanceByMonth, summarizePayrollByMonth } from '../finance-profit.js?v=807';
 import {
   computeTrueCosts, DAY_END, DAY_START, DEFAULT_TARGET_PCT, DEFAULT_WORKERS, MAX_MONTHS, PRACTICAL_SHARE, profitAtPrice,
-} from '../true-cost.js?v=806';
-import { lastMonths, shortMonth } from '../report-overview.js?v=806';
-import { escapeAttr, escapeHtml, formatMoney, showToast } from '../utils.js?v=806';
-import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=806';
-import { canAccessWorkspace } from '../permissions.js?v=806';
-import { setupPartHTML } from './flow-setup.js?v=806';
+} from '../true-cost.js?v=807';
+import { lastMonths, shortMonth } from '../report-overview.js?v=807';
+import { escapeAttr, escapeHtml, formatMoney, showToast } from '../utils.js?v=807';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=807';
+import { canAccessWorkspace } from '../permissions.js?v=807';
+import { setupPartHTML } from './flow-setup.js?v=807';
 
 const TOP = 10;
 const STATUS = {
@@ -184,7 +184,7 @@ function formulasHTML() {
     <ol class="tc-formulas">
       <li><b>חומרים ואריזה</b> = העלות שבכרטיס המוצר (מתכון × מחירי ספקים) + עלויות נוספות</li>
       <li><b>פחת</b> = עלות היחידות שנזרקו ÷ יחידות טובות</li>
-      <li><b>דקות</b> = עובדים × זמן האצווה, ועוד החלק מתזרימי החומרים שנכנסו אליה. הזמן נלקח מהתזרים: רק ימים שנרשם בהם משהו, בין ${DAY_START}:00 ל־${DAY_END}:00, מחולק בין האצוות שפעילות באותה שעה. בלי רישום אחר: ${DEFAULT_WORKERS.product} עובדים למוצר, ${DEFAULT_WORKERS.process} לחומר</li>
+      <li><b>דקות</b> = עובדים × זמן האצווה, ועוד החלק מתזרימי החומרים שנכנסו אליה. הזמן נלקח מהתזרים: רק ימים שנרשם בהם משהו, בין ${DAY_START}:00 ל־${DAY_END}:00 בלי הפסקה של 12:00–12:30, מחולק בין האצוות שפעילות באותה שעה. בלי רישום אחר: ${DEFAULT_WORKERS.product} עובדים למוצר, ${DEFAULT_WORKERS.process} לחומר</li>
       <li><b>עבודה</b> = דקות × עלות דקה. עלות דקה = עלות מעסיק ÷ (שעות × 60 × ${p}%)</li>
       <li><b>זמן לא מנוצל</b> = השכר שנשאר, מחולק לפי דקות</li>
       <li><b>הוצאות כלליות</b> = חשמל, שכירות, תחזוקה, הובלות, הנהלה ואחר, מחולק לפי ק״ג</li>
@@ -272,16 +272,16 @@ export function bindTrueCost(root) {
     if (e.target.closest('[data-tc-all]')) { revealAll(box); return; }
     const go = e.target.closest('[data-tc-go]')?.dataset.tcGo;
     if (go === 'work') {
-      const { openFlowWork } = await import('./flow-work-ui.js?v=806');
+      const { openFlowWork } = await import('./flow-work-ui.js?v=807');
       await openFlowWork({ onSaved: () => refresh(box) });
     } else if (go === 'finance') {
-      const { navigateToWorkspace } = await import('../app.js?v=806');
+      const { navigateToWorkspace } = await import('../app.js?v=807');
       await navigateToWorkspace('finance', 'finance');
     }
     const product = e.target.closest('[data-tc-product]');
     if (product) {
       try { sessionStorage.setItem('yitzur-products-open', product.dataset.tcProduct); } catch { /* ignore */ }
-      const { navigate } = await import('../app.js?v=806');
+      const { navigate } = await import('../app.js?v=807');
       navigate('products');
     }
   });
