@@ -1,11 +1,11 @@
 /** «דקות עבודה»: טבלה אחת לכל התזרימים. המקום היחיד שבו רושמים עובדים ודקות לאצווה. */
-import { db, setFlowWork } from '../db.js?v=804';
-import { openModal, closeModal } from '../modal.js?v=804';
-import { escapeAttr, escapeHtml, showToast, todayISO } from '../utils.js?v=804';
-import { lastMonths } from '../report-overview.js?v=804';
-import { MAX_MONTHS } from '../true-cost.js?v=804';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=804';
-import { getCurrentUserRole, isCurrentUserReadOnly } from '../auth.js?v=804';
+import { db, setFlowWork } from '../db.js?v=805';
+import { openModal, closeModal } from '../modal.js?v=805';
+import { escapeAttr, escapeHtml, showToast, todayISO } from '../utils.js?v=805';
+import { lastMonths } from '../report-overview.js?v=805';
+import { MAX_MONTHS } from '../true-cost.js?v=805';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=805';
+import { getCurrentUserRole, isCurrentUserReadOnly } from '../auth.js?v=805';
 
 /** מה שהוקלד ולא נשמר נשאר גם אם החלון נסגר בטעות */
 const drafts = new Map();

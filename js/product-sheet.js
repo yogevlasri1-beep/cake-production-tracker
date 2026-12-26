@@ -2,19 +2,19 @@
  * עמוד מוצר — כל מה שמשויך למוצר בדף אחד, לקריאה ולהדפסה.
  * לא רושם כלום: «ערוך» מוביל למקום היחיד שבו כל נתון נרשם.
  */
-import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=804';
+import { db, getLinkedFlowsForProduct, getPortionPresetsForProduct, getRunPortionLogs } from './db.js?v=805';
 import {
   getProductDetail, getRawMaterials, getMachineSettingsForProduct, getMachineSettingsForRecipe, machineFieldsText,
   getRecipe, buildProductProfileCompleteness, formatProcessParams, formatBakingProfileOvensSummary, formatKgWeight,
   getMaterialPortionProductIds, productAllergenLabel, sanitizeProductAllergenIds, resolveProductShelfLifeFields,
   resolveProductStorageConditionId, formatProductShelfLife, productStorageConditionLabel,
-} from './kitchen-db.js?v=804';
-import { buildIngredientSpec, compositionLines, ingredientSpecHTML } from './product-spec.js?v=804';
-import { sanitizePackagingItems } from './product-packaging.js?v=804';
-import { isReadyLog } from './ready-materials.js?v=804';
-import { loadProductPrep, prepStepParams, prepStepSetup } from './prep-guides.js?v=804';
-import { withFlowPrep } from './process-materials.js?v=804';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=804';
+} from './kitchen-db.js?v=805';
+import { buildIngredientSpec, compositionLines, ingredientSpecHTML } from './product-spec.js?v=805';
+import { sanitizePackagingItems } from './product-packaging.js?v=805';
+import { isReadyLog } from './ready-materials.js?v=805';
+import { loadProductPrep, prepStepParams, prepStepSetup } from './prep-guides.js?v=805';
+import { withFlowPrep } from './process-materials.js?v=805';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, todayISO } from './utils.js?v=805';
 
 /** חומרים מוכנים של המוצר: משויכים אליו בפרופיל החומר, או נרשמו באצוות של התזרימים שלו */
 export function readyMaterialNames({ productId, materials = [], runs = [], flowIds = [], exclude = [] } = {}) {
