@@ -18,8 +18,8 @@
  *
  * גרעין ייבוא: מאזן בוחן חודשי (~100–300 שורות), לא תנועות בודדות.
  */
-import { db, ValidationError } from './db.js?v=803';
-import { isValidISODate, sanitizeName } from './validators.js?v=803';
+import { db, ValidationError } from './db.js?v=804';
+import { isValidISODate, sanitizeName } from './validators.js?v=804';
 
 export const FINANCE_BACKUP_KEYS = ['financeAccountMap', 'financeImports', 'financeLines'];
 
@@ -282,6 +282,15 @@ export async function upsertFinanceAccount({
     return existing.id;
   }
   return db.financeAccountMap.add(row);
+}
+
+/** הוצאה כללית ששייכת רק למוצר או לקטגוריה: { type, name }, או null = לכולם */
+export async function setFinanceAccountAssign(accountCode, assignTo) {
+  const row = await db.financeAccountMap.where('accountCode').equals(String(accountCode)).first();
+  if (!row) throw new ValidationError('החשבון לא נמצא');
+  const name = sanitizeName(assignTo?.name, 120);
+  const type = ['category', 'product'].includes(assignTo?.type) ? assignTo.type : null;
+  await db.financeAccountMap.update(row.id, { assignTo: type && name ? { type, name } : null });
 }
 
 export async function replaceFinanceImportBatch({

@@ -2,15 +2,16 @@
  * «עלות אמיתית ומחיר»: השורה האחרונה בעמדת הדוחות, סגורה בהתחלה. רק למורשי כספים.
  * קריאה בלבד. החישוב ב-true-cost.js.
  */
-import { db } from '../db.js?v=803';
-import { computeProductCompositionCostTotals } from '../kitchen-db.js?v=803';
-import { summarizeFinanceByMonth, summarizePayrollByMonth } from '../finance-profit.js?v=803';
-import { computeTrueCosts, DEFAULT_TARGET_PCT, MAX_MONTHS, PRACTICAL_SHARE } from '../true-cost.js?v=803';
-import { lastMonths, shortMonth } from '../report-overview.js?v=803';
-import { escapeHtml, formatMoney } from '../utils.js?v=803';
-import { getCurrentUserRole, getCurrentWorkspaceAccess } from '../auth.js?v=803';
-import { canAccessWorkspace } from '../permissions.js?v=803';
-import { setupPartHTML } from './flow-setup.js?v=803';
+import { db, getTargetPct, setTargetPct, updateProduct } from '../db.js?v=804';
+import { computeProductCompositionCostTotals } from '../kitchen-db.js?v=804';
+import { FINANCE_CATEGORIES, isExpenseCategory, setFinanceAccountAssign } from '../finance-db.js?v=804';
+import { summarizeFinanceByMonth, summarizePayrollByMonth } from '../finance-profit.js?v=804';
+import { computeTrueCosts, DEFAULT_TARGET_PCT, MAX_MONTHS, PRACTICAL_SHARE, profitAtPrice } from '../true-cost.js?v=804';
+import { lastMonths, shortMonth } from '../report-overview.js?v=804';
+import { escapeAttr, escapeHtml, formatMoney, showToast } from '../utils.js?v=804';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=804';
+import { canAccessWorkspace } from '../permissions.js?v=804';
+import { setupPartHTML } from './flow-setup.js?v=804';
 
 const TOP = 10;
 const STATUS = {
@@ -45,17 +46,22 @@ export async function loadUnitWeights(products) {
 }
 
 export async function loadTrueCosts({ entries, products, today }) {
-  const [runs, flows, imports, lines, accounts, weights] = await Promise.all([
-    db.productionRuns.toArray(), db.flows.toArray(), db.financeImports.toArray(), db.financeLines.toArray(), db.financeAccountMap.toArray(),
+  const [runs, flows, imports, lines, accounts, target, weights] = await Promise.all([
+    db.productionRuns.toArray(), db.flows.toArray(), db.financeImports.toArray(), db.financeLines.toArray(), db.financeAccountMap.toArray(), getTargetPct(),
     loadUnitWeights(products),
   ]);
+  const targetPct = target ?? DEFAULT_TARGET_PCT;
   const result = computeTrueCosts({
+    targetPct,
     products, entries, runs, flows, weights,
     finance: summarizeFinanceByMonth({ imports, lines, accounts }),
     payroll: summarizePayrollByMonth({ imports, lines }),
     fallbackMonths: lastMonths(today.slice(0, 7), MAX_MONTHS),
   });
-  return { ...result, flows };
+  const direct = [FINANCE_CATEGORIES.materials, FINANCE_CATEGORIES.packaging, FINANCE_CATEGORIES.payroll];
+  return {
+    ...result, targetPct, accounts: accounts.filter((a) => isExpenseCategory(a.category) && !direct.includes(a.category)),
+  };
 }
 
 const sorted = (rows) => [...rows].sort((a, b) => ORDER[a.status] - ORDER[b.status]
@@ -72,6 +78,8 @@ const MISSING_TEXT = {
   cost: 'עלות חומרים', packaging: 'אריזה', price: 'מחיר ללקוח', weight: 'משקל', production: 'לא יוצר בתקופה', minutes: 'דקות עבודה', reports: 'מאזן ודוח מעסיק',
 };
 
+const readOnly = () => isCurrentUserReadOnly();
+
 function detailHTML(r) {
   const line = (label, value, note = '') => `<li><span>${label}${note ? ` <small>${note}</small>` : ''}</span><b>${value == null ? none : formatMoney(value)}</b><i>${value == null ? '' : share(value, r.full)}</i></li>`;
   const hasRaw = r.raw > 0;
@@ -87,9 +95,14 @@ function detailHTML(r) {
       ${line('<strong>עלות מלאה = רצפה</strong>', r.full)}
     </ul>
     ${r.redLine != null ? `<p class="rov-hint">קו אדום: <bdi>${formatMoney(r.redLine)}</bdi>. מתחתיו כל מכירה מגדילה את ההפסד.</p>` : ''}
-    ${r.margin ? `<p class="rov-hint">במחיר של היום: ${r.margin.profit < 0 ? 'הפסד' : 'רווח'} <bdi>${formatMoney(Math.abs(r.margin.profit))}</bdi> (<bdi>${Math.abs(r.margin.pct)}%</bdi> מהמחיר). יעד: <bdi>${r.target}%</bdi>.</p>` : ''}
+    ${r.margin ? `<p class="rov-hint">במחיר של היום: ${r.margin.profit < 0 ? 'הפסד' : 'רווח'} <bdi>${formatMoney(Math.abs(r.margin.profit))}</bdi> (<bdi>${Math.abs(r.margin.pct)}%</bdi> מהמחיר). </p>` : ''}
+    <div class="tc-tools">
+      <label>בדוק מחיר ללקוח<input type="number" inputmode="decimal" min="0" step="any" data-tc-price="${r.id}" placeholder="₪" autocomplete="off"></label>
+      <label>יעד רווח %<input type="number" inputmode="decimal" min="0" max="80" step="any" data-tc-target="${r.id}" value="${escapeAttr(r.product.targetMarginPct ?? '')}" placeholder="${r.target}" autocomplete="off"${readOnly() ? ' disabled' : ''}></label>
+    </div>
+    <p class="tc-answer" data-tc-answer="${r.id}" aria-live="polite"></p>
     ${r.missing.length ? `<p class="rov-hint">חסר: ${r.missing.map((k) => MISSING_TEXT[k]).join(' · ')}</p>` : ''}
-    <div class="rov-detail-btns"><button type="button" class="btn btn-secondary btn-sm" data-ov-product="${r.id}">פתח מוצר</button></div>`;
+    <div class="rov-detail-btns"><button type="button" class="btn btn-secondary btn-sm" data-tc-product="${r.id}">פתח מוצר</button></div>`;
 }
 
 function rowHTML(r, i, hasReports) {
@@ -103,7 +116,7 @@ function rowHTML(r, i, hasReports) {
       + cell('היום', price)
       + cell('נשאר', r.left == null ? none : formatMoney(r.left), r.left < 0 ? 'rov-neg' : '');
   return `
-    <div class="tc-item"${i >= TOP ? ' data-tc-extra hidden' : ''}>
+    <div class="tc-item" data-tc-id="${r.id}"${i >= TOP ? ' data-tc-extra hidden' : ''}>
       <button type="button" class="tc-row" data-tc-row aria-expanded="false">
         <span class="tc-name">${escapeHtml(r.name)}${text ? ` <span class="rov-badge rov-badge--${tone}">${text}</span>` : ''}</span>
         <span class="tc-cells">${cells}</span>
@@ -113,7 +126,7 @@ function rowHTML(r, i, hasReports) {
 }
 
 function namesHTML(rows) {
-  return rows.map((r) => `<button type="button" class="rov-chip" data-ov-product="${r.id}">${escapeHtml(r.name)}</button>`).join('');
+  return rows.map((r) => `<button type="button" class="rov-chip" data-tc-product="${r.id}">${escapeHtml(r.name)}</button>`).join('');
 }
 
 /** מה חסר, ומאיפה ממלאים */
@@ -140,6 +153,29 @@ function gapsHTML(gaps) {
     <p class="rov-hint">כדאי לבדוק שבמאזן מופיעים גם שכר בעלים, פחת ציוד, ביטוח והנחות ללקוחות. פחת ייצור שלא נרשם מוריד את העלות מתחת לאמת.</p>`;
 }
 
+/** מה קורה במחיר מסוים. בלי עלות מלאה משווים רק לחומרים ואריזה, ואומרים את זה */
+export function priceAnswer(r, price) {
+  if (!(price > 0)) return '';
+  if (r.full == null) {
+    return r.left == null && !(r.raw > 0) ? 'חסרה עלות חומרים' : `נשאר ${formatMoney(profitAtPrice(price, r.direct).profit)} אחרי חומרים ואריזה. עבודה והוצאות עוד לא בפנים.`;
+  }
+  const { profit, pct } = profitAtPrice(price, r.full);
+  if (price < r.redLine) return `הפסד ${formatMoney(-profit)}. מתחת לקו האדום, עדיף לא למכור.`;
+  if (profit < 0) return `הפסד ${formatMoney(-profit)}. מתחת לרצפה, רק להזמנה חד־פעמית.`;
+  return `רווח ${formatMoney(profit)} (${pct}% מהמחיר). ${pct < r.target ? 'מתחת ליעד.' : 'עומד ביעד.'}`;
+}
+
+function assignHTML(data) {
+  if (!data.accounts.length) return '<p class="rov-hint">אחרי העלאת מאזן אפשר לשייך כאן הוצאה למוצר או לקטגוריה, למשל ציוד שמשמש רק מוצר אחד.</p>';
+  const products = data.rows.filter((r) => r.product.active !== false).map((r) => r.name).sort((a, b) => a.localeCompare(b, 'he'));
+  const categories = [...new Set(data.rows.map((r) => r.product.categoryName).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'he'));
+  const options = (type, names, a) => names.map((n) => `<option value="${type}:${escapeAttr(n)}"${a?.type === type && a.name === n ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('');
+  return `<p class="rov-hint">הוצאה ששויכה מתחלקת רק בין המוצרים שנבחרו. חומרים, אריזה ושכר לא כאן, כי הם כבר מחושבים לכל מוצר.</p>
+    ${data.accounts.map((a) => `<label class="tc-assign"><span>${escapeHtml(a.accountName || a.accountCode)}</span>
+      <select data-tc-assign="${escapeAttr(a.accountCode)}"${readOnly() ? ' disabled' : ''}><option value="">כל המוצרים</option>
+        <optgroup label="קטגוריה">${options('category', categories, a.assignTo)}</optgroup><optgroup label="מוצר">${options('product', products, a.assignTo)}</optgroup></select></label>`).join('')}`;
+}
+
 function formulasHTML() {
   const p = Math.round(PRACTICAL_SHARE * 100);
   return `
@@ -164,18 +200,22 @@ export function trueCostHTML(data) {
   if (data.hasReports) {
     if (data.over) notes.push('הדקות שנרשמו בתזרימים גבוהות מהשעות ששולמו. כדאי לבדוק אותן.');
     if (data.noHours) notes.push('בדוח המעסיק חסרות שעות, ולכן כל השכר חולק לפי דקות.');
+    if (data.lostAssign.length) notes.push(`${data.lostAssign.map(escapeHtml).join(', ')}: ההוצאה חולקה לכל המוצרים, כי מה ששויך אליו לא יוצר בתקופה או ששמו השתנה.`);
     if (data.unclassified) notes.push(`${data.unclassified} שורות במאזן בלי סיווג לא נכנסו לחישוב.`);
     if (data.laborReady && data.check && !data.check.ok) notes.push(`במאזן ובשכר ${formatMoney(data.check.expected)}, ולמוצרים חולקו ${formatMoney(data.check.spread)}. ההפרש נובע ממוצרים שחסר להם נתון.`);
   }
   if (data.looseRuns) notes.push(`${data.looseRuns === 1 ? 'אצוות חומר אחת' : `${data.looseRuns} אצוות חומר`} בלי שיוך למוצר. העבודה עליהן לא נכנסת לעלות של אף מוצר.`);
   const months = data.months.map(shortMonth).join(' · ');
   return `
-    <p class="rov-hint">${data.hasReports ? `לפי ${months}. יעד רווח ${DEFAULT_TARGET_PCT}%.` : '«נשאר» = מה שנשאר מהמחיר לעבודה, להוצאות ולרווח. הרצפה והמחיר המומלץ יופיעו אחרי העלאת הדוחות.'}</p>
+    <p class="rov-hint">${data.hasReports ? `לפי ${months}.` : '«נשאר» = מה שנשאר מהמחיר לעבודה, להוצאות ולרווח. הרצפה והמחיר המומלץ יופיעו אחרי העלאת הדוחות.'}</p>
     ${notes.map((n) => `<p class="rov-note">${n}</p>`).join('')}
+    <label class="tc-general">יעד רווח כללי %<input type="number" inputmode="decimal" min="0" max="80" step="any" data-tc-general value="${data.targetPct}" autocomplete="off"${readOnly() ? ' disabled' : ''}></label>
+    ${data.utilization != null ? `<p class="rov-hint">${data.utilization}% מהשעות ששולמו נרשמו כדקות עבודה על מוצרים.</p>` : ''}
     <div class="tc-list">${rows.map((r, i) => rowHTML(r, i, data.hasReports)).join('')}</div>
     ${rows.length > TOP ? `<button type="button" class="rov-more" data-tc-all>הצג את כל ${rows.length} המוצרים</button>` : ''}
     <button type="button" class="rov-more" data-tc-go="work">⏱ דקות עבודה לתזרימים</button>
     <details class="tc-sub"><summary>מה חסר${gaps.length ? ` (${gaps.length})` : ''}</summary>${gapsHTML(gaps)}</details>
+    <details class="tc-sub"><summary>שיוך הוצאות למוצר</summary>${assignHTML(data)}</details>
     <details class="tc-sub"><summary>איך חישבנו</summary>${formulasHTML()}</details>`;
 }
 
@@ -186,36 +226,84 @@ export function trueCostValue(data) {
   return bad ? `${bad} מתחת לרצפה` : 'תקין';
 }
 
+let last = null; // { args, data } של מה שעל המסך
+
 export async function renderTrueCostPart(args) {
   const data = await loadTrueCosts(args);
+  last = { args, data };
   return setupPartHTML('rov-truecost', 'עלות אמיתית ומחיר', trueCostValue(data), `<div class="tc">${trueCostHTML(data)}</div>`);
 }
 
-export function bindTrueCost(root, rerender) {
+/** אחרי שמירה: מחשב שוב רק את החלק הזה, ומשאיר פתוח את מה שהיה פתוח */
+async function refresh(box) {
+  const products = await db.products.toArray();
+  const byId = new Map(products.map((p) => [Number(p.id), p]));
+  const args = { ...last.args, products: last.args.products.map((p) => ({ ...p, ...byId.get(Number(p.id)) })) };
+  const openRows = [...box.querySelectorAll('[data-tc-row][aria-expanded="true"]')].map((r) => r.parentElement.dataset.tcId);
+  const openSubs = [...box.querySelectorAll('.tc-sub')].map((d) => d.open);
+  const showAll = !box.querySelector('[data-tc-all]');
+  last = { args, data: await loadTrueCosts(args) };
+  box.innerHTML = trueCostHTML(last.data);
+  box.closest('details').querySelector('.run-sec-value').textContent = trueCostValue(last.data);
+  if (showAll) revealAll(box);
+  box.querySelectorAll('.tc-sub').forEach((d, i) => { d.open = openSubs[i]; });
+  for (const id of openRows) toggleRow(box.querySelector(`[data-tc-id="${id}"] [data-tc-row]`), true);
+}
+
+function revealAll(box) {
+  box.querySelectorAll('[data-tc-extra]').forEach((x) => { x.hidden = false; });
+  box.querySelector('[data-tc-all]')?.remove();
+}
+
+function toggleRow(row, open) {
+  if (!row) return;
+  row.setAttribute('aria-expanded', String(open));
+  row.nextElementSibling.hidden = !open;
+}
+
+export function bindTrueCost(root) {
   const box = root.querySelector('[data-part="rov-truecost"] .tc');
   if (!box) return;
   box.addEventListener('click', async (e) => {
     const row = e.target.closest('[data-tc-row]');
-    if (row) {
-      const open = row.getAttribute('aria-expanded') !== 'true';
-      row.setAttribute('aria-expanded', String(open));
-      row.nextElementSibling.hidden = !open;
-      return;
-    }
-    const all = e.target.closest('[data-tc-all]');
-    if (all) {
-      box.querySelectorAll('[data-tc-extra]').forEach((x) => { x.hidden = false; });
-      all.remove();
-      return;
-    }
-    if (e.target.closest('[data-tc-go="work"]')) {
-      const { openFlowWork } = await import('./flow-work-ui.js?v=803');
-      await openFlowWork({ onSaved: rerender });
-      return;
-    }
-    if (e.target.closest('[data-tc-go="finance"]')) {
-      const { navigateToWorkspace } = await import('../app.js?v=803');
+    if (row) { toggleRow(row, row.getAttribute('aria-expanded') !== 'true'); return; }
+    if (e.target.closest('[data-tc-all]')) { revealAll(box); return; }
+    const go = e.target.closest('[data-tc-go]')?.dataset.tcGo;
+    if (go === 'work') {
+      const { openFlowWork } = await import('./flow-work-ui.js?v=804');
+      await openFlowWork({ onSaved: () => refresh(box) });
+    } else if (go === 'finance') {
+      const { navigateToWorkspace } = await import('../app.js?v=804');
       await navigateToWorkspace('finance', 'finance');
     }
+    const product = e.target.closest('[data-tc-product]');
+    if (product) {
+      try { sessionStorage.setItem('yitzur-products-open', product.dataset.tcProduct); } catch { /* ignore */ }
+      const { navigate } = await import('../app.js?v=804');
+      navigate('products');
+    }
+  });
+  box.addEventListener('input', (e) => {
+    const id = e.target.dataset.tcPrice;
+    if (!id) return;
+    const r = last.data.rows.find((x) => String(x.id) === id);
+    box.querySelector(`[data-tc-answer="${id}"]`).textContent = priceAnswer(r, Number(e.target.value));
+  });
+  box.addEventListener('change', async (e) => {
+    const { tcTarget, tcAssign } = e.target.dataset;
+    const general = 'tcGeneral' in e.target.dataset;
+    if (!tcTarget && !tcAssign && !general) return;
+    try {
+      if (general) await setTargetPct(e.target.value);
+      else if (tcTarget) await updateProduct(Number(tcTarget), { targetMarginPct: e.target.value });
+      else {
+        const at = e.target.value.indexOf(':');
+        await setFinanceAccountAssign(tcAssign, at > 0 ? { type: e.target.value.slice(0, at), name: e.target.value.slice(at + 1) } : null);
+      }
+      showToast('✓ נשמר');
+    } catch (err) {
+      showToast(err.message || 'לא נשמר');
+    }
+    await refresh(box);
   });
 }
