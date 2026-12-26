@@ -2,16 +2,18 @@
  * «עלות אמיתית ומחיר»: השורה האחרונה בעמדת הדוחות, סגורה בהתחלה. רק למורשי כספים.
  * קריאה בלבד. החישוב ב-true-cost.js.
  */
-import { db, getTargetPct, setTargetPct, updateProduct } from '../db.js?v=805';
-import { computeProductCompositionCostTotals } from '../kitchen-db.js?v=805';
-import { FINANCE_CATEGORIES, isExpenseCategory, setFinanceAccountAssign } from '../finance-db.js?v=805';
-import { summarizeFinanceByMonth, summarizePayrollByMonth } from '../finance-profit.js?v=805';
-import { computeTrueCosts, DEFAULT_TARGET_PCT, MAX_MONTHS, PRACTICAL_SHARE, profitAtPrice } from '../true-cost.js?v=805';
-import { lastMonths, shortMonth } from '../report-overview.js?v=805';
-import { escapeAttr, escapeHtml, formatMoney, showToast } from '../utils.js?v=805';
-import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=805';
-import { canAccessWorkspace } from '../permissions.js?v=805';
-import { setupPartHTML } from './flow-setup.js?v=805';
+import { db, getTargetPct, setTargetPct, updateProduct } from '../db.js?v=806';
+import { computeProductCompositionCostTotals } from '../kitchen-db.js?v=806';
+import { FINANCE_CATEGORIES, isExpenseCategory, setFinanceAccountAssign } from '../finance-db.js?v=806';
+import { summarizeFinanceByMonth, summarizePayrollByMonth } from '../finance-profit.js?v=806';
+import {
+  computeTrueCosts, DAY_END, DAY_START, DEFAULT_TARGET_PCT, DEFAULT_WORKERS, MAX_MONTHS, PRACTICAL_SHARE, profitAtPrice,
+} from '../true-cost.js?v=806';
+import { lastMonths, shortMonth } from '../report-overview.js?v=806';
+import { escapeAttr, escapeHtml, formatMoney, showToast } from '../utils.js?v=806';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=806';
+import { canAccessWorkspace } from '../permissions.js?v=806';
+import { setupPartHTML } from './flow-setup.js?v=806';
 
 const TOP = 10;
 const STATUS = {
@@ -46,14 +48,14 @@ export async function loadUnitWeights(products) {
 }
 
 export async function loadTrueCosts({ entries, products, today }) {
-  const [runs, flows, imports, lines, accounts, target, weights] = await Promise.all([
-    db.productionRuns.toArray(), db.flows.toArray(), db.financeImports.toArray(), db.financeLines.toArray(), db.financeAccountMap.toArray(), getTargetPct(),
+  const [runs, steps, flows, imports, lines, accounts, target, weights] = await Promise.all([
+    db.productionRuns.toArray(), db.runStepStates.toArray(), db.flows.toArray(), db.financeImports.toArray(), db.financeLines.toArray(), db.financeAccountMap.toArray(), getTargetPct(),
     loadUnitWeights(products),
   ]);
   const targetPct = target ?? DEFAULT_TARGET_PCT;
   const result = computeTrueCosts({
     targetPct,
-    products, entries, runs, flows, weights,
+    products, entries, runs, steps, flows, weights,
     finance: summarizeFinanceByMonth({ imports, lines, accounts }),
     payroll: summarizePayrollByMonth({ imports, lines }),
     fallbackMonths: lastMonths(today.slice(0, 7), MAX_MONTHS),
@@ -135,7 +137,7 @@ export function trueCostGaps(data) {
   const by = (key) => active.filter((r) => r.missing.includes(key));
   return [
     { id: 'reports', title: 'מאזן בוחן ודוח מעסיק', why: 'בלעדיהם אין עבודה, הוצאות, רצפה ומחיר מומלץ', missing: !data.hasReports, go: 'finance', short: 'מאזן ושכר' },
-    { id: 'work', title: `דקות עבודה · ${data.missingFlowIds.length} תזרימים`, why: 'כמה עובדים וכמה דקות לאצווה', missing: data.missingFlowIds.length > 0, go: 'work', short: 'דקות עבודה' },
+    { id: 'work', title: `דקות עבודה · ${data.missingFlowIds.length} תזרימים`, why: 'אין בהם תאריכים, ולכן צריך לרשום דקות', missing: data.missingFlowIds.length > 0, go: 'work', short: 'דקות עבודה' },
     { id: 'cost', title: 'עלות חומרים (הרכב)', why: '', rows: by('cost'), short: 'עלות' },
     { id: 'packaging', title: 'אריזה', why: 'בלי אריזה הרצפה נמוכה מהאמת', rows: by('packaging'), short: 'אריזה' },
     { id: 'price', title: 'מחיר ללקוח', why: '', rows: by('price'), short: 'מחיר' },
@@ -182,7 +184,7 @@ function formulasHTML() {
     <ol class="tc-formulas">
       <li><b>חומרים ואריזה</b> = העלות שבכרטיס המוצר (מתכון × מחירי ספקים) + עלויות נוספות</li>
       <li><b>פחת</b> = עלות היחידות שנזרקו ÷ יחידות טובות</li>
-      <li><b>דקות</b> = עובדים × דקות לאצווה בתזרים, ועוד החלק מתזרימי החומרים שנכנסו אליה. זמן המתנה לא נספר</li>
+      <li><b>דקות</b> = עובדים × זמן האצווה, ועוד החלק מתזרימי החומרים שנכנסו אליה. הזמן נלקח מהתזרים: רק ימים שנרשם בהם משהו, בין ${DAY_START}:00 ל־${DAY_END}:00, מחולק בין האצוות שפעילות באותה שעה. בלי רישום אחר: ${DEFAULT_WORKERS.product} עובדים למוצר, ${DEFAULT_WORKERS.process} לחומר</li>
       <li><b>עבודה</b> = דקות × עלות דקה. עלות דקה = עלות מעסיק ÷ (שעות × 60 × ${p}%)</li>
       <li><b>זמן לא מנוצל</b> = השכר שנשאר, מחולק לפי דקות</li>
       <li><b>הוצאות כלליות</b> = חשמל, שכירות, תחזוקה, הובלות, הנהלה ואחר, מחולק לפי ק״ג</li>
@@ -198,7 +200,7 @@ export function trueCostHTML(data) {
   const rows = sorted(data.rows);
   const notes = [];
   if (data.hasReports) {
-    if (data.over) notes.push('הדקות שנרשמו בתזרימים גבוהות מהשעות ששולמו. כדאי לבדוק אותן.');
+    if (data.over) notes.push('זמן העבודה לפי התזרימים גבוה מהשעות ששולמו, ולכן חולק רק השכר ששולם בפועל.');
     if (data.noHours) notes.push('בדוח המעסיק חסרות שעות, ולכן כל השכר חולק לפי דקות.');
     if (data.lostAssign.length) notes.push(`${data.lostAssign.map(escapeHtml).join(', ')}: ההוצאה חולקה לכל המוצרים, כי מה ששויך אליו לא יוצר בתקופה או ששמו השתנה.`);
     if (data.unclassified) notes.push(`${data.unclassified} שורות במאזן בלי סיווג לא נכנסו לחישוב.`);
@@ -213,7 +215,7 @@ export function trueCostHTML(data) {
     ${data.utilization != null ? `<p class="rov-hint">${data.utilization}% מהשעות ששולמו נרשמו כדקות עבודה על מוצרים.</p>` : ''}
     <div class="tc-list">${rows.map((r, i) => rowHTML(r, i, data.hasReports)).join('')}</div>
     ${rows.length > TOP ? `<button type="button" class="rov-more" data-tc-all>הצג את כל ${rows.length} המוצרים</button>` : ''}
-    <button type="button" class="rov-more" data-tc-go="work">⏱ דקות עבודה לתזרימים</button>
+    <button type="button" class="rov-more" data-tc-go="work">⏱ דיוק עובדים ודקות (לא חובה)</button>
     <details class="tc-sub"><summary>מה חסר${gaps.length ? ` (${gaps.length})` : ''}</summary>${gapsHTML(gaps)}</details>
     <details class="tc-sub"><summary>שיוך הוצאות למוצר</summary>${assignHTML(data)}</details>
     <details class="tc-sub"><summary>איך חישבנו</summary>${formulasHTML()}</details>`;
@@ -270,16 +272,16 @@ export function bindTrueCost(root) {
     if (e.target.closest('[data-tc-all]')) { revealAll(box); return; }
     const go = e.target.closest('[data-tc-go]')?.dataset.tcGo;
     if (go === 'work') {
-      const { openFlowWork } = await import('./flow-work-ui.js?v=805');
+      const { openFlowWork } = await import('./flow-work-ui.js?v=806');
       await openFlowWork({ onSaved: () => refresh(box) });
     } else if (go === 'finance') {
-      const { navigateToWorkspace } = await import('../app.js?v=805');
+      const { navigateToWorkspace } = await import('../app.js?v=806');
       await navigateToWorkspace('finance', 'finance');
     }
     const product = e.target.closest('[data-tc-product]');
     if (product) {
       try { sessionStorage.setItem('yitzur-products-open', product.dataset.tcProduct); } catch { /* ignore */ }
-      const { navigate } = await import('../app.js?v=805');
+      const { navigate } = await import('../app.js?v=806');
       navigate('products');
     }
   });

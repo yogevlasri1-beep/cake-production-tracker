@@ -1,46 +1,50 @@
 /** «דקות עבודה»: טבלה אחת לכל התזרימים. המקום היחיד שבו רושמים עובדים ודקות לאצווה. */
-import { db, setFlowWork } from '../db.js?v=805';
-import { openModal, closeModal } from '../modal.js?v=805';
-import { escapeAttr, escapeHtml, showToast, todayISO } from '../utils.js?v=805';
-import { lastMonths } from '../report-overview.js?v=805';
-import { MAX_MONTHS } from '../true-cost.js?v=805';
-import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=805';
-import { getCurrentUserRole, isCurrentUserReadOnly } from '../auth.js?v=805';
+import { db, setFlowWork } from '../db.js?v=806';
+import { openModal, closeModal } from '../modal.js?v=806';
+import { escapeAttr, escapeHtml, showToast, todayISO } from '../utils.js?v=806';
+import { lastMonths } from '../report-overview.js?v=806';
+import { autoRunMinutes, flowWorkers, MAX_MONTHS } from '../true-cost.js?v=806';
+import { canManageFlows, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=806';
+import { getCurrentUserRole, isCurrentUserReadOnly } from '../auth.js?v=806';
 
 /** מה שהוקלד ולא נשמר נשאר גם אם החלון נסגר בטעות */
 const drafts = new Map();
 
 /** תזרימים לפי כמה אצוות היו ב-3 החודשים, הנפוץ למעלה */
-export function flowWorkRows(flows, runs, from) {
+export function flowWorkRows(flows, runs, from, clock = new Map()) {
   const counts = new Map();
+  const minutes = new Map();
   for (const r of runs) {
-    if (String(r.date || r.startedAt || '').slice(0, 7) >= from) counts.set(Number(r.flowId), (counts.get(Number(r.flowId)) || 0) + 1);
+    if (String(r.date || r.startedAt || '').slice(0, 7) < from) continue;
+    const id = Number(r.flowId);
+    counts.set(id, (counts.get(id) || 0) + 1);
+    minutes.set(id, (minutes.get(id) || 0) + (clock.get(Number(r.id)) || 0));
   }
-  return flows.map((flow) => ({ flow, batches: counts.get(Number(flow.id)) || 0 }))
+  return flows.map((flow) => ({ flow, batches: counts.get(Number(flow.id)) || 0, auto: Math.round((minutes.get(Number(flow.id)) || 0) / (counts.get(Number(flow.id)) || 1)) }))
     .sort((a, b) => b.batches - a.batches || String(a.flow.name).localeCompare(String(b.flow.name), 'he'));
 }
 
 const batchText = (n) => (n === 0 ? 'אין אצוות' : n === 1 ? 'אצווה אחת' : `${n} אצוות`);
 
-function rowHTML({ flow, batches }) {
+function rowHTML({ flow, batches, auto }) {
   const v = drafts.get(flow.id) || { workers: flow.workers ?? '', workMinutes: flow.workMinutes ?? '' };
-  const input = (key, label, suffix) => `<label class="qf-field"><input type="number" inputmode="decimal" min="0" step="any" data-key="${key}" value="${escapeAttr(v[key])}" aria-label="${escapeAttr(`${label}: ${flow.name}`)}" autocomplete="off"><small>${suffix}</small></label>`;
+  const input = (key, label, suffix, hint) => `<label class="qf-field"><input type="number" inputmode="decimal" min="0" step="any" data-key="${key}" value="${escapeAttr(v[key])}" placeholder="${hint || ''}" aria-label="${escapeAttr(`${label}: ${flow.name}`)}" autocomplete="off"><small>${suffix}</small></label>`;
   return `
     <div class="qf-row" data-flow="${flow.id}">
       <div class="qf-name">${escapeHtml(flow.name || '')}<small>${flow.flowKind === 'process' ? 'חומר' : 'מוצר'} · ${batchText(batches)}</small></div>
-      <div class="qf-inputs is-two">${input('workers', 'עובדים', 'עובדים')}${input('workMinutes', 'דקות', 'דקות')}</div>
+      <div class="qf-inputs is-two">${input('workers', 'עובדים', 'עובדים', flowWorkers({ flowKind: flow.flowKind }))}${input('workMinutes', 'דקות', 'דקות', auto)}</div>
       <p class="qf-error" role="alert" hidden></p>
     </div>`;
 }
 
 export async function openFlowWork({ onSaved } = {}) {
   if (!canManageFlows(getCurrentUserRole()) || isCurrentUserReadOnly()) { showToast(PERMISSION_DENIED_MESSAGE); return; }
-  const [flows, runs] = await Promise.all([db.flows.toArray(), db.productionRuns.toArray()]);
-  const rows = flowWorkRows(flows, runs, lastMonths(todayISO().slice(0, 7), MAX_MONTHS)[0]);
+  const [flows, runs, steps, entries] = await Promise.all([db.flows.toArray(), db.productionRuns.toArray(), db.runStepStates.toArray(), db.productionEntries.toArray()]);
+  const rows = flowWorkRows(flows, runs, lastMonths(todayISO().slice(0, 7), MAX_MONTHS)[0], autoRunMinutes(runs, steps, entries));
   openModal({
-    title: 'דקות עבודה לאצווה',
+    title: 'עובדים ודקות לאצווה',
     bodyHTML: `
-      <p class="form-hint">כמה עובדים, וכמה דקות כל אחד עובד בפועל על אצווה רגילה. בלי המתנה, תפיחה, אפייה והקפאה. האצוות מ־${MAX_MONTHS} החודשים האחרונים.</p>
+      <p class="form-hint">לא חובה. המספר האפור מחושב לבד מהתזרימים של ${MAX_MONTHS} החודשים האחרונים. רושמים רק איפה שרוצים לדייק, ואפשר גם רק עובדים.</p>
       <div class="flow-work">${rows.map(rowHTML).join('') || '<p class="form-hint">אין תזרימים</p>'}</div>`,
     footerHTML: '<button type="button" class="btn btn-secondary modal-cancel">סגור</button><button type="button" class="btn btn-primary" id="flow-work-save">שמור</button>',
   });

@@ -5,12 +5,12 @@
  *  3. בשאלות ה-AI רק בוחר חישוב מרשימה סגורה. את התשובה מחשבת וכותבת האפליקציה.
  *  4. בלי AI (כבוי, אין אינטרנט, תקלה) הכול ממשיך לעבוד.
  */
-import { formatMoney } from './utils.js?v=805';
+import { formatMoney } from './utils.js?v=806';
 import {
   addDays, changePct, entriesInRange, materialPricePerKg, overviewPeriodRange, priceChangesInRange, summarizePeriod,
-} from './report-overview.js?v=805';
-import { explainChange, whyText } from './insights.js?v=805';
-import { mapGetById } from './calc.js?v=805';
+} from './report-overview.js?v=806';
+import { explainChange, whyText } from './insights.js?v=806';
+import { mapGetById } from './calc.js?v=806';
 
 export const AI_PATH = '/api/insights-ai';
 export const AI_SETTING = 'aiInsightsOff';
@@ -221,14 +221,14 @@ export function answerSpec(spec, { entries, productMap, materials = [], history 
 /* ───────────── מתגים וקריאה לשרת ───────────── */
 
 export async function loadAiOff() {
-  const { getSetting } = await import('./db.js?v=805');
+  const { getSetting } = await import('./db.js?v=806');
   const off = await getSetting(AI_SETTING);
   return new Set(Array.isArray(off) ? off : []);
 }
 
 export async function setAiFeature(feature, on) {
   if (!Object.hasOwn(AI_FEATURES, feature)) return;
-  const { setSetting } = await import('./db.js?v=805');
+  const { setSetting } = await import('./db.js?v=806');
   const off = await loadAiOff();
   if (on) off.delete(feature); else off.add(feature);
   await setSetting(AI_SETTING, [...off]);
@@ -257,7 +257,7 @@ export async function refreshAiReady(onChange) {
 export async function askAi(mode, payload) {
   if ((await loadAiOff()).has(mode)) throw new Error('היכולת הזו כבויה בהגדרות ה-AI');
   if (navigator.onLine === false) throw new Error('אין אינטרנט. ה-AI צריך חיבור, וכל השאר עובד');
-  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=805');
+  const { resolveSupabaseUserAccessToken } = await import('./supabase-backup.js?v=806');
   const token = await resolveSupabaseUserAccessToken();
   let res;
   let data = {};
