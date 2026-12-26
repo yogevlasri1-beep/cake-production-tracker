@@ -1,5 +1,5 @@
 /* Service Worker — offline: מטמון קודם ל-shell, רשת ברקע לעדכונים */
-const VERSION = '802';
+const VERSION = '803';
 const CACHE = `yitzur-v${VERSION}`;
 
 function v(path) {
@@ -165,6 +165,7 @@ const SCREENS = [
   v('./js/insights.js'),
   v('./js/true-cost.js'),
   v('./js/screens/true-cost-ui.js'),
+  v('./js/screens/flow-work-ui.js'),
   v('./js/ai-insights.js'),
   v('./js/exec-report.js'),
   v('./js/exec-report-page.js'),

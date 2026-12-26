@@ -1,8 +1,8 @@
 /** «גרפים» במסך הבית: ייצור לפי יום / שבוע / חודש / שנה, ביחידות או בערך ללקוח. צפייה בלבד. */
-import { getEntriesInRange } from '../db.js?v=802';
-import { escapeHtml, formatDecimal } from '../utils.js?v=802';
-import { drawProductionBars, drawCategoryPie } from '../chart.js?v=802';
-import { buildChartModel, changePct, chartRange, chartTitle, shiftAnchor } from '../chart-data.js?v=802';
+import { getEntriesInRange } from '../db.js?v=803';
+import { escapeHtml, formatDecimal } from '../utils.js?v=803';
+import { drawProductionBars, drawCategoryPie } from '../chart.js?v=803';
+import { buildChartModel, changePct, chartRange, chartTitle, shiftAnchor } from '../chart-data.js?v=803';
 
 const PERIODS = [['day', 'יום'], ['week', 'שבוע'], ['month', 'חודש'], ['year', 'שנה']];
 const PREV_LABEL = { day: 'יום הייצור הקודם', week: '7 הימים שלפני', month: 'אותם ימים בחודש הקודם', year: 'אותה תקופה אשתקד' };

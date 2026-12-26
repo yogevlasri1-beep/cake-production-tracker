@@ -3,15 +3,15 @@
  * לא רושם נתונים: כל שורה פותחת את המקום היחיד שבו הנתון נרשם. רק הסימון «לא רלוונטי» נשמר כאן.
  * לא כולל את התיעוד היומי (אצוות, מנות, ניקיונות, יומן ניטור).
  */
-import { db, getSetting, setSetting } from './db.js?v=802';
+import { db, getSetting, setSetting } from './db.js?v=803';
 import {
   buildMaterialsByNameKey, formatProductShelfLife, getMaterialEffectivePricePerKg, getRecipe, resolveRecipeIngredientMaterial,
-} from './kitchen-db.js?v=802';
-import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=802';
-import { withFlowPrep } from './process-materials.js?v=802';
-import { PLANT_SETTING_KEY } from './plant-db.js?v=802';
-import { loadBinder } from './binder.js?v=802';
-import { monthLabel, stockLotRef, todayISO } from './utils.js?v=802';
+} from './kitchen-db.js?v=803';
+import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=803';
+import { withFlowPrep } from './process-materials.js?v=803';
+import { PLANT_SETTING_KEY } from './plant-db.js?v=803';
+import { loadBinder } from './binder.js?v=803';
+import { monthLabel, stockLotRef, todayISO } from './utils.js?v=803';
 
 const text = (v) => String(v || '').trim();
 const num = (v) => Number(v) || 0;
@@ -103,6 +103,7 @@ export function buildDataGaps({
         task('flow-cleaning', 'משימות ניקיון בתזרים מוצר', 'לתיעוד ניקיון אחרי אצווה', productFlows, (f) => !has(cleaningTasks, 'flowId', f.id), flow),
         task('flow-recipe', 'מתכון או חומרים בתזרים חומר', 'למשקל ולעלות', materialFlows, (f) => !f.recipeId && !(f.materials || []).length, materialFlow),
         task('flow-shelf', 'כמה ימים החומר מחזיק', 'לתוקף ולהתראה לפני שפג', materialFlows, (f) => !(num(f.shelfLifeDays) > 0), materialFlow),
+        task('flow-work', 'עובדים ודקות עבודה לאצווה', 'לעלות העבודה של כל מוצר', [...productFlows, ...materialFlows], (f) => !(num(f.workers) > 0 && num(f.workMinutes) > 0), () => ({ go: { to: 'flowWork' } }), { bulk: ['flowWork', '⏱ מלא את כולם בטבלה אחת'] }),
         task('flow-links', 'באילו תזרימי מוצר החומר מופיע', 'לעקיבות מחומר למוצר', materialFlows, (f) => !(f.linkedProductFlowIds || []).length, materialFlow),
       ],
     },

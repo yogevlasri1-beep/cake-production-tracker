@@ -2,15 +2,15 @@
  * «עלות אמיתית ומחיר»: השורה האחרונה בעמדת הדוחות, סגורה בהתחלה. רק למורשי כספים.
  * קריאה בלבד. החישוב ב-true-cost.js.
  */
-import { db } from '../db.js?v=802';
-import { computeProductCompositionCostTotals } from '../kitchen-db.js?v=802';
-import { summarizeFinanceByMonth, summarizePayrollByMonth } from '../finance-profit.js?v=802';
-import { computeTrueCosts, DEFAULT_TARGET_PCT, MAX_MONTHS, PRACTICAL_SHARE } from '../true-cost.js?v=802';
-import { lastMonths, shortMonth } from '../report-overview.js?v=802';
-import { escapeHtml, formatMoney } from '../utils.js?v=802';
-import { getCurrentUserRole, getCurrentWorkspaceAccess } from '../auth.js?v=802';
-import { canAccessWorkspace } from '../permissions.js?v=802';
-import { setupPartHTML } from './flow-setup.js?v=802';
+import { db } from '../db.js?v=803';
+import { computeProductCompositionCostTotals } from '../kitchen-db.js?v=803';
+import { summarizeFinanceByMonth, summarizePayrollByMonth } from '../finance-profit.js?v=803';
+import { computeTrueCosts, DEFAULT_TARGET_PCT, MAX_MONTHS, PRACTICAL_SHARE } from '../true-cost.js?v=803';
+import { lastMonths, shortMonth } from '../report-overview.js?v=803';
+import { escapeHtml, formatMoney } from '../utils.js?v=803';
+import { getCurrentUserRole, getCurrentWorkspaceAccess } from '../auth.js?v=803';
+import { canAccessWorkspace } from '../permissions.js?v=803';
+import { setupPartHTML } from './flow-setup.js?v=803';
 
 const TOP = 10;
 const STATUS = {
@@ -122,6 +122,7 @@ export function trueCostGaps(data) {
   const by = (key) => active.filter((r) => r.missing.includes(key));
   return [
     { id: 'reports', title: 'מאזן בוחן ודוח מעסיק', why: 'בלעדיהם אין עבודה, הוצאות, רצפה ומחיר מומלץ', missing: !data.hasReports, go: 'finance', short: 'מאזן ושכר' },
+    { id: 'work', title: `דקות עבודה · ${data.missingFlowIds.length} תזרימים`, why: 'כמה עובדים וכמה דקות לאצווה', missing: data.missingFlowIds.length > 0, go: 'work', short: 'דקות עבודה' },
     { id: 'cost', title: 'עלות חומרים (הרכב)', why: '', rows: by('cost'), short: 'עלות' },
     { id: 'packaging', title: 'אריזה', why: 'בלי אריזה הרצפה נמוכה מהאמת', rows: by('packaging'), short: 'אריזה' },
     { id: 'price', title: 'מחיר ללקוח', why: '', rows: by('price'), short: 'מחיר' },
@@ -166,12 +167,14 @@ export function trueCostHTML(data) {
     if (data.unclassified) notes.push(`${data.unclassified} שורות במאזן בלי סיווג לא נכנסו לחישוב.`);
     if (data.laborReady && data.check && !data.check.ok) notes.push(`במאזן ובשכר ${formatMoney(data.check.expected)}, ולמוצרים חולקו ${formatMoney(data.check.spread)}. ההפרש נובע ממוצרים שחסר להם נתון.`);
   }
+  if (data.looseRuns) notes.push(`${data.looseRuns === 1 ? 'אצוות חומר אחת' : `${data.looseRuns} אצוות חומר`} בלי שיוך למוצר. העבודה עליהן לא נכנסת לעלות של אף מוצר.`);
   const months = data.months.map(shortMonth).join(' · ');
   return `
     <p class="rov-hint">${data.hasReports ? `לפי ${months}. יעד רווח ${DEFAULT_TARGET_PCT}%.` : '«נשאר» = מה שנשאר מהמחיר לעבודה, להוצאות ולרווח. הרצפה והמחיר המומלץ יופיעו אחרי העלאת הדוחות.'}</p>
     ${notes.map((n) => `<p class="rov-note">${n}</p>`).join('')}
     <div class="tc-list">${rows.map((r, i) => rowHTML(r, i, data.hasReports)).join('')}</div>
     ${rows.length > TOP ? `<button type="button" class="rov-more" data-tc-all>הצג את כל ${rows.length} המוצרים</button>` : ''}
+    <button type="button" class="rov-more" data-tc-go="work">⏱ דקות עבודה לתזרימים</button>
     <details class="tc-sub"><summary>מה חסר${gaps.length ? ` (${gaps.length})` : ''}</summary>${gapsHTML(gaps)}</details>
     <details class="tc-sub"><summary>איך חישבנו</summary>${formulasHTML()}</details>`;
 }
@@ -188,7 +191,7 @@ export async function renderTrueCostPart(args) {
   return setupPartHTML('rov-truecost', 'עלות אמיתית ומחיר', trueCostValue(data), `<div class="tc">${trueCostHTML(data)}</div>`);
 }
 
-export function bindTrueCost(root) {
+export function bindTrueCost(root, rerender) {
   const box = root.querySelector('[data-part="rov-truecost"] .tc');
   if (!box) return;
   box.addEventListener('click', async (e) => {
@@ -205,8 +208,13 @@ export function bindTrueCost(root) {
       all.remove();
       return;
     }
+    if (e.target.closest('[data-tc-go="work"]')) {
+      const { openFlowWork } = await import('./flow-work-ui.js?v=803');
+      await openFlowWork({ onSaved: rerender });
+      return;
+    }
     if (e.target.closest('[data-tc-go="finance"]')) {
-      const { navigateToWorkspace } = await import('../app.js?v=802');
+      const { navigateToWorkspace } = await import('../app.js?v=803');
       await navigateToWorkspace('finance', 'finance');
     }
   });

@@ -2,15 +2,15 @@
  * 📝 הזנת דאטה — מה חסר בכל עמדה, ולחיצה שפותחת את המקום שבו רושמים.
  * המסך הזה לא שומר נתונים: לכל נתון נשאר מקום אחד. נשמר כאן רק הסימון «לא רלוונטי».
  */
-import { canSkipGap, loadDataGaps, setGapNotRelevant } from '../data-gaps.js?v=802';
-import { getCurrentUserRole, isCurrentUserReadOnly } from '../auth.js?v=802';
-import { canAccessBackupFull } from '../permissions.js?v=802';
-import { MANAGER_TAB_KEY } from '../workspaces.js?v=802';
-import { closeModal } from '../modal.js?v=802';
-import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=802';
-import { QUICK_FILL } from '../quick-fill.js?v=802';
-import { openQuickFill } from './quick-fill-ui.js?v=802';
-import { openParts, setPartOpen } from './flow-setup.js?v=802';
+import { canSkipGap, loadDataGaps, setGapNotRelevant } from '../data-gaps.js?v=803';
+import { getCurrentUserRole, isCurrentUserReadOnly } from '../auth.js?v=803';
+import { canAccessBackupFull } from '../permissions.js?v=803';
+import { MANAGER_TAB_KEY } from '../workspaces.js?v=803';
+import { closeModal } from '../modal.js?v=803';
+import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=803';
+import { QUICK_FILL } from '../quick-fill.js?v=803';
+import { openQuickFill } from './quick-fill-ui.js?v=803';
+import { openParts, setPartOpen } from './flow-setup.js?v=803';
 
 const SHOW = 12;
 
@@ -22,7 +22,7 @@ export function dataEntryMeta() {
 }
 
 const remember = (key, value) => { try { sessionStorage.setItem(key, String(value)); } catch { /* ignore */ } };
-const app = () => import('../app.js?v=802');
+const app = () => import('../app.js?v=803');
 const main = () => document.getElementById('main-content');
 
 /** פותח את המקום שבו הנתון נרשם */
@@ -38,19 +38,19 @@ export async function openTarget(go) {
       remember('yitzurProcessListMode', 'build');
       return navigateToWorkspace('production', 'process');
     case 'materialFlow': {
-      const { goToProcessEdit } = await import('./process-flow-workspace.js?v=802');
+      const { goToProcessEdit } = await import('./process-flow-workspace.js?v=803');
       goToProcessEdit(go.id);
       return navigateToWorkspace('production', 'materials');
     }
     case 'material':
     case 'supplier': {
-      const m = await import('./suppliers.js?v=802');
+      const m = await import('./suppliers.js?v=803');
       if (go.to === 'material') m.requestOpenSupplierMaterial(go.id); else m.requestOpenSupplier(go.id);
       if (el) el.dataset.supplierTab = 'browse';
       return navigateToWorkspace('suppliers', 'suppliers');
     }
     case 'recipe': {
-      const { requestOpenRecipe } = await import('./recipes.js?v=802');
+      const { requestOpenRecipe } = await import('./recipes.js?v=803');
       requestOpenRecipe(go.id);
       if (el) el.dataset.recipeTab = 'browse';
       return navigateToWorkspace('recipes', 'recipes');
@@ -127,7 +127,8 @@ async function backToList() {
   await openSideScreen('dataEntry');
 }
 
-async function openItem(taskId, item) {
+async function openItem(taskId, item, rerender) {
+  if (item.go.to === 'flowWork') { await openBulk('flowWork', rerender); return; }
   visited.add(`${taskId}:${item.id}`);
   closeModal();
   await openTarget(item.go);
@@ -136,7 +137,7 @@ async function openItem(taskId, item) {
 
 async function openBulk(kind, rerender) {
   if (kind === 'allergens') {
-    const { openMaterialAllergenReview } = await import('./material-allergens-ui.js?v=802');
+    const { openMaterialAllergenReview } = await import('./material-allergens-ui.js?v=803');
     await openMaterialAllergenReview();
     const overlay = document.getElementById('modal-overlay');
     // כשהחלון נסגר — הרשימה מתעדכנת
@@ -146,7 +147,12 @@ async function openBulk(kind, rerender) {
     if (overlay) seen.observe(overlay, { attributes: true, attributeFilter: ['class'] });
     return;
   }
-  const { openSpecBatch } = await import('./spec-batch.js?v=802');
+  if (kind === 'flowWork') {
+    const { openFlowWork } = await import('./flow-work-ui.js?v=803');
+    await openFlowWork({ onSaved: rerender });
+    return;
+  }
+  const { openSpecBatch } = await import('./spec-batch.js?v=803');
   openSpecBatch({ onDone: rerender });
 }
 
@@ -252,12 +258,12 @@ export async function renderDataEntry(container) {
           return;
         }
         if ('copyProduct' in btn.dataset) {
-          const { openProductCopy } = await import('./product-copy-ui.js?v=802');
+          const { openProductCopy } = await import('./product-copy-ui.js?v=803');
           await openProductCopy(container, { onExit: () => { container.innerHTML = ''; rerender(); } });
           return;
         }
         if (bulk === 'photos') {
-          const { openPhotoRun } = await import('./photo-run.js?v=802');
+          const { openPhotoRun } = await import('./photo-run.js?v=803');
           openPhotoRun(container, {
             items: tasks.find((x) => x.id === 'product-image').missing, onExit: () => { container.innerHTML = ''; rerender(); },
           });
@@ -273,7 +279,7 @@ export async function renderDataEntry(container) {
           return;
         }
         const found = tasks.find((t) => t.id === task)?.missing.find((i) => String(i.id) === item);
-        if (found) await openItem(task, found);
+        if (found) await openItem(task, found, rerender);
       } catch (err) { showToast(err.message || 'שגיאה'); }
     });
   };

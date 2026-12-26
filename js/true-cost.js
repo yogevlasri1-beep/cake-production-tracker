@@ -7,8 +7,8 @@
  */
 import {
   productHasCost, productLineValue, productUnitCost, entryQuantityForProduct, isWasteProductionRecord,
-} from './calc.js?v=802';
-import { roundMoney } from './validators.js?v=802';
+} from './calc.js?v=803';
+import { roundMoney } from './validators.js?v=803';
 
 export const DEFAULT_TARGET_PCT = 15;
 /** חלק מהשעות ששולמו שבאמת עובדים בו על מוצר. השאר: הפסקות, ניקיון, מעברים */
@@ -164,6 +164,11 @@ export function computeTrueCosts({
     }
   }
 
+  // אצוות חומר בלי שיוך: הדקות שלהן לא מגיעות לאף מוצר
+  const kindOf = new Map(flows.map((f) => [Number(f.id), f.flowKind]));
+  const looseRuns = runs.filter((r) => (r.flowKind || kindOf.get(Number(r.flowId))) === 'process'
+    && window.has(monthOf(r.date || r.startedAt)) && !(r.processAllocations || []).length).length;
+
   // רק מה שיש לו יחידות טובות יכול לשאת הוצאות
   const carriers = [...made].filter(([, m]) => m.good > 0);
   const totalKg = carriers.reduce((s, [, m]) => s + m.kg, 0);
@@ -256,6 +261,7 @@ export function computeTrueCosts({
     hasReports,
     laborReady,
     missingFlowIds: [...missingFlowIds],
+    looseRuns,
     check,
     over,
     noHours: !!exp && !(exp.hours > 0),

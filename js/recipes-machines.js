@@ -8,9 +8,9 @@ import {
   getMachineUnitLabel, getRecipes, copyProductionMachineFields,
   loadMachineContext, machineFieldsText, getMachineSettingsForRecipe, getMachineSettingsForProduct,
   getBakingProfiles, updateBakingProfile, buildProductBakingIndex,
-} from './kitchen-db.js?v=802';
-import { escapeHtml, showToast } from './utils.js?v=802';
-import { openModal, closeModal } from './modal.js?v=802';
+} from './kitchen-db.js?v=803';
+import { escapeHtml, showToast } from './utils.js?v=803';
+import { openModal, closeModal } from './modal.js?v=803';
 
 function machineUnitOptionsHTML(measureKind, selected) {
   const kind = MACHINE_UNIT_OPTIONS[measureKind] ? measureKind : MACHINE_MEASURE_WEIGHT;
