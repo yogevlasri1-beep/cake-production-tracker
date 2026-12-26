@@ -3,15 +3,16 @@
  * לא רושם נתונים: כל שורה פותחת את המקום היחיד שבו הנתון נרשם. רק הסימון «לא רלוונטי» נשמר כאן.
  * לא כולל את התיעוד היומי (אצוות, מנות, ניקיונות, יומן ניטור).
  */
-import { db, getSetting, setSetting } from './db.js?v=808';
+import { sortByCatalog } from './catalog-order.js?v=809';
+import { db, getSetting, setSetting } from './db.js?v=809';
 import {
   buildMaterialsByNameKey, formatProductShelfLife, getMaterialEffectivePricePerKg, getRecipe, resolveRecipeIngredientMaterial,
-} from './kitchen-db.js?v=808';
-import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=808';
-import { withFlowPrep } from './process-materials.js?v=808';
-import { PLANT_SETTING_KEY } from './plant-db.js?v=808';
-import { loadBinder } from './binder.js?v=808';
-import { monthLabel, stockLotRef, todayISO } from './utils.js?v=808';
+} from './kitchen-db.js?v=809';
+import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=809';
+import { withFlowPrep } from './process-materials.js?v=809';
+import { PLANT_SETTING_KEY } from './plant-db.js?v=809';
+import { loadBinder } from './binder.js?v=809';
+import { monthLabel, stockLotRef, todayISO } from './utils.js?v=809';
 
 const text = (v) => String(v || '').trim();
 const num = (v) => Number(v) || 0;
@@ -61,7 +62,7 @@ export function buildDataGaps({
   };
   const one = (id, title, why, ok, go) => ({ id, title, why, total: 1, missing: ok ? [] : [{ id, label: title, go }] });
 
-  const active = products.filter((p) => p.active !== false).sort(byName);
+  const active = sortByCatalog(products.filter((p) => p.active !== false));
   const product = (sec) => (p) => ({ go: { to: 'product', id: p.id, sec } });
   const lacks = (what) => (p) => (binder.get(num(p.id)) || []).includes(what);
   const groupOf = new Map(categories.map((c) => [num(c.id), num(c.groupId)]));

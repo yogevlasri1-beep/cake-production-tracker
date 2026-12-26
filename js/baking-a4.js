@@ -2,8 +2,8 @@
  * דף אפיות — שני עמודי A4: עמוד לתנור הגדול ועמוד לתנור הקטן, כל טבלה ברוחב מלא.
  * הכתב בכל עמוד מוקטן אוטומטית רק עד שהטבלה שלו נכנסת; מספרים לא נשברים לשתי שורות.
  */
-import { escapeHtml as esc } from './utils.js?v=808';
-import { RECIPE_OVEN_TYPES } from './kitchen-db.js?v=808';
+import { escapeHtml as esc } from './utils.js?v=809';
+import { RECIPE_OVEN_TYPES } from './kitchen-db.js?v=809';
 
 function param(value) {
   if (value == null || value === '') return '—';

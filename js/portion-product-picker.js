@@ -1,9 +1,10 @@
 /**
  * בחירת מוצרים למנה (פרופיל חומר גלם → «סמן כמנה»).
- * רשימה אחת של כל המוצרים עם חיפוש: המסומנים למעלה, אחר כך לפי שם.
+ * רשימה אחת של כל המוצרים עם חיפוש: המסומנים למעלה, אחר כך לפי הסדר של עמדת המוצרים.
  * השיוך משמש גם לתזרים המוצר (מנות) וגם למבנה המוצר (הרכב).
  */
 
+import { compareProductsByCatalog } from './catalog-order.js?v=809';
 function searchText(value) {
   return String(value ?? '')
     .toLocaleLowerCase('he')
@@ -37,7 +38,7 @@ export function portionProductPickerItems(products, { selectedIds = [], categori
     })
     .sort((a, b) => {
       if (a.checked !== b.checked) return a.checked ? -1 : 1;
-      return a.name.localeCompare(b.name, 'he');
+      return compareProductsByCatalog(a, b);
     });
 }
 

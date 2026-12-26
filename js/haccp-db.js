@@ -1,7 +1,8 @@
-import { db, ValidationError, uniqueFlowsByName } from './db.js?v=808';
-import { isRecordOnlyStep } from './calc.js?v=808';
-import { sanitizeName, sanitizeProductId } from './validators.js?v=808';
-import { logAuditEvent } from './audit.js?v=808';
+import { sortByCatalog } from './catalog-order.js?v=809';
+import { db, ValidationError, uniqueFlowsByName } from './db.js?v=809';
+import { isRecordOnlyStep } from './calc.js?v=809';
+import { sanitizeName, sanitizeProductId } from './validators.js?v=809';
+import { logAuditEvent } from './audit.js?v=809';
 
 /** שלבי מפת הדרכים לפי מדריך משרד הבריאות */
 export const HACCP_STEPS = [
@@ -690,9 +691,7 @@ export async function getProductsForHaccpPlan(planId) {
   const categories = await db.categories.where('groupId').equals(Number(plan.categoryGroupId)).toArray();
   const catIds = new Set(categories.map((c) => c.id));
   const products = await db.products.toArray();
-  return products
-    .filter((p) => catIds.has(p.categoryId) && p.active !== false)
-    .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
+  return sortByCatalog(products.filter((p) => catIds.has(p.categoryId) && p.active !== false));
 }
 
 /**

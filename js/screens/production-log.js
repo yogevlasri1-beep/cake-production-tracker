@@ -2,19 +2,20 @@
  * «תיעוד ייצור» (מגרסה 713): כל רישומי הייצור של יום או חודש, עם מספר האצווה.
  * נפתח ממספר היחידות במסך הבית. מתקן ומוחק את אותו רישום שנכתב באצווה — אין כאן רישום נוסף.
  */
+import { sortCategoriesByCatalog } from '../catalog-order.js?v=809';
 import {
   db, getCategories, getProducts, getEntriesForDate, getEntriesForMonth, getProductionTotals,
   isWasteProductionEntry, WASTE_REASONS, updateProductionEntry, deleteProductionEntryFully,
-} from '../db.js?v=808';
+} from '../db.js?v=809';
 import {
   escapeHtml, showToast, formatMoney, formatDecimal, formatDateHebrew, formatProductQuantity,
   monthLabel, productRecordUsesKg,
-} from '../utils.js?v=808';
-import { deleteWithUndo, isDeletePending } from '../undo-delete.js?v=808';
-import { buildProductMap, mapGetById, compareReportProducts, productAtDate, productProductionValue } from '../calc.js?v=808';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=808';
-import { requestAutoBackupNow } from '../backup-service.js?v=808';
-import { runCode } from './home-cards.js?v=808';
+} from '../utils.js?v=809';
+import { deleteWithUndo, isDeletePending } from '../undo-delete.js?v=809';
+import { buildProductMap, mapGetById, compareReportProducts, productAtDate, productProductionValue } from '../calc.js?v=809';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=809';
+import { requestAutoBackupNow } from '../backup-service.js?v=809';
+import { runCode } from './home-cards.js?v=809';
 
 const shortDay = (iso) => {
   const [, m, d] = String(iso).split('-').map(Number);
@@ -76,7 +77,7 @@ async function openRun(run) {
   if (run.date) main.dataset.selectedDate = run.date;
   main.dataset.view = 'run';
   main.dataset.runId = run.id;
-  const { navigate } = await import('../app.js?v=808');
+  const { navigate } = await import('../app.js?v=809');
   await navigate('process');
 }
 
@@ -90,6 +91,7 @@ export async function renderProductionLog(container, { period, linkEntries, bind
   const [categories, products, raw] = await Promise.all([
     getCategories(), getProducts(), isDay ? getEntriesForDate(day) : getEntriesForMonth(year, month),
   ]);
+  sortCategoriesByCatalog(categories);
   const productMap = buildProductMap(products);
   const all = linkEntries(raw, products, categories).filter((e) => !isDeletePending(`entry-${e.id}`));
   const productOf = (e) => mapGetById(productMap, e.productId);

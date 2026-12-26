@@ -1,16 +1,19 @@
+import { sortByCatalog, sortCategoriesByCatalog } from '../catalog-order.js?v=809';
 import {
   getCategories, getProducts, upsertTarget, getTarget,
   getEntriesForDate, getEntriesForMonth, getProductionTotals,
-} from '../db.js?v=808';
+} from '../db.js?v=809';
 import {
   todayISO, progressBar, moneyProgressBar, moneyProgressBadge,
   formatMoney, currentMonth, monthLabel,
-} from '../utils.js?v=808';
-import { showToast } from '../utils.js?v=808';
+} from '../utils.js?v=809';
+import { showToast } from '../utils.js?v=809';
 
 export async function renderTargets(container) {
   const period = container.dataset.period || 'daily';
   const [categories, products] = await Promise.all([getCategories(), getProducts(true)]);
+  sortCategoriesByCatalog(categories);
+  sortByCatalog(products);
   const today = todayISO();
   const { year, month } = currentMonth();
 

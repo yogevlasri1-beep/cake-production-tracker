@@ -6,7 +6,8 @@
  */
 import {
   computeProductProfitability, mapGetById, productCountsForProfit, productHasCost,
-} from './calc.js?v=808';
+} from './calc.js?v=809';
+import { compareProductsByCatalog } from './catalog-order.js?v=809';
 
 const HE_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 
@@ -230,7 +231,7 @@ export function missingDataRows(rows, products) {
       idle: true,
       status: !(Number(p.unitPrice) > 0) ? 'missing-price' : (!productHasCost(p) ? 'missing-cost' : 'ok'),
     }))
-    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'he'));
+    .sort((a, b) => compareProductsByCatalog(a, b, { id: (r) => r.productId }));
   return [...sortProfitRows((rows || []).filter((r) => !r.complete), 'value'), ...idle];
 }
 

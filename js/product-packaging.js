@@ -4,9 +4,10 @@
  * עלות למוצר = מחיר יחידת אריזה ÷ כמה מוצרים נכנסים בה. הסכום נשמר ב-packagingCost של המוצר,
  * כך שכל חישובי העלות והרווח הקיימים ממשיכים לעבוד בלי שינוי.
  */
-import { db } from './db.js?v=808';
-import { localDateTimeISO, todayISO, productRecordUsesKg } from './utils.js?v=808';
-import { withPriceHistory, costPerEntryUnit, priceHistoryRows, PRICE_CHANGE_FIX } from './product-price-history.js?v=808';
+import { sortByCatalog, sortCategoriesByCatalog } from './catalog-order.js?v=809';
+import { db } from './db.js?v=809';
+import { localDateTimeISO, todayISO, productRecordUsesKg } from './utils.js?v=809';
+import { withPriceHistory, costPerEntryUnit, priceHistoryRows, PRICE_CHANGE_FIX } from './product-price-history.js?v=809';
 
 const MAX_ITEMS = 12;
 
@@ -70,7 +71,7 @@ export function computeProductPackaging(items, materialsById) {
  */
 async function storedPackagingCost(product, total) {
   if (!productRecordUsesKg(product)) return total;
-  const { computeProductCompositionCostTotals } = await import('./kitchen-db.js?v=808');
+  const { computeProductCompositionCostTotals } = await import('./kitchen-db.js?v=809');
   const { usesKg, totalWeightGrams } = await computeProductCompositionCostTotals(product.id);
   return money(costPerEntryUnit(total, totalWeightGrams, usesKg));
 }
@@ -162,7 +163,6 @@ export async function stampPackagingNames() {
 export async function listProductsByCategoryForPackaging() {
   const [products, categories] = await Promise.all([db.products.toArray(), db.categories.toArray()]);
   const catName = new Map(categories.map((c) => [Number(c.id), c.name]));
-  const order = new Map(categories.map((c) => [Number(c.id), Number(c.sortOrder) || 0]));
   const groups = new Map();
   for (const p of products) {
     if (p.active === false) continue;
@@ -170,7 +170,6 @@ export async function listProductsByCategoryForPackaging() {
     if (!groups.has(cid)) groups.set(cid, { categoryId: cid, name: catName.get(cid) || 'ללא קטגוריה', products: [] });
     groups.get(cid).products.push({ id: p.id, name: p.name, hasItems: sanitizePackagingItems(p.packagingItems).length > 0 });
   }
-  return [...groups.values()]
-    .sort((a, b) => (order.get(a.categoryId) ?? 0) - (order.get(b.categoryId) ?? 0))
-    .map((g) => ({ ...g, products: g.products.sort((a, b) => String(a.name).localeCompare(String(b.name), 'he')) }));
+  return sortCategoriesByCatalog([...groups.values()], { id: (g) => g.categoryId })
+    .map((g) => ({ ...g, products: sortByCatalog(g.products) }));
 }

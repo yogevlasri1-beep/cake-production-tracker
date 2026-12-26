@@ -1,5 +1,5 @@
-import { lotFromScan } from './lot-link.js?v=808';
-import { escapeAttr, escapeHtml, showToast, stockLotRef } from './utils.js?v=808';
+import { lotFromScan } from './lot-link.js?v=809';
+import { escapeAttr, escapeHtml, showToast, stockLotRef } from './utils.js?v=809';
 
 let zxingLoadPromise = null;
 
@@ -8,7 +8,7 @@ export function loadZXing() {
   if (!zxingLoadPromise) {
     zxingLoadPromise = new Promise((resolve, reject) => {
       const script = document.createElement('script');
-      script.src = new URL('./vendor/zxing.min.js?v=808', import.meta.url).href;
+      script.src = new URL('./vendor/zxing.min.js?v=809', import.meta.url).href;
       script.onload = () => (window.ZXing ? resolve(window.ZXing) : reject(new Error('ZXing לא נטען')));
       script.onerror = () => reject(new Error('טעינת ספריית הסריקה נכשלה'));
       document.head.appendChild(script);
@@ -131,7 +131,7 @@ export async function openBarcodeScanner({
     result.innerHTML = `<img src="${photoUrl}" alt="המדבקה שצולמה"><p class="form-hint" role="status">קורא את המדבקה...</p>`;
     let read = {};
     try {
-      const { readLabel } = await import('./label-scan.js?v=808');
+      const { readLabel } = await import('./label-scan.js?v=809');
       read = await readLabel(file);
     } catch (err) { read = { error: err.message || 'הקריאה נכשלה' }; }
     if (closed) return;

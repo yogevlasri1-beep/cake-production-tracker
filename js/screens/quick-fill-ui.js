@@ -1,6 +1,6 @@
 /** ⚡ טבלה מהירה בתוך «הזנת דאטה»: מקלידים ברצף ושומרים הכל בלחיצה אחת. */
-import { checkFillRow, loadQuickFill, saveFillRow } from '../quick-fill.js?v=808';
-import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=808';
+import { checkFillRow, loadQuickFill, saveFillRow } from '../quick-fill.js?v=809';
+import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=809';
 
 /** מה שהוקלד ועוד לא נשמר — נשאר גם אם יצאו מהמסך באמצע */
 const drafts = new Map();
@@ -113,7 +113,7 @@ export async function openQuickFill(container, { taskId, title, ids, onExit }) {
     rowEls().forEach((el) => el.querySelectorAll('[data-key]').forEach((i) => { i.disabled = false; }));
     root.querySelectorAll('[data-same] [data-key]').forEach((i) => { i.disabled = false; });
     paint();
-    if (saved && fill.price) import('../backup-service.js?v=808').then((m) => m.requestAutoBackupNow()).catch(() => {});
+    if (saved && fill.price) import('../backup-service.js?v=809').then((m) => m.requestAutoBackupNow()).catch(() => {});
     showToast([saved && `✓ נשמרו ${saved}`, filled && `${filled} כבר היו מלאים`, failed && `${failed} לא נשמרו`].filter(Boolean).join(' · '));
     if (!root.isConnected) return;
     const left = root.querySelector('.qf-row.is-error');
