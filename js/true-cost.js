@@ -7,8 +7,8 @@
  */
 import {
   productHasCost, productLineValue, productUnitCost, entryQuantityForProduct, isWasteProductionRecord,
-} from './calc.js?v=805';
-import { roundMoney } from './validators.js?v=805';
+} from './calc.js?v=806';
+import { roundMoney } from './validators.js?v=806';
 
 export const DEFAULT_TARGET_PCT = 15;
 /** חלק מהשעות ששולמו שבאמת עובדים בו על מוצר. השאר: הפסקות, ניקיון, מעברים */
@@ -37,13 +37,75 @@ export function profitAtPrice(price, cost) {
   return { profit: roundMoney(profit), pct: num(price) > 0 ? Math.round((profit / num(price)) * 1000) / 10 : null };
 }
 
-export const flowMinutes = (flow) => {
-  const m = num(flow?.workers) * num(flow?.workMinutes);
-  return m > 0 ? m : null;
+/** יום העבודה, וכמה עובדים אם לא נרשם אחרת בתזרים (קבע יוגב, 26.12.2026) */
+export const DAY_START = 6;
+export const DAY_END = 16;
+export const DEFAULT_WORKERS = { product: 5, process: 2 };
+/** אצווה שנפתחה ונסגרה בתוך פחות מזה תועדה בדיעבד, ואז השעון שלה לא אומר כלום */
+const BACKFILL_MINUTES = 30;
+
+export const flowWorkers = (flow) => num(flow?.workers) || DEFAULT_WORKERS[flow?.flowKind === 'process' ? 'process' : 'product'];
+
+const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const at = (iso) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? { day: localDay(d), minute: d.getHours() * 60 + d.getMinutes(), time: d.getTime() } : null;
 };
 
+/**
+ * דקות שעון לכל אצווה, מתוך התזרימים. נספרים רק ימים שבהם נרשם בה משהו (פתיחה, סגירת שלב, ייצור),
+ * ורק בין 06:00 ל-16:00. ביום הפתיחה מתחילים מהפתיחה, וביום הסגירה עוצרים בסגירה.
+ * אותו צוות עובד על הכול, ולכן כל דקה מתחלקת שווה בין האצוות שפעילות בה.
+ */
+export function autoRunMinutes(runs, steps = [], entries = []) {
+  const days = new Map();
+  const byId = new Map(runs.map((r) => [Number(r.id), r]));
+  const mark = (run, day) => {
+    if (!run || !day) return;
+    if (!days.has(day)) days.set(day, new Set());
+    days.get(day).add(run);
+  };
+  for (const r of runs) {
+    mark(r, at(r.startedAt)?.day);
+    mark(r, at(r.completedAt)?.day);
+  }
+  for (const s of steps) mark(byId.get(Number(s.runId)), at(s.completedAt)?.day);
+  for (const e of entries) mark(byId.get(Number(e.runId)), String(e.date || '').slice(0, 10));
+
+  const out = new Map();
+  const from = DAY_START * 60;
+  const to = DAY_END * 60;
+  for (const [day, active] of days) {
+    const spans = [];
+    for (const run of active) {
+      const open = at(run.startedAt);
+      const close = at(run.completedAt);
+      const backfilled = open && close && close.time - open.time < BACKFILL_MINUTES * 60000;
+      let a = from;
+      let b = to;
+      if (!backfilled) {
+        if (open?.day === day) a = Math.max(from, open.minute);
+        if (close?.day === day) b = Math.min(to, close.minute);
+      }
+      if (b > a) spans.push({ id: Number(run.id), a, b });
+    }
+    const cuts = [...new Set(spans.flatMap((s) => [s.a, s.b]))].sort((x, y) => x - y);
+    for (let i = 1; i < cuts.length; i += 1) {
+      const now = spans.filter((s) => s.a <= cuts[i - 1] && s.b >= cuts[i]);
+      for (const s of now) out.set(s.id, (out.get(s.id) || 0) + (cuts[i] - cuts[i - 1]) / now.length);
+    }
+  }
+  return out;
+}
+
+/** דקות עבודה של אצווה: עובדים × (דקות שנרשמו ביד בתזרים, ואם אין, מה שחושב מהתזרים) */
+export function ownMinutes(flow, clockMinutes) {
+  const minutes = num(flow?.workMinutes) || num(clockMinutes);
+  return minutes > 0 ? flowWorkers(flow) * minutes : null;
+}
+
 /** דקות עבודה לכל אצווה: של התזרים שלה, ועוד החלק מכל אצוות חומר שנכנסה אליה */
-export function runMinutesCalculator(runs, flows) {
+export function runMinutesCalculator(runs, flows, clock = new Map()) {
   const flowById = new Map(flows.map((f) => [Number(f.id), f]));
   const inputs = new Map();
   for (const src of runs) {
@@ -65,7 +127,7 @@ export function runMinutesCalculator(runs, flows) {
     if (memo.has(id)) return memo.get(id);
     if (seen.has(id)) return { minutes: 0, missing: [] };
     const next = new Set(seen).add(id);
-    const own = flowMinutes(flowById.get(Number(run.flowId)));
+    const own = ownMinutes(flowById.get(Number(run.flowId)), clock.get(id));
     let minutes = own || 0;
     const missing = own == null ? [Number(run.flowId) || 0] : [];
     for (const { src, share } of inputs.get(id) || []) {
@@ -114,7 +176,7 @@ const assignedTo = (account, product) => sameName(account.assignTo.name, account
  * מחזיר שורה לכל מוצר פעיל או שיוצר בתקופה, ומה חסר.
  */
 export function computeTrueCosts({
-  products = [], entries = [], runs = [], flows = [], weights = new Map(),
+  products = [], entries = [], runs = [], steps = [], flows = [], weights = new Map(),
   finance = {}, payroll = {}, fallbackMonths = [], targetPct = DEFAULT_TARGET_PCT,
 } = {}) {
   const productById = new Map(products.map((p) => [Number(p.id), p]));
@@ -122,7 +184,7 @@ export function computeTrueCosts({
   const hasReports = months.length > 0;
   const window = new Set(hasReports ? months : fallbackMonths);
   const runById = new Map(runs.map((r) => [Number(r.id), r]));
-  const minutesOf = runMinutesCalculator(runs, flows);
+  const minutesOf = runMinutesCalculator(runs, flows, autoRunMinutes(runs, steps, entries));
 
   // כל הרישומים של אצווה, כדי לחלק את הדקות שלה גם אם היא נמשכה על פני שני חודשים
   const lines = [];

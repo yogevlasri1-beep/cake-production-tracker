@@ -2,15 +2,15 @@
  * «דוח למנכ״ל»: חלון עם הדוח, בחירת תקופה, הערה ושליחה. נפתח מהבית, מעמדת מנהל ומעמדת דוחות.
  * כתיבה יחידה: סימון «נשלח» / «נסגר» בהגדרות. שום נתון ייצור לא משתנה.
  */
-import { closeModal, openModal } from '../modal.js?v=805';
-import { escapeHtml, formatMoney, showToast, todayISO } from '../utils.js?v=805';
-import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=805';
-import { canAccessWorkspace } from '../permissions.js?v=805';
+import { closeModal, openModal } from '../modal.js?v=806';
+import { escapeHtml, formatMoney, showToast, todayISO } from '../utils.js?v=806';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=806';
+import { canAccessWorkspace } from '../permissions.js?v=806';
 import {
   dismissExecReport, dueReports, EXEC_TYPES, execChanged, execEnds, execKey, execPeriod, lastEnded, loadDueReports, loadExecRecords, loadExecReport, loadRealProfit, saveExecSent,
-} from '../exec-report.js?v=805';
-import { aiReady, askAi, fillAnswer, loadAiOff, refreshAiReady, reportFacts } from '../ai-insights.js?v=805';
-import { execFiles, execKpis, execPrintHtml, execRealRows, materialLine } from '../exec-report-page.js?v=805';
+} from '../exec-report.js?v=806';
+import { aiReady, askAi, fillAnswer, loadAiOff, refreshAiReady, reportFacts } from '../ai-insights.js?v=806';
+import { execFiles, execKpis, execPrintHtml, execRealRows, materialLine } from '../exec-report-page.js?v=806';
 
 const MONEY_KEY = 'yitzur-exec-money';
 const COUNT = { weekly: 13, monthly: 13, yearly: 3 };
@@ -168,12 +168,12 @@ function bind() {
   body().querySelectorAll('.exr-fix').forEach((b) => b.addEventListener('click', async () => {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
     closeModal();
-    const { navigateToWorkspace } = await import('../app.js?v=805');
+    const { navigateToWorkspace } = await import('../app.js?v=806');
     navigateToWorkspace('production', 'products');
   }));
   $('exr-send')?.addEventListener('click', (e) => send(e.currentTarget));
   $('exr-print')?.addEventListener('click', async () => {
-    const { printHtmlInFrame } = await import('../print-frame.js?v=805');
+    const { printHtmlInFrame } = await import('../print-frame.js?v=806');
     printHtmlInFrame(execPrintHtml(state.report, { note: state.note.trim(), real: state.money === 'real' ? state.real : null }), 'exec-report-print');
   });
   $('exr-dismiss')?.addEventListener('click', async () => {
@@ -188,7 +188,7 @@ function bind() {
 export function openExecReport({ type = 'weekly', end = '', onChange = null } = {}) {
   if (!canSeeExecReport()) return Promise.resolve();
   // נטען מראש, כדי שהשיתוף באייפון יקרה מיד אחרי הלחיצה
-  sharePromise = import('../batch-label.js?v=805');
+  sharePromise = import('../batch-label.js?v=806');
   sharePromise.catch(() => {});
   let money = 'gross';
   try { money = localStorage.getItem(MONEY_KEY) === 'real' ? 'real' : 'gross'; } catch { /* ignore */ }
