@@ -2,9 +2,10 @@
  * העתקה ממוצר דומה: ממלאת במוצר אחר רק את מה שחסר בו. מה שכבר מלא לא משתנה.
  * מחיר ומשקל לא מועתקים — הם כמעט תמיד שונים בין מוצרים.
  */
-import { db, updateProduct } from './db.js?v=808';
-import { formatProductShelfLife, productStorageConditionLabel } from './kitchen-db.js?v=808';
-import { sanitizePackagingItems, setProductsPackagingItems } from './product-packaging.js?v=808';
+import { sortByCatalog } from './catalog-order.js?v=809';
+import { db, updateProduct } from './db.js?v=809';
+import { formatProductShelfLife, productStorageConditionLabel } from './kitchen-db.js?v=809';
+import { sanitizePackagingItems, setProductsPackagingItems } from './product-packaging.js?v=809';
 
 const positive = (v) => Number(v) > 0;
 const text = (v) => String(v || '').trim();
@@ -47,9 +48,8 @@ export function copyPlan(source, target, fieldIds = COPY_FIELDS.map((f) => f.id)
 export async function loadCopyProducts() {
   const [products, categories] = await Promise.all([db.products.toArray(), db.categories.toArray()]);
   const cat = new Map(categories.map((c) => [Number(c.id), c.name]));
-  return products.filter((p) => p.active !== false)
-    .map((p) => ({ ...p, categoryName: cat.get(Number(p.categoryId)) || '' }))
-    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'he'));
+  return sortByCatalog(products.filter((p) => p.active !== false)
+    .map((p) => ({ ...p, categoryName: cat.get(Number(p.categoryId)) || '' })));
 }
 
 /** שומר. בודק שוב מה חסר רגע לפני, כדי לא לדרוס מה שמולא בינתיים במכשיר אחר. מחזיר כמה מוצרים התמלאו */

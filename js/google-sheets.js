@@ -1,9 +1,10 @@
+import { sortByCatalog } from './catalog-order.js?v=809';
 import {
   db, getCategories, getProducts, getSetting, setSetting,
   importProductionRows, importCatalogRows,
-} from './db.js?v=808';
-import { computeReportRows, roundMoney } from './calc.js?v=808';
-import { ValidationError } from './validators.js?v=808';
+} from './db.js?v=809';
+import { computeReportRows, roundMoney } from './calc.js?v=809';
+import { ValidationError } from './validators.js?v=809';
 
 const SETTINGS_KEY = 'googleSheets';
 const DEFAULT_TOKEN = 'yitzur2024';
@@ -127,7 +128,7 @@ async function buildProductionExportRows() {
 async function buildCatalogExportRows() {
   const [categories, products] = await Promise.all([getCategories(), getProducts()]);
   const catMap = new Map(categories.map((c) => [c.id, c.name]));
-  return products.filter((p) => p.active !== false).map((p) => ({
+  return sortByCatalog(products.filter((p) => p.active !== false)).map((p) => ({
     category: catMap.get(p.categoryId) || '',
     product: p.name,
     price: p.unitPrice ?? 0,

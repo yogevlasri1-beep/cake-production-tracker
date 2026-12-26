@@ -7,7 +7,7 @@
  */
 import {
   db, buildProductsCatalogLayout, getCategoryGroups, getCategories, getProducts,
-} from './db.js?v=808';
+} from './db.js?v=809';
 
 const normName = (s) => String(s || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('he');
 const BIG = 1e9;
@@ -152,6 +152,11 @@ export function compareCategoriesByCatalog(a, b, { id = (x) => x?.id, name = (x)
     if (ra !== rb) return ra - rb;
   }
   return byName(name(a), name(b));
+}
+
+/** מיון קטגוריות לפי הקטלוג (מחזיר את אותו מערך ממוין) */
+export function sortCategoriesByCatalog(list, opts) {
+  return (list || []).sort((a, b) => compareCategoriesByCatalog(a, b, opts));
 }
 
 /** מיקום תזרים בקטלוג: קבוצה → קטגוריה (לפי id או שם היעד). בלי סדר טעון → 0 */

@@ -1,7 +1,7 @@
 /** חלון «הצע תוכנית» (מגרסה 793): רשימה מוכנה, מתקנים מה שצריך, ולחיצה אחת מוסיפה לתוכנית */
-import { escapeHtml, addDaysISO, showToast, weekDayLabels, productRecordUsesKg } from '../utils.js?v=808';
-import { openModal, closeModal } from '../modal.js?v=808';
-import { loadWeekSuggestion, saveWeekFill, splitQty } from '../week-fill.js?v=808';
+import { escapeHtml, addDaysISO, showToast, weekDayLabels, productRecordUsesKg } from '../utils.js?v=809';
+import { openModal, closeModal } from '../modal.js?v=809';
+import { loadWeekSuggestion, saveWeekFill, splitQty } from '../week-fill.js?v=809';
 
 const SHORT_DAYS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'שבת'];
 const shortDate = (iso) => `${Number(iso.slice(8, 10))}.${Number(iso.slice(5, 7))}`;
