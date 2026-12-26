@@ -7,8 +7,8 @@
  */
 import {
   productHasCost, productLineValue, productUnitCost, entryQuantityForProduct, isWasteProductionRecord,
-} from './calc.js?v=803';
-import { roundMoney } from './validators.js?v=803';
+} from './calc.js?v=804';
+import { roundMoney } from './validators.js?v=804';
 
 export const DEFAULT_TARGET_PCT = 15;
 /** חלק מהשעות ששולמו שבאמת עובדים בו על מוצר. השאר: הפסקות, ניקיון, מעברים */
@@ -105,11 +105,9 @@ export function periodExpenses(months, finance, payroll) {
   return out;
 }
 
-const assignedTo = (account, product) => {
-  const a = account.assignTo;
-  if (a?.categoryId) return Number(product.categoryId) === Number(a.categoryId);
-  return !!a?.productIds?.some((id) => Number(id) === Number(product.id));
-};
+/** שיוך הוצאה: { type: 'category' | 'product', name }. לפי שם, כי המספר המקומי שונה בין מכשירים */
+const sameName = (a, b) => String(a || '').trim() === String(b || '').trim();
+const assignedTo = (account, product) => sameName(account.assignTo.name, account.assignTo.type === 'category' ? product.categoryName : product.name);
 
 /**
  * finance / payroll: לפי חודש, מ-finance-profit.js. fallbackMonths: החלון כשאין עדיין דוחות.
@@ -186,11 +184,13 @@ export function computeTrueCosts({
     over = exp.hours > 0 && totalMinutes > exp.hours * 60;
   }
 
+  const lostAssign = new Set();
   const overhead = new Map(carriers.map(([id]) => [id, { all: 0, variable: 0 }]));
   if (exp) {
     for (const account of exp.overhead) {
       const own = account.assignTo ? carriers.filter(([id]) => assignedTo(account, productById.get(id))) : [];
       // שויך למוצר שלא יוצר בתקופה: חוזר לחלוקה הכללית, כדי שלא ייעלם
+      if (account.assignTo && !own.length) lostAssign.add(account.name || account.code);
       const group = own.length ? own : carriers;
       const kg = group.reduce((s, [, m]) => s + m.kg, 0);
       if (!(kg > 0)) continue;
@@ -265,6 +265,7 @@ export function computeTrueCosts({
     check,
     over,
     noHours: !!exp && !(exp.hours > 0),
+    lostAssign: [...lostAssign],
     unclassified: exp?.unclassified || 0,
     utilization: exp?.hours > 0 && laborReady ? Math.round((totalMinutes / (exp.hours * 60)) * 100) : null,
   };

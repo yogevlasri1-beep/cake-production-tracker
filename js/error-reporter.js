@@ -8,7 +8,7 @@
  * - שגיאה זהה נשלחת פעם אחת לכל הפעלה (עם מונה חזרות), ועד MAX_PER_SESSION שגיאות שונות.
  * - בלי רשת / בלי התחברות → נשמר בתור קטן ב-localStorage ונשלח אחר כך.
  */
-import { APP_VERSION } from './version.js?v=803';
+import { APP_VERSION } from './version.js?v=804';
 
 const QUEUE_KEY = 'yitzurClientErrorQueue';
 const MAX_QUEUE = 30;
@@ -167,7 +167,7 @@ export function reportClientError(err, opts = {}) {
 
 async function getRestContext() {
   const [{ getSupabaseBackupConfig, buildSupabaseRestUrl, buildSupabaseHeaders, resolveSupabaseUserAccessToken, getOrCreateDeviceId }, auth] =
-    await Promise.all([import('./supabase-backup.js?v=803'), import('./auth.js?v=803')]);
+    await Promise.all([import('./supabase-backup.js?v=804'), import('./auth.js?v=804')]);
   const cfg = await getSupabaseBackupConfig();
   const accessToken = await resolveSupabaseUserAccessToken();
   if (!cfg?.supabaseUrl || !cfg?.anonKey || !accessToken) return null;

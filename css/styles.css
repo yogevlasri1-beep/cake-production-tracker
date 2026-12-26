@@ -16827,6 +16827,16 @@ summary.acc-line { cursor: pointer; }
 .tc-lines small { color: var(--text-muted, #64748b); }
 .tc-lines i { font-style: normal; text-align: left; color: var(--text-muted, #64748b); }
 .tc-lines .tc-none { text-align: right; }
+.tc-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 6px 0; }
+.tc-tools label, .tc-general { font-size: .82rem; }
+.tc-tools input, .tc-general input, .tc-assign select { min-width: 0; min-height: 44px; margin: 0; padding: 4px 8px; font-size: 16px; border: 1px solid var(--border, #94a3b8); border-radius: 8px; }
+.tc-tools input { display: block; width: 100%; margin-top: 2px; }
+.tc-general { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.tc-general input { width: 84px; text-align: center; }
+.tc-answer { margin: 0 0 6px; font-size: .88rem; font-weight: 700; }
+.tc-answer:empty { display: none; }
+.tc-assign { display: grid; gap: 2px; padding: 4px 0; font-size: .88rem; }
+.tc-assign select { width: 100%; }
 .tc-sub { margin: 0; padding: 0; border: 0; border-top: 1px solid var(--border, #e2e8f0); border-radius: 0; background: none; box-shadow: none; }
 .tc-sub > summary { display: flex; align-items: center; min-height: 44px; font-size: .9rem; font-weight: 700; cursor: pointer; }
 .tc-sub > summary::after { content: '▸'; margin-inline-start: 6px; color: var(--text-muted, #64748b); }
