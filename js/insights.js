@@ -3,8 +3,8 @@
  * חישובים בלבד: בלי מסך, בלי כתיבה, ובלי לשנות מחירים.
  * השורות מגיעות מ-summarizePeriod, ולכן הסכומים זהים לעמדת הדוחות.
  */
-import { formatMoney } from './utils.js?v=802';
-import { addDays, materialPricePerKg } from './report-overview.js?v=802';
+import { formatMoney } from './utils.js?v=803';
+import { addDays, materialPricePerKg } from './report-overview.js?v=803';
 
 const money = (n) => formatMoney(Math.round(Number(n) || 0));
 /** סכום עם סימן, כטקסט פשוט: התווים הנסתרים שומרים את הסימן משמאל לסכום גם בתוך עברית */

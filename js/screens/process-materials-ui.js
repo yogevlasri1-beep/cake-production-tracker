@@ -1,7 +1,7 @@
-import { db, getAllFlowsOverview, getProductionRun } from '../db.js?v=802';
-import { getRecipes } from '../kitchen-db.js?v=802';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=802';
-import { deleteWithUndo } from '../undo-delete.js?v=802';
+import { db, getAllFlowsOverview, getProductionRun } from '../db.js?v=803';
+import { getRecipes } from '../kitchen-db.js?v=803';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=803';
+import { deleteWithUndo } from '../undo-delete.js?v=803';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -38,12 +38,12 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=802';
-import { addDaysToISO, expiryStatus, findPullDoubles, frozenExpiry, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=802';
-import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=802';
-import { openActionsMenu, openModal, closeModal } from '../modal.js?v=802';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=802';
-import { askNewCategory, bindNewFlowCategory, bindProcessFlowBuilder, goToProcessEdit, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, showFinishedMaterial, workspaceCategoryId } from './process-flow-workspace.js?v=802';
+} from '../process-materials.js?v=803';
+import { addDaysToISO, expiryStatus, findPullDoubles, frozenExpiry, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=803';
+import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=803';
+import { openActionsMenu, openModal, closeModal } from '../modal.js?v=803';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=803';
+import { askNewCategory, bindNewFlowCategory, bindProcessFlowBuilder, goToProcessEdit, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, showFinishedMaterial, workspaceCategoryId } from './process-flow-workspace.js?v=803';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -336,7 +336,7 @@ export function bindMaterialsWorkspace(container, rerender, { onFinish, onDelete
       ], async (act) => {
         if (act === 'open') openRun(run.id);
         else if (act === 'finish') await onFinish?.(run);
-        else if (act === 'report') (await import('./trace-report.js?v=802')).openBatchReport(run.id);
+        else if (act === 'report') (await import('./trace-report.js?v=803')).openBatchReport(run.id);
         else if (act === 'delete') await onDelete?.(run);
         else await runProcessAction(act, run.id, rerender);
       });
@@ -1081,7 +1081,7 @@ export function bindProcessSlot(container, run, rerender) {
   });
 
   root.querySelector('.pm-fill-last')?.addEventListener('click', async () => {
-    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=802');
+    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=803');
     const index = await loadRecentLots({ fresh: true });
     let filled = 0;
     let none = 0;
@@ -1099,7 +1099,7 @@ export function bindProcessSlot(container, run, rerender) {
         ? `מולאו ${filled} חומרים${none ? ` · ל־${none} אין רישום קודם` : ''}`
         : (none ? 'אין רישום קודם לחומרים החסרים' : 'כל החומרים כבר מולאו'));
       if (filled) {
-        const { clearRecentLotsCache } = await import('../recent-lots.js?v=802');
+        const { clearRecentLotsCache } = await import('../recent-lots.js?v=803');
         clearRecentLotsCache();
         rerender();
       }
@@ -1122,7 +1122,7 @@ export function bindProcessSlot(container, run, rerender) {
     }));
     try {
       await saveAllMaterialLots(run.id, groups);
-      (await import('../recent-lots.js?v=802')).clearRecentLotsCache();
+      (await import('../recent-lots.js?v=803')).clearRecentLotsCache();
       const filled = groups.filter((g) => g.lots.some((l) => String(l.code || '').trim())).length;
       showToast(`מספרי המנה נשמרו · ${filled}/${groups.length} חומרים ✓`);
       rerender();

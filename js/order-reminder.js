@@ -2,8 +2,8 @@
  * תזכורת הזמנה שבועית — באנר במסך הבית / טאב הזמנה.
  * יום ברירת מחדל: ראשון (0). ניתן לשינוי ב-localStorage.
  */
-import { weekStartISO, todayISO, addDaysISO } from './utils.js?v=802';
-import { computeHomeMaterialUsage } from './kitchen-db.js?v=802';
+import { weekStartISO, todayISO, addDaysISO } from './utils.js?v=803';
+import { computeHomeMaterialUsage } from './kitchen-db.js?v=803';
 
 const REMINDER_DAY_KEY = 'yitzurOrderReminderWeekday'; // 0=ראשון … 6=שבת
 const DISMISS_KEY = 'yitzurOrderReminderDismissWeek';

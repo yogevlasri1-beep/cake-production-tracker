@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow, getFlowCleaningTasks } from './db.js?v=802';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=802';
-import { todayISO, localDateTimeISO } from './utils.js?v=802';
+import { db, getProductionRun, getFlowStepsForFlow, getFlowCleaningTasks } from './db.js?v=803';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=803';
+import { todayISO, localDateTimeISO } from './utils.js?v=803';
 import {
   getRecipe,
   getRecipes,
@@ -16,7 +16,7 @@ import {
   getProductionMachineFields,
   getMachineSettingsForRecipe,
   machineValueForStep,
-} from './kitchen-db.js?v=802';
+} from './kitchen-db.js?v=803';
 import {
   addDaysToISO,
   flowRecipeCategory,
@@ -53,7 +53,7 @@ import {
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=802';
+} from './process-materials-math.js?v=803';
 
 export {
   expiryStatus,
@@ -246,6 +246,8 @@ export async function duplicateProcessFlow(sourceFlowId, { name, recipeId = null
       shelfLifeDays: source.shelfLifeDays ?? null,
       frozenShelfLifeDays: source.frozenShelfLifeDays ?? null,
       expectedYieldPct: source.expectedYieldPct ?? null,
+      workers: source.workers ?? null,
+      workMinutes: source.workMinutes ?? null,
       linkedProductFlowIds: [...(source.linkedProductFlowIds || [])],
       materials,
       // לא לפי המתכון: זה היה מחליף את השלבים שהועתקו
