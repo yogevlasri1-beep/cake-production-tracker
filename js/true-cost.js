@@ -7,8 +7,8 @@
  */
 import {
   productHasCost, productLineValue, productUnitCost, entryQuantityForProduct, isWasteProductionRecord,
-} from './calc.js?v=804';
-import { roundMoney } from './validators.js?v=804';
+} from './calc.js?v=805';
+import { roundMoney } from './validators.js?v=805';
 
 export const DEFAULT_TARGET_PCT = 15;
 /** חלק מהשעות ששולמו שבאמת עובדים בו על מוצר. השאר: הפסקות, ניקיון, מעברים */

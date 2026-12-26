@@ -2,16 +2,16 @@
  * «עלות אמיתית ומחיר»: השורה האחרונה בעמדת הדוחות, סגורה בהתחלה. רק למורשי כספים.
  * קריאה בלבד. החישוב ב-true-cost.js.
  */
-import { db, getTargetPct, setTargetPct, updateProduct } from '../db.js?v=804';
-import { computeProductCompositionCostTotals } from '../kitchen-db.js?v=804';
-import { FINANCE_CATEGORIES, isExpenseCategory, setFinanceAccountAssign } from '../finance-db.js?v=804';
-import { summarizeFinanceByMonth, summarizePayrollByMonth } from '../finance-profit.js?v=804';
-import { computeTrueCosts, DEFAULT_TARGET_PCT, MAX_MONTHS, PRACTICAL_SHARE, profitAtPrice } from '../true-cost.js?v=804';
-import { lastMonths, shortMonth } from '../report-overview.js?v=804';
-import { escapeAttr, escapeHtml, formatMoney, showToast } from '../utils.js?v=804';
-import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=804';
-import { canAccessWorkspace } from '../permissions.js?v=804';
-import { setupPartHTML } from './flow-setup.js?v=804';
+import { db, getTargetPct, setTargetPct, updateProduct } from '../db.js?v=805';
+import { computeProductCompositionCostTotals } from '../kitchen-db.js?v=805';
+import { FINANCE_CATEGORIES, isExpenseCategory, setFinanceAccountAssign } from '../finance-db.js?v=805';
+import { summarizeFinanceByMonth, summarizePayrollByMonth } from '../finance-profit.js?v=805';
+import { computeTrueCosts, DEFAULT_TARGET_PCT, MAX_MONTHS, PRACTICAL_SHARE, profitAtPrice } from '../true-cost.js?v=805';
+import { lastMonths, shortMonth } from '../report-overview.js?v=805';
+import { escapeAttr, escapeHtml, formatMoney, showToast } from '../utils.js?v=805';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=805';
+import { canAccessWorkspace } from '../permissions.js?v=805';
+import { setupPartHTML } from './flow-setup.js?v=805';
 
 const TOP = 10;
 const STATUS = {
@@ -221,7 +221,7 @@ export function trueCostHTML(data) {
 
 export function trueCostValue(data) {
   const gaps = trueCostGaps(data);
-  if (gaps.length) return `חסר: ${gaps.map((g) => g.short).join(', ')}`;
+  if (gaps.length) return gaps.length === 1 ? `חסר: ${gaps[0].short}` : `חסרים ${gaps.length} נתונים`;
   const bad = data.rows.filter((r) => r.status === 'red' || r.status === 'loss').length;
   return bad ? `${bad} מתחת לרצפה` : 'תקין';
 }
@@ -270,16 +270,16 @@ export function bindTrueCost(root) {
     if (e.target.closest('[data-tc-all]')) { revealAll(box); return; }
     const go = e.target.closest('[data-tc-go]')?.dataset.tcGo;
     if (go === 'work') {
-      const { openFlowWork } = await import('./flow-work-ui.js?v=804');
+      const { openFlowWork } = await import('./flow-work-ui.js?v=805');
       await openFlowWork({ onSaved: () => refresh(box) });
     } else if (go === 'finance') {
-      const { navigateToWorkspace } = await import('../app.js?v=804');
+      const { navigateToWorkspace } = await import('../app.js?v=805');
       await navigateToWorkspace('finance', 'finance');
     }
     const product = e.target.closest('[data-tc-product]');
     if (product) {
       try { sessionStorage.setItem('yitzur-products-open', product.dataset.tcProduct); } catch { /* ignore */ }
-      const { navigate } = await import('../app.js?v=804');
+      const { navigate } = await import('../app.js?v=805');
       navigate('products');
     }
   });

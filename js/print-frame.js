@@ -3,7 +3,7 @@
  * לא פותחים חלון חדש: window.open עם 'noopener' תמיד מחזיר null (לפי התקן), ולכן ההדפסה נכשלה תמיד.
  * גם באייפון (אפליקציה במסך הבית) חלון חדש לא נפתח כמו בדפדפן.
  */
-import { withInkSaver } from './print-ink.js?v=804';
+import { withInkSaver } from './print-ink.js?v=805';
 
 export function printHtmlInFrame(html, frameId = 'html-print-frame') {
   const old = document.getElementById(frameId);
