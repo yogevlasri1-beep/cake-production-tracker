@@ -2,8 +2,8 @@
  * העברה חד-פעמית מעמדת מנהל ל«שיפור המפעל» (החלטת יוגב 25.12): תקלות, שיפורים ורכישות נרשמים רק שם.
  * הרישומים הישנים לא נמחקים ולא משתנים. המזהה נגזר מהשם, ולכן העברה משני מכשירים לא מכפילה פריט.
  */
-import { db, getSetting, setSetting } from './db.js?v=806';
-import { addPlantItem, loadPlant, peekPlant, savePlant } from './plant-db.js?v=806';
+import { db, getSetting, setSetting } from './db.js?v=807';
+import { addPlantItem, loadPlant, peekPlant, savePlant } from './plant-db.js?v=807';
 
 const MOVED_KEY = 'plantMovedFromManager';
 const DAY_MS = 86400000;
