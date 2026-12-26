@@ -4,7 +4,7 @@
  * כל כמה שבועות מייצרים, כמה מייצרים כשמייצרים, ובאילו ימים.
  * שום דבר לא נשמר בלי אישור. הכתיבה היא לאותן תוכניות יומיות (managerPlanItems), בלי טבלה חדשה.
  */
-import { addDaysISO, weekStartISO } from './utils.js?v=801';
+import { addDaysISO, weekStartISO } from './utils.js?v=802';
 
 export const FILL_WEEKS = 8;
 /** סימון שורות שנוספו מההצעה, כדי שאפשר יהיה לבטל אותן ביחד */
@@ -96,7 +96,7 @@ const plannedIds = (items) => new Set(items
   .filter((i) => ['product', 'portion'].includes(i.itemKind) && (i.dayOffset ?? 0) === 0 && i.productId).map((i) => Number(i.productId)));
 
 export async function loadWeekSuggestion(targetWeek, today) {
-  const { db } = await import('./db.js?v=801');
+  const { db } = await import('./db.js?v=802');
   const [entries, products, items] = await Promise.all([
     db.productionEntries.where('date').between(addDaysISO(weekStartISO(today), -7 * FILL_WEEKS), today, true, true).toArray(),
     db.products.toArray(), weekItems(db, targetWeek),
@@ -107,7 +107,7 @@ export async function loadWeekSuggestion(targetWeek, today) {
 
 /** מוסיף לתוכנית את מה שאושר. מוצר שכבר בתוכנית של השבוע לא נוסף שוב. picks: [{ productId, qty, days }] */
 export async function saveWeekFill(targetWeek, picks) {
-  const { db, upsertManagerPlan } = await import('./db.js?v=801');
+  const { db, upsertManagerPlan } = await import('./db.js?v=802');
   const dates = weekDates(targetWeek);
   let added = 0;
   const touched = new Set();
@@ -141,7 +141,7 @@ export async function saveWeekFill(targetWeek, picks) {
 
 /** מסיר רק שורות שנוספו מההצעה ועוד לא סומנו כבוצעו */
 export async function undoWeekFill(weekStart) {
-  const { db } = await import('./db.js?v=801');
+  const { db } = await import('./db.js?v=802');
   return db.transaction('rw', db.managerPlanItems, async () => {
     const rows = (await weekItems(db, weekStart)).filter(isFillRow);
     for (const r of rows) await db.managerPlanItems.delete(r.id);

@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = Number(process.argv[2] || 8791);
+// TEST_SUITE=unit / integration: חבילה אחת בלבד, כדי להריץ את שתיהן במקביל (כל אחת עם TEST_PORT משלה)
+const ONLY = process.env.TEST_SUITE || '';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -99,8 +101,9 @@ async function main() {
     throw err;
   }
   try {
-    const unit = await runSuite(browser, '/tests/index.html', 'בדיקות יחידה');
-    const integration = await runSuite(browser, '/tests/integration.html', 'בדיקות אינטגרציה');
+    const none = { failed: 0 };
+    const unit = ONLY === 'integration' ? none : await runSuite(browser, '/tests/index.html', 'בדיקות יחידה');
+    const integration = ONLY === 'unit' ? none : await runSuite(browser, '/tests/integration.html', 'בדיקות אינטגרציה');
     const totalFailed = (unit.failed || 0) + (integration.failed || 0);
     console.log(`\n${totalFailed ? '❌' : '✓'} סה"כ נכשלו: ${totalFailed}`);
     process.exitCode = totalFailed ? 1 : 0;

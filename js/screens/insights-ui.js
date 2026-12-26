@@ -2,21 +2,21 @@
  * «תובנות» בעמדת הדוחות: למה השתנה, מפת מוצרים, מה אם, ואמינות הנתונים.
  * קריאה בלבד. «מה אם» לא משנה שום מחיר.
  */
-import { db } from '../db.js?v=801';
-import { computeHomeMaterialUsage } from '../kitchen-db.js?v=801';
-import { escapeHtml, formatMoney, showToast } from '../utils.js?v=801';
-import { loadDataGaps } from '../data-gaps.js?v=801';
-import { addDays, entriesInRange, priceChangesInRange, summarizePeriod } from '../report-overview.js?v=801';
+import { db } from '../db.js?v=802';
+import { computeHomeMaterialUsage } from '../kitchen-db.js?v=802';
+import { escapeHtml, formatMoney, showToast } from '../utils.js?v=802';
+import { loadDataGaps } from '../data-gaps.js?v=802';
+import { addDays, entriesInRange, priceChangesInRange, summarizePeriod } from '../report-overview.js?v=802';
 import {
   MAP_GROUPS, daysWithoutEntries, explainChange, productMapGroups, reliabilityRows, signed, whatIfItems, whatIfMaterial, whatIfProduct,
-} from '../insights.js?v=801';
+} from '../insights.js?v=802';
 import {
   AI_FEATURES, aiReady, answerSpec, askAi, changeFacts, checkSpec, loadAiOff, readReasons, readyQuestions, refreshAiReady, setAiFeature,
-} from '../ai-insights.js?v=801';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=801';
-import { isCurrentUserReadOnly } from '../auth.js?v=801';
-import { canSeeExecReport } from './exec-report-ui.js?v=801';
-import { openParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=801';
+} from '../ai-insights.js?v=802';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=802';
+import { isCurrentUserReadOnly } from '../auth.js?v=802';
+import { canSeeExecReport } from './exec-report-ui.js?v=802';
+import { openParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=802';
 
 const WHY_CLOSED = 'ins-why:closed';
 const MAP_SHOWN = 4;
@@ -255,7 +255,7 @@ export function bindInsights(root, rerender) {
     }
   }));
   root.querySelectorAll('[data-ins-fix]').forEach((btn) => btn.addEventListener('click', async () => {
-    const { openTarget } = await import('./data-entry.js?v=801');
+    const { openTarget } = await import('./data-entry.js?v=802');
     await openTarget(rows[Number(btn.dataset.insFix)].go);
   }));
 }
