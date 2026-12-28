@@ -7,16 +7,16 @@
  */
 import {
   db, ValidationError, getRunPortionLogs, getLinkedProductsForFlow,
-} from './db.js?v=812';
-import { sanitizePortionCount } from './validators.js?v=812';
+} from './db.js?v=813';
+import { sanitizePortionCount } from './validators.js?v=813';
 import {
   getRawMaterials, clusterMaterialRows, getMaterialPortionProductIds, materialMatchesSearch,
   isPackagingSupplierCategory, isCleaningSupplierCategory,
-} from './kitchen-db.js?v=812';
-import { planStockTake, writeStockIssue, writeStockReturn } from './process-stock.js?v=812';
-import { currentUserStamp } from './inventory-db.js?v=812';
-import { localDateTimeISO, todayISO } from './utils.js?v=812';
-import { logAuditEvent } from './audit.js?v=812';
+} from './kitchen-db.js?v=813';
+import { planStockTake, writeStockIssue, writeStockReturn } from './process-stock.js?v=813';
+import { currentUserStamp } from './inventory-db.js?v=813';
+import { localDateTimeISO, todayISO } from './utils.js?v=813';
+import { logAuditEvent } from './audit.js?v=813';
 
 const KG = 'ק"ג';
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
@@ -53,7 +53,13 @@ export function buildReadyMaterialOptions({ materials = [], categories = [], pro
   for (const run of [...runs].sort((a, b) => Number(a.id) - Number(b.id))) {
     if (Number(run.flowId) !== Number(flowId) || Number(run.id) === Number(runId)) continue;
     for (const log of getRunPortionLogs(run)) {
-      if (isReadyLog(log)) last.set(Number(log.sourceRawMaterialId), { ...log, runId: run.id });
+      if (!isReadyLog(log)) continue;
+      const id = Number(log.sourceRawMaterialId);
+      const prev = last.get(id);
+      // כמה רישומים באותה אצווה (למשל ייצור שנוסף אחרי הסיום) = כמות אחת
+      const same = prev?.runId === run.id && !!prev.kgOnly === !!log.kgOnly && (log.kgOnly || Number(prev.weight) === Number(log.weight));
+      const field = log.kgOnly ? 'weight' : 'count';
+      last.set(id, { ...log, ...(same ? { [field]: round3(Number(prev[field]) + Number(log[field])) } : {}), runId: run.id });
     }
   }
   const options = [];

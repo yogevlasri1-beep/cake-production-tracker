@@ -4,14 +4,14 @@
  * «לפי המוצרים» = הכמות שנרשמה (כולל פחת) × כמות החומר בהרכב המוצר.
  * הרישום עצמו הוא הרישום הרגיל: assignProcessUse לחומר מתזרים, addReadyMaterial לחומר בלי מתכון.
  */
-import { db, getRunPortionLogs, getRunProductionEntries, isProductWasteCategory } from './db.js?v=812';
-import { clusterMaterialRows, computeProductCompositionCostTotals } from './kitchen-db.js?v=812';
-import { assignProcessUse, ensureProcessAutoWeight, listProductPortionSources, looseName, processAutoWeightKg } from './process-materials.js?v=812';
-import { processRemainingKg } from './process-materials-math.js?v=812';
-import { compositionLines } from './product-spec.js?v=812';
-import { plannedGroups, plannedMaterials } from './planned-materials.js?v=812';
-import { addReadyMaterial, loadReadyMaterialOptions } from './ready-materials.js?v=812';
-import { planAutoLots } from './auto-lots.js?v=812';
+import { db, getRunPortionLogs, getRunProductionEntries, isProductWasteCategory } from './db.js?v=813';
+import { clusterMaterialRows, computeProductCompositionCostTotals } from './kitchen-db.js?v=813';
+import { assignProcessUse, ensureProcessAutoWeight, listProductPortionSources, looseName, processAutoWeightKg } from './process-materials.js?v=813';
+import { processRemainingKg } from './process-materials-math.js?v=813';
+import { compositionLines } from './product-spec.js?v=813';
+import { plannedGroups, plannedMaterials } from './planned-materials.js?v=813';
+import { addReadyMaterial, loadReadyMaterialOptions } from './ready-materials.js?v=813';
+import { planAutoLots } from './auto-lots.js?v=813';
 
 const EPS = 0.0005;
 const KG = 'ק"ג';
@@ -55,11 +55,16 @@ export function splitAcross(kg, batches) {
   return { takes, short: need > EPS ? need : 0 };
 }
 
-async function madeProducts(runId) {
+async function madeInRun(runId) {
   const qty = new Map();
   for (const e of await getRunProductionEntries(Number(runId))) {
     if (Number(e.quantity) > 0) qty.set(Number(e.productId), (qty.get(Number(e.productId)) || 0) + Number(e.quantity));
   }
+  return madeProducts(qty);
+}
+
+/** qty: Map(מוצר ← כמות). כמות שלילית = ייצור שירד */
+export async function madeProducts(qty) {
   const out = [];
   for (const [id, n] of qty) {
     const product = await db.products.get(id);
@@ -71,7 +76,7 @@ async function madeProducts(runId) {
   return out;
 }
 
-const madeKg = (made) => made.reduce((s, m) => s + m.qty * (m.comp.usesKg ? 1 : (Number(m.comp.totalWeightGrams) || 0) / 1000), 0);
+export const madeKg = (made) => made.reduce((s, m) => s + m.qty * (m.comp.usesKg ? 1 : (Number(m.comp.totalWeightGrams) || 0) / 1000), 0);
 
 /** חומרי גלם שנמצאים ישירות בהרכב המוצר, ועוד מה שנרשם באצווה הקודמת. בלי מה שכבר נרשם כאן */
 async function readyNeeds(run, made, flowNames) {
@@ -100,7 +105,7 @@ async function readyNeeds(run, made, flowNames) {
     const key = keyOf(o.id);
     if (byMat.has(key) || logged.has(key) || flowNames.has(looseName(o.name))) continue;
     const lastKg = o.last.byKg ? o.last.amount : o.last.amount * (o.portionKg || 0);
-    const before = madeKg(await madeProducts(o.last.runId));
+    const before = madeKg(await madeInRun(o.last.runId));
     if (!(lastKg > 0) || !(before > 0) || !(nowKg > 0)) continue;
     byMat.set(key, { materialId: o.id, name: o.name, kg: lastKg * (nowKg / before), from: 'last' });
   }
@@ -119,7 +124,7 @@ async function readyNeeds(run, made, flowNames) {
 export async function finishMaterialsInfo(runId) {
   const run = await db.productionRuns.get(Number(runId));
   if (!run || run.flowKind === 'process') return null;
-  const [made, groups, sources] = await Promise.all([madeProducts(run.id), plannedGroups(run), listProductPortionSources(run.flowId)]);
+  const [made, groups, sources] = await Promise.all([madeInRun(run.id), plannedGroups(run), listProductPortionSources(run.flowId)]);
   const copies = run.processUseCopies || [];
   const sameFlow = (c, g) => Number(c.flowId) === Number(g.flowId) || (!!c.flowName && c.flowName === g.flowName);
   const materials = [];

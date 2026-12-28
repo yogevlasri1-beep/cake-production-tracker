@@ -2,20 +2,22 @@
  * «תיעוד ייצור» (מגרסה 713): כל רישומי הייצור של יום או חודש, עם מספר האצווה.
  * נפתח ממספר היחידות במסך הבית. מתקן ומוחק את אותו רישום שנכתב באצווה — אין כאן רישום נוסף.
  */
-import { sortCategoriesByCatalog } from '../catalog-order.js?v=812';
+import { sortCategoriesByCatalog } from '../catalog-order.js?v=813';
 import {
   db, getCategories, getProducts, getEntriesForDate, getEntriesForMonth, getProductionTotals,
   isWasteProductionEntry, WASTE_REASONS, updateProductionEntry, deleteProductionEntryFully,
-} from '../db.js?v=812';
+} from '../db.js?v=813';
 import {
   escapeHtml, showToast, formatMoney, formatDecimal, formatDateHebrew, formatProductQuantity,
   monthLabel, productRecordUsesKg,
-} from '../utils.js?v=812';
-import { deleteWithUndo, isDeletePending } from '../undo-delete.js?v=812';
-import { buildProductMap, mapGetById, compareReportProducts, productAtDate, productProductionValue } from '../calc.js?v=812';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=812';
-import { requestAutoBackupNow } from '../backup-service.js?v=812';
-import { runCode } from './home-cards.js?v=812';
+} from '../utils.js?v=813';
+import { deleteWithUndo, isDeletePending } from '../undo-delete.js?v=813';
+import { buildProductMap, mapGetById, compareReportProducts, productAtDate, productProductionValue } from '../calc.js?v=813';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=813';
+import { requestAutoBackupNow } from '../backup-service.js?v=813';
+import { productionSnapshot } from '../late-materials.js?v=813';
+import { askLateMaterials } from './late-materials-ui.js?v=813';
+import { runCode } from './home-cards.js?v=813';
 
 const shortDay = (iso) => {
   const [, m, d] = String(iso).split('-').map(Number);
@@ -56,6 +58,7 @@ export function openEntryEditor(entry, product, { onSaved } = {}) {
     if (save.disabled) return;
     save.disabled = true;
     try {
+      const before = await productionSnapshot(entry.runId);
       await updateProductionEntry(entry.id, {
         quantity: document.getElementById('entry-edit-qty').value,
         isWaste: !!wasteBox.checked,
@@ -65,6 +68,7 @@ export function openEntryEditor(entry, product, { onSaved } = {}) {
       showToast('עודכן ✓');
       requestAutoBackupNow().catch(() => {});
       await onSaved?.();
+      askLateMaterials(entry.runId, before, onSaved);
     } catch (err) {
       save.disabled = false;
       showToast(err.message || 'שגיאה');
@@ -77,7 +81,7 @@ async function openRun(run) {
   if (run.date) main.dataset.selectedDate = run.date;
   main.dataset.view = 'run';
   main.dataset.runId = run.id;
-  const { navigate } = await import('../app.js?v=812');
+  const { navigate } = await import('../app.js?v=813');
   await navigate('process');
 }
 
@@ -194,8 +198,10 @@ export async function renderProductionLog(container, { period, linkEntries, bind
         key: `entry-${entry.id}`,
         root: container,
         commit: async () => {
+          const before = await productionSnapshot(entry.runId);
           await deleteProductionEntryFully(entry.id);
           requestAutoBackupNow().catch(() => {});
+          askLateMaterials(entry.runId, before);
         },
         refresh: again,
         onUndo: again,
