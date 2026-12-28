@@ -1,13 +1,13 @@
-import { sortByCatalog, sortCategoriesByCatalog } from '../catalog-order.js?v=809';
+import { sortByCatalog, sortCategoriesByCatalog } from '../catalog-order.js?v=810';
 import {
   getCategories, getProducts, upsertTarget, getTarget,
   getEntriesForDate, getEntriesForMonth, getProductionTotals,
-} from '../db.js?v=809';
+} from '../db.js?v=810';
 import {
   todayISO, progressBar, moneyProgressBar, moneyProgressBadge,
   formatMoney, currentMonth, monthLabel,
-} from '../utils.js?v=809';
-import { showToast } from '../utils.js?v=809';
+} from '../utils.js?v=810';
+import { showToast } from '../utils.js?v=810';
 
 export async function renderTargets(container) {
   const period = container.dataset.period || 'daily';

@@ -16850,3 +16850,4 @@ summary.acc-line { cursor: pointer; }
   .tc-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: 12px; }
   .tc-cells { margin-top: 0; }
 }
+.run-finish-last { margin-top: 6px; }

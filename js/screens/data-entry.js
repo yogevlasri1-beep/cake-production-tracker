@@ -2,15 +2,15 @@
  * 📝 הזנת דאטה — מה חסר בכל עמדה, ולחיצה שפותחת את המקום שבו רושמים.
  * המסך הזה לא שומר נתונים: לכל נתון נשאר מקום אחד. נשמר כאן רק הסימון «לא רלוונטי».
  */
-import { canSkipGap, loadDataGaps, setGapNotRelevant } from '../data-gaps.js?v=809';
-import { getCurrentUserRole, isCurrentUserReadOnly } from '../auth.js?v=809';
-import { canAccessBackupFull } from '../permissions.js?v=809';
-import { MANAGER_TAB_KEY } from '../workspaces.js?v=809';
-import { closeModal } from '../modal.js?v=809';
-import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=809';
-import { QUICK_FILL } from '../quick-fill.js?v=809';
-import { openQuickFill } from './quick-fill-ui.js?v=809';
-import { openParts, setPartOpen } from './flow-setup.js?v=809';
+import { canSkipGap, loadDataGaps, setGapNotRelevant } from '../data-gaps.js?v=810';
+import { getCurrentUserRole, isCurrentUserReadOnly } from '../auth.js?v=810';
+import { canAccessBackupFull } from '../permissions.js?v=810';
+import { MANAGER_TAB_KEY } from '../workspaces.js?v=810';
+import { closeModal } from '../modal.js?v=810';
+import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=810';
+import { QUICK_FILL } from '../quick-fill.js?v=810';
+import { openQuickFill } from './quick-fill-ui.js?v=810';
+import { openParts, setPartOpen } from './flow-setup.js?v=810';
 
 const SHOW = 12;
 
@@ -22,7 +22,7 @@ export function dataEntryMeta() {
 }
 
 const remember = (key, value) => { try { sessionStorage.setItem(key, String(value)); } catch { /* ignore */ } };
-const app = () => import('../app.js?v=809');
+const app = () => import('../app.js?v=810');
 const main = () => document.getElementById('main-content');
 
 /** פותח את המקום שבו הנתון נרשם */
@@ -38,19 +38,19 @@ export async function openTarget(go) {
       remember('yitzurProcessListMode', 'build');
       return navigateToWorkspace('production', 'process');
     case 'materialFlow': {
-      const { goToProcessEdit } = await import('./process-flow-workspace.js?v=809');
+      const { goToProcessEdit } = await import('./process-flow-workspace.js?v=810');
       goToProcessEdit(go.id);
       return navigateToWorkspace('production', 'materials');
     }
     case 'material':
     case 'supplier': {
-      const m = await import('./suppliers.js?v=809');
+      const m = await import('./suppliers.js?v=810');
       if (go.to === 'material') m.requestOpenSupplierMaterial(go.id); else m.requestOpenSupplier(go.id);
       if (el) el.dataset.supplierTab = 'browse';
       return navigateToWorkspace('suppliers', 'suppliers');
     }
     case 'recipe': {
-      const { requestOpenRecipe } = await import('./recipes.js?v=809');
+      const { requestOpenRecipe } = await import('./recipes.js?v=810');
       requestOpenRecipe(go.id);
       if (el) el.dataset.recipeTab = 'browse';
       return navigateToWorkspace('recipes', 'recipes');
@@ -136,7 +136,7 @@ async function openItem(taskId, item) {
 
 async function openBulk(kind, rerender) {
   if (kind === 'allergens') {
-    const { openMaterialAllergenReview } = await import('./material-allergens-ui.js?v=809');
+    const { openMaterialAllergenReview } = await import('./material-allergens-ui.js?v=810');
     await openMaterialAllergenReview();
     const overlay = document.getElementById('modal-overlay');
     // כשהחלון נסגר — הרשימה מתעדכנת
@@ -146,7 +146,7 @@ async function openBulk(kind, rerender) {
     if (overlay) seen.observe(overlay, { attributes: true, attributeFilter: ['class'] });
     return;
   }
-  const { openSpecBatch } = await import('./spec-batch.js?v=809');
+  const { openSpecBatch } = await import('./spec-batch.js?v=810');
   openSpecBatch({ onDone: rerender });
 }
 
@@ -252,12 +252,12 @@ export async function renderDataEntry(container) {
           return;
         }
         if ('copyProduct' in btn.dataset) {
-          const { openProductCopy } = await import('./product-copy-ui.js?v=809');
+          const { openProductCopy } = await import('./product-copy-ui.js?v=810');
           await openProductCopy(container, { onExit: () => { container.innerHTML = ''; rerender(); } });
           return;
         }
         if (bulk === 'photos') {
-          const { openPhotoRun } = await import('./photo-run.js?v=809');
+          const { openPhotoRun } = await import('./photo-run.js?v=810');
           openPhotoRun(container, {
             items: tasks.find((x) => x.id === 'product-image').missing, onExit: () => { container.innerHTML = ''; rerender(); },
           });
