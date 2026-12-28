@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow, getFlowCleaningTasks } from './db.js?v=814';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=814';
-import { todayISO, localDateTimeISO } from './utils.js?v=814';
+import { db, getProductionRun, getFlowStepsForFlow, getFlowCleaningTasks } from './db.js?v=815';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=815';
+import { todayISO, localDateTimeISO } from './utils.js?v=815';
 import {
   getRecipe,
   getRecipes,
@@ -16,7 +16,7 @@ import {
   getProductionMachineFields,
   getMachineSettingsForRecipe,
   machineValueForStep,
-} from './kitchen-db.js?v=814';
+} from './kitchen-db.js?v=815';
 import {
   addDaysToISO,
   flowRecipeCategory,
@@ -53,7 +53,7 @@ import {
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=814';
+} from './process-materials-math.js?v=815';
 
 export {
   expiryStatus,
@@ -395,8 +395,7 @@ export async function updateProcessFlow(flowId, patch = {}) {
     next.recipeId = recipe ? Number(recipe.id) : null;
     next.recipeName = recipe?.name || null;
     if (Number(flow.recipeId) !== Number(next.recipeId) || (flow.recipeName || '') !== (next.recipeName || '')) {
-      const extras = (flow.materials || []).filter((row) => row.kind !== 'recipe');
-      next.materials = [...await materialsFromRecipe(recipe?.id), ...extras.map(cleanMaterial).filter(Boolean)];
+      Object.assign(next, planFlowMaterials(flow, await materialsFromRecipe(recipe?.id)) || {});
     }
   }
   if ('categoryGroupId' in patch) Object.assign(next, await categoryFields(patch.categoryGroupId));
@@ -569,25 +568,65 @@ export async function addProcessMaterial(flowId, material) {
   return saveMaterials(flow, [...(flow.materials || []), row]);
 }
 
-/** חומרים שיש במתכון (או בתוספת שלו) ועוד אין בתזרים. לפי שם. */
-export async function missingRecipeMaterials(flow) {
-  if (!flow?.recipeId) return [];
-  const recipe = await resolveRecipe(flow);
-  const have = new Set((flow.materials || []).map((row) => looseName(row.name)));
-  return (await materialsFromRecipe(recipe?.id)).filter((row) => {
-    const name = looseName(row.name);
-    if (!name || have.has(name)) return false;
-    have.add(name);
-    return true;
-  });
+/**
+ * רשימת החומרים של התזרים לפי המתכון (גרסת ברירת המחדל שלו). טהור.
+ * - אותו שם: השורה ומזהה השורה נשארים (מספרי המנה באצוות רשומים לפיו), והכמות מתעדכנת.
+ * - ירד מהמתכון: עובר ל-pastMaterials, כדי שאצווה ישנה עוד תדע לאיזה חומר שייך מספר המנה.
+ * - חזר למתכון: מקבל את המזהה הישן שלו.
+ * חומרים מספק ומשיכות מתזרים אחר לא משתנים.
+ * @returns {{ materials, pastMaterials }|null} null = אין מה לשנות
+ */
+export function planFlowMaterials(flow, fromRecipe) {
+  const rows = flow?.materials || [];
+  const past = flow?.pastMaterials || [];
+  const left = rows.filter((row) => row.kind === 'recipe');
+  const other = rows.filter((row) => row.kind !== 'recipe');
+  const otherNames = new Set(other.map((row) => looseName(row.name)));
+  const pastLeft = [...past];
+  const ids = new Set([...rows, ...past].map((row) => String(row.id)));
+  let changed = false;
+  const materials = [];
+  for (const row of fromRecipe || []) {
+    const key = looseName(row.name);
+    const at = left.findIndex((m) => looseName(m.name) === key);
+    if (at >= 0) {
+      const [old] = left.splice(at, 1);
+      const same = Number(old.quantity) === Number(row.quantity) && (old.unit || '') === (row.unit || '')
+        // מזהה חומר גלם ריק = עוד לא הגיע בסנכרון, זה לא שינוי במתכון
+        && (!old.rawMaterialId || !row.rawMaterialId || Number(old.rawMaterialId) === Number(row.rawMaterialId));
+      if (!same) changed = true;
+      materials.push(same ? old : { ...row, id: old.id, pullFlowId: old.pullFlowId || null, pullFlowName: old.pullFlowName || null });
+      continue;
+    }
+    if (otherNames.has(key)) continue;
+    changed = true;
+    const back = pastLeft.findIndex((m) => looseName(m.name) === key);
+    // מזהה לפי השם: שני מכשירים שמעדכנים בלי קשר מקבלים אותו מזהה
+    let id = back >= 0 ? String(pastLeft.splice(back, 1)[0].id) : `r:${key}`;
+    if (back < 0) for (let n = 2; ids.has(id); n += 1) id = `r:${key}:${n}`;
+    ids.add(id);
+    materials.push({ ...row, id });
+  }
+  if (left.length) changed = true;
+  if (!changed) return null;
+  return { materials: [...materials, ...other], pastMaterials: [...pastLeft, ...left.map((m) => ({ id: String(m.id), name: m.name }))] };
 }
 
-/** מוסיף לתזרים רק את מה שחסר. מה שכבר רשום, כולל מספרי המנה באצוות, לא משתנה. */
-export async function addMissingRecipeMaterials(flowId) {
+/** מעדכן את חומרי התזרים לפי מתכון ברירת המחדל. מתכון בלי חומרים (עוד לא הגיע בסנכרון) לא מוחק כלום. */
+export async function refreshFlowMaterials(flowId) {
   const flow = await requireProcessFlow(flowId);
-  const missing = await missingRecipeMaterials(flow);
-  if (missing.length) await saveMaterials(flow, [...(flow.materials || []), ...missing]);
-  return missing.map((row) => row.name);
+  const recipe = await resolveRecipe(flow);
+  const fresh = recipe ? await materialsFromRecipe(recipe.id) : [];
+  const plan = fresh.length ? planFlowMaterials(flow, fresh) : null;
+  if (!plan) return false;
+  await db.flows.update(flow.id, plan);
+  return true;
+}
+
+/** החומרים להצגה באצווה: מה שבמתכון עכשיו, ועוד חומר שירד מהמתכון אבל יש לו מספר מנה באצווה הזו */
+export function runMaterials(flow, run) {
+  const used = new Set((run?.materialLots || []).filter((g) => g.lots?.length).map((g) => String(g.materialId)));
+  return [...(flow?.materials || []), ...(flow?.pastMaterials || []).filter((m) => used.has(String(m.id))).map((m) => ({ ...m, kind: 'recipe', past: true }))];
 }
 
 export async function removeProcessMaterial(flowId, materialId) {
@@ -763,6 +802,7 @@ export async function startProcessRun({
   if (!flow || !isProcessFlow(flow)) throw new ValidationError('תזרים חומר לא נמצא');
   const steps = await getFlowStepsForFlow(fid);
   if (!steps.length) throw new ValidationError('הוסף שלב לתזרים, למשל בישול או מיקסר');
+  if (!opening) await refreshFlowMaterials(fid);
   const startedAt = localDateTimeISO(); // שעה מקומית — כמו בתזרים מוצרים (אחרת מוצג בהפרש של שעתיים)
   const runDate = todayISO();
   const shelfDays = Number(flow.shelfLifeDays);

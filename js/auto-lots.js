@@ -6,14 +6,14 @@
  * - מה שנרשם לבד מסומן `auto`. רישום ידני גובר ולא נדרס.
  * - מנה שפג תוקפה נרשמת (התוקף הישן ביותר) ומסומנת באדום.
  */
-import { db, ValidationError, getRunPortionLogs, getStepPortionBatches } from './db.js?v=814';
-import { getRawMaterials, getPortionPresetIngredientsFormData, resolvePortionEntry, getRecipe, getRecipeCostingIngredients } from './kitchen-db.js?v=814';
-import { looseName, processRecipePulls, processRecipeScale, processStockNeeds, saveProcessRecipeMultiplier, startProcessRun, syncRecipePulls } from './process-materials.js?v=814';
-import { planStockTake, recipeIssuedInFlow, stockUnitFactor, writeStockIssue, writeStockReturn } from './process-stock.js?v=814';
-import { currentUserStamp } from './inventory-db.js?v=814';
-import { isProcessRun } from './process-materials-math.js?v=814';
-import { localDateTimeISO, stockLotRef } from './utils.js?v=814';
-import { logAuditEvent } from './audit.js?v=814';
+import { db, ValidationError, getRunPortionLogs, getStepPortionBatches } from './db.js?v=815';
+import { getRawMaterials, getPortionPresetIngredientsFormData, resolvePortionEntry, getRecipe, getRecipeCostingIngredients } from './kitchen-db.js?v=815';
+import { listProcessFlows, looseName, processRecipePulls, processRecipeScale, processStockNeeds, refreshFlowMaterials, saveProcessRecipeMultiplier, startProcessRun, syncRecipePulls } from './process-materials.js?v=815';
+import { planStockTake, recipeIssuedInFlow, stockUnitFactor, writeStockIssue, writeStockReturn } from './process-stock.js?v=815';
+import { currentUserStamp } from './inventory-db.js?v=815';
+import { isProcessRun } from './process-materials-math.js?v=815';
+import { localDateTimeISO, stockLotRef } from './utils.js?v=815';
+import { logAuditEvent } from './audit.js?v=815';
 
 const KG = 'ק"ג';
 const HOLD_DAYS = 7;
@@ -115,6 +115,16 @@ export async function fillAutoLots(runId, { first = false } = {}) {
     await db.productionRuns.update(run.id, { autoLots: true, materialLots: [...kept, ...groups.filter((g) => !keptIds.has(g.materialId))] });
   });
   return groups;
+}
+
+/** נקבעה גרסת ברירת מחדל: תזרימי החומרים של המתכון עוברים אליה, וגם מספרי המנה שנרשמו לבד באצוות פתוחות */
+export async function followDefaultRecipe(recipeId) {
+  const rid = Number(recipeId);
+  for (const flow of (await listProcessFlows()).filter((f) => Number(f.recipeId) === rid)) {
+    if (!(await refreshFlowMaterials(flow.id))) continue;
+    const open = (await db.productionRuns.where('flowId').equals(Number(flow.id)).toArray()).filter((r) => r.status === 'active');
+    for (const run of open) await fillAutoLots(run.id);
+  }
 }
 
 /** כמה פעמים המתכון נעשה באצווה הקודמת שהסתיימה באותו תזרים. null = אין ממה ללמוד */

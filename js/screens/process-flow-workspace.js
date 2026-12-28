@@ -1,20 +1,19 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=814';
-import { db, getAllFlowsOverview, getFlowStepsForFlow } from '../db.js?v=814';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=815';
+import { db, getAllFlowsOverview, getFlowStepsForFlow } from '../db.js?v=815';
 import {
   addRecipeCategory, getMachineUnitLabel, getProductionMachineFields, getProductionMachines, getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch,
-} from '../kitchen-db.js?v=814';
-import { markFieldsSaved } from '../update-quiet.js?v=814';
-import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=814';
+} from '../kitchen-db.js?v=815';
+import { markFieldsSaved } from '../update-quiet.js?v=815';
+import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=815';
 import {
   askName, bindModalForm, bindSetupList, openParts, setPartOpen, setupListHTML, setupPartHTML, setupTopHTML,
-} from './flow-setup.js?v=814';
-import { openActionsMenu, openModal } from '../modal.js?v=814';
-import { dayMaterialsButtonHTML } from './day-materials-ui.js?v=814';
-import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=814';
-import { deleteWithUndo } from '../undo-delete.js?v=814';
+} from './flow-setup.js?v=815';
+import { openActionsMenu, openModal } from '../modal.js?v=815';
+import { dayMaterialsButtonHTML } from './day-materials-ui.js?v=815';
+import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=815';
+import { deleteWithUndo } from '../undo-delete.js?v=815';
 import {
-  addMissingRecipeMaterials,
-  missingRecipeMaterials,
+  refreshFlowMaterials,
   addProcessMaterial,
   addProcessStep,
   deleteProcessStep,
@@ -30,11 +29,11 @@ import {
   markProcessMaterialExtra,
   repairProcessMaterialLinks,
   updateProcessStep,
-} from '../process-materials.js?v=814';
+} from '../process-materials.js?v=815';
 import {
   PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, flowRecipeCategory, groupRecipesForPick, isProcessFlow, formatStepParams, inferProcessStepType,
   processStepLabel, sanitizeStepMachine, findPullDoubles, suggestPullTarget,
-} from '../process-materials-math.js?v=814';
+} from '../process-materials-math.js?v=815';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -392,7 +391,7 @@ function pullDoubleHTML(flowId, d) {
 }
 
 /** מסך העריכה של תזרים חומר — אותה מסגרת כמו תזרים מוצר */
-function flowEditHTML(flow, { steps, productFlows, recipes, choices, otherFlows, machines = [], missing = [] }) {
+function flowEditHTML(flow, { steps, productFlows, recipes, choices, otherFlows, machines = [] }) {
   const parts = openParts();
   const part = (id, title, value, body, opts) => setupPartHTML(`${id}-${flow.id}`, title, value, body, opts);
   const materials = flow.materials || [];
@@ -470,12 +469,8 @@ function flowEditHTML(flow, { steps, productFlows, recipes, choices, otherFlows,
           <input type="number" class="pm-edit-yield" min="1" max="100" step="0.1" value="${flow.expectedYieldPct || ''}" placeholder="למשל 60">
         </div>
         `, { warn: !flow.shelfLifeDays || !category })}
-        ${part('materials', 'חומרים', materials.length ? `${materials.length}${doubles.length ? ' · ⚠ רשום פעמיים' : ''}${missing.length ? ` · ${missing.length} חסרים מהמתכון` : ''}` : 'אין', `
-        ${missing.length ? `
-          <div class="pm-missing-recipe">
-            <span>במתכון יש, ובתזרים אין: <strong>${escapeHtml(missing.map((row) => row.name).join(', '))}</strong></span>
-            <button type="button" class="btn btn-primary btn-sm pm-add-missing" data-flow-id="${flow.id}">＋ הוסף</button>
-          </div>` : ''}
+        ${part('materials', 'חומרים', materials.length ? `${materials.length}${doubles.length ? ' · ⚠ רשום פעמיים' : ''}` : 'אין', `
+        ${flow.recipeId ? `<p class="form-hint">📋 לפי המתכון «${escapeHtml(flow.recipeName || '')}», הגרסה שנקבעה כברירת מחדל. משנים במתכון, והתזרים מתעדכן לבד.</p>` : ''}
         ${doubles.map((d) => pullDoubleHTML(flow.id, d)).join('')}
         ${materials.length ? materials.map((row) => `
           <div class="pm-material-row" style="margin:0 0 6px">
@@ -488,7 +483,7 @@ function flowEditHTML(flow, { steps, productFlows, recipes, choices, otherFlows,
                 <option value="">מהספק / מהמחסן</option>
                 ${otherFlows.map((other) => `<option value="${other.id}"${Number(row.pullFlowId) === Number(other.id) ? ' selected' : ''}>🔗 נמשך מ«${escapeHtml(other.name)}»</option>`).join('')}
               </select>` : ''}
-            <button type="button" class="btn btn-danger btn-sm pm-remove-material" data-flow-id="${flow.id}" data-material-id="${escapeHtml(row.id)}">הסר</button>
+            ${row.kind === 'recipe' && flow.recipeId ? '' : `<button type="button" class="btn btn-danger btn-sm pm-remove-material" data-flow-id="${flow.id}" data-material-id="${escapeHtml(row.id)}">הסר</button>`}
           </div>`).join('') : '<p class="form-hint">אין עדיין פירוט. בחרו מתכון, או הוסיפו חומר מספק.</p>'}
         ${materials.some((row) => row.kind === 'recipe') ? '<p class="form-hint">🔗 חומר מהמתכון שמגיע מתזרים אחר (למשל תפוחים ← תפוחים מבושלים): באצווה רושמים כמה ממנו, והוא נמשך אוטומטית מהמקרר.</p>' : ''}
         <div class="form-group pm-supplier-box">
@@ -599,8 +594,8 @@ function materialFlowRow(flow, stepCount) {
 }
 
 async function editBodyHTML(flow, { flows, recipes, choices, steps }) {
-  const [rawMaterials, suppliers, overview, machineRows, missing] = await Promise.all([
-    getRawMaterials(), getSuppliers(), getAllFlowsOverview(), getProductionMachines(), missingRecipeMaterials(flow),
+  const [rawMaterials, suppliers, overview, machineRows] = await Promise.all([
+    getRawMaterials(), getSuppliers(), getAllFlowsOverview(), getProductionMachines(),
   ]);
   const machines = await Promise.all(machineRows.map(async (m) => ({
     ...m,
@@ -609,7 +604,7 @@ async function editBodyHTML(flow, { flows, recipes, choices, steps }) {
   return `
       <script type="application/json" id="pm-supplier-catalog">${JSON.stringify(supplierCatalog(rawMaterials, suppliers)).replace(/</g, '\\u003c')}</script>
       ${flowEditHTML(flow, {
-    steps, recipes, choices, machines, missing,
+    steps, recipes, choices, machines,
     productFlows: overview.filter((row) => !isProcessFlow(row)),
     otherFlows: flows.filter((item) => Number(item.id) !== Number(flow.id)),
   })}`;
@@ -618,6 +613,9 @@ async function editBodyHTML(flow, { flows, recipes, choices, steps }) {
 export async function renderProcessWorkspaceHTML(forcedMode, { historyDate = '', historyLimit = HISTORY_PAGE } = {}) {
   // תיקון קישור שגוי לחומר גלם (שם החומר בתזרים ≠ שם חומר הגלם). לא עושה כלום כשהכול תקין.
   await repairProcessMaterialLinks().catch(() => 0);
+  const buildId = (SCREEN_MODES.includes(forcedMode) ? forcedMode : screenMode()) === 'build' ? openEditId() : '';
+  // בעריכה מציגים את החומרים של המתכון כמו שהוא עכשיו
+  if (buildId) await refreshFlowMaterials(buildId).catch((err) => console.warn('flow materials', err));
   const [flows, runs, recipes, choices] = await Promise.all([
     listProcessFlows(),
     listProcessRuns(),
@@ -703,7 +701,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=814');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=815');
     const flowId = Number(host.dataset.flowId);
     const showCounts = () => {
       const n = (kind) => host.querySelectorAll(`[data-kind="${kind}"] .fcl-manage-item`).length;
@@ -917,7 +915,7 @@ export function bindProcessFlowBuilder(container, rerender) {
         return;
       }
       machineSelect.value = machineBefore;
-      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=814');
+      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=815');
       openMachineForm({ dataset: {} }, {
         starterFields: row.dataset.stepType === 'mix' ? MIXER_STARTER_FIELDS : [],
         onSaved: async (machineId) => setMachine((await getProductionMachines()).find((m) => m.id === machineId)?.name),
@@ -926,7 +924,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     row.querySelector('.pm-machine-field-add')?.addEventListener('click', async (event) => {
       const machineId = Number(event.currentTarget.dataset.machineId);
       await flush();
-      const { openMachineFieldForm } = await import('../recipes-machines.js?v=814');
+      const { openMachineFieldForm } = await import('../recipes-machines.js?v=815');
       openMachineFieldForm({ machineId, onSaved: rerender });
     });
 
@@ -1076,19 +1074,6 @@ export function bindProcessFlowBuilder(container, rerender) {
       }
     });
   });
-
-  container.querySelectorAll('.pm-add-missing').forEach((btn) => btn.addEventListener('click', async () => {
-    btn.disabled = true;
-    try {
-      const added = await addMissingRecipeMaterials(btn.dataset.flowId);
-      showToast(`נוסף לתזרים: ${added.join(', ')} ✓`);
-      setOpenProcessEdit(btn.dataset.flowId);
-      rerender();
-    } catch (err) {
-      btn.disabled = false;
-      showToast(err.message || 'שגיאה');
-    }
-  }));
 
   container.querySelectorAll('.pm-remove-material').forEach((btn) => {
     btn.addEventListener('click', async () => {
