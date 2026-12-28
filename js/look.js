@@ -88,7 +88,7 @@ export function lookIcon(name, emoji) {
 /** אייקונים קוויים לתפריט הצד ולתפריטי המשנה. האימוג׳י נשאר ב-DOM ומוצג במראה «קודם». */
 const NAV_ICONS = {
   '🏭': 'factory', '🚚': 'truck', '📒': 'book', '📅': 'calendar', '👔': 'person', '🛡': 'shield', '🔗': 'link', '📦': 'box',
-  '📚': 'binder', '🧁': 'cake', '👥': 'people', '₪': 'shekel', '🛠': 'tools', '💾': 'save', '📋': 'list', '✏️': 'pencil',
+  '📚': 'binder', '🧁': 'cake', '🔢': 'list', '👥': 'people', '₪': 'shekel', '🛠': 'tools', '💾': 'save', '📋': 'list', '✏️': 'pencil',
   '🔥': 'flame', '⚖️': 'scale', '⚙️': 'gear', '🍽': 'plate', '🧺': 'basket', '🛒': 'cart', '📄': 'file', '📊': 'chart',
 };
 export function decorateNavIcons(root = document) {

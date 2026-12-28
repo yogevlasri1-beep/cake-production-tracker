@@ -6,14 +6,14 @@
  * - מה שנרשם לבד מסומן `auto`. רישום ידני גובר ולא נדרס.
  * - מנה שפג תוקפה נרשמת (התוקף הישן ביותר) ומסומנת באדום.
  */
-import { db, ValidationError, getRunPortionLogs, getStepPortionBatches } from './db.js?v=815';
-import { getRawMaterials, getPortionPresetIngredientsFormData, resolvePortionEntry, getRecipe, getRecipeCostingIngredients } from './kitchen-db.js?v=815';
-import { listProcessFlows, looseName, processRecipePulls, processRecipeScale, processStockNeeds, refreshFlowMaterials, saveProcessRecipeMultiplier, startProcessRun, syncRecipePulls } from './process-materials.js?v=815';
-import { planStockTake, recipeIssuedInFlow, stockUnitFactor, writeStockIssue, writeStockReturn } from './process-stock.js?v=815';
-import { currentUserStamp } from './inventory-db.js?v=815';
-import { isProcessRun } from './process-materials-math.js?v=815';
-import { localDateTimeISO, stockLotRef } from './utils.js?v=815';
-import { logAuditEvent } from './audit.js?v=815';
+import { db, ValidationError, getRunPortionLogs, getStepPortionBatches } from './db.js?v=816';
+import { getRawMaterials, getPortionPresetIngredientsFormData, resolvePortionEntry, getRecipe, getRecipeCostingIngredients } from './kitchen-db.js?v=816';
+import { listProcessFlows, looseName, processRecipePulls, processRecipeScale, processStockNeeds, refreshFlowMaterials, saveProcessRecipeMultiplier, startProcessRun, syncRecipePulls } from './process-materials.js?v=816';
+import { planStockTake, recipeIssuedInFlow, stockUnitFactor, writeStockIssue, writeStockReturn } from './process-stock.js?v=816';
+import { currentUserStamp } from './inventory-db.js?v=816';
+import { isProcessRun } from './process-materials-math.js?v=816';
+import { localDateTimeISO, stockLotRef } from './utils.js?v=816';
+import { logAuditEvent } from './audit.js?v=816';
 
 const KG = 'ק"ג';
 const HOLD_DAYS = 7;

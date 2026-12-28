@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=815';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=815';
+import { resolvePortionRefs } from './portion-resolve.js?v=816';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=816';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=815';
-import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=815';
-import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=815';
-import { logAuditEvent } from './audit.js?v=815';
-import { markMetaDeleted } from './sync/id-map.js?v=815';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=815';
+} from './validators.js?v=816';
+import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=816';
+import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=816';
+import { logAuditEvent } from './audit.js?v=816';
+import { markMetaDeleted } from './sync/id-map.js?v=816';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=816';
 import {
   assignOrphanRecipesToCategories,
   buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=815';
+} from './sync/recipe-catalog-repair.js?v=816';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -1810,7 +1810,7 @@ export async function setDefaultRecipeVersion(recipeId, versionId) {
   }
   await syncRecipePortionPresets(rid);
   try {
-    await (await import('./auto-lots.js?v=815')).followDefaultRecipe(rid);
+    await (await import('./auto-lots.js?v=816')).followDefaultRecipe(rid);
   } catch (err) {
     // לא חוסם: התזרים מתעדכן שוב בכל התחלה
     console.warn('עדכון תזרימי החומרים לפי המתכון נכשל', err);

@@ -1,13 +1,13 @@
 /** 📚 אוגדן — חיפוש אחד לכל המוצרים והנהלים. לקריאה בלבד. */
-import { filterBinder, loadBinder } from '../binder.js?v=815';
-import { buildProductSheetPrintHtml, loadProductSheet, productSheetHTML } from '../product-sheet.js?v=815';
-import { buildWorkProceduresPrintHtml, loadCleaningTasksByFlow } from '../work-procedures.js?v=815';
-import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=815';
-import { canAccessWorkspace, canEditRecipes } from '../permissions.js?v=815';
-import { MANAGER_TAB_KEY } from '../workspaces.js?v=815';
-import { closeModal, openModal } from '../modal.js?v=815';
-import { printHtmlInFrame } from '../print-frame.js?v=815';
-import { escapeHtml, showToast } from '../utils.js?v=815';
+import { filterBinder, loadBinder } from '../binder.js?v=816';
+import { buildProductSheetPrintHtml, loadProductSheet, productSheetHTML } from '../product-sheet.js?v=816';
+import { buildWorkProceduresPrintHtml, loadCleaningTasksByFlow } from '../work-procedures.js?v=816';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=816';
+import { canAccessWorkspace, canEditRecipes } from '../permissions.js?v=816';
+import { MANAGER_TAB_KEY } from '../workspaces.js?v=816';
+import { closeModal, openModal } from '../modal.js?v=816';
+import { printHtmlInFrame } from '../print-frame.js?v=816';
+import { escapeHtml, showToast } from '../utils.js?v=816';
 
 let search = '';
 
@@ -20,7 +20,7 @@ const canOpen = (workspace) => !isCurrentUserReadOnly()
 
 async function goTo(workspace, screen) {
   closeModal();
-  const { navigateToWorkspace } = await import('../app.js?v=815');
+  const { navigateToWorkspace } = await import('../app.js?v=816');
   await navigateToWorkspace(workspace, screen);
 }
 
@@ -70,7 +70,7 @@ async function openProduct(productId) {
     if (!(recipeId ? editRecipe : editProduct)) { btn.remove(); return; }
     btn.addEventListener('click', async () => {
       if (recipeId) {
-        const { requestOpenRecipe } = await import('./recipes.js?v=815');
+        const { requestOpenRecipe } = await import('./recipes.js?v=816');
         requestOpenRecipe(recipeId);
         await goTo('recipes', 'recipes');
         return;
@@ -154,7 +154,7 @@ export function openBinderVolume(data) {
     go.disabled = true;
     boxes.forEach((b) => { b.disabled = true; });
     try {
-      const { prepareBinderVolume } = await import('../binder-print.js?v=815');
+      const { prepareBinderVolume } = await import('../binder-print.js?v=816');
       html = await prepareBinderVolume({
         ...picked(),
         onProgress: (n, total) => { status.textContent = `מכין ${n} מתוך ${total} מוצרים…`; },

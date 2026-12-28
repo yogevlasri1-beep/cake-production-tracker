@@ -3,16 +3,16 @@
  * לא רושם נתונים: כל שורה פותחת את המקום היחיד שבו הנתון נרשם. רק הסימון «לא רלוונטי» נשמר כאן.
  * לא כולל את התיעוד היומי (אצוות, מנות, ניקיונות, יומן ניטור).
  */
-import { sortByCatalog } from './catalog-order.js?v=815';
-import { db, getSetting, setSetting } from './db.js?v=815';
+import { sortByCatalog } from './catalog-order.js?v=816';
+import { db, getSetting, setSetting } from './db.js?v=816';
 import {
   buildMaterialsByNameKey, formatProductShelfLife, getMaterialEffectivePricePerKg, getRecipe, resolveRecipeIngredientMaterial,
-} from './kitchen-db.js?v=815';
-import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=815';
-import { withFlowPrep } from './process-materials.js?v=815';
-import { PLANT_SETTING_KEY } from './plant-db.js?v=815';
-import { loadBinder } from './binder.js?v=815';
-import { monthLabel, stockLotRef, todayISO } from './utils.js?v=815';
+} from './kitchen-db.js?v=816';
+import { getHaccpPlanReadiness, haccpPrpTopicLabel } from './haccp-db.js?v=816';
+import { withFlowPrep } from './process-materials.js?v=816';
+import { PLANT_SETTING_KEY } from './plant-db.js?v=816';
+import { loadBinder } from './binder.js?v=816';
+import { monthLabel, stockLotRef, todayISO } from './utils.js?v=816';
 
 const text = (v) => String(v || '').trim();
 const num = (v) => Number(v) || 0;
