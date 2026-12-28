@@ -2,14 +2,16 @@
 import {
   TROLLEY_KINDS, TROLLEY_STAGES, trolleyHistory, liveTrolleys, openTrolleys, trolleyStageSummary,
   trolleyNumbers, productTrolleyKinds, addTrolley, moveTrolley, undoTrolleyStage, setTrolleyUnits, cancelTrolley, manualUnitsFree,
-} from '../trolleys.js?v=812';
-import { joinRunPlan, plannedFirst } from '../run-plan.js?v=812';
-import { planOptionsHTML } from './run-plan-ui.js?v=812';
-import { escapeHtml, showToast, formatDate, todayISO, productRecordUsesKg } from '../utils.js?v=812';
-import { openModal, closeModal } from '../modal.js?v=812';
-import { requestAutoBackupNow } from '../backup-service.js?v=812';
-import { getCurrentUserRole } from '../auth.js?v=812';
-import { canManageProductCatalog } from '../permissions.js?v=812';
+} from '../trolleys.js?v=813';
+import { joinRunPlan, plannedFirst } from '../run-plan.js?v=813';
+import { planOptionsHTML } from './run-plan-ui.js?v=813';
+import { escapeHtml, showToast, formatDate, todayISO, productRecordUsesKg } from '../utils.js?v=813';
+import { productionSnapshot } from '../late-materials.js?v=813';
+import { askLateMaterials } from './late-materials-ui.js?v=813';
+import { openModal, closeModal } from '../modal.js?v=813';
+import { requestAutoBackupNow } from '../backup-service.js?v=813';
+import { getCurrentUserRole } from '../auth.js?v=813';
+import { canManageProductCatalog } from '../permissions.js?v=813';
 
 const num = (n) => Number(n || 0).toLocaleString('he-IL');
 
@@ -127,6 +129,7 @@ function openOtherTrolley(run, product, entries, done) {
   save?.addEventListener('click', async () => {
     save.disabled = true;
     try {
+      const before = await productionSnapshot(run.id);
       await addTrolley(run.id, {
         productId: product.id,
         kind: document.querySelector('input[name="trolley-kind"]:checked')?.value,
@@ -137,7 +140,7 @@ function openOtherTrolley(run, product, entries, done) {
       });
       await joinRunPlan(run.id, product.id);
       closeModal();
-      done('העגלה נרשמה ✓');
+      done('העגלה נרשמה ✓', before);
     } catch (err) {
       save.disabled = false;
       showToast(err.message || 'שגיאה');
@@ -181,9 +184,10 @@ function openTrolleyMenu(run, trolley, number, done) {
   const onClick = (btn, work) => btn?.addEventListener('click', async () => {
     btn.disabled = true;
     try {
+      const before = await productionSnapshot(run.id);
       const message = await work();
       closeModal();
-      done(message);
+      done(message, before);
     } catch (err) {
       btn.disabled = false;
       showToast(err.message || 'שגיאה');
@@ -218,10 +222,11 @@ export function bindTrolleyPanel(container, run, { products = [], entries = [], 
   const panel = container.querySelector('#trolley-panel');
   if (!panel) return;
   const byId = (id) => products.find((p) => String(p.id) === String(id));
-  const done = (message) => {
+  const done = async (message, before = null) => {
     if (message) showToast(message);
     requestAutoBackupNow().catch(() => {});
-    rerender();
+    await rerender();
+    askLateMaterials(run.id, before, rerender);
   };
   const guarded = async (buttons, work) => {
     buttons.forEach((b) => { b.disabled = true; });
@@ -235,9 +240,10 @@ export function bindTrolleyPanel(container, run, { products = [], entries = [], 
     const buttons = [...panel.querySelectorAll('.trolley-buttons button')];
     panel.querySelectorAll('.trolley-add').forEach((btn) => btn.addEventListener('click', () => guarded(buttons, async () => {
       if (!okToAdd(run, entries, byId(select.value))) { buttons.forEach((b) => { b.disabled = false; }); return; }
+      const before = await productionSnapshot(run.id);
       await addTrolley(run.id, { productId: select.value, kind: btn.dataset.kind, units: btn.dataset.units });
       await joinRunPlan(run.id, select.value);
-      done(`נרשמה עגלה · ${num(btn.dataset.units)} יח׳ ✓`);
+      done(`נרשמה עגלה · ${num(btn.dataset.units)} יח׳ ✓`, before);
     })));
     panel.querySelector('.trolley-other')?.addEventListener('click', () => openOtherTrolley(run, byId(select.value), entries, done));
   };

@@ -1,10 +1,10 @@
 /** «מה מייצרים היום?» — אותו חלון מהבית וממסכי התזרימים. */
-import { closeModal, openModal } from '../modal.js?v=812';
-import { compareProductsByCatalog } from '../catalog-order.js?v=812';
-import { getCategories } from '../db.js?v=812';
-import { dayMaterials, productsWithMaterials, startDayMaterials } from '../day-materials.js?v=812';
-import { showStartedMaterials } from './process-flow-workspace.js?v=812';
-import { escapeHtml, formatDate, formatDecimal, showToast } from '../utils.js?v=812';
+import { closeModal, openModal } from '../modal.js?v=813';
+import { compareProductsByCatalog } from '../catalog-order.js?v=813';
+import { getCategories } from '../db.js?v=813';
+import { dayMaterials, productsWithMaterials, startDayMaterials } from '../day-materials.js?v=813';
+import { showStartedMaterials } from './process-flow-workspace.js?v=813';
+import { escapeHtml, formatDate, formatDecimal, showToast } from '../utils.js?v=813';
 
 export const dayMaterialsButtonHTML = (kind = 'primary') => `<button type="button" class="btn btn-${kind} day-materials-open">📋 מה מייצרים היום?</button>`;
 
@@ -129,6 +129,6 @@ async function goToMaterials() {
   showStartedMaterials();
   delete main.dataset.view;
   delete main.dataset.runId;
-  const { navigate } = await import('../app.js?v=812');
+  const { navigate } = await import('../app.js?v=813');
   await navigate('materials');
 }
