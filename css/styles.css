@@ -16002,6 +16002,25 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 #edit-view > .stock-chips { gap: 5px; }
 #edit-view > .stock-chips .stock-chip { padding: 4px 6px; font-size: .8rem; }
 
+/* ═════ סידור מתכונים בלחיצות (גרסה 819) ═════ */
+.ro-hint { margin: 6px 2px; font-size: .84rem; }
+.ro-row { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--border, #e2e8f0); }
+.ro-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 4px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: right; cursor: pointer; }
+.ro-num { flex: 0 0 30px; height: 30px; display: grid; place-items: center; border: 2px solid var(--border, #cbd5e1); border-radius: 50%; font-weight: 700; }
+.ro-row.is-picked .ro-num { background: #3781c2; border-color: #3781c2; color: #fff; }
+.ro-row.is-picked .ro-name { font-weight: 700; }
+.ro-name { min-width: 0; overflow-wrap: break-word; line-height: 1.25; }
+.ro-bar { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 8px 0; background: var(--surface, #fff); }
+.ro-bar .btn { min-height: 46px; white-space: nowrap; }
+.ro-bar .btn-secondary { flex: 0 0 auto; width: auto; }
+.ro-bar .btn-primary { flex: 1; }
+.ro-bar [hidden] { display: none; }
+.ro-ends { display: flex; gap: 8px; }
+.ro-ends button { flex: 1; }
+.ro-after { display: grid; gap: 6px; }
+.ro-places button { min-height: 44px; padding: 6px 12px; border: 1px solid var(--border, #cbd5e1); border-radius: 10px; background: none; color: inherit; font: inherit; text-align: right; cursor: pointer; }
+.ro-ends button { text-align: center; font-weight: 700; }
+
 /* ═════ תזרים חומרים: הורדה מהמלאי (גרסה 704) ═════ */
 .pm-stock-table th:nth-child(2) { width: 26%; }
 .pm-stock-table th:nth-child(3) { width: 18%; }

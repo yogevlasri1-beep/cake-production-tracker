@@ -1,10 +1,10 @@
 /** אקסל של ספירת מלאי: רק מה שנספר, לפי הקטגוריות והפרטים שנבחרו. */
-import { getSetting, setSetting } from './db.js?v=818';
-import { uniqueSheetName } from './data-tables-export.js?v=818';
-import { downloadBlob } from './download.js?v=818';
-import { loadXLSX } from './xlsx-loader.js?v=818';
-import { COUNT_SECTIONS, EXPORT_PREFS_KEY, countValue } from './stock-count.js?v=818';
-import { formatDate, formatDateTime } from './utils.js?v=818';
+import { getSetting, setSetting } from './db.js?v=819';
+import { uniqueSheetName } from './data-tables-export.js?v=819';
+import { downloadBlob } from './download.js?v=819';
+import { loadXLSX } from './xlsx-loader.js?v=819';
+import { COUNT_SECTIONS, EXPORT_PREFS_KEY, countValue } from './stock-count.js?v=819';
+import { formatDate, formatDateTime } from './utils.js?v=819';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const MONEY = '#,##0.00';
