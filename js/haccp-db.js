@@ -1,8 +1,8 @@
-import { sortByCatalog } from './catalog-order.js?v=811';
-import { db, ValidationError, uniqueFlowsByName } from './db.js?v=811';
-import { isRecordOnlyStep } from './calc.js?v=811';
-import { sanitizeName, sanitizeProductId } from './validators.js?v=811';
-import { logAuditEvent } from './audit.js?v=811';
+import { sortByCatalog } from './catalog-order.js?v=812';
+import { db, ValidationError, uniqueFlowsByName } from './db.js?v=812';
+import { isRecordOnlyStep } from './calc.js?v=812';
+import { sanitizeName, sanitizeProductId } from './validators.js?v=812';
+import { logAuditEvent } from './audit.js?v=812';
 
 /** שלבי מפת הדרכים לפי מדריך משרד הבריאות */
 export const HACCP_STEPS = [

@@ -1,7 +1,7 @@
 /** «באילו חומרים משתמשים?» — בפתיחת תזרים מוצר. לחיצה אחת, בלי כמות. */
-import { closeModal, openModal } from '../modal.js?v=811';
-import { planMaterials, suggestedMaterials } from '../planned-materials.js?v=811';
-import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=811';
+import { closeModal, openModal } from '../modal.js?v=812';
+import { planMaterials, suggestedMaterials } from '../planned-materials.js?v=812';
+import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=812';
 
 export function batchText(b, today = todayISO()) {
   const kg = b.remainingKg != null ? `נשאר ${formatDecimal(b.remainingKg)} ק״ג`

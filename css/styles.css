@@ -16886,3 +16886,7 @@ input.lot-expired { border-color: var(--danger, #c0392b) !important; color: var(
 .pm-last-mult .btn { width: auto; min-height: 40px; flex: none; }
 .fm-ready input.fm-ready-kg, .fm-row input.fm-kg { width: 100%; min-height: 40px; padding: 4px 8px; font-size: 1rem; border: 1px solid var(--border, #cbd5e1); border-radius: 8px; background: var(--surface, #fff); color: inherit; }
 .fm-row input.fm-kg[hidden] { display: none; }
+
+/* שמות ארוכים בכפתורי האצווה: שורה שנייה ולא חיתוך */
+.pm-station .run-adds { flex-wrap: wrap; }
+.pm-station .run-adds button { flex: 1 1 30%; white-space: normal; overflow-wrap: normal; }
