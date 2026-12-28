@@ -1,4 +1,4 @@
-import { db, ValidationError } from './db.js?v=813';
+import { db, ValidationError } from './db.js?v=814';
 import {
   getRawMaterials,
   getSupplierCategories,
@@ -14,10 +14,10 @@ import {
   getPortionPresetIngredientsFormData,
   resolveRecipeIngredientMaterial,
   buildMaterialsByNameKey,
-} from './kitchen-db.js?v=813';
-import { localDateTimeISO, roundDecimal, stockLotRef } from './utils.js?v=813';
-import { logAuditEvent } from './audit.js?v=813';
-import { KG_UNIT, isCountUnit, isKgUnit, packsToKg } from './pack-weight.js?v=813';
+} from './kitchen-db.js?v=814';
+import { localDateTimeISO, roundDecimal, stockLotRef } from './utils.js?v=814';
+import { logAuditEvent } from './audit.js?v=814';
+import { KG_UNIT, isCountUnit, isKgUnit, packsToKg } from './pack-weight.js?v=814';
 
 function sanitizeStockQty(val, { allowNegative = false } = {}) {
   if (val === '' || val == null) return null;
@@ -29,7 +29,7 @@ function sanitizeStockQty(val, { allowNegative = false } = {}) {
 
 export async function currentUserStamp() {
   try {
-    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=813');
+    const { getCurrentUserEmail, getCurrentUserDisplayName } = await import('./auth.js?v=814');
     return {
       userEmail: getCurrentUserEmail() || '',
       userName: getCurrentUserDisplayName() || '',
@@ -578,7 +578,7 @@ export async function computeWeeklyInventoryGaps(weekStart, { onlyShortage = tru
     computeWeeklyMaterialNeeds(weekStart, today ? { today } : {}),
     getInventoryBalances(),
     getRawMaterials(),
-    import('./process-stock.js?v=813'),
+    import('./process-stock.js?v=814'),
   ]);
   const round3 = (n) => Math.round(n * 1000) / 1000;
   const matById = new Map(materials.map((m) => [Number(m.id), m]));

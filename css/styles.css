@@ -14437,6 +14437,8 @@ details.card > summary.card-title {
 .pf-quick-summary-name { font-weight: 700; font-size: 1.05rem; }
 .pf-quick-summary-meta { font-size: 0.85rem; color: var(--text-muted, #5b6475); margin-top: 2px; }
 .pf-flow-picker-summary { cursor: pointer; font-weight: 600; color: var(--primary); padding: 4px 0; }
+.pf-start-more > summary { min-height: 44px; align-content: center; }
+#start-run-btn[hidden] { display: none; }
 
 /* טבלת ספקים ומק״טים בפרופיל חומר גלם / אריזה — צפופה, בלי שבירת מילים, גם בטלפון (גלילה לצד) */
 .material-detail-sku-tables { margin-top: 12px; }
