@@ -1,4 +1,4 @@
-import { compareRecipesByCatalog } from '../catalog-order.js?v=818';
+import { compareRecipesByCatalog } from '../catalog-order.js?v=819';
 import {
   getRecipeGroups, getRecipeSubCategories, getRecipes, getRecipe, getRecipesCatalogLayout,
   addRecipeGroup, addRecipeSubCategory, updateRecipeGroup, updateRecipeSubCategory,
@@ -6,7 +6,7 @@ import {
   addRecipe, updateRecipe, deleteRecipe, deleteAllRecipes, addRecipeIngredient, deleteRecipeIngredient,
   addSubRecipe, getRecipeSubRecipes,
   updateRecipeIngredient, syncProductCostFromRecipe, getRawMaterials, getSuppliers,
-  setRecipeOrder, setRecipeGroupOrder, setRecipeSubCategoryOrder, moveRecipesToCategory,
+  moveRecipesToCategory,
   importParsedRecipes, scaleRecipeIngredients,
   listRecipeVersions, setDefaultRecipeVersion, renameRecipeVersion, addRecipeVersion,
   createRecipeVersionFromScaled, createRecipeFromScaled, recipeNameExists, deleteRecipeVersion, ensureDefaultRecipeVersion,
@@ -39,24 +39,19 @@ import {
   getMaterialProcessedPricePerKg,
   getMachineSettingsForRecipe,
   normalizeMaterialKey,
-} from '../kitchen-db.js?v=818';
-import { getProducts, getProductsCatalogLayout } from '../db.js?v=818';
-import { parseRecipesFromDocxFile } from '../recipe-import.js?v=818';
-import { renderRecipesMachines, renderMachineSection } from '../recipes-machines.js?v=818';
-import { renderRecipesPortions } from '../recipes-portions.js?v=818';
-import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=818';
-import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=818';
-import { escapeHtml, showToast, formatMoney } from '../utils.js?v=818';
-import { openModal, closeModal } from '../modal.js?v=818';
-import { getCurrentUserRole } from '../auth.js?v=818';
-import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=818';
-import {
-  bindRecipeDragLists, bindCategoryDragList, bindCategoryGroupDragList,
-} from '../product-drag.js?v=818';
-import { defaultColorForIndex } from '../chart.js?v=818';
+} from '../kitchen-db.js?v=819';
+import { getProducts, getProductsCatalogLayout } from '../db.js?v=819';
+import { parseRecipesFromDocxFile } from '../recipe-import.js?v=819';
+import { renderRecipesMachines, renderMachineSection } from '../recipes-machines.js?v=819';
+import { renderRecipesPortions } from '../recipes-portions.js?v=819';
+import { buildRatioPrintHtml, printRatioHtml } from '../ratio-print.js?v=819';
+import { buildBakingPrintHtml, shareBakingHtml } from '../baking-print.js?v=819';
+import { escapeHtml, showToast, formatMoney } from '../utils.js?v=819';
+import { openModal, closeModal } from '../modal.js?v=819';
+import { getCurrentUserRole } from '../auth.js?v=819';
+import { canAccessRecipeTab, canEditRecipes, PERMISSION_DENIED_MESSAGE } from '../permissions.js?v=819';
+import { renderRecipeOrder, openOrderAt, openPlaceModal, canUndoOrder, undoOrder } from './recipe-order.js?v=819';
 
-const EXPANDED_RECIPE_GROUPS_KEY = 'yitzurExpandedRecipeGroups';
-const EXPANDED_RECIPE_CATS_KEY = 'yitzurExpandedRecipeCategories';
 const RECIPE_TAB_KEY = 'yitzurRecipeTab';
 const PENDING_RECIPE_KEY = 'yitzurOpenRecipeId';
 const RECIPE_SEARCH_KEY = 'yitzurRecipeSearch';
@@ -132,28 +127,6 @@ function filterRecipeLayout(layout, query) {
   return { ...layout, groups, allSubCategories: layout.allSubCategories };
 }
 
-function recipeExpandKey(id) {
-  return String(id ?? '');
-}
-
-function loadExpandedRecipeGroups() {
-  try {
-    return new Set(JSON.parse(sessionStorage.getItem(EXPANDED_RECIPE_GROUPS_KEY) || '[]').map(recipeExpandKey));
-  } catch {
-    return new Set();
-  }
-}
-
-function loadExpandedRecipeCategories() {
-  try {
-    return new Set(JSON.parse(sessionStorage.getItem(EXPANDED_RECIPE_CATS_KEY) || '[]').map(recipeExpandKey));
-  } catch {
-    return new Set();
-  }
-}
-
-let expandedRecipeGroups = loadExpandedRecipeGroups();
-let expandedRecipeCategories = loadExpandedRecipeCategories();
 const selectedRecipeIds = new Set();
 
 function updateRecipeSelectionBar(container) {
@@ -182,7 +155,7 @@ function updateSelectionFit(container, layout) {
     let text = '';
     let over = false;
     try {
-      const { describePlan, suggestOwnPrep } = await import('./recipe-book-share-ui.js?v=818');
+      const { describePlan, suggestOwnPrep } = await import('./recipe-book-share-ui.js?v=819');
       const plan = await planSharedPage(layout, rows.map((r) => r.id), { own: suggestOwnPrep(rows, flowPrepRecipeIds) });
       if (plan.length) ({ text, over } = describePlan(plan));
     } catch { /* חיווי בלבד — הבחירה ממשיכה לעבוד */ }
@@ -216,7 +189,7 @@ let flowPrepRecipeIds = new Set();
 /** דרך ההכנה העדכנית: מהתזרים כשהוא המקור. אם הקריאה נכשלת — מה ששמור במתכון */
 async function withFlowPrep(recipes) {
   try {
-    return await (await import('../process-materials.js?v=818')).withFlowPrep(recipes);
+    return await (await import('../process-materials.js?v=819')).withFlowPrep(recipes);
   } catch (err) {
     console.warn('קריאת דרך ההכנה מהתזרים נכשלה', err);
     return recipes;
@@ -230,143 +203,6 @@ function recipeNotesFieldHTML(notes = '') {
         <textarea id="recipe-notes" class="recipe-notes-input" rows="6" maxlength="4000" placeholder="למשל: ללוש 8 דק׳, להניח לנוח במשך שעה, לאפות ב-180° עד זהב…">${escapeHtml(notes || '')}</textarea>
         <p class="form-hint">טקסט חופשי למתכון — לא חובה. נשמר עם המתכון ומופיע בתצוגה ובספר המתכונים.</p>
       </div>`;
-}
-
-/** שורה במצב «סדר» — רק גרירה. שאר הפעולות בטבלה */
-function renderRecipeItem(r, index) {
-  // בלי עטיפה: הגרירה מזיזה את השורה בתוך הרשימה, ועטיפה הייתה תוקעת אותה
-  return `
-    <div class="list-item recipe-list-item" data-recipe-id="${r.id}">
-      <div class="product-order-col">
-        <span class="recipe-order-num product-order-num" aria-label="מיקום ${index + 1}">${index + 1}</span>
-        <span class="recipe-drag-handle product-drag-handle" role="button" tabindex="0" aria-label="גרור לשינוי סדר">⠿</span>
-      </div>
-      <div class="list-item-info"><div class="list-item-name">${escapeHtml(r.name)}</div></div>
-    </div>`;
-}
-
-function saveExpandedRecipeGroups() {
-  sessionStorage.setItem(EXPANDED_RECIPE_GROUPS_KEY, JSON.stringify([...expandedRecipeGroups]));
-}
-
-function saveExpandedRecipeCategories() {
-  sessionStorage.setItem(EXPANDED_RECIPE_CATS_KEY, JSON.stringify([...expandedRecipeCategories]));
-}
-
-function categoryChipStyle(color) {
-  const c = color || '#2563eb';
-  return `background:${c}22;border-color:${c};color:color-mix(in srgb, ${c} var(--chip-ink, 100%), white)`;
-}
-
-function toggleRecipeGroupCard(card) {
-  const id = recipeExpandKey(card.dataset.groupId);
-  if (card.classList.toggle('is-expanded')) expandedRecipeGroups.add(id);
-  else expandedRecipeGroups.delete(id);
-  saveExpandedRecipeGroups();
-  const toggle = card.querySelector('.category-group-toggle');
-  if (toggle) toggle.setAttribute('aria-expanded', card.classList.contains('is-expanded') ? 'true' : 'false');
-}
-
-function toggleRecipeCategoryCard(card) {
-  const id = recipeExpandKey(card.dataset.categoryId);
-  if (card.classList.toggle('is-expanded')) expandedRecipeCategories.add(id);
-  else expandedRecipeCategories.delete(id);
-  saveExpandedRecipeCategories();
-  const toggle = card.querySelector('.category-toggle');
-  if (toggle) toggle.setAttribute('aria-expanded', card.classList.contains('is-expanded') ? 'true' : 'false');
-}
-
-function expandRecipeCategory(categoryId) {
-  expandedRecipeCategories.add(recipeExpandKey(categoryId));
-  saveExpandedRecipeCategories();
-}
-
-function ensureRecipeCatalogExpanded(layout) {
-  if (expandedRecipeGroups.size || expandedRecipeCategories.size) return;
-  for (const group of layout?.groups || []) {
-    const n = (group.categories || []).reduce((sum, cat) => sum + (cat.recipes || []).length, 0);
-    if (!n) continue;
-    expandedRecipeGroups.add(recipeExpandKey(group.id));
-    for (const cat of group.categories || []) {
-      if ((cat.recipes || []).length) expandedRecipeCategories.add(recipeExpandKey(cat.id));
-    }
-  }
-  if (expandedRecipeGroups.size) saveExpandedRecipeGroups();
-  if (expandedRecipeCategories.size) saveExpandedRecipeCategories();
-}
-
-function renderRecipeSubCategoryCard(cat, catIndex) {
-  const isExpanded = expandedRecipeCategories.has(recipeExpandKey(cat.id));
-  const color = defaultColorForIndex(cat.id);
-  return `
-    <div class="card category-card${isExpanded ? ' is-expanded' : ''}" data-category-id="${cat.id}">
-      <div class="section-header category-card-header">
-        <div class="category-header-start">
-          <div class="category-order-col">
-            <span class="product-order-num category-order-num" aria-label="מיקום ${catIndex + 1}">${catIndex + 1}</span>
-            <span class="product-drag-handle category-drag-handle" role="button" tabindex="0" aria-label="גרור לשינוי סדר">⠿</span>
-          </div>
-          <button type="button" class="category-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}">
-            <span class="category-chevron" aria-hidden="true"></span>
-            <span class="category-chip cat-chip" style="${categoryChipStyle(color)}">${escapeHtml(cat.name)}</span>
-            <span class="category-summary">${cat.recipes.length} מתכונים</span>
-          </button>
-        </div>
-        <div class="category-actions">
-          <button type="button" class="btn btn-secondary btn-sm btn-icon edit-recipe-sub" data-id="${cat.id}" data-name="${escapeHtml(cat.name)}" title="עריכה">✏️</button>
-          <button type="button" class="btn btn-danger btn-sm btn-icon delete-recipe-sub" data-id="${cat.id}" data-name="${escapeHtml(cat.name)}" data-count="${cat.recipes.length}">🗑</button>
-        </div>
-      </div>
-      <div class="category-products-area">
-        ${cat.recipes.length === 0
-    ? '<p class="category-products-empty">אין מתכונים בקטגוריה זו</p>'
-    : `<div class="recipe-list" data-sub-id="${cat.id}">
-             ${cat.recipes.map((r, i) => renderRecipeItem(r, i)).join('')}
-           </div>`}
-      </div>
-    </div>`;
-}
-
-function renderRecipeGroupCard(group, groupIndex) {
-  const totalRecipes = group.categories.reduce((s, c) => s + c.recipes.length, 0);
-  const isExpanded = expandedRecipeGroups.has(recipeExpandKey(group.id));
-  const color = defaultColorForIndex(group.id);
-  const summary = `${group.categories.length} קטגוריות · ${totalRecipes} מתכונים`;
-  return `
-    <div class="card category-group-card${isExpanded ? ' is-expanded' : ''}" data-group-id="${group.id}">
-      <div class="section-header category-group-header">
-        <div class="category-header-start">
-          <div class="category-order-col">
-            <span class="product-order-num category-group-order-num" aria-label="מיקום ${groupIndex + 1}">${groupIndex + 1}</span>
-            <span class="product-drag-handle category-group-drag-handle" role="button" tabindex="0" aria-label="גרור">⠿</span>
-          </div>
-          <button type="button" class="category-toggle category-group-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}">
-            <span class="category-chevron" aria-hidden="true"></span>
-            <span class="category-group-chip" style="${categoryChipStyle(color)}">📂 ${escapeHtml(group.name)}</span>
-            <span class="category-summary">${summary}</span>
-          </button>
-        </div>
-        <div class="category-actions">
-          <button type="button" class="btn btn-secondary btn-sm btn-icon edit-recipe-group" data-id="${group.id}" data-name="${escapeHtml(group.name)}" title="עריכה">✏️</button>
-          <button type="button" class="btn btn-danger btn-sm btn-icon delete-recipe-group" data-id="${group.id}" data-name="${escapeHtml(group.name)}">🗑</button>
-        </div>
-      </div>
-      <div class="category-group-body">
-        ${group.categories.length === 0
-    ? '<p class="category-products-empty">אין קטגוריות — הוסף מילית, בצק וכו׳</p>'
-    : `<div class="category-list" data-group-id="${group.id}">
-            ${group.categories.map((cat, i) => renderRecipeSubCategoryCard(cat, i)).join('')}
-          </div>`}
-      </div>
-    </div>`;
-}
-
-function renderRecipeCatalogHTML(layout) {
-  return `
-    <p class="product-drag-hint">גוררים ⠿ לשינוי סדר. לחיצה על קבוצה או קטגוריה פותחת אותה.</p>
-    <div class="category-group-list">
-      ${layout.groups.map((g, i) => renderRecipeGroupCard(g, i)).join('')}
-    </div>`;
 }
 
 /* ═════ רשימת המתכונים: טבלה צפופה (גרסה 705) ═════ */
@@ -452,7 +288,7 @@ async function openRecipeWithAddition(container, recipeId, { productCatalog, lay
 }
 
 async function openBookShare(container, layout, ids) {
-  const ui = await import('./recipe-book-share-ui.js?v=818');
+  const ui = await import('./recipe-book-share-ui.js?v=819');
   // בלי מתכונים שנבחרו — רשימת העמודים
   (ids.length ? ui.openSharedPageFor : ui.openSharedPagesList)({
     cats: layout.groups.flatMap((g) => g.categories),
@@ -467,7 +303,7 @@ async function openBookShare(container, layout, ids) {
 async function toggleBookHidden(container, rows) {
   try {
     const hide = rows.some((r) => !r.bookHidden);
-    const { setBookHidden } = await import('../recipe-book-share.js?v=818');
+    const { setBookHidden } = await import('../recipe-book-share.js?v=819');
     await setBookHidden(rows.map((r) => r.id), hide);
     showToast(hide ? 'לא יוצג בספר המתכונים ✓' : 'חזר לספר המתכונים ✓');
     recipeListMode = '';
@@ -486,7 +322,7 @@ function openRecipeActionsModal(container, r, { layout, productCatalog }) {
       ['edit', '✏️ עריכה'],
       ['kitchen', '👨‍🍳 מצב מטבח'],
       ['addition', (r.subRecipes || []).length ? '🥣 התוספת למתכון' : '🥣 הוספת תוספת למתכון'],
-      ['move', '⇄ העבר לקטגוריה'],
+      ['move', '⇄ העבר ל… (מקום או קטגוריה)'],
       ['book-share', r.bookPageId ? `📄 העמוד המשותף${r.bookPageTitle ? ` «${escapeHtml(r.bookPageTitle)}»` : ''}` : '📄 הוספה לעמוד משותף בספר'],
       ['book-hide', r.bookHidden ? '📖 להציג בספר המתכונים' : '🚫 לא להציג בספר המתכונים'],
       ['delete', '🗑 מחיקה', true],
@@ -497,7 +333,7 @@ function openRecipeActionsModal(container, r, { layout, productCatalog }) {
   document.querySelector('.edit-actions')?.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-do]')?.dataset.do;
     if (!act) return;
-    if (act === 'move') { openMoveRecipesModal(container, layout.groups, [r.id]); return; }
+    if (act === 'move') { openPlaceModal({ layout, kind: 'recipe', id: Number(r.id), onDone: () => renderRecipes(container) }); return; }
     if (act === 'book-share') { await openBookShare(container, layout, [r.id]); return; }
     if (act === 'book-hide') { closeModal(); await toggleBookHidden(container, [r]); return; }
     if (act === 'addition' && !(r.subRecipes || []).length) { openRecipeWithAddition(container, r.id, { productCatalog, layout }); return; }
@@ -518,7 +354,7 @@ function openRecipeActionsModal(container, r, { layout, productCatalog }) {
     if (!recipe) return;
     if (act === 'view') openRecipeView(container, recipe, { productCatalog, layout });
     if (act === 'edit' || act === 'addition') openRecipeForm(container, { recipe, productCatalog, layout });
-    if (act === 'kitchen') (await import('./recipe-kitchen.js?v=818')).openRecipeKitchenMode(recipe);
+    if (act === 'kitchen') (await import('./recipe-kitchen.js?v=819')).openRecipeKitchenMode(recipe);
   });
 }
 
@@ -598,21 +434,6 @@ function bindRecipeToolsMenu(container, onAction) {
   });
 }
 
-function bindCatalogToggles(container) {
-  container.querySelectorAll('.category-group-toggle').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const card = btn.closest('.category-group-card');
-      if (card) toggleRecipeGroupCard(card);
-    });
-  });
-  container.querySelectorAll('.category-card .category-toggle').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const card = btn.closest('.category-card');
-      if (card) toggleRecipeCategoryCard(card);
-    });
-  });
-}
-
 export function recipesMeta() {
   const saved = sessionStorage.getItem(RECIPE_TAB_KEY) || 'browse';
   const tab = canAccessRecipeTab(getCurrentUserRole(), saved) ? saved : 'browse';
@@ -679,7 +500,7 @@ export async function renderRecipes(container) {
   }
 
   if (tab === 'browse' || tab === 'edit') {
-    flowPrepRecipeIds = await import('../process-materials.js?v=818').then((m) => m.recipeIdsWithFlowPrep()).catch(() => new Set());
+    flowPrepRecipeIds = await import('../process-materials.js?v=819').then((m) => m.recipeIdsWithFlowPrep()).catch(() => new Set());
   }
 
   if (tab === 'browse' || tab === 'edit') layout.stats = await loadRecipeListStats(layout);
@@ -689,8 +510,6 @@ export async function renderRecipes(container) {
     const productMap = new Map(products.map((p) => [p.id, p]));
     return renderRecipeBook(container, { groups: layout.groups, allSubs: layout.allSubCategories, productMap, productCatalog });
   }
-
-  ensureRecipeCatalogExpanded(layout);
 
   if (tab === 'browse' || tab === 'edit') {
     // אחרי שמירה חוזרים לאותו מקום ברשימה
@@ -729,7 +548,7 @@ async function renderRecipesBrowse(container, { layout, productCatalog }) {
 
   bindRecipeToolsMenu(container, async (act) => {
     try {
-      if (act === 'pick') await (await import('./recipe-kitchen.js?v=818')).openRecipePickList();
+      if (act === 'pick') await (await import('./recipe-kitchen.js?v=819')).openRecipePickList();
       if (act === 'health') await openRecipeHealthCheck(container, { layout, productCatalog });
       if (act === 'book' || act === 'print') {
         container.dataset.recipeBook = '1';
@@ -758,7 +577,13 @@ async function renderRecipesBrowse(container, { layout, productCatalog }) {
 }
 
 async function renderRecipesEdit(container, { layout, productCatalog }) {
-  if (recipeListMode === 'order') return renderRecipesOrder(container, { layout });
+  if (recipeListMode === 'order') {
+    return renderRecipeOrder(container, {
+      layout,
+      refresh: () => renderRecipes(container),
+      onDone: () => { recipeListMode = ''; renderRecipes(container); },
+    });
+  }
   const selecting = recipeListMode === 'select';
   container.innerHTML = `
     <div class="card stock-card">
@@ -780,6 +605,7 @@ async function renderRecipesEdit(container, { layout, productCatalog }) {
       <div class="stock-chips">
         <button type="button" class="stock-chip${selecting ? ' active' : ''}" id="recipe-select-btn" aria-pressed="${selecting}">☑ בחירה</button>
         <button type="button" class="stock-chip" id="recipe-order-btn">↕ סדר</button>
+        ${canUndoOrder() ? '<button type="button" class="stock-chip" id="recipe-order-undo">↩ בטל הזזה</button>' : ''}
       </div>
       <div class="stock-chips" id="recipe-cat-chips"></div>
       <div id="recipe-table-host"></div>
@@ -798,7 +624,16 @@ async function renderRecipesEdit(container, { layout, productCatalog }) {
     renderRecipes(container);
   };
   container.querySelector('#recipe-select-btn').addEventListener('click', () => setMode(selecting ? '' : 'select'));
-  container.querySelector('#recipe-order-btn').addEventListener('click', () => setMode('order'));
+  container.querySelector('#recipe-order-btn').addEventListener('click', () => {
+    // נפתח על הקטגוריה שמסוננת ברשימה, אחרת על סדר הקטגוריות
+    const cat = sessionStorage.getItem(RECIPE_LIST_CAT_KEY);
+    openOrderAt(cat ? `recipe:${cat}` : '');
+    setMode('order');
+  });
+  container.querySelector('#recipe-order-undo')?.addEventListener('click', async () => {
+    try { await undoOrder(); showToast('חזר למקום הקודם ✓'); } catch (err) { showToast(err.message || 'שגיאה'); }
+    renderRecipes(container);
+  });
   container.querySelector('#recipe-clear-selection').addEventListener('click', () => setMode(''));
   container.querySelector('#recipe-move-selected').addEventListener('click', () => {
     if (selectedRecipeIds.size) openMoveRecipesModal(container, layout.groups, [...selectedRecipeIds]);
@@ -826,7 +661,7 @@ async function renderRecipesEdit(container, { layout, productCatalog }) {
 
   bindRecipeToolsMenu(container, async (act) => {
     try {
-      if (act === 'ai-scan') await (await import('./recipe-scan-ui.js?v=818')).openRecipeScan({ onDone: () => renderRecipes(container) });
+      if (act === 'ai-scan') await (await import('./recipe-scan-ui.js?v=819')).openRecipeScan({ onDone: () => renderRecipes(container) });
       if (act === 'book-pages') await openBookShare(container, layout, []);
       if (act === 'word') container.querySelector('#recipe-word-file').click();
       if (act === 'cats') openCategoryManager(container, { groups: layout.groups });
@@ -856,84 +691,6 @@ async function renderRecipesEdit(container, { layout, productCatalog }) {
   updateRecipeSelectionBar(container);
   updateSelectionFit(container, layout);
   return undefined;
-}
-
-/** מצב «סדר»: גרירת מתכונים, קטגוריות וקבוצות */
-function renderRecipesOrder(container, { layout }) {
-  container.innerHTML = `
-    <div class="stock-bar edit-order-bar">
-      <strong>סידור המתכונים</strong>
-      <button type="button" class="btn btn-primary" id="recipe-order-done">✓ סיום</button>
-    </div>
-    ${renderRecipeCatalogHTML(layout)}`;
-  container.querySelector('#recipe-order-done').addEventListener('click', () => {
-    recipeListMode = '';
-    renderRecipes(container);
-  });
-  bindCatalogToggles(container);
-
-  container.querySelectorAll('.edit-recipe-group').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openEditSortGroupForm(container, {
-        id: Number(btn.dataset.id),
-        name: btn.dataset.name,
-      });
-    });
-  });
-
-  container.querySelectorAll('.delete-recipe-group').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (!confirm(`למחוק קבוצת סידור "${btn.dataset.name}"?`)) return;
-      try {
-        await deleteRecipeGroup(Number(btn.dataset.id));
-        showToast('נמחק');
-        renderRecipes(container);
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
-
-  container.querySelectorAll('.edit-recipe-sub').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openEditSubCategoryForm(container, {
-        id: Number(btn.dataset.id),
-        name: btn.dataset.name,
-        groups: layout.groups,
-      });
-    });
-  });
-
-  container.querySelectorAll('.delete-recipe-sub').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      if (Number(btn.dataset.count) > 0) {
-        showToast('יש מתכונים בקטגוריה — העבר או מחק קודם');
-        return;
-      }
-      if (!confirm(`למחוק קטגוריה "${btn.dataset.name}"?`)) return;
-      try {
-        await deleteRecipeSubCategory(Number(btn.dataset.id));
-        showToast('נמחק');
-        renderRecipes(container);
-      } catch (err) {
-        showToast(err.message || 'שגיאה');
-      }
-    });
-  });
-
-  bindRecipeDragLists(container, async (orderedIds, subId) => {
-    await setRecipeOrder(subId, orderedIds);
-  });
-
-  bindCategoryGroupDragList(container, async (groupIds) => {
-    await setRecipeGroupOrder(groupIds);
-  });
-
-  bindCategoryDragList(container, async (categoryIds, groupId) => {
-    await setRecipeSubCategoryOrder(groupId, categoryIds);
-  });
 }
 
 async function renderRecipesRatio(container, { layout }) {
@@ -1143,7 +900,7 @@ export async function buildBakingA4Html(productCatalog, viewMode = 'category') {
     : collectBakingProductItems(productCatalog, bakingIndex);
   const byOven = splitBakingItemsByOven(items);
   if (!byOven.large.length && !byOven.small.length) return null;
-  const { buildBakingA4Document } = await import('../baking-a4.js?v=818');
+  const { buildBakingA4Document } = await import('../baking-a4.js?v=819');
   return buildBakingA4Document({
     viewMode,
     largeItems: byOven.large,
@@ -1161,7 +918,7 @@ export async function buildBakingProfilesA4Html(profiles) {
   })));
   if (!items.length) return null;
   const byOven = splitBakingItemsByOven(items);
-  const { buildBakingA4Document } = await import('../baking-a4.js?v=818');
+  const { buildBakingA4Document } = await import('../baking-a4.js?v=819');
   return buildBakingA4Document({
     viewMode: 'profiles',
     largeItems: byOven.large,
@@ -1475,7 +1232,7 @@ async function renderRecipesBaking(container, { layout, productCatalog }) {
         showToast(emptyText);
         return;
       }
-      const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=818');
+      const { printRecipeBookDocument } = await import('../recipe-book-a4.js?v=819');
       printRecipeBookDocument(html);
     } catch (err) {
       showToast(err.message || 'שגיאה בהדפסה');
@@ -1741,8 +1498,6 @@ function openSubCategoryForm(container, groups) {
     try {
       await addRecipeSubCategory({ groupId, name, linkedCategoryId: null });
       closeModal();
-      expandedRecipeGroups.add(recipeExpandKey(groupId));
-      saveExpandedRecipeGroups();
       showToast('נוסף ✓');
       renderRecipes(container);
     } catch (err) {
@@ -2165,7 +1920,7 @@ function formatRecipeProductLinkLabel(recipe, productCatalog) {
 
 /** בדיקת תקינות לכל המתכונים — מה מונע עלות נכונה */
 async function openRecipeHealthCheck(container, { layout, productCatalog }) {
-  const kd = await import('../kitchen-db.js?v=818');
+  const kd = await import('../kitchen-db.js?v=819');
   const [list, mats] = await Promise.all([getRecipes(null), getRawMaterials()]);
   const full = [];
   for (const r of list) {
@@ -2216,12 +1971,12 @@ async function openRecipeHealthCheck(container, { layout, productCatalog }) {
 async function buildRecipeBookPages(recipesList, { single = false, draft = false, groups, allSubs, productMap, productCatalog }) {
   const [bakingProfiles, book, { formatRecipeBookProductLinks }, kd, mats, { getMetaByLocal }, qrLib] = await Promise.all([
     getBakingProfiles(),
-    import('../recipe-book-a4.js?v=818'),
-    import('../recipe-import.js?v=818'),
-    import('../kitchen-db.js?v=818'),
+    import('../recipe-book-a4.js?v=819'),
+    import('../recipe-import.js?v=819'),
+    import('../kitchen-db.js?v=819'),
     getRawMaterials(),
-    import('../sync/id-map.js?v=818'),
-    import('../app-qr.js?v=818'),
+    import('../sync/id-map.js?v=819'),
+    import('../app-qr.js?v=819'),
   ]);
   const profileMap = new Map(bakingProfiles.map((p) => [p.id, p]));
   const now = new Date();
@@ -2357,7 +2112,7 @@ function openCategoryManager(container, { groups }) {
     title: 'ניהול קטגוריות וסידור',
     bodyHTML: `
       <p class="form-hint" style="margin-bottom:12px">
-        <strong>קבוצות סידור</strong> — רק לסדר ברשימה (גרירה במסך הראשי).<br>
+        <strong>קבוצות סידור</strong> — רק לסדר ברשימה (כפתור «↕ סדר»).<br>
         <strong>קטגוריות</strong> — סוג המתכון: מילית, בצק, קרם... ניתן להוסיף ולערוך בחופשיות.
       </p>
       <h3 class="recipe-mgr-heading">קבוצות סידור</h3>
@@ -2992,9 +2747,9 @@ async function openIngredientMaterialInSuppliers(mat) {
     return;
   }
   try {
-    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=818');
+    const { requestOpenSupplierMaterial } = await import('./suppliers.js?v=819');
     requestOpenSupplierMaterial(mat.id);
-    const { navigateToWorkspace } = await import('../app.js?v=818');
+    const { navigateToWorkspace } = await import('../app.js?v=819');
     await navigateToWorkspace('suppliers', 'suppliers');
   } catch (err) {
     showToast(err.message || 'לא ניתן לפתוח בספקים');
@@ -3634,7 +3389,7 @@ export function bindRatioCalculator(recipe, hostEl, { onVersionSaved } = {}) {
       showToast(`נשמר כמתכון חדש «${name}» ✓`);
       closeModal();
       requestOpenRecipe(newId);
-      const { navigateToWorkspace } = await import('../app.js?v=818');
+      const { navigateToWorkspace } = await import('../app.js?v=819');
       await navigateToWorkspace('recipes', 'recipes');
     } catch (err) {
       btn.disabled = false;
@@ -4706,7 +4461,7 @@ async function openRecipeView(container, recipe, { productCatalog, layout }) {
     getMachineSettingsForRecipe(recipe.id).catch(() => []),
   ]);
   const subRecipes = await Promise.all(subRecipeRows.map((row) => getRecipe(row.id)));
-  const sharedPrep = recipe.bookPageId ? await (await import('../recipe-book-share.js?v=818')).sharedPrepFor(recipe) : null;
+  const sharedPrep = recipe.bookPageId ? await (await import('../recipe-book-share.js?v=819')).sharedPrepFor(recipe) : null;
   const productMap = new Map(products.map((p) => [p.id, p]));
   const profileMap = new Map(profiles.map((p) => [p.id, p]));
   const matCtx = buildRecipeMaterialContext(mats, suppliers);
@@ -4745,7 +4500,7 @@ async function openRecipeView(container, recipe, { productCatalog, layout }) {
     openRecipeWithAddition(container, recipe.id, { productCatalog, layout, versionId: recipe.activeVersionId || null, returnToView: true });
   });
   document.getElementById('recipe-view-kitchen')?.addEventListener('click', async () => {
-    const { openRecipeKitchenMode } = await import('./recipe-kitchen.js?v=818');
+    const { openRecipeKitchenMode } = await import('./recipe-kitchen.js?v=819');
     closeModal();
     openRecipeKitchenMode(recipe);
   });
@@ -4880,7 +4635,7 @@ function openRecipeNotesEditor(container, recipe, { productCatalog, layout }) {
       const updated = await getRecipe(recipe.id, { versionId: recipe.activeVersionId || null });
       let flowsUpdated = 0;
       try {
-        const { syncProcessFlowsForRecipe } = await import('../process-materials.js?v=818');
+        const { syncProcessFlowsForRecipe } = await import('../process-materials.js?v=819');
         flowsUpdated = await syncProcessFlowsForRecipe(recipe.id);
       } catch (err) {
         console.warn('עדכון תזרימי חומר מדרך ההכנה נכשל', err);
@@ -5385,7 +5140,6 @@ async function openRecipeForm(container, { recipe, categoryId, productCatalog, l
           return;
         }
         const newId = await addRecipe({ ...data, categoryId: recipeCategoryId });
-        expandRecipeCategory(recipeCategoryId);
         leaving = true;
         closeModal();
         showToast('מתכון נוצר ✓ — אפשר להוסיף חומרי גלם');
