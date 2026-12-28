@@ -5729,6 +5729,98 @@ await testAsync('סנכרון — רישום ייצור ידני שעוד לא �
     }
   });
 
+  await testAsync('תזרים מוצר 812 — שיוך בלי כמות, «לפי המוצרים» בסיום, וחומר בלי מתכון שיורד מהמלאי', async () => {
+    const D = await import('../js/db.js?v=810');
+    const PM = await import('../js/process-materials.js?v=810');
+    const I = await import('../js/inventory-db.js?v=810');
+    const PL = await import('../js/planned-materials.js?v=810');
+    const F = await import('../js/finish-materials.js?v=810');
+    const S = await import('../js/screens/process.js?v=810');
+    const T = await import('../js/trace-chain.js?v=810');
+    const { db } = D;
+    const KG = 'ק"ג';
+    const overlay = document.createElement('div');
+    overlay.id = 'modal-overlay';
+    overlay.innerHTML = '<div class="modal"><h2 id="modal-title"></h2><div id="modal-body"></div><div id="modal-footer"></div></div>';
+    document.body.appendChild(overlay);
+    const until = async (fn, what) => { for (let i = 0; i < 100; i += 1) { if (await fn()) return; await wait(30); } throw new Error(`לא קרה: ${what}`); };
+    const egg = await db.rawMaterials.add({ name: 'ביצה 812', unit: KG, unitPrice: 4, packageWeightGrams: 1000, active: true, isPortion: true });
+    await I.receiveInventoryLot({ rawMaterialId: egg, qty: 1, unit: KG, packagingBatchNumber: 'E1', expiresAt: '2030-01-01' });
+    await I.receiveInventoryLot({ rawMaterialId: egg, qty: 9, unit: KG, packagingBatchNumber: 'E2', expiresAt: '2031-01-01' });
+    const recipeId = await db.recipes.add({ name: 'בצק 812', sortOrder: 1 });
+    const cat = await addCategory('עוגה 812', null, null);
+    const pid = await addProduct({ categoryId: cat, name: 'קראנץ 812', unitPrice: 20, priceUnit: 'unit' });
+    await db.productRecipeComponents.add({ productId: pid, recipeId, weightGrams: 400, sortOrder: 0 });
+    await db.productPortionComponents.add({ productId: pid, rawMaterialId: egg, weightGrams: 50, sortOrder: 1 });
+    const flowId = await db.flows.add({ name: 'קראנץ 812', categoryId: cat, sortOrder: 1 });
+    await db.flowSteps.add({ flowId, name: 'הכנה', sortOrder: 1 });
+    const dough = await PM.createProcessFlow({ name: 'בצק 812', recipeId, linkedProductFlowIds: [flowId] });
+    await PM.addProcessStep(dough, { name: 'לישה' });
+    const src = [];
+    for (const [kg, exp] of [[30, '2031-05-01'], [10, '2031-01-01']]) src.push(Number(await PM.startProcessRun({ flowId: dough, opening: true, outputKg: kg, expiresAt: exp })));
+    const runId = Number(await D.startProductionRun({ categoryId: cat, flowId }));
+    const run = () => db.productionRuns.get(runId);
+    const code = async (id) => (await db.productionRuns.get(id)).processBatchCode;
+    const left = async (id) => { const r = await db.productionRuns.get(id); return r.outputKg - (r.processAllocations || []).reduce((s, a) => s + a.kg, 0); };
+    try {
+      const [sug] = await PL.suggestedMaterials(flowId);
+      assertEqual(sug.batches[0].code, await code(src[1]), 'התוקף הישן ראשון');
+      const items = await Promise.all(src.map(async (id) => ({ code: await code(id), flowName: 'בצק 812' })));
+      await PL.planMaterials(runId, items);
+      await PL.planMaterials(runId, items);
+      assertEqual((await run()).plannedMaterials.length, 2, 'לחיצה כפולה לא מכפילה');
+      assertEqual([await left(src[0]), await left(src[1])].join('/'), '30/10', 'בלי כמות עד הסיום');
+      const graph = T.buildTraceGraph ? T.buildTraceGraph({ runs: await db.productionRuns.toArray() }) : null;
+      if (graph) assertOk(graph.nodes.get(src[1]).out.some((e) => e.to === runId), 'כבר בעקיבות');
+
+      await D.addProductionEntry({ date: (await run()).date, productId: pid, quantity: 40, runId, stepIndex: 0 });
+      await S.openFinishBatchForRun(runId, () => {});
+      const body = document.getElementById('modal-body');
+      assertEqual(body.querySelector('.fm-row input:checked').value, 'calc', 'ברירת מחדל: לפי המוצרים');
+      assertOk(body.querySelector('.fm-note').textContent.includes('16 ק״ג') && body.querySelector('.fm-note').textContent.includes('יישאר 24 ק״ג'), body.querySelector('.fm-note').textContent);
+      assertEqual(body.querySelector('.fm-ready-kg').value, '2', 'ביצה: 40 × 50 גרם');
+      assertOk(body.querySelector('.fm-ready').textContent.includes('E1 + E2'), 'מנה ישנה ואז חדשה');
+      const btn = document.getElementById('run-finish-confirm');
+      btn.click(); btn.click();
+      await until(async () => (await run()).status === 'completed', 'האצווה נסגרה');
+      const done = await run();
+      assertEqual([await left(src[1]), await left(src[0]), done.plannedMaterials.length, done.processUseCopies.length].join('/'), '0/24/0/2', 'הישנה נגמרה, ומהשנייה 6');
+      const logs = done.runPortionLogs;
+      assertEqual([logs.length, logs[0].weight, logs[0].inventoryIssued, logs[0].ingredientBatches.map((b) => b.packagingBatchNumber).join('+')].join('/'), '1/2/true/E1+E2');
+      assertEqual((await db.inventoryBalances.where('rawMaterialId').equals(egg).first()).qtyOnHand, 8, 'ירד מהמלאי פעם אחת');
+      const again = await F.finishMaterialsInfo(runId);
+      assertEqual(`${again.materials.length}/${again.ready.length}`, '0/0', 'מה שנרשם לא מוצע שוב');
+
+      // «הכל» ו«ידני», וחריגה שלא רושמת כלום
+      const second = Number(await D.startProductionRun({ categoryId: cat, flowId }));
+      await PL.planMaterials(second, [items[0]]);
+      const info = await F.finishMaterialsInfo(second);
+      assertEqual(info.materials[0].calc.why, 'לא נרשם ייצור');
+      const key = info.materials[0].key;
+      let err = '';
+      try { await F.applyFinishMaterials(info, new Map([[key, { mode: 'manual', kg: 25 }]])); } catch (e) { err = e.message; }
+      assertOk(err.includes('24') && (await db.productionRuns.get(second)).plannedMaterials.length === 1, 'יותר ממה שיש: שום דבר לא נרשם');
+      await F.applyFinishMaterials(info, new Map([[key, { mode: 'all' }]]));
+      await F.applyFinishMaterials(info, new Map([[key, { mode: 'all' }]]));
+      assertEqual([await left(src[0]), (await db.productionRuns.get(second)).processUseCopies.length].join('/'), '0/1', 'הכל נגמר, פעם אחת');
+      await D.deleteProductionRun(second);
+      assertEqual(await left(src[0]), 24, 'מחיקת האצווה מחזירה');
+    } finally {
+      await D.deleteProductionRun(runId);
+      for (const id of src) await D.deleteProductionRun(id);
+      await db.flowSteps.where('flowId').anyOf([flowId, dough]).delete();
+      await db.flows.bulkDelete([flowId, dough]);
+      await db.productRecipeComponents.where('productId').equals(pid).delete();
+      await db.productPortionComponents.where('productId').equals(pid).delete();
+      await db.products.delete(pid);
+      await db.categories.delete(cat);
+      await db.recipes.delete(recipeId);
+      for (const t of ['activeLots', 'inventoryBalances', 'inventoryMovements']) await db[t].filter((x) => x.rawMaterialId === egg).delete();
+      await db.rawMaterials.delete(egg);
+      overlay.remove();
+    }
+  });
+
   await testAsync('חומרים בתהליך 709 — שורות, «חסר תוקף», וסיום אחד ששומר משקל, תוקף ומלאי', async () => {
     const S = await import('../js/screens/process.js?v=810');
     const dbm = await import('../js/db.js?v=810');

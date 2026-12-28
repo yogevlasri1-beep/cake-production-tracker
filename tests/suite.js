@@ -8829,6 +8829,22 @@ export async function runAllTests() {
     assertEqual(`${lotExpired(first.lots[0], '2026-12-28')}/${lotExpired(first.lots[0], '2026-11-01')}`, 'true/false', 'פג תוקף ביום הייצור');
   });
 
+  test('כמה נכנס — לפי הרכב המוצר, מוצר בק״ג, הרכב חסר, וחלוקה בין אצוות', async () => {
+    const { materialByProducts, splitAcross } = await import('../js/finish-materials.js?v=810');
+    const recipe = (id, grams) => ({ kind: 'recipe', recipeId: id, recipe: { id }, effectiveWeightGrams: grams, recipeTotalGrams: 1000, scaledIngredients: [] });
+    const unit = { usesKg: false, totalWeightGrams: 500, components: [recipe(7, 350), recipe(8, 150)] };
+    const byKg = { usesKg: true, totalWeightGrams: 2000, components: [recipe(7, 1500), recipe(8, 500)] };
+    const none = { usesKg: false, totalWeightGrams: 0, components: [] };
+    const run = (made, m = { recipeId: 7 }) => { const r = materialByProducts(made, m); return r.kg ?? r.why; };
+    assertEqual(run([{ name: 'קטן', qty: 120, comp: unit }]), 42, '120 × 0.35');
+    assertEqual(run([{ name: 'קטן', qty: 120, comp: unit }, { name: 'גדול', qty: 40, comp: byKg }]), 72, 'ועוד 40 ק״ג × 75%');
+    assertEqual(run([{ name: 'קטן', qty: 1, comp: unit }, { name: 'חדש', qty: 5, comp: none }]), 'חסר הרכב: חדש');
+    assertEqual(run([]), 'לא נרשם ייצור');
+    assertEqual(run([{ name: 'קטן', qty: 1, comp: unit }], { recipeId: 99, names: ['אין'] }), 'החומר לא בהרכב המוצרים');
+    const split = (kg) => { const r = splitAcross(kg, [{ id: 1, left: 10 }, { id: 2, left: 0 }, { id: 3, left: 5 }]); return `${r.takes.map((t) => `${t.id}:${t.kg}`).join('+')}/${r.short}`; };
+    assertEqual([split(4), split(12), split(20)].join(' '), '1:4/0 1:10+3:2/0 1:10+3:5/5');
+  });
+
   test('שעת סיום מוצעת — תמיד עכשיו; נשכחה: גם הפעולה האחרונה', () => {
     const now = new Date(2026, 11, 11, 15, 0).getTime();
     const fresh = suggestRunFinishTime({ startedAt: '2026-12-11T08:00:00' }, { nowMs: now });

@@ -96,6 +96,10 @@ import {
   renderProductFlowEdit, setupListHTML, setupPartHTML,
 } from './flow-setup.js?v=810';
 import { renderReadyMaterialsHTML, bindReadyMaterials } from './ready-materials-ui.js?v=810';
+import { openPlannedMaterials } from './planned-materials-ui.js?v=810';
+import { plannedMaterials } from '../planned-materials.js?v=810';
+import { finishMaterialsInfo } from '../finish-materials.js?v=810';
+import { bindFinishMaterials, finishMaterialsHTML, saveFinishMaterials } from './finish-materials-ui.js?v=810';
 import { isReadyLog } from '../ready-materials.js?v=810';
 import { materialMatchesSearch } from '../kitchen-db.js?v=810';
 import { changeRunPlan, joinRunPlan, loadRunPlan, plannedFirst } from '../run-plan.js?v=810';
@@ -927,6 +931,11 @@ async function openFinishBatchModal(run, runEntries, productMap, onDone) {
   const atIso = localDateTimeISO(at);
   const lastIso = lastAt ? localDateTimeISO(lastAt) : '';
   const openChecks = await openRunChecks(run);
+  const used = info ? null : await finishMaterialsInfo(run.id).catch((err) => {
+    console.warn('finish materials', err);
+    showToast('החומרים לא נטענו לחלון הסיום. אפשר לרשום אותם ב«מנות»');
+    return null;
+  });
   const checks = [
     info ? '' : (units ? `✓ ייצור שנרשם: ${formatDecimal(units)} יח׳` : '⚠ לא נרשם ייצור באצווה הזו'),
     lots ? `✓ נרשמו ${lots} מספרי מנה` : '⚠ לא נרשמו מספרי מנה של חומרי גלם',
@@ -958,7 +967,7 @@ async function openFinishBatchModal(run, runEntries, productMap, onDone) {
           <p class="form-hint">${escapeHtml(info.expirySource)}</p>
         </div>
       </div>
-      <div id="run-finish-stock-box"></div>` : ''}`,
+      <div id="run-finish-stock-box"></div>` : finishMaterialsHTML(used)}`,
     footerHTML: `
       <button type="button" class="btn btn-secondary modal-cancel">ביטול</button>
       <button type="button" class="btn btn-primary" id="run-finish-confirm">✓ סיים אצווה</button>`,
@@ -981,6 +990,8 @@ async function openFinishBatchModal(run, runEntries, productMap, onDone) {
     const box = document.getElementById('run-finish-stock');
     if (box) box.checked = wanted;
   };
+  const body = document.getElementById('modal-body');
+  bindFinishMaterials(body, used);
   document.getElementById('run-finish-last')?.addEventListener('click', () => {
     dateInput.value = isoToDateInput(lastIso);
     timeInput.value = isoToTimeInput(lastIso);
@@ -1002,6 +1013,7 @@ async function openFinishBatchModal(run, runEntries, productMap, onDone) {
         confirmBtn.disabled = false;
         return;
       }
+      await saveFinishMaterials(body, used);
       if (document.getElementById('run-finish-checks-all')?.checked) await markRunChecks(openChecks);
       await completeAllRunSteps(run.id, { completedDate: dateInput?.value || '', completedTime: timeInput?.value || '' });
       await autoWeightIfProcessDone(run.id);
@@ -2834,7 +2846,7 @@ async function renderRunView(container, runId, ctx) {
     { open: active && plan.some((x) => x.steps.length) }) : ''}
         ${process ? process.sections.map((x) => section(x.key, x.title, x.value, x.body, { warn: x.warn })).join('') : `
         ${section('lots', 'מספרי מנה', !lots.total ? 'אין מנות' : (lots.missing ? `חסר ב-${lots.missing} מתוך ${lots.total}` : `✓ ${lots.total}`), `${lots.bodyHTML}${(runMetrics?.ingredientBatchTracking || []).length ? batchTrackHTML(runMetrics.ingredientBatchTracking) : ''}`, { warn: lots.missing > 0 })}
-        ${section('portions', 'מנות', [portions, fromFlows ? `${fromFlows} מתזרים חומרים` : ''].filter(Boolean).join(' · ') || 'לא נרשמו', renderRunPortionsSectionHTML(run, portionPresets, { canEdit: canRecord, materials: kitchenMaterials, suppliers: kitchenSuppliers }))}
+        ${section('portions', 'מנות', [portions, fromFlows ? `${fromFlows} מתזרים חומרים` : '', plannedMaterials(run).length ? `🥣 ${plannedMaterials(run).length} · כמות בסיום` : ''].filter(Boolean).join(' · ') || 'לא נרשמו', renderRunPortionsSectionHTML(run, portionPresets, { canEdit: canRecord, materials: kitchenMaterials, suppliers: kitchenSuppliers }))}
         ${showTopProduction ? section('production', 'רישומי ייצור', runEntries.length ? `${runEntries.length} רישומים` : 'לא נרשמו', topProductionHTML, { id: 'flow-production-anchor' }) : ''}`}
         ${section('time', 'זמנים', runDurationLabel, renderRunTimeSectionHTML(run))}
         ${checklist('prep', prepChecks)}
@@ -4114,7 +4126,9 @@ async function renderStartView(container, ctx) {
       container.dataset.view = 'run';
       container.dataset.runId = String(runId);
       container.dataset.selectedDate = run?.date || todayISO();
-      renderProcess(container);
+      await renderProcess(container);
+      // האצווה כבר פתוחה: כישלון בהצעת החומרים לא מבטל אותה
+      await openPlannedMaterials(run, { onDone: () => renderProcess(container) }).catch((err) => console.warn('הצעת חומרים נכשלה', err));
     } catch (err) {
       const raw = err?.message || '';
       const staleDb = err?.name === 'NotFoundError' || /object store was not found/i.test(raw);

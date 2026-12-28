@@ -53,7 +53,7 @@ export function buildReadyMaterialOptions({ materials = [], categories = [], pro
   for (const run of [...runs].sort((a, b) => Number(a.id) - Number(b.id))) {
     if (Number(run.flowId) !== Number(flowId) || Number(run.id) === Number(runId)) continue;
     for (const log of getRunPortionLogs(run)) {
-      if (isReadyLog(log)) last.set(Number(log.sourceRawMaterialId), log);
+      if (isReadyLog(log)) last.set(Number(log.sourceRawMaterialId), { ...log, runId: run.id });
     }
   }
   const options = [];
@@ -69,7 +69,7 @@ export function buildReadyMaterialOptions({ materials = [], categories = [], pro
       members: usable,
       portionKg: portionKg(mat),
       regular: !!used || linked,
-      last: used ? { amount: readyLogAmount(used), byKg: !!used.kgOnly } : null,
+      last: used ? { amount: readyLogAmount(used), byKg: !!used.kgOnly, runId: used.runId } : null,
     });
   }
   return options.sort((a, b) => Number(b.regular) - Number(a.regular) || a.name.localeCompare(b.name, 'he'));
@@ -95,6 +95,7 @@ export async function loadReadyMaterialOptions(run) {
 }
 
 async function takeFromStock(log, { run, materials, user, now, stamp }) {
+  const lots = await db.activeLots.toArray();
   const plan = planStockTake({
     needs: [{
       name: log.name, rawMaterialId: log.sourceRawMaterialId, qty: readyLogKg(log), unit: KG,
@@ -102,11 +103,11 @@ async function takeFromStock(log, { run, materials, user, now, stamp }) {
     }],
     materials,
     balances: await db.inventoryBalances.toArray(),
-    lots: await db.activeLots.toArray(),
+    lots,
   });
   const reason = `ניפוק מייצור · אצווה ${run.batchNumber || run.id} · ${log.name}`.slice(0, 200);
   const moves = plan.lines.length ? await writeStockIssue(plan.lines, { run, reason, user, now, stamp }) : [];
-  let taken = plan.lines.flatMap((l) => l.lots.filter((x) => x.code).map((x) => ({ code: x.code, id: l.rawMaterialId, name: l.name })));
+  let taken = plan.lines.flatMap((l) => l.lots.filter((x) => x.code || x.ref).map((x) => ({ code: x.code || x.ref, id: l.rawMaterialId, name: l.name, expiresAt: lots.find((y) => y.id === x.lotId)?.expiresAt || null })));
   const row = plan.rows[0];
   let stockNote = plan.skipped[0]?.why || (row?.missing ? `חסר ${row.missing} ק״ג במלאי` : '');
   if (log.lotCode && !taken.some((t) => t.code === log.lotCode)) {
@@ -123,7 +124,7 @@ async function takeFromStock(log, { run, materials, user, now, stamp }) {
       inventoryIssueLines: plan.lines,
       stockNote,
       ingredientBatches: taken.map((t) => ({
-        recipeIngredientId: null, name: t.name, packagingBatchNumber: t.code, rawMaterialId: Number(t.id), supplierName: '',
+        recipeIngredientId: null, name: t.name, packagingBatchNumber: t.code, rawMaterialId: Number(t.id), supplierName: '', ...(t.expiresAt ? { expiresAt: t.expiresAt } : {}),
       })),
     },
   };

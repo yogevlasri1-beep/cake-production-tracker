@@ -41,6 +41,7 @@ import {
 } from '../process-materials.js?v=810';
 import { addDaysToISO, expiryStatus, findPullDoubles, frozenExpiry, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=810';
 import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=810';
+import { planMaterials, plannedMaterials, unplanMaterials } from '../planned-materials.js?v=810';
 import { fillAutoLots, lotExpired, startMaterialRun } from '../auto-lots.js?v=810';
 import { openActionsMenu, openModal, closeModal } from '../modal.js?v=810';
 import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=810';
@@ -1377,9 +1378,9 @@ function portionSourceBatchOption(batch, index) {
     if (!(batch.estimateKg > 0)) {
       return `<option value="${batch.id}" disabled>${escapeHtml(batch.code)} · עוד בלי משקל — שוקלים קודם</option>`;
     }
-    return `<option value="${batch.id}" data-left="${batch.estimateKg}" data-no-weight="1">${tag}${escapeHtml(batch.code)} · עוד בלי משקל · לפי המתכון ${formatDecimal(batch.estimateKg)} ק״ג</option>`;
+    return `<option value="${batch.id}" data-code="${escapeHtml(batch.code)}" data-left="${batch.estimateKg}" data-no-weight="1">${tag}${escapeHtml(batch.code)} · עוד בלי משקל · לפי המתכון ${formatDecimal(batch.estimateKg)} ק״ג</option>`;
   }
-  return `<option value="${batch.id}" data-left="${batch.remainingKg}">${tag}${escapeHtml(batch.code)} · נשאר ${formatDecimal(batch.remainingKg)} ק״ג</option>`;
+  return `<option value="${batch.id}" data-code="${escapeHtml(batch.code)}" data-left="${batch.remainingKg}">${tag}${escapeHtml(batch.code)} · נשאר ${formatDecimal(batch.remainingKg)} ק״ג</option>`;
 }
 
 /**
@@ -1391,7 +1392,8 @@ export async function renderProductPortionUseHTML(run) {
   const fresh = await getProductionRun(run.id, { normalize: false }) || run;
   const sources = await listProductPortionSources(fresh.flowId);
   const copies = fresh.processUseCopies || [];
-  if (!sources.length && !copies.length) return '';
+  const planned = plannedMaterials(fresh);
+  if (!sources.length && !copies.length && !planned.length) return '';
   const canEdit = fresh.status === 'active' || fresh.status === 'completed';
   const logs = fresh.runPortionLogs || [];
   const doubles = [];
@@ -1399,6 +1401,16 @@ export async function renderProductPortionUseHTML(run) {
     const hits = logs.filter((log) => portionMatchesSource(log, source));
     if (hits.length) doubles.push(source.flow.name);
   }
+  const plannedHTML = planned.length ? `
+    <ul class="pm-pu-list">
+      ${planned.map((x) => `
+        <li class="pm-pu-item pm-pu-planned">
+          <span class="pm-pu-icon" aria-hidden="true">🥣</span>
+          <span class="pm-pu-name"><strong>${escapeHtml(x.flowName || 'חומר')}</strong> · ${escapeHtml(x.sourceCode)}</span>
+          <span class="pm-pu-kg">הכמות בסיום</span>
+          ${canEdit ? `<button type="button" class="btn btn-secondary btn-sm pm-pu-unplan" data-code="${escapeHtml(x.id)}" title="בטל שיוך" aria-label="בטל שיוך של ${escapeHtml(x.flowName || 'חומר')}">✕</button>` : ''}
+        </li>`).join('')}
+    </ul>` : '';
   const usedHTML = copies.length ? `
     <ul class="pm-pu-list">
       ${copies.map((copy) => `
@@ -1428,6 +1440,7 @@ export async function renderProductPortionUseHTML(run) {
             <button type="button" class="btn btn-primary btn-sm pm-pu-save">🥣 שייך</button>
           </div>
           <button type="button" class="btn btn-secondary btn-sm pm-pu-all" title="משייך בלחיצה אחת את כל מה שנשאר באצווה">🥣 כל המנה</button>
+          ${fresh.status === 'active' ? `<button type="button" class="btn btn-secondary btn-sm pm-pu-plan" data-flow-name="${escapeHtml(source.flow.name)}" title="משייך עכשיו, ואת הכמות רושמים בסיום">🥣 שייך, כמות בסיום</button>` : ''}
           <p class="form-hint pm-pu-preview"></p>` : ''}` : `<p class="form-hint" style="margin:4px 0 0">אין אצווה פתוחה של ${escapeHtml(source.flow.name)}. פותחים אותה ב«🥣 חומרים» ← ▶ הפעלה.</p>`}
       </div>`;
   }).join('') : '';
@@ -1436,6 +1449,7 @@ export async function renderProductPortionUseHTML(run) {
       <div class="run-portions-subsection-title">🥣 מתזרים חומרים${copies.length ? ` (${copies.length})` : ''}</div>
       <p class="form-hint" style="margin-top:0">מה נלקח מאצוות שהוכנו מראש. נרשם פעם אחת — כאן בלבד — וזה מה שנכנס לעקיבות. מחיקה מחזירה את הק״ג לאצווה.</p>
       ${doubles.length ? `<p class="pm-pu-warning">⚠️ «${doubles.map(escapeHtml).join('», «')}» רשום גם כמנה רגילה למטה. אם זה אותו חומר — מחקו את המנה הרגילה, כדי שלא ייספר פעמיים.</p>` : ''}
+      ${plannedHTML}
       ${usedHTML}
       ${formsHTML}
     </div>`;
@@ -1533,6 +1547,17 @@ export function bindProductPortionUse(container, run, rerender) {
     saveBtn?.addEventListener('click', () => save(false));
     allBtn?.addEventListener('click', () => save(true));
   });
+
+  const planChange = (btn, work) => btn.addEventListener('click', async () => {
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try { await work(); rerender(); } catch (err) { btn.disabled = false; showToast(err.message || 'שגיאה'); }
+  });
+  root.querySelectorAll('.pm-pu-unplan').forEach((btn) => planChange(btn, () => unplanMaterials(run.id, [btn.dataset.code])));
+  root.querySelectorAll('.pm-pu-plan').forEach((btn) => planChange(btn, () => {
+    const code = btn.closest('.pm-pu-source').querySelector('.pm-pu-batch')?.selectedOptions?.[0]?.dataset.code;
+    return planMaterials(run.id, [{ code, flowName: btn.dataset.flowName }]);
+  }));
 
   root.querySelectorAll('.pm-pu-remove').forEach((btn) => {
     btn.addEventListener('click', () => {

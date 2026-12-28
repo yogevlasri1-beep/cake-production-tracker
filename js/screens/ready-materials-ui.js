@@ -14,7 +14,8 @@ import {
 function loggedRowHTML(log, canEdit) {
   const codes = (log.ingredientBatches || []).map((b) => b.packagingBatchNumber).filter(Boolean);
   const unit = log.kgOnly ? 'ק״ג' : 'מנות';
-  const lot = codes.length ? codes.join(' + ') : 'בלי אצווה';
+  const expired = (log.ingredientBatches || []).some((b) => b.expiresAt && b.expiresAt < String(log.date || ''));
+  const lot = codes.length ? `${codes.join(' + ')}${expired ? ' ⛔ פג תוקף' : ''}` : 'בלי אצווה';
   return `
     <li class="rm-row run-ready-item" data-log-id="${log.id}">
       <span class="rm-name">${escapeHtml(log.name)}</span>

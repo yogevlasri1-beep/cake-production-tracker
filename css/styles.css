@@ -16852,6 +16852,25 @@ summary.acc-line { cursor: pointer; }
 }
 .run-finish-last { margin-top: 6px; }
 .pm-lot-auto { color: var(--text-muted, #666); font-weight: 600; }
-.pm-lot-bad { color: var(--danger, #c0392b); font-weight: 700; }
+.pm-lot-bad, .pm-lots-name small.pm-lot-bad { color: var(--danger, #c0392b); font-weight: 700; }
 .pm-lots-tr.is-expired { border-inline-start-color: var(--danger, #c0392b); }
 input.lot-expired { border-color: var(--danger, #c0392b) !important; color: var(--danger, #c0392b); font-weight: 700; }
+.plm-source { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 4px 10px; margin: 0 0 8px; }
+.plm-source legend { font-weight: 700; padding: 0 4px; }
+.plm-batch { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.plm-batch input { width: 22px; height: 22px; flex: none; }
+.fm-box { border: 1px solid var(--border, #e2e8f0); border-radius: 10px; padding: 8px 10px; margin: 0 0 10px; }
+.fm-title { display: block; margin-bottom: 4px; }
+.fm-row + .fm-row { border-top: 1px solid var(--border, #e2e8f0); margin-top: 8px; padding-top: 8px; }
+.fm-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+.fm-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+.fm-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.fm-opt span { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 44px; border: 1px solid var(--border, #cbd5e1); border-radius: 8px; font-weight: 700; font-size: .85rem; }
+.fm-opt input:checked + span { border: 2px solid var(--primary, #0284c7); background: rgba(2, 132, 199, .12); }
+.fm-opt input:disabled + span { opacity: .45; }
+.fm-opt input:focus-visible + span { outline: 2px solid var(--primary, #0284c7); outline-offset: 2px; }
+.fm-note { margin: 0; }
+.fm-ready { display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem auto; align-items: center; gap: 2px 6px; padding: 4px 0; }
+.fm-ready small { grid-column: 1 / -1; }
+.fm-ready-name { display: flex; align-items: center; gap: 8px; font-weight: 700; min-height: 40px; }
+.fm-ready-name input { width: 22px; height: 22px; flex: none; }
