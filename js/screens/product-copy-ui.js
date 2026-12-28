@@ -1,6 +1,6 @@
 /** ⧉ העתקה ממוצר דומה, בתוך «הזנת דאטה»: מאיזה מוצר, מה להעתיק, ולאילו מוצרים. */
-import { COPY_FIELDS, copyPlan, copyToProducts, loadCopyProducts } from '../product-copy.js?v=811';
-import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=811';
+import { COPY_FIELDS, copyPlan, copyToProducts, loadCopyProducts } from '../product-copy.js?v=812';
+import { escapeAttr, escapeHtml, showToast } from '../utils.js?v=812';
 
 export async function openProductCopy(container, { onExit }) {
   let products = await loadCopyProducts();

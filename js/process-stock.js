@@ -6,14 +6,14 @@
  * - אין מספיק: יורד מה שיש, והחסר מוצג. הייצור לא נעצר.
  * - הרישום נשמר על האצווה (`stockIssue`) באותה טרנזקציה עם המלאי — לכן לא יורד פעמיים ולא יורד חלקית.
  */
-import { db, ValidationError } from './db.js?v=811';
-import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=811';
-import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=811';
-import { processStockNeeds, listProcessFlows } from './process-materials.js?v=811';
-import { isProcessRun } from './process-materials-math.js?v=811';
-import { localDateTimeISO, stockLotRef, todayISO } from './utils.js?v=811';
-import { isCountUnit, isKgUnit } from './pack-weight.js?v=811';
-import { logAuditEvent } from './audit.js?v=811';
+import { db, ValidationError } from './db.js?v=812';
+import { getRawMaterials, clusterMaterialRows, buildMaterialsByNameKey, resolveRecipeIngredientMaterial, sanitizeKgPerLiter } from './kitchen-db.js?v=812';
+import { compareLotsByExpiry, currentUserStamp } from './inventory-db.js?v=812';
+import { processStockNeeds, listProcessFlows } from './process-materials.js?v=812';
+import { isProcessRun } from './process-materials-math.js?v=812';
+import { localDateTimeISO, stockLotRef, todayISO } from './utils.js?v=812';
+import { isCountUnit, isKgUnit } from './pack-weight.js?v=812';
+import { logAuditEvent } from './audit.js?v=812';
 
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
 const EPS = 0.0005;
@@ -283,6 +283,40 @@ export async function reverseProcessStock(runId, { reason = 'ביטול הורד
   });
   for (const [id, move] of moves) logAuditEvent({ entityTable: 'inventoryMovements', entityId: id, action: 'create', snapshot: move });
   return { restored: moves.length, missing };
+}
+
+/** מחזיר למלאי כל מה שירד במנות של אצווה (ברשימת המנות ובשלבים). אפשר לקרוא שוב: מה שהוחזר לא חוזר פעמיים. */
+export async function returnRunPortionStock(runId, { reason = 'ביטול הורדה' } = {}) {
+  const rid = Number(runId);
+  const issued = (b) => b?.inventoryIssued && b.inventoryIssueLines?.length;
+  const cleared = (b) => (issued(b) ? { ...b, inventoryIssued: false, inventoryIssuedAt: null, inventoryIssueLines: [] } : b);
+  const user = await currentUserStamp();
+  const now = localDateTimeISO();
+  const stamp = new Date().toISOString();
+  const moves = [];
+  await db.transaction('rw', db.productionRuns, db.runStepStates, db.inventoryBalances, db.inventoryMovements, db.activeLots, db.rawMaterials, async () => {
+    const run = await db.productionRuns.get(rid);
+    if (!run) return;
+    const back = async (list) => {
+      for (const b of list.filter(issued)) {
+        const label = `${reason} · ${run.flowName || ''} · אצווה ${runCode(run)} · ${b.name || 'מנה'}`.slice(0, 200);
+        moves.push(...(await writeStockReturn(b.inventoryIssueLines, { run, reason: label, user, now, stamp })).moves);
+      }
+    };
+    const logs = Array.isArray(run.runPortionLogs) ? run.runPortionLogs : [];
+    if (logs.some(issued)) {
+      await back(logs);
+      await db.productionRuns.update(rid, { runPortionLogs: logs.map(cleared) });
+    }
+    for (const step of await db.runStepStates.where('runId').equals(rid).toArray()) {
+      const list = Array.isArray(step.portionBatches) ? step.portionBatches : [];
+      if (!list.some(issued)) continue;
+      await back(list);
+      await db.runStepStates.update(step.id, { portionBatches: list.map(cleared) });
+    }
+  });
+  for (const [id, move] of moves) logAuditEvent({ entityTable: 'inventoryMovements', entityId: id, action: 'create', snapshot: move });
+  return moves.length;
 }
 
 /** מתכון שיש לו תזרים חומר: החומרים יורדים שם, ולכן המנה במוצר לא מורידה אותם שוב. */

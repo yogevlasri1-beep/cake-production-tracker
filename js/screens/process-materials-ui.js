@@ -1,7 +1,7 @@
-import { db, getAllFlowsOverview, getProductionRun } from '../db.js?v=811';
-import { getRecipes } from '../kitchen-db.js?v=811';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=811';
-import { deleteWithUndo } from '../undo-delete.js?v=811';
+import { db, getAllFlowsOverview, getProductionRun } from '../db.js?v=812';
+import { getRecipes } from '../kitchen-db.js?v=812';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=812';
+import { deleteWithUndo } from '../undo-delete.js?v=812';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -38,15 +38,16 @@ import {
   startProcessRun,
   updateProcessExpiry,
   updateProcessFlow,
-} from '../process-materials.js?v=811';
-import { addDaysToISO, expiryStatus, findPullDoubles, frozenExpiry, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=811';
-import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=811';
-import { planMaterials, plannedMaterials, unplanMaterials } from '../planned-materials.js?v=811';
-import { fillAutoLots, lotExpired, startMaterialRun } from '../auto-lots.js?v=811';
-import { openActionsMenu, openModal, closeModal } from '../modal.js?v=811';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=811';
-import { bindDayMaterialsButton } from './day-materials-ui.js?v=811';
-import { askNewCategory, bindNewFlowCategory, bindProcessFlowBuilder, goToProcessEdit, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, showFinishedMaterial, workspaceCategoryId } from './process-flow-workspace.js?v=811';
+} from '../process-materials.js?v=812';
+import { addDaysToISO, expiryStatus, findPullDoubles, frozenExpiry, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=812';
+import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=812';
+import { planMaterials, plannedMaterials, unplanMaterials } from '../planned-materials.js?v=812';
+import { fillAutoLots, lotExpired, pendingPulls, startMaterialRun } from '../auto-lots.js?v=812';
+import { getRawMaterials } from '../kitchen-db.js?v=812';
+import { openActionsMenu, openModal, closeModal } from '../modal.js?v=812';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=812';
+import { bindDayMaterialsButton } from './day-materials-ui.js?v=812';
+import { askNewCategory, bindNewFlowCategory, bindProcessFlowBuilder, goToProcessEdit, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, showFinishedMaterial, workspaceCategoryId } from './process-flow-workspace.js?v=812';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -344,7 +345,7 @@ export function bindMaterialsWorkspace(container, rerender, { onFinish, onDelete
       ], async (act) => {
         if (act === 'open') openRun(run.id);
         else if (act === 'finish') await onFinish?.(run);
-        else if (act === 'report') (await import('./trace-report.js?v=811')).openBatchReport(run.id);
+        else if (act === 'report') (await import('./trace-report.js?v=812')).openBatchReport(run.id);
         else if (act === 'delete') await onDelete?.(run);
         else await runProcessAction(act, run.id, rerender);
       });
@@ -885,12 +886,14 @@ function runDoubleHTML(flowId, d) {
 async function finishPullWarningHTML(run) {
   const flow = run.flowId ? await db.flows.get(Number(run.flowId)) : null;
   const doubles = findPullDoubles(flow, (flow?.materials || []).some((m) => m.kind === 'process') ? await listProcessFlows() : []);
-  const missing = (await processRecipePulls(run)).filter((p) => p.neededKg > p.pulledKg + 0.0005);
+  const pending = await pendingPulls(run);
+  const missing = pending.length ? [] : (await processRecipePulls(run)).filter((p) => p.neededKg > p.pulledKg + 0.0005);
   const lines = [
     ...doubles.map((d) => `«${d.targetName}» רשום פעמיים, גם מהמחסן וגם מ«${d.sourceName}». כדאי לחזור ולתקן ב«חומרים ומספרי מנה».`),
     ...missing.map((p) => `«${p.sourceFlowName || p.name}»: צריך ${formatDecimal(p.neededKg)} ק״ג, ונמשכו ${formatDecimal(p.pulledKg)}. רושמים ב«כמויות לשקילה».`),
   ];
-  return lines.map((t) => `<p class="stock-out" style="margin:4px 0">⚠ ${escapeHtml(t)}</p>`).join('');
+  const pull = pending.length ? `<label class="run-finish-stock"><input type="checkbox" id="run-finish-pull" checked> לקחת ${pending.map((p) => `${formatDecimal(p.neededKg)} ק״ג «${escapeHtml(p.sourceFlowName || p.name)}»`).join(' ו־')} מהאצווה המוכנה</label>` : '';
+  return pull + lines.map((t) => `<p class="stock-out" style="margin:4px 0">⚠ ${escapeHtml(t)}</p>`).join('');
 }
 
 /** מה שחלון הסיום צריך לדעת על אצוות חומר: משקל, תוקף, ומה יירד מהמלאי. */
@@ -943,11 +946,15 @@ export async function finishStockHTML(run, completedAt) {
   const warning = await finishPullWarningHTML(run);
   if (run.stockIssue?.lines?.length || !runCanIssueStock({ ...run, status: 'completed', completedAt })) return warning;
   const plan = await previewProcessStock(run.id, { doneAt: completedAt });
-  if (!plan.lines.length) return warning;
+  // מים וחומר בחינם לא מנוהלים במלאי, ולכן לא מזכירים אותם
+  const free = new Set((await getRawMaterials()).filter((m) => m.isFree).map((m) => String(m.name).trim()));
+  const none = [...new Set(plan.skipped.filter((s) => s.why === 'לא במלאי' && !free.has(String(s.name).trim())).map((s) => s.name))];
+  const noneHTML = none.length ? `<p class="form-hint">לא במלאי, ולכן לא יורד: ${none.map(escapeHtml).join(', ')}</p>` : '';
+  if (!plan.lines.length) return warning + noneHTML;
   const short = plan.rows.filter((r) => r.missing).length;
   return `${warning}
     <label class="run-finish-stock"><input type="checkbox" id="run-finish-stock" checked> להוריד ${plan.rows.length === 1 ? 'חומר אחד' : `${plan.rows.length} חומרים`} מהמלאי</label>
-    <details class="pm-stock-done"><summary>מה יורד${short ? ` · <span class="stock-out">חסרים ${short}</span>` : ''}</summary>${stockRowsTableHTML(plan.rows)}</details>`;
+    <details class="pm-stock-done"><summary>מה יורד${short ? ` · <span class="stock-out">חסרים ${short}</span>` : ''}</summary>${stockRowsTableHTML(plan.rows)}</details>${noneHTML}`;
 }
 
 export function bindProcessSlot(container, run, rerender) {
@@ -1112,7 +1119,7 @@ export function bindProcessSlot(container, run, rerender) {
   });
 
   root.querySelector('.pm-fill-last')?.addEventListener('click', async () => {
-    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=811');
+    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=812');
     const index = await loadRecentLots({ fresh: true });
     let filled = 0;
     let none = 0;
@@ -1130,7 +1137,7 @@ export function bindProcessSlot(container, run, rerender) {
         ? `מולאו ${filled} חומרים${none ? ` · ל־${none} אין רישום קודם` : ''}`
         : (none ? 'אין רישום קודם לחומרים החסרים' : 'כל החומרים כבר מולאו'));
       if (filled) {
-        const { clearRecentLotsCache } = await import('../recent-lots.js?v=811');
+        const { clearRecentLotsCache } = await import('../recent-lots.js?v=812');
         clearRecentLotsCache();
         rerender();
       }
@@ -1153,7 +1160,7 @@ export function bindProcessSlot(container, run, rerender) {
     }));
     try {
       await saveAllMaterialLots(run.id, groups);
-      (await import('../recent-lots.js?v=811')).clearRecentLotsCache();
+      (await import('../recent-lots.js?v=812')).clearRecentLotsCache();
       const filled = groups.filter((g) => g.lots.some((l) => String(l.code || '').trim())).length;
       showToast(`מספרי המנה נשמרו · ${filled}/${groups.length} חומרים ✓`);
       rerender();
