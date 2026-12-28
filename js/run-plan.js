@@ -4,10 +4,10 @@
  * ההוראות הן עותק מרגע הסימון, כדי שאצווה ישנה לא תשתנה כשמתקנים דף הוראות.
  * המוצר מזוהה ב-productSid (קבוע בכל המכשירים), וגם id = productSid, כדי ששני מכשירים שסימנו אותו מוצר לא יכפילו.
  */
-import { db } from './db.js?v=817';
-import { groupSamePrep, loadProductPrep } from './prep-guides.js?v=817';
-import { ensureSyncId } from './sync/id-map.js?v=817';
-import { resolveProductId } from './trolleys.js?v=817';
+import { db } from './db.js?v=818';
+import { groupSamePrep, loadProductPrep } from './prep-guides.js?v=818';
+import { ensureSyncId } from './sync/id-map.js?v=818';
+import { resolveProductId } from './trolleys.js?v=818';
 
 const copyStep = ({ id, name, detail, minutes, tempC, machineName, machineText, bakingText, changed, own }) => ({
   id, name, detail: detail || '', minutes: minutes ?? null, tempC: tempC ?? null, machineName: machineName || null,

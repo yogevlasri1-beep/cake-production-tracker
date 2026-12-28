@@ -1,15 +1,15 @@
 /** «חומרים מוכנים» בתוך «מנות» של תזרים מוצר. הלוגיקה והרישום: js/ready-materials.js */
-import { escapeHtml, escapeAttr, formatDecimal, showToast } from '../utils.js?v=817';
-import { getRunPortionLogs } from '../db.js?v=817';
-import { setRawMaterialAsPortion, getMaterialPortionProductIds } from '../kitchen-db.js?v=817';
-import { openModal, closeModal } from '../modal.js?v=817';
-import { deleteWithUndo } from '../undo-delete.js?v=817';
-import { requestAutoBackupNow } from '../backup-service.js?v=817';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=817';
+import { escapeHtml, escapeAttr, formatDecimal, showToast } from '../utils.js?v=818';
+import { getRunPortionLogs } from '../db.js?v=818';
+import { setRawMaterialAsPortion, getMaterialPortionProductIds } from '../kitchen-db.js?v=818';
+import { openModal, closeModal } from '../modal.js?v=818';
+import { deleteWithUndo } from '../undo-delete.js?v=818';
+import { requestAutoBackupNow } from '../backup-service.js?v=818';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=818';
 import {
   addReadyMaterial, isReadyLog, loadReadyMaterialOptions, readyLogAmount, removeReadyMaterial,
   searchReadyMaterials, updateReadyMaterial,
-} from '../ready-materials.js?v=817';
+} from '../ready-materials.js?v=818';
 
 function loggedRowHTML(log, canEdit) {
   const codes = (log.ingredientBatches || []).map((b) => b.packagingBatchNumber).filter(Boolean);

@@ -2,16 +2,16 @@
 import {
   TROLLEY_KINDS, TROLLEY_STAGES, trolleyHistory, liveTrolleys, openTrolleys, trolleyStageSummary,
   trolleyNumbers, productTrolleyKinds, addTrolley, moveTrolley, undoTrolleyStage, setTrolleyUnits, cancelTrolley, manualUnitsFree,
-} from '../trolleys.js?v=817';
-import { joinRunPlan, plannedFirst } from '../run-plan.js?v=817';
-import { planOptionsHTML } from './run-plan-ui.js?v=817';
-import { escapeHtml, showToast, formatDate, todayISO, productRecordUsesKg } from '../utils.js?v=817';
-import { productionSnapshot } from '../late-materials.js?v=817';
-import { askLateMaterials } from './late-materials-ui.js?v=817';
-import { openModal, closeModal } from '../modal.js?v=817';
-import { requestAutoBackupNow } from '../backup-service.js?v=817';
-import { getCurrentUserRole } from '../auth.js?v=817';
-import { canManageProductCatalog } from '../permissions.js?v=817';
+} from '../trolleys.js?v=818';
+import { joinRunPlan, plannedFirst } from '../run-plan.js?v=818';
+import { planOptionsHTML } from './run-plan-ui.js?v=818';
+import { escapeHtml, showToast, formatDate, todayISO, productRecordUsesKg } from '../utils.js?v=818';
+import { productionSnapshot } from '../late-materials.js?v=818';
+import { askLateMaterials } from './late-materials-ui.js?v=818';
+import { openModal, closeModal } from '../modal.js?v=818';
+import { requestAutoBackupNow } from '../backup-service.js?v=818';
+import { getCurrentUserRole } from '../auth.js?v=818';
+import { canManageProductCatalog } from '../permissions.js?v=818';
 
 const num = (n) => Number(n || 0).toLocaleString('he-IL');
 

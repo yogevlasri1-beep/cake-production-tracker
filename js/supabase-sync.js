@@ -2,7 +2,7 @@
  * Continuous multi-device sync: IndexedDB ↔ Supabase sync_* tables.
  * Last-write-wins by updated_at. Soft-delete via deleted_at.
  */
-import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=817';
+import { db, getSetting, setSetting, idsEqual, idKey, mapGetById } from './db.js?v=818';
 import {
   getSupabaseBackupConfig,
   saveSupabaseBackupConfig,
@@ -11,7 +11,7 @@ import {
   resolveSupabaseUserAccessToken,
   getOrCreateDeviceId,
   BACKUP_SCOPE_ID,
-} from './supabase-backup.js?v=817';
+} from './supabase-backup.js?v=818';
 import {
   COLLECTION_TABLE,
   COLLECTION_FKS,
@@ -32,8 +32,8 @@ import {
   FLOW_TEMPLATE_PURGE_COLLECTIONS,
   shouldRetargetChildOnParentDedupe,
   FINANCE_COLLECTIONS,
-} from './sync/collections.js?v=817';
-import { canAccessWorkspace } from './permissions.js?v=817';
+} from './sync/collections.js?v=818';
+import { canAccessWorkspace } from './permissions.js?v=818';
 import {
   applyCloudFirstToCloudRow,
   canUploadLocalDatabase,
@@ -90,19 +90,19 @@ import {
   cloudUpdatedAtForSentHistory,
   mergeCatalogRecord,
   APPEND_ONLY_COLLECTIONS,
-} from './sync/cloud-first.js?v=817';
+} from './sync/cloud-first.js?v=818';
 import {
   STABLE_CATALOG_COLLECTIONS,
   buildStableIdIndexFromCloud,
   lookupStableCloudId,
   claimStableCloudId,
-} from './sync/catalog-identity.js?v=817';
+} from './sync/catalog-identity.js?v=818';
 import {
   planMissingCategoryGroupRestore,
   planKnownCategoryGroupRenames,
   localCategoriesForGroupChildren,
   shouldReplaceGroupName,
-} from './sync/category-groups-repair.js?v=817';
+} from './sync/category-groups-repair.js?v=818';
 import {
   RESTORED_RECIPE_CATEGORIES,
   planMissingRecipeCategoryRestore,
@@ -113,7 +113,7 @@ import {
   planAssignLocalRecipesToRestoredCategories,
   planRecipeCategoryHomeRemap,
   planExtraLocalRecipeCatalogRows,
-} from './sync/recipe-catalog-repair.js?v=817';
+} from './sync/recipe-catalog-repair.js?v=818';
 import {
   RESTORE_LOCK_KEY,
   RESTORE_LOCK_GRACE_MS,
@@ -125,7 +125,7 @@ import {
   otherDeviceWroteAfterLock,
   latestOtherDeviceAt,
   cloudTableWipePath,
-} from './sync/restore-lock.js?v=817';
+} from './sync/restore-lock.js?v=818';
 import {
   ensureSyncId,
   getMetaByLocal,
@@ -137,12 +137,12 @@ import {
   relinkLocalRefs,
   createCloudRowRelinker,
   upsertMeta,
-} from './sync/id-map.js?v=817';
-import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=817';
-import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=817';
-import { reportClientError } from './error-reporter.js?v=817';
-import { createRealtimeDoorbell } from './sync/realtime.js?v=817';
-import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=817';
+} from './sync/id-map.js?v=818';
+import { mergeConcurrentRow, sameValue } from './sync/merge-concurrent.js?v=818';
+import { shouldRescueDeferredUpsert, shouldDeferRemoteRaceOp, shouldRepushUnsyncedLogRow, UNSYNCED_LOG_REPUSH_VERSION, uniqueDeferredOps, shouldRunProductionSelfCheck } from './sync/remote-race.js?v=818';
+import { reportClientError } from './error-reporter.js?v=818';
+import { createRealtimeDoorbell } from './sync/realtime.js?v=818';
+import { repairRecipeProductLinksFromComposition, ensureRoleSupplierCategories, inferRawMaterialSupplierRole, coerceSupplierNumericFks, reconcileRawMaterialPricesFromHistory } from './kitchen-db.js?v=818';
 import {
   AUTH_RECONNECT_MESSAGE,
   AUTH_OFFLINE_MESSAGE,
@@ -151,10 +151,10 @@ import {
   getCurrentUserRole,
   getCurrentWorkspaceAccess,
   isCurrentUserReadOnly,
-} from './auth.js?v=817';
-import { shouldBlockViewerWrite, VIEWER_WRITE_MESSAGE } from './sync/viewer-mode.js?v=817';
-import { diffLocalToCloud, classifyLeftover, leftoverRowLabel, leftoverCollectionLabel, LEFTOVER_KIND_TEXT } from './sync/leftovers.js?v=817';
-import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=817';
+} from './auth.js?v=818';
+import { shouldBlockViewerWrite, VIEWER_WRITE_MESSAGE } from './sync/viewer-mode.js?v=818';
+import { diffLocalToCloud, classifyLeftover, leftoverRowLabel, leftoverCollectionLabel, LEFTOVER_KIND_TEXT } from './sync/leftovers.js?v=818';
+import { fetchWithTimeout, SYNC_FETCH_TIMEOUT_MS } from './fetch-timeout.js?v=818';
 
 const LIVE_SYNC_SETTINGS = 'liveSync';
 const DEFAULT_LIVE = {
@@ -900,7 +900,7 @@ export async function haltLiveSyncForAuth() {
     lastErrorKind: 'auth',
   });
   try {
-    const { showToast } = await import('./utils.js?v=817');
+    const { showToast } = await import('./utils.js?v=818');
     showToast(AUTH_RECONNECT_MESSAGE);
   } catch { /* ignore */ }
 }
@@ -3289,17 +3289,19 @@ async function discardPendingRecipeCatalogDeletes() {
   return drop.length;
 }
 
-async function patchLocalCatalogRow(existing, collection, payload) {
+/** מיישר שורה קיימת לפי הענן — רק כשאין במכשיר שינוי חדש יותר או כזה שעוד לא עלה */
+async function alignCatalogRowToCloud(existing, collection, meta, payload, cloudUpdatedAt) {
+  if (!cloudUpdatedAt || Date.parse(meta.updatedAt || 0) > Date.parse(cloudUpdatedAt)) return;
+  if ((await pendingLocalKeys(collection)).has(String(existing.id))) return;
   const patch = {};
   if (payload.name && existing.name !== payload.name) patch.name = payload.name;
-  if ('sortOrder' in payload && existing.sortOrder !== payload.sortOrder) patch.sortOrder = payload.sortOrder;
-  if ('groupId' in payload && payload.groupId != null) {
+  if (payload.sortOrder && existing.sortOrder !== payload.sortOrder) patch.sortOrder = payload.sortOrder;
+  if (payload.groupId) {
     const groupMeta = await getMetaBySyncId(payload.groupId);
-    const localGroupId = groupMeta?.collection === 'recipeGroups' ? Number(groupMeta.localKey) : existing.groupId;
-    if (localGroupId && existing.groupId !== localGroupId) patch.groupId = localGroupId;
+    const groupId = groupMeta?.collection === 'recipeGroups' ? Number(groupMeta.localKey) : null;
+    if (groupId && existing.groupId !== groupId) patch.groupId = groupId;
   }
   if (Object.keys(patch).length) await db[collection].update(existing.id, patch);
-  return existing.id;
 }
 
 async function buildLocalCatalogInsert(collection, payload) {
@@ -3314,13 +3316,13 @@ async function buildLocalCatalogInsert(collection, payload) {
   return row;
 }
 
-async function ensureLocalCatalogRow(collection, syncId, payload) {
+async function ensureLocalCatalogRow(collection, syncId, payload, cloudUpdatedAt = null) {
   const meta = await getMetaBySyncId(syncId);
   if (meta?.collection === collection) {
     const localId = Number(meta.localKey);
     const existing = Number.isFinite(localId) ? await db[collection].get(localId) : null;
     if (existing) {
-      await patchLocalCatalogRow(existing, collection, payload);
+      await alignCatalogRowToCloud(existing, collection, meta, payload, cloudUpdatedAt);
       if (meta.deletedAt) {
         await upsertMeta({
           collection,
@@ -3352,6 +3354,23 @@ async function ensureLocalCatalogRow(collection, syncId, payload) {
   return localId;
 }
 
+/** מזהים מקומיים שמחכות להם שמירות בתור — לא נוגעים בהם עד שיעלו */
+async function pendingLocalKeys(collection) {
+  const rows = await db.syncQueue.where('status').anyOf('pending', 'error').toArray();
+  return new Set(rows.filter((q) => q.collection === collection).map((q) => String(q.localKey)));
+}
+
+/** שורות מקומיות שחיות בענן או מחכות להישלח — לא «ברירת מחדל מיותרת» */
+async function keepCatalogIds(collection, cloudRows) {
+  const keep = await pendingLocalKeys(collection);
+  for (const row of cloudRows || []) {
+    if (row?.deleted_at) continue;
+    const meta = await getMetaBySyncId(row.id);
+    if (meta?.collection === collection) keep.add(String(meta.localKey));
+  }
+  return keep;
+}
+
 async function runRepairMissingRecipeCatalog() {
   const cfg = await getSupabaseBackupConfig();
   if (!cfg?.supabaseUrl || !cfg?.anonKey) return { restored: 0, reason: 'no-supabase' };
@@ -3364,25 +3383,25 @@ async function runRepairMissingRecipeCatalog() {
     fetchCloudCollectionRows(cfg, 'recipeCategories'),
     fetchCloudCollectionRows(cfg, 'recipes'),
   ]);
+  const result = await applyRecipeCatalogRepair({ cloudGroups, cloudCategories, cloudRecipes });
+  if (result.groups || result.categories || result.twins) {
+    try { await flushSyncQueue(); } catch (err) {
+      console.warn('recipe catalog restore flush', err);
+    }
+  }
+  return result;
+}
+
+/** משלים במכשיר קבוצות וקטגוריות חסרות לפי הענן. לא משנה שום דבר שהמשתמש סידר. */
+export async function applyRecipeCatalogRepair({ cloudGroups = [], cloudCategories = [], cloudRecipes = [] } = {}) {
   const cats = planMissingRecipeCategoryRestore({ cloudCategories, cloudRecipes });
   const groups = planMissingRecipeGroupRestore({ cloudGroups, restoredCategories: cats });
   const twins = planRecipeCategoryTwinRetarget(cloudRecipes);
   const live = planEnsureLiveRestoredRecipeCatalog({ cloudGroups, cloudCategories });
   const remaps = planRecipeLocalCategoryRemap(cloudRecipes);
-  const localRecipes = db.recipes ? await db.recipes.toArray() : [];
-  const assignments = planAssignLocalRecipesToRestoredCategories({ localRecipes, cloudRecipes });
-  const extraAtStart = planExtraLocalRecipeCatalogRows({
-    localGroups: db.recipeGroups ? await db.recipeGroups.toArray() : [],
-    localCategories: db.recipeCategories ? await db.recipeCategories.toArray() : [],
-    recipes: localRecipes,
-  });
-  const homesAtStart = planRecipeCategoryHomeRemap({
-    localGroups: db.recipeGroups ? await db.recipeGroups.toArray() : [],
-    localCategories: db.recipeCategories ? await db.recipeCategories.toArray() : [],
-  });
-  if (!cats.length && !groups.length && !twins.length && !live.groups.length && !live.cats.length && !remaps.length && !assignments.length && !extraAtStart.extraCats.length && !extraAtStart.extraGroups.length && !homesAtStart.length) {
-    return { restored: 0, reason: 'none' };
-  }
+  const pendingRecipes = await pendingLocalKeys('recipes');
+  const keepCategoryIds = await keepCatalogIds('recipeCategories', cloudCategories);
+  const keepGroupIds = await keepCatalogIds('recipeGroups', cloudGroups);
 
   beginRemoteApply();
   let restored = 0;
@@ -3397,7 +3416,7 @@ async function runRepairMissingRecipeCatalog() {
         name: item.inferredName,
         sortOrder: item.sortOrder,
         linkedCategoryGroupId: item.linkedCategoryGroupId,
-      });
+      }, item.cloudUpdatedAt);
       restored += 1;
     }
     const localCats = [...cats, ...live.cats];
@@ -3410,7 +3429,7 @@ async function runRepairMissingRecipeCatalog() {
         name: item.inferredName,
         sortOrder: item.sortOrder,
         groupId: item.groupId || known.groupId,
-      });
+      }, item.cloudUpdatedAt);
       restored += 1;
     }
     for (const item of twins) {
@@ -3432,8 +3451,14 @@ async function runRepairMissingRecipeCatalog() {
       const recipe = await db.recipes.get(Number(recipeMeta.localKey));
       const want = Number(catMeta.localKey);
       if (!recipe || !want || Number(recipe.categoryId) === want) continue;
+      if (pendingRecipes.has(String(recipe.id))) continue; // הועבר עכשיו במכשיר הזה ועוד לא עלה
       await db.recipes.update(recipe.id, { categoryId: want });
     }
+    const liveCatIds = new Set((await db.recipeCategories.toCollection().primaryKeys()).map(Number));
+    const assignments = planAssignLocalRecipesToRestoredCategories({
+      localRecipes: (await db.recipes.toArray()).filter((r) => !liveCatIds.has(Number(r.categoryId))),
+      cloudRecipes,
+    });
     for (const item of assignments) {
       const catMeta = await getMetaBySyncId(item.categoryId);
       if (catMeta?.collection !== 'recipeCategories') continue;
@@ -3452,6 +3477,8 @@ async function runRepairMissingRecipeCatalog() {
       restored += 1;
     }
     const extra = planExtraLocalRecipeCatalogRows({
+      keepCategoryIds,
+      keepGroupIds,
       localGroups: db.recipeGroups ? await db.recipeGroups.toArray() : [],
       localCategories: db.recipeCategories ? await db.recipeCategories.toArray() : [],
       recipes: db.recipes ? await db.recipes.toArray() : [],
@@ -3481,11 +3508,6 @@ async function runRepairMissingRecipeCatalog() {
   }
   for (const recipeId of twinLocalIds) {
     await enqueueUpsert('recipes', recipeId);
-  }
-  if (groups.length || cats.length || twins.length) {
-    try { await flushSyncQueue(); } catch (err) {
-      console.warn('recipe catalog restore flush', err);
-    }
   }
   return {
     restored,

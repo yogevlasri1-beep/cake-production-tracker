@@ -5,11 +5,11 @@
  * - הכול מסומן, חוץ ממה שכבר מוכן (אצווה פתוחה עם יתרה ובתוקף) או כבר בעבודה.
  * - מזין שכל מי שצריך אותו כבר מוכן — לא מסומן.
  */
-import { db, getFlowStepsForFlow, getProducts, resolveFlowsForProduct } from './db.js?v=817';
-import { listProcessFlows, listProcessRuns } from './process-materials.js?v=817';
-import { processRemainingKg } from './process-materials-math.js?v=817';
-import { startMaterialRun } from './auto-lots.js?v=817';
-import { todayISO } from './utils.js?v=817';
+import { db, getFlowStepsForFlow, getProducts, resolveFlowsForProduct } from './db.js?v=818';
+import { listProcessFlows, listProcessRuns } from './process-materials.js?v=818';
+import { processRemainingKg } from './process-materials-math.js?v=818';
+import { startMaterialRun } from './auto-lots.js?v=818';
+import { todayISO } from './utils.js?v=818';
 
 const linkedIds = (flow) => (flow.linkedProductFlowIds || []).map(Number).filter(Boolean);
 
