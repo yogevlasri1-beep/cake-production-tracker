@@ -197,9 +197,9 @@ export function planMissingRecipeCategoryRestore({
     const known = RESTORED_RECIPE_CATEGORIES[row.categoryId];
     return {
       ...row,
-      inferredName: known?.name || inferRecipeCategoryName(row.recipeNames) || rowName(row.cloudCategory) || 'ללא סיווג',
-      groupId: known?.groupId || row.cloudCategory?.payload?.groupId || null,
-      sortOrder: known?.sortOrder || Number(row.cloudCategory?.payload?.sortOrder) || 1,
+      inferredName: rowName(row.cloudCategory) || known?.name || inferRecipeCategoryName(row.recipeNames) || 'ללא סיווג',
+      groupId: row.cloudCategory?.payload?.groupId || known?.groupId || null,
+      sortOrder: Number(row.cloudCategory?.payload?.sortOrder) || known?.sortOrder || 1,
     };
   });
 }
@@ -225,12 +225,12 @@ export function planMissingRecipeGroupRestore({
     if (liveIds.has(groupId)) return [];
     const known = RESTORED_RECIPE_GROUPS[groupId];
     const cloudGroup = deleted.get(groupId) || null;
-    const name = known?.name || rowName(cloudGroup);
+    const name = rowName(cloudGroup) || known?.name;
     if (!name) return [];
     return [{
       groupId,
       inferredName: name,
-      sortOrder: known?.sortOrder || Number(cloudGroup?.payload?.sortOrder) || 1,
+      sortOrder: Number(cloudGroup?.payload?.sortOrder) || known?.sortOrder || 1,
       linkedCategoryGroupId: known?.linkedCategoryGroupId ?? cloudGroup?.payload?.linkedCategoryGroupId ?? null,
       cloudGroup,
     }];
@@ -254,22 +254,24 @@ export function planEnsureLiveRestoredRecipeCatalog({
 } = {}) {
   const liveGroups = new Map((cloudGroups || []).filter((row) => row && !row.deleted_at && row.id).map((row) => [String(row.id), row]));
   const liveCats = new Map((cloudCategories || []).filter((row) => row && !row.deleted_at && row.id).map((row) => [String(row.id), row]));
-  const groups = Object.entries(RESTORED_RECIPE_GROUPS).map(([id, known]) => {
+  const groups = Object.entries(RESTORED_RECIPE_GROUPS).filter(([id]) => liveGroups.has(id)).map(([id, known]) => {
     const row = liveGroups.get(id);
     return {
       groupId: id,
       inferredName: rowName(row) || known.name,
-      sortOrder: known.sortOrder || Number(row?.payload?.sortOrder) || 1,
+      sortOrder: Number(row?.payload?.sortOrder) || known.sortOrder || 1,
+      cloudUpdatedAt: row?.updated_at || null,
       linkedCategoryGroupId: known.linkedCategoryGroupId ?? row?.payload?.linkedCategoryGroupId ?? null,
     };
   });
-  const cats = Object.entries(RESTORED_RECIPE_CATEGORIES).map(([id, known]) => {
+  const cats = Object.entries(RESTORED_RECIPE_CATEGORIES).filter(([id]) => liveCats.has(id)).map(([id, known]) => {
     const row = liveCats.get(id);
     return {
       categoryId: id,
       inferredName: rowName(row) || known.name,
       groupId: row?.payload?.groupId || known.groupId,
-      sortOrder: known.sortOrder || Number(row?.payload?.sortOrder) || 1,
+      sortOrder: Number(row?.payload?.sortOrder) || known.sortOrder || 1,
+      cloudUpdatedAt: row?.updated_at || null,
     };
   });
   return { groups, cats };
@@ -441,7 +443,13 @@ export function filterRestoredRecipeCatalogLayout(groups = []) {
   return result;
 }
 
+/** רק מה שהאפליקציה יצרה כברירת מחדל. קטגוריה שהמשתמש הוסיף לא נמחקת, גם כשהיא ריקה. */
+const APP_DEFAULT_CATEGORY_NAMES = new Set([...EMPTY_DEFAULT_RECIPE_TYPE_NAMES, 'תוספת']);
+
+/** keepCategoryIds / keepGroupIds — שורות ששמורות בענן או מחכות להישלח אליו */
 export function planExtraLocalRecipeCatalogRows({
+  keepCategoryIds = new Set(),
+  keepGroupIds = new Set(),
   localGroups = [],
   localCategories = [],
   recipes = [],
@@ -449,14 +457,16 @@ export function planExtraLocalRecipeCatalogRows({
   const used = new Set((recipes || []).map((row) => catalogRowKey(row.categoryId)).filter(Boolean));
   const extraCats = (localCategories || []).filter((cat) => {
     if (!cat?.id) return false;
-    if (isUserRecipeCategoryName(cat.name)) return false;
+    if (!APP_DEFAULT_CATEGORY_NAMES.has(String(cat.name || '').trim())) return false;
+    if (keepCategoryIds.has(catalogRowKey(cat.id))) return false;
     if (used.has(catalogRowKey(cat.id))) return false;
     return true;
   });
   const extraCatIds = new Set(extraCats.map((cat) => catalogRowKey(cat.id)));
   const extraGroups = (localGroups || []).filter((group) => {
     if (!group?.id) return false;
-    if (isUserRecipeGroupName(group.name)) return false;
+    if (String(group.name || '').trim() !== DEFAULT_RECIPE_SORT_GROUP_NAME) return false;
+    if (keepGroupIds.has(catalogRowKey(group.id))) return false;
     const keepChildren = (localCategories || []).filter((cat) => (
       catalogRowKey(cat.groupId) === catalogRowKey(group.id) && !extraCatIds.has(catalogRowKey(cat.id))
     ));
@@ -580,7 +590,8 @@ export function planRecipeCategoryHomeRemap({ localGroups = [], localCategories 
     const home = RECIPE_CATEGORY_HOME_GROUP[canonicalUserCategoryName(cat.name) || String(cat.name || '').trim()];
     const group = home ? groupByName.get(home) : null;
     if (!group) return [];
-    if (sameCatalogId(cat.groupId, group.id)) return [];
+    // קבוצה קיימת = המקום שהמשתמש בחר. מחזירים הביתה רק קטגוריה שהקבוצה שלה חסרה
+    if ((localGroups || []).some((row) => sameCatalogId(cat.groupId, row.id))) return [];
     return [{
       categoryId: cat.id,
       groupId: group.id,
