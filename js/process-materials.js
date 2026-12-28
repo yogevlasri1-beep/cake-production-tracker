@@ -1,6 +1,6 @@
-import { db, getProductionRun, getFlowStepsForFlow, getFlowCleaningTasks } from './db.js?v=810';
-import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=810';
-import { todayISO, localDateTimeISO } from './utils.js?v=810';
+import { db, getProductionRun, getFlowStepsForFlow, getFlowCleaningTasks } from './db.js?v=811';
+import { ValidationError, sanitizeName, sanitizeProductId } from './validators.js?v=811';
+import { todayISO, localDateTimeISO } from './utils.js?v=811';
 import {
   getRecipe,
   getRecipes,
@@ -16,7 +16,7 @@ import {
   getProductionMachineFields,
   getMachineSettingsForRecipe,
   machineValueForStep,
-} from './kitchen-db.js?v=810';
+} from './kitchen-db.js?v=811';
 import {
   addDaysToISO,
   flowRecipeCategory,
@@ -53,7 +53,7 @@ import {
   sanitizeRecipeMultiplier,
   multiplierFromIngredient,
   recipeBatchSummary,
-} from './process-materials-math.js?v=810';
+} from './process-materials-math.js?v=811';
 
 export {
   expiryStatus,

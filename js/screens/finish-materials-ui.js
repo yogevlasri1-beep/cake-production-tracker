@@ -1,6 +1,6 @@
 /** החלק של «כמה נכנס» בחלון הסיום של תזרים מוצר. החישוב והרישום: js/finish-materials.js */
-import { applyFinishMaterials, applyFinishReady, splitAcross } from '../finish-materials.js?v=810';
-import { escapeHtml, formatDecimal, todayISO } from '../utils.js?v=810';
+import { applyFinishMaterials, applyFinishReady, splitAcross } from '../finish-materials.js?v=811';
+import { escapeHtml, formatDecimal, todayISO } from '../utils.js?v=811';
 
 const kgText = (n) => `${formatDecimal(n)} ק״ג`;
 
@@ -51,7 +51,7 @@ export function bindFinishMaterials(root, info) {
       const rest = Math.max(0, Math.round((m.left - want) * 1000) / 1000);
       const base = !mode || mode === 'calc' ? calcText(m) : '';
       note.innerHTML = [base, mode ? `${mode === 'calc' ? '= ' : ''}<b>${kgText(want)}</b>` : '',
-        short ? `<span class="pm-lot-bad">יש רק ${kgText(m.left)}${mode === 'manual' ? '' : `, יירשמו ${kgText(m.left)}`}</span>` : (mode ? `יישאר ${kgText(rest)}` : '')].filter(Boolean).join(' · ');
+        short ? `<span class="pm-lot-bad">יש רק ${kgText(m.left)}${mode === 'manual' ? '' : `, יירשמו ${kgText(m.left)}`}</span>` : (mode ? `יישאר ${kgText(rest)}` : '')].filter(Boolean).join(' · ').replace(' · = ', ' = ');
     };
     row.querySelectorAll('input[type="radio"]').forEach((r) => r.addEventListener('change', () => { paint(); if (r.value === 'manual') input.focus(); }));
     input.addEventListener('input', paint);

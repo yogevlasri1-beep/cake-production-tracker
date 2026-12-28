@@ -16,35 +16,35 @@ import {
   getDepartmentCleaningLists, getDepartmentCleaningTasks,
   addDepartmentCleaningList, updateDepartmentCleaningList, deleteDepartmentCleaningList,
   addDepartmentCleaningTask, updateDepartmentCleaningTask, deleteDepartmentCleaningTask, setDepartmentCleaningTaskOrder,
-} from '../db.js?v=810';
+} from '../db.js?v=811';
 import {
   todayISO, formatDate, formatDateHebrew, escapeHtml, showToast,
   weekStartISO, weekDayLabels, addDaysISO, currentMonth, monthLabel, formatDecimal,
-} from '../utils.js?v=810';
-import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=810';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=810';
-import { loadManagerAttention } from '../manager-attention.js?v=810';
-import { loadWorkProcedures } from '../work-procedures.js?v=810';
-import { renderTargets } from './targets.js?v=810';
-import { countOpenPlant, openPlantByDepartment, peekPlant } from '../plant-db.js?v=810';
-import { loadPendingManagerItems } from '../plant-import.js?v=810';
-import { getCurrentUserRole, getCurrentWorkspaceAccess } from '../auth.js?v=810';
-import { canAccessWorkspace } from '../permissions.js?v=810';
-import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=810';
-import { forceAppUpdate } from '../sw-register.js?v=810';
-import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=810';
-import { bindFlowChecklistDragLists } from '../product-drag.js?v=810';
+} from '../utils.js?v=811';
+import { deleteWithUndo, finishDeleteIfLeft } from '../undo-delete.js?v=811';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=811';
+import { loadManagerAttention } from '../manager-attention.js?v=811';
+import { loadWorkProcedures } from '../work-procedures.js?v=811';
+import { renderTargets } from './targets.js?v=811';
+import { countOpenPlant, openPlantByDepartment, peekPlant } from '../plant-db.js?v=811';
+import { loadPendingManagerItems } from '../plant-import.js?v=811';
+import { getCurrentUserRole, getCurrentWorkspaceAccess } from '../auth.js?v=811';
+import { canAccessWorkspace } from '../permissions.js?v=811';
+import { renderWorkProceduresInManager } from './work-procedures-ui.js?v=811';
+import { forceAppUpdate } from '../sw-register.js?v=811';
+import { listRecentClientErrors, groupClientErrors, reportClientError, flushClientErrors } from '../error-reporter.js?v=811';
+import { bindFlowChecklistDragLists } from '../product-drag.js?v=811';
 import {
   buildDailyPlanExportHtml, organizeDailyPlanForExport,
   buildDailyPlanBodyHtml, buildDailyPlanFlowsPageHtml, saveDailyPlanAsHtml, printDailyPlanHtml,
-} from '../daily-plan-export.js?v=810';
+} from '../daily-plan-export.js?v=811';
 import {
   listFlowsForPlanProduct, addProductWorkToDailyPlan, loadDailyWorkPlanModel,
   renderDailyWorkPlanHTML, buildDailyWorkPlanPrintHtml,
   loadWeeklyWorkPlan, copyDailyPlanDay, buildWeeklyWorkPlanPrintHtml,
-} from '../daily-work-plan.js?v=810';
-import { fillTargetWeek, isFillRow, undoWeekFill } from '../week-fill.js?v=810';
-import { openWeekFill } from './week-fill-ui.js?v=810';
+} from '../daily-work-plan.js?v=811';
+import { fillTargetWeek, isFillRow, undoWeekFill } from '../week-fill.js?v=811';
+import { openWeekFill } from './week-fill-ui.js?v=811';
 
 function syncManagerPlanNavigation(container) {
   const today = todayISO();
@@ -144,9 +144,9 @@ function bindManagerTabs(container) {
 const canOpenPlant = () => canAccessWorkspace(getCurrentUserRole(), 'plant', getCurrentWorkspaceAccess());
 
 async function openPlant() {
-  const { setPlantView } = await import('./plant.js?v=810');
+  const { setPlantView } = await import('./plant.js?v=811');
   setPlantView('', 'improve');
-  const { navigateToWorkspace } = await import('../app.js?v=810');
+  const { navigateToWorkspace } = await import('../app.js?v=811');
   await navigateToWorkspace('plant', 'plant');
 }
 
@@ -155,7 +155,7 @@ async function openRunFromManager(ref) {
   if (ref.date) main.dataset.selectedDate = ref.date;
   main.dataset.view = 'run';
   main.dataset.runId = ref.id;
-  const { navigateToWorkspace } = await import('../app.js?v=810');
+  const { navigateToWorkspace } = await import('../app.js?v=811');
   await navigateToWorkspace('production', 'process');
 }
 
@@ -165,7 +165,7 @@ async function openAttention(container, item) {
     renderManager(container);
   } else if (item.products) {
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
-    const { navigateToWorkspace } = await import('../app.js?v=810');
+    const { navigateToWorkspace } = await import('../app.js?v=811');
     await navigateToWorkspace('production', 'products');
   } else if (item.runs.length === 1) {
     await openRunFromManager(item.runs[0]);
@@ -226,7 +226,7 @@ async function renderOverview(container) {
     </div>`;
 
   bindManagerTabs(container);
-  import('./exec-report-ui.js?v=810').then((m) => m.showExecDue(container.querySelector('#mg-exec-slot'))).catch((err) => console.warn('דוח למנכ״ל', err));
+  import('./exec-report-ui.js?v=811').then((m) => m.showExecDue(container.querySelector('#mg-exec-slot'))).catch((err) => console.warn('דוח למנכ״ל', err));
   container.querySelectorAll('[data-attention]').forEach((btn) => {
     btn.addEventListener('click', () => openAttention(container, attention[Number(btn.dataset.attention)]));
   });

@@ -16874,3 +16874,15 @@ input.lot-expired { border-color: var(--danger, #c0392b) !important; color: var(
 .fm-ready small { grid-column: 1 / -1; }
 .fm-ready-name { display: flex; align-items: center; gap: 8px; font-weight: 700; min-height: 40px; }
 .fm-ready-name input { width: 22px; height: 22px; flex: none; }
+
+/* «מה מייצרים היום?» והמשך מחומר למוצר */
+.day-materials-open, .pm-to-product { width: 100%; min-height: 46px; margin: 0 0 10px; }
+.dm-list { max-height: 52vh; overflow-y: auto; }
+.dm-list .plm-batch + .plm-batch { border-top: 1px solid var(--border, #e2e8f0); }
+.dm-list .plm-batch.hidden { display: none; }
+.dm-list small { color: var(--text-muted); }
+.dm-ready { color: var(--success, #15803d); }
+.pm-last-mult { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; padding: 6px 10px; border: 1px solid var(--border, #e2e8f0); border-radius: 10px; }
+.pm-last-mult .btn { width: auto; min-height: 40px; flex: none; }
+.fm-ready input.fm-ready-kg, .fm-row input.fm-kg { width: 100%; min-height: 40px; padding: 4px 8px; font-size: 1rem; border: 1px solid var(--border, #cbd5e1); border-radius: 8px; background: var(--surface, #fff); color: inherit; }
+.fm-row input.fm-kg[hidden] { display: none; }
