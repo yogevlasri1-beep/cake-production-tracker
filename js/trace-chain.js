@@ -3,7 +3,7 @@
  * חישוב טהור, בלי גישה למסד. הטעינה ב-lot-trace.js (loadTraceGraph).
  */
 
-import { shownSteps } from './calc.js?v=809';
+import { shownSteps } from './calc.js?v=811';
 
 function norm(value) {
   return String(value || '').trim().toLocaleLowerCase('he');
@@ -152,6 +152,11 @@ export function buildTraceGraph({
       else if (a.mixTargetRunId) addEdge(run.id, a.mixTargetRunId, a.kg, 'mix', a.id);
     }
     for (const c of run.processUseCopies || []) addEdge(c.sourceRunId, run.id, c.kg, 'use', c.id);
+    // שויך ועוד אין כמות: כבר מופיע בעקיבות
+    for (const x of run.plannedMaterials || []) {
+      const src = byCode.get(norm(x.sourceCode));
+      if (src != null && !nodes.get(src).out.some((e) => e.to === Number(run.id) && e.kind === 'use')) addEdge(src, run.id, null, 'use', null);
+    }
     for (const p of run.processPulls || []) addEdge(p.sourceRunId, run.id, p.kg, 'pull', p.id);
     for (const code of run.mixedFrom || []) {
       const src = byCode.get(norm(code));

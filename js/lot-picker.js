@@ -1,6 +1,6 @@
-import { escapeHtml, escapeAttr, formatDecimal, showToast, stockLotRef, todayISO } from './utils.js?v=809';
-import { openBarcodeScanner } from './barcode-scan.js?v=809';
-import { lotFromScan } from './lot-link.js?v=809';
+import { escapeHtml, escapeAttr, formatDecimal, showToast, stockLotRef, todayISO } from './utils.js?v=811';
+import { openBarcodeScanner } from './barcode-scan.js?v=811';
+import { lotFromScan } from './lot-link.js?v=811';
 
 let uid = 0;
 
@@ -63,16 +63,16 @@ export async function bindLotPickerFields(root) {
 
   let listLotsForMaterial = null;
   if (wrappers.some((w) => w.dataset.rawMaterialId || w.dataset.materialName)) {
-    ({ listLotsForMaterial } = await import('./inventory-db.js?v=809'));
+    ({ listLotsForMaterial } = await import('./inventory-db.js?v=811'));
   }
 
   let recentIndex = null;
   try {
-    const { loadRecentLots } = await import('./recent-lots.js?v=809');
+    const { loadRecentLots } = await import('./recent-lots.js?v=811');
     recentIndex = await loadRecentLots();
   } catch { recentIndex = null; }
   let recentLotsFor = null;
-  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=809'));
+  if (recentIndex) ({ recentLotsFor } = await import('./recent-lots.js?v=811'));
 
   for (const wrap of wrappers) {
     const input = wrap.querySelector('input');
@@ -118,10 +118,19 @@ export async function bindLotPickerFields(root) {
       if (e.target === input && lotFromScan(input.value) !== input.value.trim()) input.value = lotFromScan(input.value);
     }, true);
     showLabelBtn();
+    let lotDates = new Map();
+    const markExpired = () => {
+      const code = input.value.trim();
+      const day = expiryOf(code) || lotDates.get(code) || '';
+      input.classList.toggle('lot-expired', !!day && day < todayISO());
+      input.title = day && day < todayISO() ? 'פג תוקף' : '';
+    };
+    input.addEventListener('input', markExpired);
+    markExpired();
     bindExpiryDate(wrap, input);
     labelBtn?.addEventListener('click', async () => {
       try {
-        const { openMaterialLabel } = await import('./material-label.js?v=809');
+        const { openMaterialLabel } = await import('./material-label.js?v=811');
         await openMaterialLabel({
           rawMaterialId: wrap.dataset.rawMaterialId || null, name: labelName, code: input.value.trim(),
         });
@@ -148,6 +157,8 @@ export async function bindLotPickerFields(root) {
       // חומר בלי מספר מנה מופיע לפי התוקף שלו («תוקף 25.12.2026»)
       const lots = (await listLotsForMaterial({ rawMaterialId, name: wrap.dataset.materialName }))
         .filter((l) => stockLotRef(l));
+      lotDates = new Map(lots.filter((l) => l.expiresAt).map((l) => [stockLotRef(l), l.expiresAt]));
+      markExpired();
       if (!lots.length) continue;
       const expLabel = (l) => (l.expiresAt && String(l.packagingBatchNumber || '').trim() ? ` · תוקף ${l.expiresAt.split('-').reverse().join('.')}` : '');
       const suggest = wrap.dataset.suggestEarliest === '1' && !String(input.value || '').trim() ? lots[0] : null;
@@ -161,6 +172,7 @@ export async function bindLotPickerFields(root) {
         // ברירת מחדל בלי לשמור מיד: נשמר רק כששומרים את השלב
         input.value = stockLotRef(suggest);
         input.classList.add('lot-suggested');
+        markExpired();
         showLabelBtn();
       }
       slot.querySelector('.lot-picker-active-select')?.addEventListener('change', (e) => {

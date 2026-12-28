@@ -1,13 +1,13 @@
 /**
  * דוחות עקיבות להצגה ולהדפסה: דוח לחיפוש (ריקול / ביקורת) ודוח אצווה.
  */
-import { escapeHtml, formatDate, formatDateTime, formatDecimal, formatMoney, showToast } from '../utils.js?v=809';
-import { openModal, closeModal } from '../modal.js?v=809';
-import { printReportElement } from '../report-page-export.js?v=809';
-import { db } from '../db.js?v=809';
-import { prepCardsHTML } from './run-plan-ui.js?v=809';
-import { loadTraceGraph } from '../lot-trace.js?v=809';
-import { batchReport, traceQuery } from '../trace-chain.js?v=809';
+import { escapeHtml, formatDate, formatDateTime, formatDecimal, formatMoney, showToast } from '../utils.js?v=811';
+import { openModal, closeModal } from '../modal.js?v=811';
+import { printReportElement } from '../report-page-export.js?v=811';
+import { db } from '../db.js?v=811';
+import { prepCardsHTML } from './run-plan-ui.js?v=811';
+import { loadTraceGraph } from '../lot-trace.js?v=811';
+import { batchReport, traceQuery } from '../trace-chain.js?v=811';
 
 function norm(v) {
   return String(v || '').trim().toLocaleLowerCase('he');
@@ -165,7 +165,7 @@ export function renderBatchReportHTML(rep, { ingredients = null, planned = [] } 
         ${lotsTable(ownLots)}
         ${rep.sources.length ? `
           <h4>חומרים בתהליך שנכנסו</h4>
-          <ul class="trace-list">${rep.sources.map((s) => `<li>${runLine(s.node)} · ${kg(s.kg)}</li>`).join('')}</ul>` : ''}
+          <ul class="trace-list">${rep.sources.map((s) => `<li>${runLine(s.node)} · ${s.kg == null ? 'הכמות תירשם בסיום' : kg(s.kg)}</li>`).join('')}</ul>` : ''}
         ${inheritedLots.length ? `<h4>מספרי מנה בתוך החומרים בתהליך</h4>${lotsTable(inheritedLots, { showRun: true })}` : ''}
       </section>
       ${planned.some((x) => x.steps?.length) ? `<section class="trace-section"><h4>הוראות הכנה</h4>${prepCardsHTML(planned, { full: true })}</section>` : ''}
@@ -180,7 +180,7 @@ export function renderBatchReportHTML(rep, { ingredients = null, planned = [] } 
       <section class="trace-section">
         <h4>לאן הלך</h4>
         ${rep.targets.length
-    ? `<ul class="trace-list">${rep.targets.map((t) => `<li>${EDGE_LABEL[t.kind] || ''}: ${runLine(t.node)} · ${kg(t.kg)}</li>`).join('')}</ul>`
+    ? `<ul class="trace-list">${rep.targets.map((t) => `<li>${EDGE_LABEL[t.kind] || ''}: ${runLine(t.node)} · ${t.kg == null ? 'הכמות תירשם בסיום' : kg(t.kg)}</li>`).join('')}</ul>`
     : '<p class="form-hint">עדיין לא שויך לאף אצווה</p>'}
         ${n.waste.length ? `<p class="form-hint">פחת: ${n.waste.map((w) => `${kg(w.kg)}${w.reason ? ` (${escapeHtml(w.reason)})` : ''}`).join(', ')}</p>` : ''}
         <h4>מוצרים מוגמרים שמכילים את האצווה</h4>
@@ -222,7 +222,7 @@ export async function openBatchReport(runId) {
     const planned = (await db.productionRuns.get(Number(runId)))?.plannedProducts || [];
     if (rep.node.kind === 'product') {
       try {
-        const { computeRunMaterialUsage, formatMaterialUsageQty } = await import('../kitchen-db.js?v=809');
+        const { computeRunMaterialUsage, formatMaterialUsageQty } = await import('../kitchen-db.js?v=811');
         const usage = await computeRunMaterialUsage(runId);
         ingredients = usage.items.map((it) => ({ name: it.name, qtyLabel: formatMaterialUsageQty(it.totalQty, it.unitKind) }));
       } catch { ingredients = null; }

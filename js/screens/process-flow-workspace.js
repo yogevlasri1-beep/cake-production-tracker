@@ -1,16 +1,17 @@
-import { compareFlowsByCatalog } from '../catalog-order.js?v=809';
-import { db, getAllFlowsOverview, getFlowStepsForFlow } from '../db.js?v=809';
+import { compareFlowsByCatalog } from '../catalog-order.js?v=811';
+import { db, getAllFlowsOverview, getFlowStepsForFlow } from '../db.js?v=811';
 import {
   addRecipeCategory, getMachineUnitLabel, getProductionMachineFields, getProductionMachines, getRawMaterials, getRecipes, getSuppliers, materialMatchesSearch,
-} from '../kitchen-db.js?v=809';
-import { markFieldsSaved } from '../update-quiet.js?v=809';
-import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=809';
+} from '../kitchen-db.js?v=811';
+import { markFieldsSaved } from '../update-quiet.js?v=811';
+import { HISTORY_PAGE, groupRunsByDate, runOpenChipHTML, runsTableHTML } from './run-rows.js?v=811';
 import {
   askName, bindModalForm, bindSetupList, openParts, setPartOpen, setupListHTML, setupPartHTML, setupTopHTML,
-} from './flow-setup.js?v=809';
-import { openActionsMenu, openModal } from '../modal.js?v=809';
-import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=809';
-import { deleteWithUndo } from '../undo-delete.js?v=809';
+} from './flow-setup.js?v=811';
+import { openActionsMenu, openModal } from '../modal.js?v=811';
+import { dayMaterialsButtonHTML } from './day-materials-ui.js?v=811';
+import { escapeHtml, formatDate, formatDecimal, showToast, todayISO } from '../utils.js?v=811';
+import { deleteWithUndo } from '../undo-delete.js?v=811';
 import {
   addMissingRecipeMaterials,
   missingRecipeMaterials,
@@ -29,11 +30,11 @@ import {
   markProcessMaterialExtra,
   repairProcessMaterialLinks,
   updateProcessStep,
-} from '../process-materials.js?v=809';
+} from '../process-materials.js?v=811';
 import {
   PROCESS_STEP_TYPES, PROCESS_STEP_PARAM_FIELDS, expiryStatus, flowRecipeCategory, groupRecipesForPick, isProcessFlow, formatStepParams, inferProcessStepType,
   processStepLabel, sanitizeStepMachine, findPullDoubles, suggestPullTarget,
-} from '../process-materials-math.js?v=809';
+} from '../process-materials-math.js?v=811';
 
 const SCREEN_KEY = 'yitzur-pm-screen';
 const EDIT_KEY = 'yitzur-pm-open-edit';
@@ -229,6 +230,19 @@ export function showFinishedMaterial(runId) {
   try { sessionStorage.setItem(SCREEN_KEY, 'start'); } catch { /* ignore */ }
 }
 
+/** אחרי פתיחת כמה תזרימים יחד: אותה רשימה, בלי סימון «הסתיים עכשיו». */
+export function showStartedMaterials() {
+  showFinishedMaterial(0);
+}
+
+/** מיד אחרי סיום חומר: המשך לתזרים המוצר, והחומר הזה כבר מסומן שם. */
+function continueToProductHTML(runs, flowById) {
+  const run = runs.find(isJustFinished);
+  const flow = run && processRemainingKg(run) > 0.0005 ? flowById.get(Number(run.flowId)) : null;
+  if (!flow?.linkedProductFlowIds?.length) return '';
+  return `<button type="button" class="btn btn-primary pm-to-product" data-flow-id="${flow.id}" data-code="${escapeHtml(run.processBatchCode || run.batchNumber || '')}">▶ התחל תזרים מוצר עם «${escapeHtml(flow.name)}»</button>`;
+}
+
 function isJustFinished(run) {
   return Number(run.id) === justFinished.id && Date.now() - justFinished.at < JUST_FINISHED_MS;
 }
@@ -284,7 +298,10 @@ async function quickStartHTML({ flows, runs, recipes, choices, steps, today }) {
       ${group.runs.map((run) => materialRunRowHTML(run, activeMaterialState(run), expiryChipHTML(run, flowById.get(Number(run.flowId)), today), { inGroup: true })).join('')}`);
   const head = (text) => `<tr class="recipe-cat-row"><td colspan="3">${text}</td></tr>`;
   const buckets = groupFlows(flows, recipes, choices);
+  const next = continueToProductHTML(runs, flowById);
   return `
+    ${next}
+    ${flows.some((flow) => flow.linkedProductFlowIds?.length) ? dayMaterialsButtonHTML(next ? 'secondary' : 'primary') : ''}
     ${running.length || active.length ? `
     ${running.length ? runsTableHTML(head(`בהכנה עכשיו · ${running.length}`) + runningRows.join('')) : ''}
     ${active.length ? `<div class="pf-head"><h3>חומרים פעילים · ${active.length}</h3></div>${runsTableHTML(activeRows.join(''))}` : ''}`
@@ -686,7 +703,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     const host = item?.querySelector('.pm-checklists-host');
     if (!host || host.dataset.loaded) return;
     host.dataset.loaded = '1';
-    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=809');
+    const { flowChecklistsManageHTML, bindFlowChecklistsManage } = await import('./flow-checklists.js?v=811');
     const flowId = Number(host.dataset.flowId);
     const showCounts = () => {
       const n = (kind) => host.querySelectorAll(`[data-kind="${kind}"] .fcl-manage-item`).length;
@@ -900,7 +917,7 @@ export function bindProcessFlowBuilder(container, rerender) {
         return;
       }
       machineSelect.value = machineBefore;
-      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=809');
+      const { openMachineForm, MIXER_STARTER_FIELDS } = await import('../recipes-machines.js?v=811');
       openMachineForm({ dataset: {} }, {
         starterFields: row.dataset.stepType === 'mix' ? MIXER_STARTER_FIELDS : [],
         onSaved: async (machineId) => setMachine((await getProductionMachines()).find((m) => m.id === machineId)?.name),
@@ -909,7 +926,7 @@ export function bindProcessFlowBuilder(container, rerender) {
     row.querySelector('.pm-machine-field-add')?.addEventListener('click', async (event) => {
       const machineId = Number(event.currentTarget.dataset.machineId);
       await flush();
-      const { openMachineFieldForm } = await import('../recipes-machines.js?v=809');
+      const { openMachineFieldForm } = await import('../recipes-machines.js?v=811');
       openMachineFieldForm({ machineId, onSaved: rerender });
     });
 

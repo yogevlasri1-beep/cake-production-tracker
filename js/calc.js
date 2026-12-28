@@ -1,7 +1,7 @@
-import { compareProductsByCatalog, compareCategoriesByCatalog, getCatalogOrder } from './catalog-order.js?v=809';
-import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=809';
+import { compareProductsByCatalog, compareCategoriesByCatalog, getCatalogOrder } from './catalog-order.js?v=811';
+import { sanitizeQuantity, sanitizePortionSize, roundMoney } from './validators.js?v=811';
 
-import { productAtDate } from './product-price-history.js?v=809';
+import { productAtDate } from './product-price-history.js?v=811';
 
 export { roundMoney, productAtDate };
 
@@ -709,13 +709,13 @@ function stampMs(value) {
 }
 
 /**
- * שעת סיום מוצעת לאצווה: אצווה טרייה (פחות מ-12 שעות) → עכשיו.
- * אצווה שנשכחה פתוחה → הפעולה האחרונה שנרשמה בה (שלב, מנה, רישום ייצור), לא היום.
- * @returns {{ at: Date, stale: boolean }}
+ * שעת סיום מוצעת לאצווה: תמיד עכשיו.
+ * באצווה שפתוחה 12 שעות ומעלה מוחזרת גם הפעולה האחרונה שנרשמה בה (שלב, מנה, רישום ייצור), לבחירה בלחיצה.
+ * @returns {{ at: Date, lastAt: Date|null }}
  */
 export function suggestRunFinishTime(run, { steps = null, entries = [], nowMs = Date.now() } = {}) {
   const startMs = stampMs(run?.startedAt || run?.date);
-  if (!Number.isFinite(startMs) || nowMs - startMs < 12 * 3600000) return { at: new Date(nowMs), stale: false };
+  if (!Number.isFinite(startMs) || nowMs - startMs < 12 * 3600000) return { at: new Date(nowMs), lastAt: null };
   const stamps = [startMs];
   for (const step of steps || run?.steps || []) {
     stamps.push(stampMs(step.completedAt), stampMs(step.startedAt));
@@ -724,5 +724,5 @@ export function suggestRunFinishTime(run, { steps = null, entries = [], nowMs = 
   for (const log of run?.runPortionLogs || []) stamps.push(stampMs(log.recordedAt));
   for (const e of entries || []) stamps.push(stampMs(e.updatedAt || e.createdAt));
   const latest = Math.max(...stamps.filter((ms) => Number.isFinite(ms) && ms <= nowMs));
-  return { at: new Date(latest), stale: true };
+  return { at: new Date(nowMs), lastAt: new Date(latest) };
 }
