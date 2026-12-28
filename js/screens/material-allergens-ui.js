@@ -3,14 +3,14 @@
  * חומר עם מפרט סרוק מתמלא מהמפרט, והמפרט קודם לכל הצעה.
  * חומר שאושר (גם בלי אלרגנים) נחשב «נבדק», ורק אז המדבקה מדפיסה «מכיל:».
  */
-import { openModal, closeModal } from '../modal.js?v=816';
-import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=816';
-import { db } from '../db.js?v=816';
+import { openModal, closeModal } from '../modal.js?v=817';
+import { escapeHtml, escapeAttr, showToast } from '../utils.js?v=817';
+import { db } from '../db.js?v=817';
 import {
   PRODUCT_ALLERGENS, sanitizeProductAllergenIds, summarizeMaterialSpecs, updateRawMaterial,
-} from '../kitchen-db.js?v=816';
-import { normalizeSpecAllergenList } from '../spec-scan.js?v=816';
-import { loadUsedMaterialIds } from '../data-gaps.js?v=816';
+} from '../kitchen-db.js?v=817';
+import { normalizeSpecAllergenList } from '../spec-scan.js?v=817';
+import { loadUsedMaterialIds } from '../data-gaps.js?v=817';
 
 const SHORT = {
   gluten: 'גלוטן', milk: 'חלב', eggs: 'ביצים', peanuts: 'בוטנים', tree_nuts: 'אגוזים', sesame: 'שומשום',
@@ -129,7 +129,7 @@ export async function openMaterialAllergenReview({ onClose } = {}) {
   document.getElementById('mat-allergen-scan').addEventListener('click', async () => {
     scanning = true;
     closeModal();
-    const { openSpecBatch } = await import('./spec-batch.js?v=816');
+    const { openSpecBatch } = await import('./spec-batch.js?v=817');
     openSpecBatch({ onDone: () => openMaterialAllergenReview({ onClose }) });
   });
   document.getElementById('mat-allergen-close')?.addEventListener('click', () => closeModal());

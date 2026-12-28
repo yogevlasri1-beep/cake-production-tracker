@@ -1,18 +1,18 @@
-import { resolvePortionRefs } from './portion-resolve.js?v=816';
-import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=816';
+import { resolvePortionRefs } from './portion-resolve.js?v=817';
+import { db, ValidationError, sanitizeRawMaterialsCostSource, pickDbTables, isWasteProductionEntry, getStepPortionBatches, getRunPortionLogs, lookupRecord, idsEqual, idKey, mapGetById } from './db.js?v=817';
 import {
   sanitizeName, sanitizeProductId, sanitizeMoney, sanitizeQuantity, sanitizeRecipeQuantity,
   sanitizePortionSize, sanitizePortionCount,
-} from './validators.js?v=816';
-import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=816';
-import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=816';
-import { logAuditEvent } from './audit.js?v=816';
-import { markMetaDeleted } from './sync/id-map.js?v=816';
-import { syncProductsPackagingForMaterial } from './product-packaging.js?v=816';
+} from './validators.js?v=817';
+import { costPerEntryUnit, recipeCostChangeMode, withPriceHistory } from './product-price-history.js?v=817';
+import { weekStartISO, addDaysISO, todayISO, localDateTimeISO, roundDecimal, formatDecimal, productRecordUsesKg } from './utils.js?v=817';
+import { logAuditEvent } from './audit.js?v=817';
+import { markMetaDeleted } from './sync/id-map.js?v=817';
+import { syncProductsPackagingForMaterial } from './product-packaging.js?v=817';
 import {
   assignOrphanRecipesToCategories,
-  buildRecipesCatalogLayout,
-} from './sync/recipe-catalog-repair.js?v=816';
+  dedupeLayoutRecipes,
+} from './sync/recipe-catalog-repair.js?v=817';
 
 const DEFAULT_RECIPE_YIELD = 1;
 
@@ -1206,6 +1206,33 @@ export async function findOrCreateRecipeSubCategory(groupId, name) {
 
 /* ── מתכונים ── */
 
+/**
+ * קבוצות ← קטגוריות ← מתכונים, בדיוק כפי שהן שמורות: כל שם וכל מיקום שהמשתמש בחר.
+ * לא מסננים לפי שם — קטגוריה ששמה שונה נעלמה כך מהמסך עם המתכונים שלה.
+ */
+export function buildRecipeLayout({ groups = [], categories = [], orphans = [] } = {}) {
+  const bySort = (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
+    || String(a.name || '').localeCompare(String(b.name || ''), 'he');
+  const out = groups.map((g) => ({ ...g, categories: [] }));
+  const byId = new Map(out.map((g) => [String(g.id), g]));
+  const homeless = [];
+  for (const cat of categories) {
+    const list = byId.get(String(cat.groupId))?.categories || homeless;
+    const same = list.find((c) => String(c.name || '').trim() === String(cat.name || '').trim());
+    if (same) same.recipes = [...same.recipes, ...(cat.recipes || [])];
+    else list.push({ ...cat, recipes: [...(cat.recipes || [])] });
+  }
+  if (orphans.length) homeless.push({ id: '__none', name: 'ללא קטגוריה', sortOrder: 9999, recipes: [...orphans] });
+  // קטגוריה שהקבוצה שלה חסרה עדיין מוצגת, אם יש בה מתכונים
+  const lost = homeless.filter((c) => c.recipes.length);
+  if (lost.length) out.push({ id: '__none', name: 'ללא קבוצה', sortOrder: 9999, categories: lost });
+  for (const g of out) {
+    g.categories.sort(bySort);
+    for (const c of g.categories) c.recipes = dedupeLayoutRecipes(c.recipes).sort(bySort);
+  }
+  return out;
+}
+
 export async function getRecipesCatalogLayout() {
   const [groups, subCats, allRecipes, allLinks, allCatLinks, allGroupLinks] = await Promise.all([
     getRecipeGroups(),
@@ -1263,15 +1290,12 @@ export async function getRecipesCatalogLayout() {
     }
   }
   const placedSubs = [...map.values()];
-  assignOrphanRecipesToCategories(orphans, groups, placedSubs);
+  const unplaced = assignOrphanRecipesToCategories(orphans, groups, placedSubs);
   for (const sub of placedSubs) {
     sub.recipes.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
   }
   const allSubCategories = subCats.map((s) => map.get(s.id)).filter(Boolean);
-  const grouped = buildRecipesCatalogLayout({
-    groups,
-    categories: allSubCategories,
-  });
+  const grouped = buildRecipeLayout({ groups, categories: allSubCategories, orphans: unplaced });
   return {
     groups: grouped,
     allSubCategories: grouped.flatMap((group) => group.categories),
@@ -1810,7 +1834,7 @@ export async function setDefaultRecipeVersion(recipeId, versionId) {
   }
   await syncRecipePortionPresets(rid);
   try {
-    await (await import('./auto-lots.js?v=816')).followDefaultRecipe(rid);
+    await (await import('./auto-lots.js?v=817')).followDefaultRecipe(rid);
   } catch (err) {
     // לא חוסם: התזרים מתעדכן שוב בכל התחלה
     console.warn('עדכון תזרימי החומרים לפי המתכון נכשל', err);

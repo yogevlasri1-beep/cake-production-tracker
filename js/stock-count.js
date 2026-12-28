@@ -10,19 +10,19 @@
  */
 import {
   db, ValidationError, getProducts, getProductsCatalogLayout, getSetting, isProductWasteCategory, setSetting,
-} from './db.js?v=816';
+} from './db.js?v=817';
 import {
   clusterMaterialRows, getMaterialPurchasePricePerKg, getProductDetail, getRawMaterials, getRecipes, getSupplierCategories,
   getSuppliers, inferRawMaterialSupplierRole, isFreeMaterial, packageWeightKgFromGrams, productAllergenLabel, sanitizeKgPerLiter,
-} from './kitchen-db.js?v=816';
-import { getMaterialGroups, splitByMaterialGroups } from './material-groups.js?v=816';
-import { listFlowCategories, listProcessFlows, listProcessRuns } from './process-materials.js?v=816';
-import { flowRecipeCategory, rollingCostPerKg } from './process-materials-math.js?v=816';
-import { productHasCost, productLineValue, productUnitCost } from './calc.js?v=816';
-import { isKgUnit } from './pack-weight.js?v=816';
-import { localDateTimeISO, productRecordUsesKg } from './utils.js?v=816';
-import { ensureSyncId } from './sync/id-map.js?v=816';
-import { getCurrentUserDisplayName, getCurrentUserEmail, isCurrentUserReadOnly } from './auth.js?v=816';
+} from './kitchen-db.js?v=817';
+import { getMaterialGroups, splitByMaterialGroups } from './material-groups.js?v=817';
+import { listFlowCategories, listProcessFlows, listProcessRuns } from './process-materials.js?v=817';
+import { flowRecipeCategory, rollingCostPerKg } from './process-materials-math.js?v=817';
+import { productHasCost, productLineValue, productUnitCost } from './calc.js?v=817';
+import { isKgUnit } from './pack-weight.js?v=817';
+import { localDateTimeISO, productRecordUsesKg } from './utils.js?v=817';
+import { ensureSyncId } from './sync/id-map.js?v=817';
+import { getCurrentUserDisplayName, getCurrentUserEmail, isCurrentUserReadOnly } from './auth.js?v=817';
 
 const PREFIX = 'stockCount.';
 export const EXPORT_PREFS_KEY = `${PREFIX}exportPrefs`;
