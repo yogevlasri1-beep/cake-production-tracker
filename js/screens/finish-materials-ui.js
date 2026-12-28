@@ -1,6 +1,6 @@
 /** החלק של «כמה נכנס» בחלון הסיום של תזרים מוצר. החישוב והרישום: js/finish-materials.js */
-import { applyFinishMaterials, applyFinishReady, splitAcross } from '../finish-materials.js?v=819';
-import { escapeHtml, formatDecimal, todayISO } from '../utils.js?v=819';
+import { applyFinishMaterials, applyFinishReady, splitAcross } from '../finish-materials.js?v=820';
+import { escapeHtml, formatDecimal, todayISO } from '../utils.js?v=820';
 
 const kgText = (n) => `${formatDecimal(n)} ק״ג`;
 

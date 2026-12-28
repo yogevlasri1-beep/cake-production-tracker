@@ -1,7 +1,7 @@
-import { db, getAllFlowsOverview, getProductionRun } from '../db.js?v=819';
-import { getRecipes } from '../kitchen-db.js?v=819';
-import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=819';
-import { deleteWithUndo } from '../undo-delete.js?v=819';
+import { db, getAllFlowsOverview, getProductionRun } from '../db.js?v=820';
+import { getRecipes } from '../kitchen-db.js?v=820';
+import { escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=820';
+import { deleteWithUndo } from '../undo-delete.js?v=820';
 import {
   addProcessWaste,
   assignProcessUse,
@@ -39,16 +39,16 @@ import {
   updateProcessExpiry,
   updateProcessFlow,
   runMaterials,
-} from '../process-materials.js?v=819';
-import { addDaysToISO, expiryStatus, findPullDoubles, frozenExpiry, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=819';
-import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=819';
-import { planMaterials, plannedMaterials, unplanMaterials } from '../planned-materials.js?v=819';
-import { fillAutoLots, lotExpired, pendingPulls, startMaterialRun } from '../auto-lots.js?v=819';
-import { getRawMaterials } from '../kitchen-db.js?v=819';
-import { openActionsMenu, openModal, closeModal } from '../modal.js?v=819';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=819';
-import { bindDayMaterialsButton } from './day-materials-ui.js?v=819';
-import { askNewCategory, bindNewFlowCategory, bindProcessFlowBuilder, goToProcessEdit, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, showFinishedMaterial, workspaceCategoryId } from './process-flow-workspace.js?v=819';
+} from '../process-materials.js?v=820';
+import { addDaysToISO, expiryStatus, findPullDoubles, frozenExpiry, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=820';
+import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=820';
+import { planMaterials, plannedMaterials, unplanMaterials } from '../planned-materials.js?v=820';
+import { fillAutoLots, lotExpired, materialStartPlan, pendingPulls, startMaterialRun } from '../auto-lots.js?v=820';
+import { getRawMaterials } from '../kitchen-db.js?v=820';
+import { openActionsMenu, openModal, closeModal } from '../modal.js?v=820';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=820';
+import { bindDayMaterialsButton } from './day-materials-ui.js?v=820';
+import { askNewCategory, bindNewFlowCategory, bindProcessFlowBuilder, goToProcessEdit, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, showFinishedMaterial, workspaceCategoryId } from './process-flow-workspace.js?v=820';
 
 const MODE_KEY = 'yitzur-flow-kind-tab';
 
@@ -166,6 +166,71 @@ function openOpeningStockModal(flow, onSaved) {
       showToast(err.message || 'שגיאה');
     }
   });
+}
+
+/** «3 מנות = 244.2 ק״ג», וחומר מתזרים אחר שלא יספיק */
+export function startPortionsNote(plan, count) {
+  if (!(count > 0)) return { ok: false, text: 'רשום כמה מנות' };
+  if (count > 100) return { ok: false, text: 'אפשר עד 100 מנות' };
+  const short = plan.pulls.filter((p) => p.baseKg * count > p.usableKg + 0.0005);
+  return {
+    ok: true,
+    text: plan.baseKg > 0 ? `סה״כ ${formatDecimal(Math.round(plan.baseKg * count * 10) / 10)} ק״ג לפי המתכון` : '',
+    short: short.map((p) => `יש כרגע ${formatDecimal(p.usableKg)} ק״ג «${p.name}», וצריך ${formatDecimal(Math.round(p.baseKg * count * 10) / 10)}. אפשר להתחיל, והוא יירשם כשיהיה מספיק.`),
+  };
+}
+
+/** שואל כמה פעמים המתכון לפני שהאצווה נפתחת. סגירת החלון = לא מתחילים. */
+function openStartModal(plan, start) {
+  openModal({
+    title: `${plan.name} · כמה מנות?`,
+    bodyHTML: `
+      <div class="pm-ask">
+        <button type="button" class="btn btn-secondary" data-step="1" aria-label="עוד מנה">+</button>
+        <input type="number" id="pm-ask-count" min="0.01" max="100" step="any" inputmode="decimal" value="${plan.last || 1}" aria-label="כמה מנות">
+        <button type="button" class="btn btn-secondary" data-step="-1" aria-label="פחות מנה">−</button>
+      </div>
+      <p class="pm-ask-note">${plan.last ? `בפעם הקודמת: ${formatDecimal(plan.last)} · ` : ''}<strong id="pm-ask-kg" role="status"></strong></p>
+      <div id="pm-ask-short" class="stock-out"></div>`,
+    footerHTML: `
+      <button type="button" class="btn btn-secondary" id="pm-ask-skip">עוד לא יודע</button>
+      <button type="button" class="btn btn-primary" id="pm-ask-start">התחל</button>`,
+  });
+  const input = document.getElementById('pm-ask-count');
+  const go = document.getElementById('pm-ask-start');
+  const skip = document.getElementById('pm-ask-skip');
+  const draw = () => {
+    const note = startPortionsNote(plan, Number(input.value));
+    document.getElementById('pm-ask-kg').textContent = note.text;
+    document.getElementById('pm-ask-short').innerHTML = (note.short || []).map((t) => `<p>${escapeHtml(t)}</p>`).join('');
+    go.disabled = !note.ok;
+  };
+  const run = async (multiplier) => {
+    if (skip.disabled) return; // לחיצה כפולה לא פותחת שתי אצוות
+    skip.disabled = true;
+    go.disabled = true;
+    try {
+      await start({ multiplier });
+      closeModal();
+    } catch (err) {
+      skip.disabled = false;
+      draw();
+      showToast(err.message || 'שגיאה');
+    }
+  };
+  document.querySelectorAll('.pm-ask [data-step]').forEach((btn) => btn.addEventListener('click', () => {
+    const now = Number(input.value) || 0;
+    // 2.857 ← 3 או 2: קופצים למספר שלם
+    const next = Number(btn.dataset.step) > 0 ? Math.floor(now) + 1 : Math.ceil(now) - 1;
+    input.value = Math.min(100, Math.max(1, next));
+    draw();
+  }));
+  input.addEventListener('input', draw);
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !go.disabled) { e.preventDefault(); run(Number(input.value)); } });
+  go.addEventListener('click', () => run(Number(input.value)));
+  skip.addEventListener('click', () => run(null));
+  draw();
 }
 
 export function bindMaterialsWorkspace(container, rerender, { onFinish, onDelete, onProduct } = {}) {
@@ -313,11 +378,18 @@ export function bindMaterialsWorkspace(container, rerender, { onFinish, onDelete
       container.dataset.pmStarting = '1';
       btn.disabled = true;
       try {
-        const runId = await startMaterialRun(btn.dataset.flowId);
+        const { flowId } = btn.dataset;
+        const start = async (opts) => {
+          const runId = await startMaterialRun(flowId, opts);
+          container.dataset.view = 'run';
+          container.dataset.runId = String(runId);
+          rerender();
+        };
+        const plan = await materialStartPlan(flowId);
+        if (plan) openStartModal(plan, start);
+        else await start(); // בלי מתכון אין מה להכפיל
         delete container.dataset.pmStarting;
-        container.dataset.view = 'run';
-        container.dataset.runId = String(runId);
-        rerender();
+        btn.disabled = false;
       } catch (err) {
         delete container.dataset.pmStarting;
         btn.disabled = false;
@@ -346,7 +418,7 @@ export function bindMaterialsWorkspace(container, rerender, { onFinish, onDelete
       ], async (act) => {
         if (act === 'open') openRun(run.id);
         else if (act === 'finish') await onFinish?.(run);
-        else if (act === 'report') (await import('./trace-report.js?v=819')).openBatchReport(run.id);
+        else if (act === 'report') (await import('./trace-report.js?v=820')).openBatchReport(run.id);
         else if (act === 'delete') await onDelete?.(run);
         else await runProcessAction(act, run.id, rerender);
       });
@@ -1121,7 +1193,7 @@ export function bindProcessSlot(container, run, rerender) {
   });
 
   root.querySelector('.pm-fill-last')?.addEventListener('click', async () => {
-    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=819');
+    const { loadRecentLots, recentLotsFor } = await import('../recent-lots.js?v=820');
     const index = await loadRecentLots({ fresh: true });
     let filled = 0;
     let none = 0;
@@ -1139,7 +1211,7 @@ export function bindProcessSlot(container, run, rerender) {
         ? `מולאו ${filled} חומרים${none ? ` · ל־${none} אין רישום קודם` : ''}`
         : (none ? 'אין רישום קודם לחומרים החסרים' : 'כל החומרים כבר מולאו'));
       if (filled) {
-        const { clearRecentLotsCache } = await import('../recent-lots.js?v=819');
+        const { clearRecentLotsCache } = await import('../recent-lots.js?v=820');
         clearRecentLotsCache();
         rerender();
       }
@@ -1162,7 +1234,7 @@ export function bindProcessSlot(container, run, rerender) {
     }));
     try {
       await saveAllMaterialLots(run.id, groups);
-      (await import('../recent-lots.js?v=819')).clearRecentLotsCache();
+      (await import('../recent-lots.js?v=820')).clearRecentLotsCache();
       const filled = groups.filter((g) => g.lots.some((l) => String(l.code || '').trim())).length;
       showToast(`מספרי המנה נשמרו · ${filled}/${groups.length} חומרים ✓`);
       rerender();

@@ -6,14 +6,14 @@
  * - מה שנרשם לבד מסומן `auto`. רישום ידני גובר ולא נדרס.
  * - מנה שפג תוקפה נרשמת (התוקף הישן ביותר) ומסומנת באדום.
  */
-import { db, ValidationError, getRunPortionLogs, getStepPortionBatches } from './db.js?v=819';
-import { getRawMaterials, getPortionPresetIngredientsFormData, resolvePortionEntry, getRecipe, getRecipeCostingIngredients } from './kitchen-db.js?v=819';
-import { listProcessFlows, looseName, processRecipePulls, processRecipeScale, processStockNeeds, refreshFlowMaterials, saveProcessRecipeMultiplier, startProcessRun, syncRecipePulls } from './process-materials.js?v=819';
-import { planStockTake, recipeIssuedInFlow, stockUnitFactor, writeStockIssue, writeStockReturn } from './process-stock.js?v=819';
-import { currentUserStamp } from './inventory-db.js?v=819';
-import { isProcessRun } from './process-materials-math.js?v=819';
-import { localDateTimeISO, stockLotRef } from './utils.js?v=819';
-import { logAuditEvent } from './audit.js?v=819';
+import { db, ValidationError, getRunPortionLogs, getStepPortionBatches } from './db.js?v=820';
+import { getRawMaterials, getPortionPresetIngredientsFormData, resolvePortionEntry, getRecipe, getRecipeCostingIngredients } from './kitchen-db.js?v=820';
+import { listProcessFlows, looseName, processRecipePulls, processRecipeScale, processStockNeeds, refreshFlowMaterials, saveProcessRecipeMultiplier, startProcessRun, syncRecipePulls } from './process-materials.js?v=820';
+import { planStockTake, recipeIssuedInFlow, stockUnitFactor, writeStockIssue, writeStockReturn } from './process-stock.js?v=820';
+import { currentUserStamp } from './inventory-db.js?v=820';
+import { isProcessRun, sanitizeRecipeMultiplier } from './process-materials-math.js?v=820';
+import { localDateTimeISO, stockLotRef } from './utils.js?v=820';
+import { logAuditEvent } from './audit.js?v=820';
 
 const KG = 'ק"ג';
 const HOLD_DAYS = 7;
@@ -127,13 +127,45 @@ export async function followDefaultRecipe(recipeId) {
   }
 }
 
-/** כמה פעמים המתכון נעשה באצווה הקודמת שהסתיימה באותו תזרים. null = אין ממה ללמוד */
-async function lastMultiplier(run) {
+/** כמה פעמים המתכון נעשה באצווה הקודמת שהסתיימה באותו תזרים. null = עוד לא הייתה */
+async function lastCount(run) {
   const last = (await db.productionRuns.where('status').equals('completed').toArray())
     .filter((r) => isProcessRun(r) && Number(r.flowId) === Number(run.flowId) && !r.openingStock && !(r.mixedFrom || []).length)
     .sort((a, b) => String(b.completedAt || b.date || '').localeCompare(String(a.completedAt || a.date || '')) || b.id - a.id)[0];
   const n = Number(last?.recipeMultiplier);
-  return n > 0 && n !== 1 ? n : null;
+  return n > 0 ? n : null;
+}
+
+const lastMultiplier = async (run) => {
+  const n = await lastCount(run);
+  return n === 1 ? null : n;
+};
+
+/** מה צריך כדי לשאול «כמה מנות» לפני ההתחלה. null = לתזרים אין מתכון, ואין מה להכפיל */
+export async function materialStartPlan(flowId) {
+  const flow = await db.flows.get(Number(flowId));
+  if (!flow) return null;
+  await refreshFlowMaterials(flow.id);
+  const run = { flowId: flow.id };
+  const scale = await processRecipeScale(run);
+  if (!scale?.ingredients.length) return null;
+  const pulls = await processRecipePulls(run);
+  return {
+    name: flow.name,
+    last: await lastCount(run),
+    baseKg: scale.summary?.totalKg ?? null,
+    pulls: pulls.filter((p) => p.baseKg > 0).map((p) => ({ name: p.sourceFlowName || p.name, baseKg: p.baseKg, usableKg: p.usableKg })),
+  };
+}
+
+/** המספר שהעובד בחר. חסר חומר מתזרים אחר → המספר נשאר, והחומר יימשך כשיהיה מספיק (pullPending). */
+async function applyChosenMultiplier(runId, multiplier) {
+  try {
+    await saveProcessRecipeMultiplier(runId, { multiplier });
+  } catch (err) {
+    console.warn('chosen multiplier', err);
+    await db.productionRuns.update(Number(runId), { recipeMultiplier: sanitizeRecipeMultiplier(multiplier), recipeScaleAnchor: null });
+  }
 }
 
 /** אותה כמות כמו בפעם הקודמת. אין מספיק חומר מתזרים אחר → נשאר ×1, והסיבה נשמרת להצגה. */
@@ -168,10 +200,20 @@ export async function pullPending(runId) {
   return true;
 }
 
-/** פתיחת אצוות חומר עם הכמות של הפעם הקודמת ומספרי המנה. כישלון במילוי לא מבטל את האצווה. */
-export async function startMaterialRun(flowId) {
+/**
+ * פתיחת אצוות חומר עם מספרי המנה. כישלון במילוי לא מבטל את האצווה.
+ * multiplier: מספר = מה שהעובד בחר · null = «עוד לא יודע» (×1, עם תזכורת לפעם הקודמת) · בלי = כמו בפעם הקודמת.
+ */
+export async function startMaterialRun(flowId, { multiplier } = {}) {
   const runId = await startProcessRun({ flowId });
-  try { await applyLastMultiplier(runId); } catch (err) { console.warn('last multiplier', err); }
+  try {
+    if (multiplier === undefined) await applyLastMultiplier(runId);
+    else if (multiplier !== null) await applyChosenMultiplier(runId, multiplier);
+    else {
+      const value = await lastMultiplier({ flowId });
+      if (value) await db.productionRuns.update(Number(runId), { lastMultiplier: { value } });
+    }
+  } catch (err) { console.warn('start multiplier', err); }
   try { await pullPending(runId); } catch (err) { console.warn('auto pull', err); }
   try { await fillAutoLots(runId, { first: true }); } catch (err) { console.warn('auto lots', err); }
   return runId;
