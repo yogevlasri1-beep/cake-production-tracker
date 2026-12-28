@@ -6,14 +6,14 @@
  * - מה שנרשם לבד מסומן `auto`. רישום ידני גובר ולא נדרס.
  * - מנה שפג תוקפה נרשמת (התוקף הישן ביותר) ומסומנת באדום.
  */
-import { db, ValidationError, getRunPortionLogs, getStepPortionBatches } from './db.js?v=820';
-import { getRawMaterials, getPortionPresetIngredientsFormData, resolvePortionEntry, getRecipe, getRecipeCostingIngredients } from './kitchen-db.js?v=820';
-import { listProcessFlows, looseName, processRecipePulls, processRecipeScale, processStockNeeds, refreshFlowMaterials, saveProcessRecipeMultiplier, startProcessRun, syncRecipePulls } from './process-materials.js?v=820';
-import { planStockTake, recipeIssuedInFlow, stockUnitFactor, writeStockIssue, writeStockReturn } from './process-stock.js?v=820';
-import { currentUserStamp } from './inventory-db.js?v=820';
-import { isProcessRun, sanitizeRecipeMultiplier } from './process-materials-math.js?v=820';
-import { localDateTimeISO, stockLotRef } from './utils.js?v=820';
-import { logAuditEvent } from './audit.js?v=820';
+import { db, ValidationError, deleteProductionRun, getRunPortionLogs, getStepPortionBatches } from './db.js?v=821';
+import { getRawMaterials, getPortionPresetIngredientsFormData, resolvePortionEntry, getRecipe, getRecipeCostingIngredients } from './kitchen-db.js?v=821';
+import { listProcessFlows, looseName, processRecipePulls, processRecipeScale, pullProcessMaterial, processStockNeeds, refreshFlowMaterials, saveProcessRecipeMultiplier, startProcessRun, syncRecipePulls } from './process-materials.js?v=821';
+import { planStockTake, recipeIssuedInFlow, stockUnitFactor, writeStockIssue, writeStockReturn } from './process-stock.js?v=821';
+import { currentUserStamp } from './inventory-db.js?v=821';
+import { isProcessRun, processRemainingKg, sanitizeRecipeMultiplier } from './process-materials-math.js?v=821';
+import { localDateTimeISO, stockLotRef } from './utils.js?v=821';
+import { logAuditEvent } from './audit.js?v=821';
 
 const KG = 'ק"ג';
 const HOLD_DAYS = 7;
@@ -217,6 +217,98 @@ export async function startMaterialRun(flowId, { multiplier } = {}) {
   try { await pullPending(runId); } catch (err) { console.warn('auto pull', err); }
   try { await fillAutoLots(runId, { first: true }); } catch (err) { console.warn('auto lots', err); }
   return runId;
+}
+
+/* ───── חומר שהסתיים מתחלק בין תזרימי החומר שמשתמשים בו (גרסה 821) ───── */
+
+const pullRowFrom = (flow, sourceFlowId) => (flow.materials || []).find((m) => m.kind === 'recipe' && Number(m.pullFlowId) === Number(sourceFlowId));
+
+/** תזרימי החומר שמושכים מהתזרים הזה, למשל תפוחים מבושלים ← שתי המיליות */
+export async function splitTargets(sourceFlowId) {
+  return (await listProcessFlows()).filter((f) => Number(f.id) !== Number(sourceFlowId) && pullRowFrom(f, sourceFlowId));
+}
+
+/** מה מציעים לחלוקה. null = אין מה לחלק, או שיש רק תזרים אחד שמשתמש בחומר */
+export async function splitPlan(runId) {
+  const run = await db.productionRuns.get(Number(runId));
+  if (!run || !isProcessRun(run) || run.status !== 'completed' || run.closedManually) return null;
+  const left = processRemainingKg(run);
+  if (!(left > 0.0005)) return null;
+  const targets = [];
+  for (const flow of await splitTargets(run.flowId)) {
+    await refreshFlowMaterials(flow.id);
+    const pull = (await processRecipePulls({ flowId: flow.id })).find((p) => p.sourceFlowId === Number(run.flowId));
+    const steps = await db.flowSteps.where('flowId').equals(Number(flow.id)).count();
+    if (pull?.baseKg > 0 && steps) targets.push({ flowId: Number(flow.id), name: flow.name, baseKg: pull.baseKg, last: await lastCount({ flowId: flow.id }) });
+  }
+  if (targets.length < 2) return null;
+  // «השאר» הולך למי שקיבל אותו בפעם הקודמת (מספר מנות לא שלם), אחרת לאחרון ברשימה
+  const odd = targets.findIndex((t) => t.last && !Number.isInteger(t.last));
+  return { runId: Number(run.id), name: run.flowName || 'חומר', left, targets, rest: odd >= 0 ? odd : targets.length - 1 };
+}
+
+/**
+ * כמה ק״ג לכל תזרים. counts = מנות; rest = מי מקבל את כל השאר (null = אף אחד, ונשאר במקרר). טהור.
+ */
+export function splitAmounts(plan, counts, rest) {
+  const kg = plan.targets.map((t, i) => (i === rest ? 0 : round3(t.baseKg * Math.max(0, Number(counts[i]) || 0))));
+  const used = round3(kg.reduce((a, b) => a + b, 0));
+  const over = round3(Math.max(0, used - plan.left));
+  const free = round3(Math.max(0, plan.left - used));
+  if (rest != null) kg[rest] = free;
+  return { kg, counts: plan.targets.map((t, i) => round3(kg[i] / t.baseKg)), over, stays: rest == null ? free : 0 };
+}
+
+let splitting = null;
+
+/**
+ * פותח אצווה לכל תזרים עם החומר מהאצווה הזו ועם מספר המנות. parts: [{ flowId, kg }].
+ * אצווה שכבר פתוחה ומחכה לחומר — מקבלת אותו, ולא נפתחת שנייה. תזרים שנכשל לא עוצר את האחר.
+ */
+export function splitMaterial(runId, parts) {
+  splitting ??= (async () => {
+    const source = await db.productionRuns.get(Number(runId));
+    const wanted = parts.filter((p) => Number(p.kg) > 0);
+    if (!wanted.length) throw new ValidationError('רשום כמה מנות');
+    if (!source || wanted.reduce((sum, p) => sum + Number(p.kg), 0) > (processRemainingKg(source) || 0) + 0.0005) {
+      throw new ValidationError('הכמות באצווה השתנתה. פתחו את החלוקה שוב');
+    }
+    const opened = [];
+    const failed = [];
+    for (const { flowId, kg } of wanted) {
+      let made = null;
+      try {
+        const flow = await db.flows.get(Number(flowId));
+        const row = pullRowFrom(flow, source.flowId);
+        const waiting = (await db.productionRuns.where('flowId').equals(Number(flowId)).toArray())
+          .filter((r) => isProcessRun(r) && r.status === 'active' && !(r.processPulls || []).length).sort((a, b) => a.id - b.id)[0];
+        const id = Number(waiting?.id ?? (made = await startProcessRun({ flowId })));
+        await pullProcessMaterial({ consumerRunId: id, sourceRunId: source.id, kg, forMaterialId: row.id });
+        await scaleToPull(id, source.flowId, kg);
+        try { await fillAutoLots(id, { first: true }); } catch (err) { console.warn('auto lots', err); }
+        opened.push({ flowId: Number(flowId), runId: id });
+      } catch (err) {
+        if (made) await deleteProductionRun(made); // מחזיר גם את מה שכבר נמשך
+        failed.push({ flowId: Number(flowId), reason: err?.message || 'שגיאה' });
+      }
+    }
+    return { opened, failed };
+  })().finally(() => { splitting = null; });
+  return splitting;
+}
+
+/** מספר המנות לפי הק״ג שנמשכו. מנות שלמות נשמרות כמספר, אחרת לפי כמות החומר (בלי עיגול). */
+async function scaleToPull(runId, sourceFlowId, kg) {
+  const pull = (await processRecipePulls(await db.productionRuns.get(runId))).find((p) => p.sourceFlowId === Number(sourceFlowId));
+  const count = round3(kg / pull.baseKg);
+  if (Math.abs(count * pull.baseKg - kg) <= 0.0005) {
+    await saveProcessRecipeMultiplier(runId, { multiplier: count });
+    return;
+  }
+  const scale = await processRecipeScale({ flowId: (await db.productionRuns.get(runId)).flowId });
+  const ing = scale.ingredients.find((x) => String(x.key) === String(pull.recipeIngredientId)) || scale.ingredients.find((x) => looseName(x.name) === looseName(pull.ingredientName));
+  const grams = pull.baseKg > 0 && Math.round(ing.quantity / pull.baseKg) === 1000;
+  await saveProcessRecipeMultiplier(runId, { ingredientKey: ing.key, quantity: grams ? kg * 1000 : kg });
 }
 
 export const lotExpired = (lot, day) => !!lot?.expiresAt && !!day && String(lot.expiresAt) < String(day).slice(0, 10);

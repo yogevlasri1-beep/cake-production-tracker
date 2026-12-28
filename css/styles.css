@@ -16008,6 +16008,16 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 .pm-ask input { flex: 1; min-width: 0; min-height: 56px; text-align: center; font-size: 1.6rem; font-weight: 700; border: 1px solid var(--border, #cbd5e1); border-radius: 12px; }
 .pm-ask-note { margin: 10px 0 0; text-align: center; }
 
+/* ═════ חלוקת חומר בין תזרימים (גרסה 821) ═════ */
+.sp-left, .sp-note { margin: 0 0 8px; text-align: center; }
+.sp-row { padding: 8px 0; border-top: 1px solid var(--border, #e2e8f0); }
+.sp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.sp-head strong { min-width: 0; line-height: 1.25; }
+.sp-head .sp-rest { flex: none; }
+.sp-row .pm-ask .btn, .sp-row .pm-ask input { min-height: 48px; font-size: 1.35rem; }
+.sp-kg { margin: 4px 0 0; text-align: center; font-size: .9rem; }
+.sp-note { margin: 4px 0 0; font-weight: 700; }
+
 /* ═════ סידור מתכונים בלחיצות (גרסה 819) ═════ */
 .ro-hint { margin: 6px 2px; font-size: .84rem; }
 .ro-row { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--border, #e2e8f0); }

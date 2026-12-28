@@ -1,18 +1,18 @@
 /** עמדת «ספירת מלאי»: רישום ידני לסוף שנה + אקסל. הלוגיקה ב-js/stock-count.js. */
-import { db } from '../db.js?v=820';
-import { escapeAttr, escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=820';
-import { closeModal, openActionsMenu, openModal } from '../modal.js?v=820';
-import { requestAutoBackupNow } from '../backup-service.js?v=820';
-import { isCurrentUserReadOnly } from '../auth.js?v=820';
-import { toastAfterDownload } from '../download.js?v=820';
+import { db } from '../db.js?v=821';
+import { escapeAttr, escapeHtml, formatDate, formatDecimal, formatMoney, showToast, todayISO } from '../utils.js?v=821';
+import { closeModal, openActionsMenu, openModal } from '../modal.js?v=821';
+import { requestAutoBackupNow } from '../backup-service.js?v=821';
+import { isCurrentUserReadOnly } from '../auth.js?v=821';
+import { toastAfterDownload } from '../download.js?v=821';
 import {
   COUNT_PLACES, COUNT_SECTIONS, closeStockCount, countTotals, countValue, createStockCount, deleteStockCount, getStockCount,
   groupRowsByCat, isCountSettingKey, listStockCounts, loadCountRows, parseCountInput, removeCustomItem, renameStockCount,
   reopenStockCount, rowsWithoutValue, saveCountItem, saveCustomItem,
-} from '../stock-count.js?v=820';
+} from '../stock-count.js?v=821';
 import {
   EXPORT_COLUMNS, catKey, columnSetOf, exportStockCount, loadExportPrefs, rowsForExport, saveExportPrefs,
-} from '../stock-count-export.js?v=820';
+} from '../stock-count-export.js?v=821';
 
 const SAVE_DELAY_MS = 600;
 const state = { el: null, head: null, rows: [], section: 'products', open: new Set(), details: new Set(), search: '', hooks: [], pending: new Map(), reload: null };
