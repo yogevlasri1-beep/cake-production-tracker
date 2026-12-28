@@ -3,10 +3,10 @@
  * «סדר» — לוחצים על השורות לפי הסדר הרצוי. «העבר ל…» — בוחרים מקום לפריט אחד.
  * נשמר באותם שדות שהרשימה וספר המתכונים קוראים (sortOrder, categoryId, groupId).
  */
-import { db, ValidationError } from '../db.js?v=820';
-import { updateRecipeSubCategory } from '../kitchen-db.js?v=820';
-import { escapeHtml, showToast } from '../utils.js?v=820';
-import { openModal, closeModal } from '../modal.js?v=820';
+import { db, ValidationError } from '../db.js?v=821';
+import { updateRecipeSubCategory } from '../kitchen-db.js?v=821';
+import { escapeHtml, showToast } from '../utils.js?v=821';
+import { openModal, closeModal } from '../modal.js?v=821';
 
 const real = (row) => Number.isFinite(Number(row?.id)); // «ללא קבוצה» היא רק תצוגה
 const TABLES = { recipe: 'recipes', cat: 'recipeCategories', group: 'recipeGroups' };
