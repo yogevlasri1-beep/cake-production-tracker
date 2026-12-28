@@ -4,7 +4,7 @@
  * השיוך משמש גם לתזרים המוצר (מנות) וגם למבנה המוצר (הרכב).
  */
 
-import { compareProductsByCatalog } from './catalog-order.js?v=816';
+import { compareProductsByCatalog } from './catalog-order.js?v=817';
 function searchText(value) {
   return String(value ?? '')
     .toLocaleLowerCase('he')

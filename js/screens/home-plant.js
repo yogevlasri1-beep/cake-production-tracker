@@ -2,14 +2,14 @@
  * «שיפור המפעל» במסך הבית: הוספה מהירה ורשימה קצרה לפי מחלקות.
  * כותב לאותו רישום בדיוק של עמדת «שיפור המפעל» — אין כאן מקום נוסף לנתונים.
  */
-import { addDaysISO, escapeHtml, showToast, todayISO } from '../utils.js?v=816';
+import { addDaysISO, escapeHtml, showToast, todayISO } from '../utils.js?v=817';
 import {
   LANES, LANE_LABELS, activeItems, addPlantItem, countOpenPlant, departmentTracks, donePlantItems, loadPlant, openPlantByDepartment, peekPlant,
   refreshPlantMenuHint, savePlant, setPlantItemDone,
-} from '../plant-db.js?v=816';
-import { isCurrentUserReadOnly } from '../auth.js?v=816';
-import { lookIcon } from '../look.js?v=816';
-import { homeFold } from './home-cards.js?v=816';
+} from '../plant-db.js?v=817';
+import { isCurrentUserReadOnly } from '../auth.js?v=817';
+import { lookIcon } from '../look.js?v=817';
+import { homeFold } from './home-cards.js?v=817';
 
 const KINDS = [
   ['improve', 'שיפור/תקלה', 'מה לשפר או לתקן'],
@@ -111,9 +111,9 @@ function bindRows(container, rerender) {
   });
   container.querySelectorAll('[data-plant-dept]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      const { setPlantView } = await import('./plant.js?v=816');
+      const { setPlantView } = await import('./plant.js?v=817');
       setPlantView(btn.dataset.plantDept, btn.dataset.plantCat);
-      const { navigateToWorkspace } = await import('../app.js?v=816');
+      const { navigateToWorkspace } = await import('../app.js?v=817');
       navigateToWorkspace('plant', 'plant');
     });
   });
@@ -145,7 +145,7 @@ export function bindHomePlant(container, { rerender, focus = null }) {
       form.elements.title.focus();
       return;
     }
-    const { parseCost } = await import('./plant.js?v=816');
+    const { parseCost } = await import('./plant.js?v=817');
     const cost = parseCost(draft.cost);
     if (draft.kind === 'invest' && draft.cost.trim() && cost == null) {
       showToast('עלות לא תקינה');

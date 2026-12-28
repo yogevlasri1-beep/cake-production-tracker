@@ -2,27 +2,27 @@
  * עמדת דוחות: ארבעה מספרים, רווחיות מוצרים, ושורות סגורות לשאר (מגרסה 711 — צפוף).
  * קריאה בלבד: לא כותב שום דבר לדאטה.
  */
-import { sortCategoriesByCatalog } from '../catalog-order.js?v=816';
-import { db, getCategories, getProducts, getEntriesInRange } from '../db.js?v=816';
-import { computeHomeMaterialUsage, getPlannedProduction } from '../kitchen-db.js?v=816';
-import { findStaleOpenRuns } from '../calc.js?v=816';
-import { listExpiryNotices } from '../process-materials.js?v=816';
+import { sortCategoriesByCatalog } from '../catalog-order.js?v=817';
+import { db, getCategories, getProducts, getEntriesInRange } from '../db.js?v=817';
+import { computeHomeMaterialUsage, getPlannedProduction } from '../kitchen-db.js?v=817';
+import { findStaleOpenRuns } from '../calc.js?v=817';
+import { listExpiryNotices } from '../process-materials.js?v=817';
 import {
   buildProductMap, computeProductProfitability, productLineValue, productUnitCost, productHasCost,
-} from '../calc.js?v=816';
-import { escapeHtml, formatMoney, formatDecimal, todayISO, runDurationMs, formatDuration, weekStartISO } from '../utils.js?v=816';
-import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=816';
-import { printReportElement } from '../report-page-export.js?v=816';
-import { openActionsMenu } from '../modal.js?v=816';
-import { canSeeExecReport, openExecReport } from './exec-report-ui.js?v=816';
-import { bindTrueCost, canSeeTrueCost, renderTrueCostPart } from './true-cost-ui.js?v=816';
-import { bindInsights, renderInsightsHTML } from './insights-ui.js?v=816';
-import { bindSetupParts, openParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=816';
+} from '../calc.js?v=817';
+import { escapeHtml, formatMoney, formatDecimal, todayISO, runDurationMs, formatDuration, weekStartISO } from '../utils.js?v=817';
+import { entriesWithLocalProducts } from '../sync/cloud-first.js?v=817';
+import { printReportElement } from '../report-page-export.js?v=817';
+import { openActionsMenu } from '../modal.js?v=817';
+import { canSeeExecReport, openExecReport } from './exec-report-ui.js?v=817';
+import { bindTrueCost, canSeeTrueCost, renderTrueCostPart } from './true-cost-ui.js?v=817';
+import { bindInsights, renderInsightsHTML } from './insights-ui.js?v=817';
+import { bindSetupParts, openParts, setPartOpen, setupPartHTML } from './flow-setup.js?v=817';
 import {
   OVERVIEW_PERIODS, overviewPeriodRange, entriesInRange, summarizePeriod, changePct,
   lastMonths, monthlyTrend, sortProfitRows, shortMonth, monthLabel,
   addDays, priceChangesInRange, monthlyPriceImpact, flowDurations, weekVsUsual, missingDataRows,
-} from '../report-overview.js?v=816';
+} from '../report-overview.js?v=817';
 
 const STATUS_LABELS = {
   low: 'רווח נמוך',
@@ -617,12 +617,12 @@ export function bindReportsOverview(container, rerender, { tools = [], onTool } 
   root.querySelectorAll('[data-ov-product]').forEach((btn) => btn.addEventListener('click', async () => {
     // התיקון עצמו נעשה רק בכרטיס המוצר
     try { sessionStorage.setItem('yitzur-products-open', btn.dataset.ovProduct); } catch { /* ignore */ }
-    const { navigate } = await import('../app.js?v=816');
+    const { navigate } = await import('../app.js?v=817');
     navigate('products');
   }));
   root.querySelectorAll('[data-ov-recipe]').forEach((btn) => btn.addEventListener('click', async () => {
-    const { requestOpenRecipe } = await import('./recipes.js?v=816');
-    const { navigateToWorkspace } = await import('../app.js?v=816');
+    const { requestOpenRecipe } = await import('./recipes.js?v=817');
+    const { navigateToWorkspace } = await import('../app.js?v=817');
     requestOpenRecipe(Number(btn.dataset.ovRecipe));
     await navigateToWorkspace('recipes', 'recipes');
   }));
@@ -637,7 +637,7 @@ export function bindReportsOverview(container, rerender, { tools = [], onTool } 
   root.querySelector('[data-ov-fix]')?.addEventListener('click', async () => {
     // עמדת מוצרים נפתחת ישר על «חסר נתון»
     try { sessionStorage.setItem('yitzur-products-filter', 'missing'); } catch { /* ignore */ }
-    const { navigate } = await import('../app.js?v=816');
+    const { navigate } = await import('../app.js?v=817');
     navigate('products');
   });
 }

@@ -1,8 +1,8 @@
 /** «לעדכן גם את החומרים?» אחרי שינוי ייצור באצווה שכבר הסתיימה. החישוב והרישום: js/late-materials.js */
-import { applyLateMaterials, lateMaterialsInfo } from '../late-materials.js?v=816';
-import { openModal, closeModal } from '../modal.js?v=816';
-import { requestAutoBackupNow } from '../backup-service.js?v=816';
-import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=816';
+import { applyLateMaterials, lateMaterialsInfo } from '../late-materials.js?v=817';
+import { openModal, closeModal } from '../modal.js?v=817';
+import { requestAutoBackupNow } from '../backup-service.js?v=817';
+import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=817';
 
 const signed = (n) => `${n > 0 ? '+' : '−'}${formatDecimal(Math.abs(n))}`;
 const modalOpen = () => !document.getElementById('modal-overlay')?.classList.contains('hidden');
