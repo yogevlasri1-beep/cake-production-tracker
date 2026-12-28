@@ -1667,6 +1667,7 @@
   :where(html.look-on[data-look="night"]) .edit-more { border: 0; background: #22344e; color: inherit; }
   :where(html.look-on[data-look="night"]) .edit-move-bar { border: 1px solid var(--border, #4a6485); background: #1d2d44; }
   :where(html.look-on[data-look="night"]) .edit-actions button.stock-out { color: #ee9090; }
+  :where(html.look-on[data-look="night"]) .pm-ask input { border: 1px solid var(--border, #4a6485); }
   :where(html.look-on[data-look="night"]) .ro-row { border-top: 1px solid var(--border, #4a6485); }
   :where(html.look-on[data-look="night"]) .ro-pick { border: 0; background: none; color: inherit; }
   :where(html.look-on[data-look="night"]) .ro-num { border: 2px solid var(--border, #4a6485); }

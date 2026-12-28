@@ -16002,6 +16002,12 @@ select.trolley-product { width: 100%; margin-bottom: 4px; height: 34px; padding:
 #edit-view > .stock-chips { gap: 5px; }
 #edit-view > .stock-chips .stock-chip { padding: 4px 6px; font-size: .8rem; }
 
+/* ═════ «כמה מנות?» בהפעלת תזרים חומרים (גרסה 820) ═════ */
+.pm-ask { display: flex; gap: 8px; align-items: stretch; }
+.pm-ask .btn { flex: 0 0 60px; width: 60px; min-height: 56px; font-size: 1.6rem; line-height: 1; }
+.pm-ask input { flex: 1; min-width: 0; min-height: 56px; text-align: center; font-size: 1.6rem; font-weight: 700; border: 1px solid var(--border, #cbd5e1); border-radius: 12px; }
+.pm-ask-note { margin: 10px 0 0; text-align: center; }
+
 /* ═════ סידור מתכונים בלחיצות (גרסה 819) ═════ */
 .ro-hint { margin: 6px 2px; font-size: .84rem; }
 .ro-row { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--border, #e2e8f0); }

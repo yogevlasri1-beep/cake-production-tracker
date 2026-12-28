@@ -2,19 +2,19 @@
  * «עלות אמיתית ומחיר»: השורה האחרונה בעמדת הדוחות, סגורה בהתחלה. רק למורשי כספים.
  * קריאה בלבד. החישוב ב-true-cost.js.
  */
-import { db, getTargetPct, setTargetPct, updateProduct } from '../db.js?v=819';
-import { compareCategoriesByCatalog, sortByCatalog } from '../catalog-order.js?v=819';
-import { computeProductCompositionCostTotals } from '../kitchen-db.js?v=819';
-import { FINANCE_CATEGORIES, isExpenseCategory, setFinanceAccountAssign } from '../finance-db.js?v=819';
-import { summarizeFinanceByMonth, summarizePayrollByMonth } from '../finance-profit.js?v=819';
+import { db, getTargetPct, setTargetPct, updateProduct } from '../db.js?v=820';
+import { compareCategoriesByCatalog, sortByCatalog } from '../catalog-order.js?v=820';
+import { computeProductCompositionCostTotals } from '../kitchen-db.js?v=820';
+import { FINANCE_CATEGORIES, isExpenseCategory, setFinanceAccountAssign } from '../finance-db.js?v=820';
+import { summarizeFinanceByMonth, summarizePayrollByMonth } from '../finance-profit.js?v=820';
 import {
   computeTrueCosts, DAY_END, DAY_START, DEFAULT_TARGET_PCT, DEFAULT_WORKERS, MAX_MONTHS, PRACTICAL_SHARE, profitAtPrice,
-} from '../true-cost.js?v=819';
-import { lastMonths, shortMonth } from '../report-overview.js?v=819';
-import { escapeAttr, escapeHtml, formatMoney, showToast } from '../utils.js?v=819';
-import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=819';
-import { canAccessWorkspace } from '../permissions.js?v=819';
-import { setupPartHTML } from './flow-setup.js?v=819';
+} from '../true-cost.js?v=820';
+import { lastMonths, shortMonth } from '../report-overview.js?v=820';
+import { escapeAttr, escapeHtml, formatMoney, showToast } from '../utils.js?v=820';
+import { getCurrentUserRole, getCurrentWorkspaceAccess, isCurrentUserReadOnly } from '../auth.js?v=820';
+import { canAccessWorkspace } from '../permissions.js?v=820';
+import { setupPartHTML } from './flow-setup.js?v=820';
 
 const TOP = 10;
 const STATUS = {
@@ -281,16 +281,16 @@ export function bindTrueCost(root) {
     if (e.target.closest('[data-tc-all]')) { revealAll(box); return; }
     const go = e.target.closest('[data-tc-go]')?.dataset.tcGo;
     if (go === 'work') {
-      const { openFlowWork } = await import('./flow-work-ui.js?v=819');
+      const { openFlowWork } = await import('./flow-work-ui.js?v=820');
       await openFlowWork({ onSaved: () => refresh(box) });
     } else if (go === 'finance') {
-      const { navigateToWorkspace } = await import('../app.js?v=819');
+      const { navigateToWorkspace } = await import('../app.js?v=820');
       await navigateToWorkspace('finance', 'finance');
     }
     const product = e.target.closest('[data-tc-product]');
     if (product) {
       try { sessionStorage.setItem('yitzur-products-open', product.dataset.tcProduct); } catch { /* ignore */ }
-      const { navigate } = await import('../app.js?v=819');
+      const { navigate } = await import('../app.js?v=820');
       navigate('products');
     }
   });

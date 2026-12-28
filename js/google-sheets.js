@@ -1,10 +1,10 @@
-import { sortByCatalog } from './catalog-order.js?v=819';
+import { sortByCatalog } from './catalog-order.js?v=820';
 import {
   db, getCategories, getProducts, getSetting, setSetting,
   importProductionRows, importCatalogRows,
-} from './db.js?v=819';
-import { computeReportRows, roundMoney } from './calc.js?v=819';
-import { ValidationError } from './validators.js?v=819';
+} from './db.js?v=820';
+import { computeReportRows, roundMoney } from './calc.js?v=820';
+import { ValidationError } from './validators.js?v=820';
 
 const SETTINGS_KEY = 'googleSheets';
 const DEFAULT_TOKEN = 'yitzur2024';
