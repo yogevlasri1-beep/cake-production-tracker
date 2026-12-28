@@ -4,14 +4,14 @@
  * «לפי המוצרים» = הכמות שנרשמה (כולל פחת) × כמות החומר בהרכב המוצר.
  * הרישום עצמו הוא הרישום הרגיל: assignProcessUse לחומר מתזרים, addReadyMaterial לחומר בלי מתכון.
  */
-import { db, getRunPortionLogs, getRunProductionEntries, isProductWasteCategory } from './db.js?v=814';
-import { clusterMaterialRows, computeProductCompositionCostTotals } from './kitchen-db.js?v=814';
-import { assignProcessUse, ensureProcessAutoWeight, listProductPortionSources, looseName, processAutoWeightKg } from './process-materials.js?v=814';
-import { processRemainingKg } from './process-materials-math.js?v=814';
-import { compositionLines } from './product-spec.js?v=814';
-import { plannedGroups, plannedMaterials } from './planned-materials.js?v=814';
-import { addReadyMaterial, loadReadyMaterialOptions } from './ready-materials.js?v=814';
-import { planAutoLots } from './auto-lots.js?v=814';
+import { db, getRunPortionLogs, getRunProductionEntries, isProductWasteCategory } from './db.js?v=815';
+import { clusterMaterialRows, computeProductCompositionCostTotals } from './kitchen-db.js?v=815';
+import { assignProcessUse, ensureProcessAutoWeight, listProductPortionSources, looseName, processAutoWeightKg } from './process-materials.js?v=815';
+import { processRemainingKg } from './process-materials-math.js?v=815';
+import { compositionLines } from './product-spec.js?v=815';
+import { plannedGroups, plannedMaterials } from './planned-materials.js?v=815';
+import { addReadyMaterial, loadReadyMaterialOptions } from './ready-materials.js?v=815';
+import { planAutoLots } from './auto-lots.js?v=815';
 
 const EPS = 0.0005;
 const KG = 'ק"ג';

@@ -1,7 +1,7 @@
 import {
   getPortionPresetIngredientsFormData,
   savePortionPresetIngredientSettings,
-} from './kitchen-db.js?v=814';
+} from './kitchen-db.js?v=815';
 import {
   saveRunPortionIngredientBatches,
   saveRunStepPortionIngredientBatches,
@@ -10,11 +10,11 @@ import {
   getStepPortionBatches,
   getSuggestedPackagingBatchNumbers,
   lookupPackagingBatchSuggestion,
-} from './db.js?v=814';
-import { escapeHtml, showToast, formatDecimal } from './utils.js?v=814';
-import { openModal, closeModal } from './modal.js?v=814';
-import { requestAutoBackupNow } from './backup-service.js?v=814';
-import { renderLotPickerFieldHTML, bindLotPickerFields } from './lot-picker.js?v=814';
+} from './db.js?v=815';
+import { escapeHtml, showToast, formatDecimal } from './utils.js?v=815';
+import { openModal, closeModal } from './modal.js?v=815';
+import { requestAutoBackupNow } from './backup-service.js?v=815';
+import { renderLotPickerFieldHTML, bindLotPickerFields } from './lot-picker.js?v=815';
 
 function supplierFieldHTML(row, index) {
   const { supplierOptions, rawMaterialId } = row;
@@ -270,7 +270,7 @@ export async function openRunPortionIngredientBatchesModal({
   const rid = Number(runId);
   // המספר נשמר במכשיר שרשם; כאן מוודאים לפי שם שזו אותה מנה
   try {
-    const { resolvePortionEntry } = await import('./kitchen-db.js?v=814');
+    const { resolvePortionEntry } = await import('./kitchen-db.js?v=815');
     const refs = await resolvePortionEntry({ name: portionName, presetId: pid });
     if (refs.presetId) pid = refs.presetId;
   } catch { /* נשאר עם המספר המקורי */ }
@@ -391,13 +391,13 @@ export async function openRunPortionIngredientBatchesModal({
       const run = await getProductionRun(rid);
       const rec = isStep ? (run?.steps?.[Number(stepIndex)]?.portionBatches || [])[Number(batchIndex)] : (run?.runPortionLogs || []).find((l) => Number(l.id) === lid);
       if (rec?.inventoryIssued) {
-        const { syncPortionStock } = await import('./auto-lots.js?v=814');
+        const { syncPortionStock } = await import('./auto-lots.js?v=815');
         await syncPortionStock(rid, isStep
           ? { stepIndex: Number(stepIndex), find: (b) => b.recordedAt === rec.recordedAt && b.name === rec.name && Number(b.count) === Number(rec.count) }
           : { find: (l) => Number(l.id) === lid });
       }
       requestAutoBackupNow().catch(() => {});
-      import('./recent-lots.js?v=814').then((m) => m.clearRecentLotsCache()).catch(() => {});
+      import('./recent-lots.js?v=815').then((m) => m.clearRecentLotsCache()).catch(() => {});
       closeModal();
       showToast('רשימת מנות נשמרה ✓');
       onSaved?.();

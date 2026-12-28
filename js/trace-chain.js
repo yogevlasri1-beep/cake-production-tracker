@@ -3,7 +3,7 @@
  * חישוב טהור, בלי גישה למסד. הטעינה ב-lot-trace.js (loadTraceGraph).
  */
 
-import { shownSteps } from './calc.js?v=814';
+import { shownSteps } from './calc.js?v=815';
 
 function norm(value) {
   return String(value || '').trim().toLocaleLowerCase('he');
@@ -52,7 +52,7 @@ export function supplierLotsOfRun(run, { flow = null, ingredientBatches = [] } =
       kg: num(row.kg),
     });
   };
-  const materials = new Map((flow?.materials || []).map((m) => [String(m.id), m]));
+  const materials = new Map([...(flow?.pastMaterials || []), ...(flow?.materials || [])].map((m) => [String(m.id), m]));
   for (const group of run?.materialLots || []) {
     const material = materials.get(String(group.materialId));
     for (const lot of group.lots || []) {

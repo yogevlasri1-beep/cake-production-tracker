@@ -41,7 +41,7 @@ export function collectRecentLots(runs = [], flows = []) {
   };
   for (const run of runs || []) {
     const flow = flowMap.get(Number(run?.flowId));
-    const materials = new Map((flow?.materials || []).map((m) => [String(m.id), m]));
+    const materials = new Map([...(flow?.pastMaterials || []), ...(flow?.materials || [])].map((m) => [String(m.id), m]));
     for (const group of run?.materialLots || []) {
       const m = materials.get(String(group.materialId));
       const keys = lotKeysFor({ rawMaterialId: m?.rawMaterialId, name: m?.name });
@@ -86,7 +86,7 @@ let cacheAt = 0;
 /** אינדקס מנות אחרונות מהמסד המקומי (נשמר 30 שניות). */
 export async function loadRecentLots({ fresh = false } = {}) {
   if (cache && !fresh && Date.now() - cacheAt < 30000) return cache;
-  const { db } = await import('./db.js?v=814');
+  const { db } = await import('./db.js?v=815');
   const [runs, steps, flows] = await Promise.all([
     db.productionRuns.toArray(),
     db.runStepStates.toArray(),
