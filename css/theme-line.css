@@ -39,6 +39,9 @@
   html.look-on[data-look="night"] :is(.stock-sub, .stock-table th, .home-row-sub, .home-row-side, .home-stat .home-stat-label, .home-stats-note, .form-hint) { font-size: 0.86rem; }
   html.look-on[data-look="night"] .stock-table tbody tr.stock-row:nth-of-type(even):not(.is-open) { background: #22344e; }
 
+  html.look-on[data-look="night"] .sc-row.is-counted { background: #1c4040; }
+  html.look-on[data-look="night"] .sc-row.is-missing { background: #544517; }
+
   html.look-on .app-header .app-version { color: var(--lk-muted); }
   html.look-on .header-menu-btn, html.look-on .home-date-step { background: var(--lk-card); color: var(--lk-text); border: 1px solid var(--lk-line); }
   html.look-on[data-look="night"] .btn-primary { background: var(--lk-accent); color: var(--lk-on); }

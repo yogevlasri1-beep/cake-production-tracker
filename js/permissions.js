@@ -8,6 +8,7 @@ export const MANAGEABLE_WORKSPACES = [
   'haccp',
   'lots',
   'inventory',
+  'stockCount',
   'productCatalog',
   'binder',
   'accounts',
@@ -26,7 +27,7 @@ const STAFF_WORKSPACES = [
   'productCatalog',
   'binder',
 ];
-const ALL_WORKSPACES = [...STAFF_WORKSPACES, 'accounts', 'finance', 'plant'];
+const ALL_WORKSPACES = [...STAFF_WORKSPACES, 'accounts', 'finance', 'plant', 'stockCount'];
 
 const WORKSPACE_ACCESS = {
   production: ['production', 'recipes', 'haccp', 'lots', 'productCatalog', 'binder'],
@@ -43,6 +44,7 @@ const WORKSPACE_LABELS = {
   haccp: 'HACCP',
   lots: 'מעקב אצוות',
   inventory: 'מלאי',
+  stockCount: 'ספירת מלאי',
   productCatalog: 'קטלוג מוצרים',
   binder: 'אוגדן',
   accounts: 'חשבונות',

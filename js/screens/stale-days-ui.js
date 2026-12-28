@@ -1,9 +1,9 @@
 /**
  * עריכת מספר הימים שאחריהם אצווה פתוחה מסומנת במסך הבית.
  */
-import { openModal, closeModal } from '../modal.js?v=815';
-import { showToast } from '../utils.js?v=815';
-import { getStaleAlertDays, setRunSettings, sanitizeStaleDays } from '../db.js?v=815';
+import { openModal, closeModal } from '../modal.js?v=816';
+import { showToast } from '../utils.js?v=816';
+import { getStaleAlertDays, setRunSettings, sanitizeStaleDays } from '../db.js?v=816';
 
 export async function openStaleDaysEditor({ onSaved } = {}) {
   const cur = await getStaleAlertDays();

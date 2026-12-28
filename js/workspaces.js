@@ -47,6 +47,12 @@ export const WORKSPACES = {
     icon: '📦',
     defaultScreen: 'inventory',
   },
+  stockCount: {
+    id: 'stockCount',
+    label: 'ספירת מלאי',
+    icon: '🔢',
+    defaultScreen: 'stockCount',
+  },
   productCatalog: {
     id: 'productCatalog',
     label: 'קטלוג מוצרים',

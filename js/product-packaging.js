@@ -4,10 +4,10 @@
  * עלות למוצר = מחיר יחידת אריזה ÷ כמה מוצרים נכנסים בה. הסכום נשמר ב-packagingCost של המוצר,
  * כך שכל חישובי העלות והרווח הקיימים ממשיכים לעבוד בלי שינוי.
  */
-import { sortByCatalog, sortCategoriesByCatalog } from './catalog-order.js?v=815';
-import { db } from './db.js?v=815';
-import { localDateTimeISO, todayISO, productRecordUsesKg } from './utils.js?v=815';
-import { withPriceHistory, costPerEntryUnit, priceHistoryRows, PRICE_CHANGE_FIX } from './product-price-history.js?v=815';
+import { sortByCatalog, sortCategoriesByCatalog } from './catalog-order.js?v=816';
+import { db } from './db.js?v=816';
+import { localDateTimeISO, todayISO, productRecordUsesKg } from './utils.js?v=816';
+import { withPriceHistory, costPerEntryUnit, priceHistoryRows, PRICE_CHANGE_FIX } from './product-price-history.js?v=816';
 
 const MAX_ITEMS = 12;
 
@@ -71,7 +71,7 @@ export function computeProductPackaging(items, materialsById) {
  */
 async function storedPackagingCost(product, total) {
   if (!productRecordUsesKg(product)) return total;
-  const { computeProductCompositionCostTotals } = await import('./kitchen-db.js?v=815');
+  const { computeProductCompositionCostTotals } = await import('./kitchen-db.js?v=816');
   const { usesKg, totalWeightGrams } = await computeProductCompositionCostTotals(product.id);
   return money(costPerEntryUnit(total, totalWeightGrams, usesKg));
 }
