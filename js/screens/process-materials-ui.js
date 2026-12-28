@@ -41,6 +41,7 @@ import {
 } from '../process-materials.js?v=810';
 import { addDaysToISO, expiryStatus, findPullDoubles, frozenExpiry, isProcessRun, kgFromOutputPercent, processFlowConflict, processFlowConflictMessage, resolveEndQuantities } from '../process-materials-math.js?v=810';
 import { issueProcessStock, previewProcessStock, reverseProcessStock, runCanIssueStock, stockIssueBasis } from '../process-stock.js?v=810';
+import { fillAutoLots, lotExpired, startMaterialRun } from '../auto-lots.js?v=810';
 import { openActionsMenu, openModal, closeModal } from '../modal.js?v=810';
 import { renderLotPickerFieldHTML, bindLotPickerFields } from '../lot-picker.js?v=810';
 import { askNewCategory, bindNewFlowCategory, bindProcessFlowBuilder, goToProcessEdit, renderProcessWorkspaceHTML, saveInCard, setOpenProcessEdit, showFinishedMaterial, workspaceCategoryId } from './process-flow-workspace.js?v=810';
@@ -303,7 +304,7 @@ export function bindMaterialsWorkspace(container, rerender, { onFinish, onDelete
       container.dataset.pmStarting = '1';
       btn.disabled = true;
       try {
-        const runId = await startProcessRun({ flowId: btn.dataset.flowId });
+        const runId = await startMaterialRun(btn.dataset.flowId);
         delete container.dataset.pmStarting;
         container.dataset.view = 'run';
         container.dataset.runId = String(runId);
@@ -598,11 +599,15 @@ export function materialLotsTableHTML(run, materials, mult = 1) {
         ${own.map((material) => {
           const saved = (run.materialLots || []).find((row) => String(row.materialId) === String(material.id));
           const qty = material.quantity ? Math.round(material.quantity * mult * 1000) / 1000 : null;
+          const expired = (saved?.lots || []).filter((l) => lotExpired(l, run.date));
           return `
-          <div class="pm-material-lots pm-lots-tr${hasCode(material) ? ' is-ok' : ' is-missing'}" role="row" data-material-id="${escapeHtml(material.id)}" data-raw-material-id="${escapeHtml(material.rawMaterialId ?? '')}" data-material-name="${escapeHtml(material.name)}"${Number(material.quantity) > 0 ? ' data-has-qty="1"' : ''}>
+          <div class="pm-material-lots pm-lots-tr${hasCode(material) ? ' is-ok' : ' is-missing'}${expired.length ? ' is-expired' : ''}" role="row" data-material-id="${escapeHtml(material.id)}" data-raw-material-id="${escapeHtml(material.rawMaterialId ?? '')}" data-material-name="${escapeHtml(material.name)}"${Number(material.quantity) > 0 ? ' data-has-qty="1"' : ''}>
             <div class="pm-lots-name" role="cell">
               <strong>${escapeHtml(material.name)}</strong>
               ${qty ? `<small>${formatDecimal(qty)} ${escapeHtml(material.unit || '')}</small>` : ''}
+              ${saved?.auto ? '<small class="pm-lot-auto" title="נרשם לבד לפי התוקף הישן ביותר. שמירה = אישור ביד">🤖 אוטומטי</small>' : ''}
+              ${expired.length ? '<small class="pm-lot-bad">⛔ פג תוקף</small>' : ''}
+              ${saved?.short ? `<small class="pm-lot-bad">חסר ${formatDecimal(saved.short.qty)} ${escapeHtml(saved.short.unit || '')}</small>` : ''}
             </div>
             <div class="pm-lots-cells" role="cell">${lotRowsHTML(material, saved)}</div>
             <button type="button" class="pm-add-lot" title="עוד מנת אריזה לחומר הזה" aria-label="עוד מנת אריזה ל${escapeHtml(material.name)}">＋</button>
@@ -731,8 +736,12 @@ export async function processStationParts(run) {
   const missing = own.filter((m) => !hasLot(m)).length;
   const isPulled = (m) => (fresh.processPulls || []).some((p) => Number(p.sourceFlowId) === Number(m.sourceFlowId) || [m.sourceFlowName, m.name].includes(p.sourceFlowName));
   const unpulled = pullBlocks.filter(({ material }) => !isPulled(material)).length;
+  const autoGroups = (fresh.materialLots || []).filter((g) => g.auto);
+  const expiredLots = (fresh.materialLots || []).filter((g) => (g.lots || []).some((l) => lotExpired(l, fresh.date))).length;
   const lotsValue = [
-    missing ? `חסרים ${missing} מתוך ${own.length}` : (own.length ? `✓ ${own.length}` : ''),
+    expiredLots ? `⛔ פג תוקף: ${expiredLots}` : '',
+    autoGroups.some((g) => g.short) ? 'אין מספיק במחסן' : '',
+    missing ? `חסרים ${missing} מתוך ${own.length}` : (own.length ? `✓ ${own.length}${autoGroups.length ? ' אוטומטי' : ''}` : ''),
     unpulled ? `${unpulled} לא נמשכו מתזרים` : '',
     !materials.length ? (fresh.supplierLots ? '✓ נרשמו' : 'לא נרשמו') : '',
   ].filter(Boolean).join(' · ');
@@ -764,7 +773,7 @@ export async function processStationParts(run) {
         key: 'lots',
         title: 'חומרים ומספרי מנה',
         value: lotsValue,
-        warn: missing > 0 || unpulled > 0 || doubles.length > 0,
+        warn: missing > 0 || unpulled > 0 || doubles.length > 0 || expiredLots > 0 || autoGroups.some((g) => g.short),
         body: `
           ${doubles.map((d) => runDoubleHTML(flow.id, d)).join('')}
           ${materials.length ? materialLotsTableHTML(fresh, materials, mult) : `
@@ -927,6 +936,7 @@ export function bindProcessSlot(container, run, rerender) {
   const saveMultiplier = async (payload) => {
     try {
       const next = await saveProcessRecipeMultiplier(run.id, payload);
+      await fillAutoLots(run.id).catch((err) => console.warn('auto lots', err));
       showToast(`נשמר: ×${formatDecimal(next)} מהמתכון ✓`);
       rerender();
     } catch (err) {

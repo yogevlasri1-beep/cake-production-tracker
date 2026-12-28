@@ -387,6 +387,15 @@ export async function openRunPortionIngredientBatchesModal({
       } else {
         await saveRunPortionIngredientBatches(rid, lid, payload);
       }
+      // מה שכבר ירד מהמלאי עובר למנות שנרשמו עכשיו, כדי שהמלאי והעקיבות יהיו זהים
+      const run = await getProductionRun(rid);
+      const rec = isStep ? (run?.steps?.[Number(stepIndex)]?.portionBatches || [])[Number(batchIndex)] : (run?.runPortionLogs || []).find((l) => Number(l.id) === lid);
+      if (rec?.inventoryIssued) {
+        const { syncPortionStock } = await import('./auto-lots.js?v=810');
+        await syncPortionStock(rid, isStep
+          ? { stepIndex: Number(stepIndex), find: (b) => b.recordedAt === rec.recordedAt && b.name === rec.name && Number(b.count) === Number(rec.count) }
+          : { find: (l) => Number(l.id) === lid });
+      }
       requestAutoBackupNow().catch(() => {});
       import('./recent-lots.js?v=810').then((m) => m.clearRecentLotsCache()).catch(() => {});
       closeModal();

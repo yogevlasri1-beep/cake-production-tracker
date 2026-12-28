@@ -639,7 +639,7 @@ async function adoptOpenPulls(flowId) {
   }
 }
 
-function looseName(text) {
+export function looseName(text) {
   return String(text || '').replace(/["״׳'`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 

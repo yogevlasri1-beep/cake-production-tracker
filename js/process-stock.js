@@ -121,6 +121,8 @@ export function planStockTake({ needs = [], materials = [], balances = [], lots 
       }
     }
     rows.push({
+      need,
+      takes,
       name: need.name,
       qty: round3(takes.reduce((n, t) => n + t.qty, 0)),
       unit: takes[0].b.unit || 'ק"ג',

@@ -118,6 +118,15 @@ export async function bindLotPickerFields(root) {
       if (e.target === input && lotFromScan(input.value) !== input.value.trim()) input.value = lotFromScan(input.value);
     }, true);
     showLabelBtn();
+    let lotDates = new Map();
+    const markExpired = () => {
+      const code = input.value.trim();
+      const day = expiryOf(code) || lotDates.get(code) || '';
+      input.classList.toggle('lot-expired', !!day && day < todayISO());
+      input.title = day && day < todayISO() ? 'פג תוקף' : '';
+    };
+    input.addEventListener('input', markExpired);
+    markExpired();
     bindExpiryDate(wrap, input);
     labelBtn?.addEventListener('click', async () => {
       try {
@@ -148,6 +157,8 @@ export async function bindLotPickerFields(root) {
       // חומר בלי מספר מנה מופיע לפי התוקף שלו («תוקף 25.12.2026»)
       const lots = (await listLotsForMaterial({ rawMaterialId, name: wrap.dataset.materialName }))
         .filter((l) => stockLotRef(l));
+      lotDates = new Map(lots.filter((l) => l.expiresAt).map((l) => [stockLotRef(l), l.expiresAt]));
+      markExpired();
       if (!lots.length) continue;
       const expLabel = (l) => (l.expiresAt && String(l.packagingBatchNumber || '').trim() ? ` · תוקף ${l.expiresAt.split('-').reverse().join('.')}` : '');
       const suggest = wrap.dataset.suggestEarliest === '1' && !String(input.value || '').trim() ? lots[0] : null;
@@ -161,6 +172,7 @@ export async function bindLotPickerFields(root) {
         // ברירת מחדל בלי לשמור מיד: נשמר רק כששומרים את השלב
         input.value = stockLotRef(suggest);
         input.classList.add('lot-suggested');
+        markExpired();
         showLabelBtn();
       }
       slot.querySelector('.lot-picker-active-select')?.addEventListener('change', (e) => {

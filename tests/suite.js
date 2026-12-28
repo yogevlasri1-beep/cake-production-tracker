@@ -8805,6 +8805,30 @@ export async function runAllTests() {
     assertEqual(resolvePortionRefs({ name: 'פרג', presetId: 27 }, cat).rawMaterialId, 8, 'שם של חומר גלם');
   });
 
+  test('מספרי מנה לבד — מהישן לחדש, פיצול, פג תוקף, מנה תפוסה וחוסר', async () => {
+    const { planAutoLots, lotExpired } = await import('../js/auto-lots.js?v=810');
+    const KG = 'ק"ג';
+    const materials = [{ id: 1, name: 'קמח', unit: KG, active: true }, { id: 2, name: 'סוכר', unit: KG, active: true }];
+    const balances = [{ rawMaterialId: 1, qtyOnHand: 60, unit: KG }, { rawMaterialId: 2, qtyOnHand: 5, unit: KG }];
+    const lots = [
+      { id: 12, rawMaterialId: 1, qtyOnHand: 30, unit: KG, packagingBatchNumber: 'C', expiresAt: '2027-03-01', status: 'open' },
+      { id: 10, rawMaterialId: 1, qtyOnHand: 10, unit: KG, packagingBatchNumber: 'A', expiresAt: '2026-12-01', status: 'open' },
+      { id: 11, rawMaterialId: 1, qtyOnHand: 20, unit: KG, packagingBatchNumber: '', expiresAt: '2027-01-15', status: 'open' },
+      { id: 20, rawMaterialId: 2, qtyOnHand: 5, unit: KG, packagingBatchNumber: 'S1', expiresAt: '2027-05-01', status: 'open' },
+    ];
+    const need = (name, rawMaterialId, qty, unit = KG) => ({ name, rawMaterialId, qty, unit });
+    const show = (needs, held) => planAutoLots({ needs, held, materials, balances, lots })
+      .map((p) => `${p.lots.map((l) => `${l.code}:${l.kg ?? 'היתר'}`).join('+')}${p.missing ? ` חסר ${p.missing}` : ''}`).join(' | ');
+    assertEqual(show([need('קמח', 1, 8)]), 'A:היתר', 'מנה אחת מספיקה');
+    assertEqual(show([need('קמח', 1, 35)]), 'A:10+תוקף 15.01.2027:20+C:היתר', 'שלוש מנות, הישנה קודם');
+    assertEqual(show([need('קמח', 1, 8000, 'גרם')]), 'A:היתר', 'גרם מול ק״ג');
+    assertEqual(show([need('קמח', 1, 8)], [need('קמח', 1, 6)]), 'A:4+תוקף 15.01.2027:היתר', 'אצווה פתוחה אחרת תפסה 6');
+    assertEqual(show([need('סוכר', 2, 7)]), 'S1:היתר חסר 2', 'אין מספיק');
+    assertEqual(show([need('סוכר', 2, 0), need('מלח', 3, 1)]), 'S1:היתר | ', 'בלי כמות: המנה הראשונה; לא במלאי: ריק');
+    const [first] = planAutoLots({ needs: [need('קמח', 1, 8)], materials, balances, lots });
+    assertEqual(`${lotExpired(first.lots[0], '2026-12-28')}/${lotExpired(first.lots[0], '2026-11-01')}`, 'true/false', 'פג תוקף ביום הייצור');
+  });
+
   test('שעת סיום מוצעת — תמיד עכשיו; נשכחה: גם הפעולה האחרונה', () => {
     const now = new Date(2026, 11, 11, 15, 0).getTime();
     const fresh = suggestRunFinishTime({ startedAt: '2026-12-11T08:00:00' }, { nowMs: now });

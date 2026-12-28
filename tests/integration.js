@@ -5653,6 +5653,82 @@ await testAsync('סנכרון — רישום ייצור ידני שעוד לא �
     }
   });
 
+  await testAsync('מספרי מנה לבד 811 — אצוות חומר, שינוי כמות, רישום ידני, ומנה בתזרים מוצר', async () => {
+    const D = await import('../js/db.js?v=810');
+    const PM = await import('../js/process-materials.js?v=810');
+    const ST = await import('../js/process-stock.js?v=810');
+    const I = await import('../js/inventory-db.js?v=810');
+    const A = await import('../js/auto-lots.js?v=810');
+    const { db } = D;
+    const KG = 'ק"ג';
+    const flour = await db.rawMaterials.add({ name: 'קמח 811', unit: KG, unitPrice: 4, packageWeightGrams: 1000, active: true });
+    await I.receiveInventoryLot({ rawMaterialId: flour, qty: 30, unit: KG, packagingBatchNumber: 'OLD', expiresAt: '2020-01-01' });
+    await I.receiveInventoryLot({ rawMaterialId: flour, qty: 100, unit: KG, packagingBatchNumber: 'NEW', expiresAt: '2031-01-01' });
+    const recipeId = await db.recipes.add({ name: 'בצק 811', sortOrder: 1 });
+    await db.recipeIngredients.add({ recipeId, name: 'קמח 811', quantity: 20, unit: KG, rawMaterialId: flour, sortOrder: 0 });
+    const flowId = await PM.createProcessFlow({ name: 'בצק 811', recipeId, shelfLifeDays: 3 });
+    await PM.addProcessStep(flowId, { name: 'לישה' });
+    const get = (id) => db.productionRuns.get(id);
+    const show = (r) => (r.materialLots || []).map((g) => `${g.auto ? 'auto ' : ''}${g.lots.map((l) => `${l.code}:${l.kg ?? '-'}`).join('+')}`).join('|');
+    const stock = async () => (await db.inventoryBalances.where('rawMaterialId').equals(flour).first()).qtyOnHand;
+    const lotLeft = async (code) => (await db.activeLots.where('rawMaterialId').equals(flour).toArray()).find((l) => l.packagingBatchNumber === code)?.qtyOnHand;
+    const made = [];
+    // מנה ממתכון שאין לו תזרים חומרים
+    const syrup = await db.recipes.add({ name: 'קרם 811', sortOrder: 2 });
+    const ing = await db.recipeIngredients.add({ recipeId: syrup, name: 'קמח 811', quantity: 5, unit: KG, rawMaterialId: flour, sortOrder: 0 });
+    const presetId = await db.groupPortionPresets.add({ name: 'קרם 811', sourceRecipeId: syrup, sortOrder: 1 });
+    try {
+      const a = Number(await A.startMaterialRun(flowId)); made.push(a);
+      assertEqual(show(await get(a)), 'auto OLD:-', 'נשמר מיד בפתיחה');
+      const b = Number(await A.startMaterialRun(flowId)); made.push(b);
+      assertEqual(show(await get(b)), 'auto OLD:10+NEW:-', 'האצווה הראשונה תפסה 20 מהישנה');
+      await PM.saveProcessRecipeMultiplier(a, { multiplier: 2 });
+      await A.fillAutoLots(a);
+      // באצווה השנייה רשומים 10 מהישנה, ולכן לראשונה נשארו 20
+      assertEqual(show(await get(a)), 'auto OLD:20+NEW:-', 'התעדכן עם הכמות');
+      const mat = (await get(a)).materialLots[0].materialId;
+      await PM.saveAllMaterialLots(a, [{ materialId: mat, lots: [{ code: 'NEW' }] }]);
+      await PM.saveProcessRecipeMultiplier(a, { multiplier: 1 });
+      await A.fillAutoLots(a);
+      assertEqual(show(await get(a)), 'NEW:-', 'רישום ידני לא נדרס');
+      await D.completeAllRunSteps(b, {});
+      await ST.issueProcessStock(b);
+      assertEqual([await stock(), await lotLeft('OLD'), await lotLeft('NEW')].join('/'), '110/20/90', 'המלאי ירד בדיוק מהמנות שנרשמו');
+      const old = Number(await PM.startProcessRun({ flowId })); made.push(old);
+      await A.fillAutoLots(old);
+      assertEqual(show(await get(old)), '', 'אצווה שנפתחה בלי מילוי לא משתנה');
+      await D.deleteProductionRun(old); made.pop();
+
+      const pr = await db.productionRuns.add({ date: '2026-12-28', batchNumber: '811', status: 'active', startedAt: '2026-12-28T08:00:00', currentStepIndex: 0, runPortionLogs: [
+        { id: 1, name: 'קרם 811', count: 5, date: '2026-12-28', presetId, sourceRecipeId: syrup, fromRecipe: true, ingredientBatches: [] },
+      ] });
+      made.push(pr);
+      const find = (l) => l.id === 1;
+      const log = async () => (await get(pr)).runPortionLogs[0];
+      const res = await A.syncPortionStock(pr, { find });
+      assertEqual((await log()).ingredientBatches.map((x) => `${x.packagingBatchNumber}${x.auto ? '*' : ''}`).join('+'), 'OLD*+NEW*', 'שתי מנות נרשמו לבד');
+      assertEqual([res.count, (await log()).inventoryIssued, await stock(), (await lotLeft('OLD')) || 0].join('/'), '1/true/85/0', 'ירד 25 בלי שאלה');
+      await db.productionRuns.update(pr, { runPortionLogs: [{ ...(await log()), count: 1 }] });
+      await A.syncPortionStock(pr, { find });
+      assertEqual([await stock(), await lotLeft('OLD'), (await log()).ingredientBatches.length].join('/'), '105/15/1', 'שינוי כמות מחזיר ומוריד מחדש');
+      await D.saveRunPortionIngredientBatches(pr, 1, [{ recipeIngredientId: ing, name: 'קמח 811', packagingBatchNumbers: ['NEW'], rawMaterialId: flour }]);
+      await A.syncPortionStock(pr, { find });
+      assertEqual([await lotLeft('OLD'), await lotLeft('NEW')].join('/'), '20/85', 'מנה שנבחרה ביד — ממנה ירד');
+      await A.syncPortionStock(pr, { find, issue: false });
+      await A.syncPortionStock(pr, { find, issue: false });
+      assertEqual([await stock(), (await log()).inventoryIssued].join('/'), '110/false', 'החזרה למלאי, פעם אחת');
+    } finally {
+      for (const id of made) await D.deleteProductionRun(id);
+      await db.flowSteps.where('flowId').equals(flowId).delete();
+      await db.flows.delete(flowId);
+      await db.groupPortionPresets.delete(presetId);
+      await db.recipeIngredients.where('recipeId').anyOf([recipeId, syrup]).delete();
+      await db.recipes.bulkDelete([recipeId, syrup]);
+      for (const t of ['activeLots', 'inventoryBalances', 'inventoryMovements']) await db[t].filter((x) => x.rawMaterialId === flour).delete();
+      await db.rawMaterials.delete(flour);
+    }
+  });
+
   await testAsync('חומרים בתהליך 709 — שורות, «חסר תוקף», וסיום אחד ששומר משקל, תוקף ומלאי', async () => {
     const S = await import('../js/screens/process.js?v=810');
     const dbm = await import('../js/db.js?v=810');
