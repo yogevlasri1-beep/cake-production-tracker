@@ -5,8 +5,8 @@
  * - האצווה מזוהה לפי מספר האצווה (P-…), שזהה בכל המכשירים. לא נשמר מספר מקומי.
  * - בסיום הכמות נרשמת ברישום הרגיל (assignProcessUse), והסימון נמחק.
  */
-import { db, ValidationError } from './db.js?v=821';
-import { listProductPortionSources } from './process-materials.js?v=821';
+import { db, ValidationError } from './db.js?v=822';
+import { listProductPortionSources } from './process-materials.js?v=822';
 
 const codeOf = (run) => run?.processBatchCode || run?.batchNumber || '';
 

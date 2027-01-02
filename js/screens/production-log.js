@@ -2,22 +2,22 @@
  * «תיעוד ייצור» (מגרסה 713): כל רישומי הייצור של יום או חודש, עם מספר האצווה.
  * נפתח ממספר היחידות במסך הבית. מתקן ומוחק את אותו רישום שנכתב באצווה — אין כאן רישום נוסף.
  */
-import { sortCategoriesByCatalog } from '../catalog-order.js?v=821';
+import { sortCategoriesByCatalog } from '../catalog-order.js?v=822';
 import {
   db, getCategories, getProducts, getEntriesForDate, getEntriesForMonth, getProductionTotals,
   isWasteProductionEntry, WASTE_REASONS, updateProductionEntry, deleteProductionEntryFully,
-} from '../db.js?v=821';
+} from '../db.js?v=822';
 import {
   escapeHtml, showToast, formatMoney, formatDecimal, formatDateHebrew, formatProductQuantity,
   monthLabel, productRecordUsesKg,
-} from '../utils.js?v=821';
-import { deleteWithUndo, isDeletePending } from '../undo-delete.js?v=821';
-import { buildProductMap, mapGetById, compareReportProducts, productAtDate, productProductionValue } from '../calc.js?v=821';
-import { openModal, closeModal, openActionsMenu } from '../modal.js?v=821';
-import { requestAutoBackupNow } from '../backup-service.js?v=821';
-import { productionSnapshot } from '../late-materials.js?v=821';
-import { askLateMaterials } from './late-materials-ui.js?v=821';
-import { runCode } from './home-cards.js?v=821';
+} from '../utils.js?v=822';
+import { deleteWithUndo, isDeletePending } from '../undo-delete.js?v=822';
+import { buildProductMap, mapGetById, compareReportProducts, productAtDate, productProductionValue } from '../calc.js?v=822';
+import { openModal, closeModal, openActionsMenu } from '../modal.js?v=822';
+import { requestAutoBackupNow } from '../backup-service.js?v=822';
+import { productionSnapshot } from '../late-materials.js?v=822';
+import { askLateMaterials } from './late-materials-ui.js?v=822';
+import { runCode } from './home-cards.js?v=822';
 
 const shortDay = (iso) => {
   const [, m, d] = String(iso).split('-').map(Number);
@@ -81,7 +81,7 @@ async function openRun(run) {
   if (run.date) main.dataset.selectedDate = run.date;
   main.dataset.view = 'run';
   main.dataset.runId = run.id;
-  const { navigate } = await import('../app.js?v=821');
+  const { navigate } = await import('../app.js?v=822');
   await navigate('process');
 }
 

@@ -8,13 +8,18 @@
  *
  * `fromManual` — עגלה שמסמנת כמות שכבר נרשמה ביד: עוקבים אחריה, אבל היא לא מוסיפה לייצור.
  *
+ * עגלת אפייה נכנסת לתנור ברגע הרישום, וממשיכה לבד: זמן האפייה ← שעה המתנה ← הקפאה.
+ * המעברים האלה מחושבים לפי השעון בזמן ההצגה (`withAutoStages`) ולא נכתבים — לכן הם נכונים גם כשהאפליקציה
+ * הייתה סגורה, ושני מכשירים לא מתנגשים. הם נשמרים ביומן העגלה רק כשמישהו מעביר אותה ביד.
+ *
  * עגלה שבוטלה נשארת ברשימה עם deleted — כדי שמכשיר שעוד לא עודכן לא יחזיר אותה.
  */
-import { db, getProductionRun, addRunStepProductionEntry, updateProduct } from './db.js?v=821';
-import { ValidationError, sanitizeProductId, isValidISODate, productNameKey } from './validators.js?v=821';
-import { todayISO, localDateTimeISO, productRecordUsesKg } from './utils.js?v=821';
-import { isCurrentUserReadOnly } from './auth.js?v=821';
-import { ensureSyncId, getMetaBySyncId } from './sync/id-map.js?v=821';
+import { db, getProductionRun, addRunStepProductionEntry, updateProduct } from './db.js?v=822';
+import { ValidationError, sanitizeProductId, isValidISODate, productNameKey } from './validators.js?v=822';
+import { todayISO, localDateTimeISO, productRecordUsesKg } from './utils.js?v=822';
+import { isCurrentUserReadOnly } from './auth.js?v=822';
+import { resolveBakingProfileForProduct, getEnabledBakingOvens } from './kitchen-db.js?v=822';
+import { ensureSyncId, getMetaBySyncId } from './sync/id-map.js?v=822';
 
 export const TROLLEY_KINDS = [
   { id: 'bake', label: 'עגלת אפייה', short: 'אפייה', field: 'trolleyBakeUnits' },
@@ -22,12 +27,37 @@ export const TROLLEY_KINDS = [
 ];
 
 export const TROLLEY_STAGES = {
-  made: { label: 'ממתינה', icon: '⏳' },
+  made: { label: 'נרשמה', icon: '🛒' },
   baking: { label: 'באפייה', icon: '🔥' },
+  rest: { label: 'בהמתנה', icon: '⏳' },
   freezer: { label: 'בהקפאה', icon: '❄️' },
   fridge: { label: 'במקרר', icon: '🧊' },
   packed: { label: 'נארזה', icon: '📦' },
 };
+
+/** כמה זמן עגלה ממתינה אחרי האפייה, לפני ההקפאה */
+export const TROLLEY_REST_MINUTES = 60;
+
+const addMinutes = (iso, minutes) => localDateTimeISO(new Date(new Date(iso).getTime() + minutes * 60000));
+
+/** המעבר האוטומטי הבא: לאן ומתי. null = העגלה לא זזה לבד */
+export function nextAutoStage(trolley) {
+  if (trolley?.kind !== 'bake' || trolley.autoOff || trolley.deleted) return null;
+  const since = trolley.log?.[trolley.log.length - 1]?.at;
+  if (!since || Number.isNaN(new Date(since).getTime())) return null;
+  if (trolley.stage === 'baking' && Number(trolley.bakeMinutes) > 0) return { stage: 'rest', at: addMinutes(since, Number(trolley.bakeMinutes)) };
+  if (trolley.stage === 'rest') return { stage: 'freezer', at: addMinutes(since, TROLLEY_REST_MINUTES) };
+  return null;
+}
+
+/** העגלה כמו שהיא עכשיו, כולל המעברים שהזמן שלהם כבר עבר. לא משנה את המקור */
+export function withAutoStages(trolley, now = localDateTimeISO()) {
+  let current = trolley;
+  for (let next = nextAutoStage(current); next && next.at <= now; next = nextAutoStage(current)) {
+    current = { ...current, stage: next.stage, log: [...current.log, { stage: next.stage, at: next.at, auto: true }] };
+  }
+  return current;
+}
 
 /** איפה העגלה הייתה, מתי נכנסה לכל מקום וכמה זמן. במקום האחרון (חוץ מארוזה) — עד עכשיו */
 export function trolleyHistory(trolley, now = localDateTimeISO()) {
@@ -35,25 +65,14 @@ export function trolleyHistory(trolley, now = localDateTimeISO()) {
   return log.map((entry, i) => {
     const end = log[i + 1]?.at || (entry.stage === 'packed' ? null : now);
     const minutes = end ? Math.max(0, Math.round((new Date(end) - new Date(entry.at)) / 60000)) : null;
-    return { stage: entry.stage, at: entry.at, minutes, current: i === log.length - 1 };
+    return { stage: entry.stage, at: entry.at, minutes, auto: !!entry.auto, current: i === log.length - 1 };
   });
 }
 
-export const liveTrolleys = (run) => (run?.trolleys || []).filter((t) => t && !t.deleted);
+export const liveTrolleys = (run) => (run?.trolleys || []).filter((t) => t && !t.deleted).map((t) => withAutoStages(t));
 export const openTrolleys = (run) => liveTrolleys(run).filter((t) => t.stage !== 'packed');
 
 const unitsOf = (list) => list.reduce((sum, t) => sum + (Number(t.units) || 0), 0);
-
-/** כמה עגלות ויחידות בכל מקום */
-export function trolleyStageSummary(run) {
-  const list = liveTrolleys(run);
-  return Object.keys(TROLLEY_STAGES)
-    .map((stage) => {
-      const here = list.filter((t) => t.stage === stage);
-      return { stage, label: TROLLEY_STAGES[stage].label, count: here.length, units: unitsOf(here) };
-    })
-    .filter((row) => row.count);
-}
 
 /** עגלות ששייכות לשלב בתזרים, לפי שם השלב (אפייה / הקפאה / קירור / אריזה) */
 export function trolleysForStepName(run, stepName) {
@@ -62,6 +81,7 @@ export function trolleysForStepName(run, stepName) {
   if (/אפי/.test(name)) stages.push('baking');
   if (/הקפא/.test(name)) stages.push('freezer');
   if (/קירור|מקרר|צינון/.test(name)) stages.push('fridge');
+  if (/המתנ|צינון/.test(name)) stages.push('rest');
   if (/אריזה/.test(name)) stages.push('packed');
   const list = liveTrolleys(run).filter((t) => stages.includes(t.stage));
   return { count: list.length, units: unitsOf(list), packed: stages.includes('packed') };
@@ -86,6 +106,28 @@ export function trolleyNumbers(run) {
 export function productTrolleyKinds(product) {
   if (!product || productRecordUsesKg(product)) return [];
   return TROLLEY_KINDS.filter((k) => Number(product[k.field]) > 0).map((k) => ({ ...k, units: Number(product[k.field]) }));
+}
+
+/** זמני האפייה של המוצר מ«אפיות» (שלו, או מהקטגוריה / הקבוצה). שני תנורים עם אותו זמן = אפשרות אחת */
+export async function productBakeTimes(productId) {
+  const found = await resolveBakingProfileForProduct(productId);
+  const ovens = getEnabledBakingOvens(found?.profile)
+    .map((o) => ({ label: o.label, minutes: Number(o.bakeTimeMinutes) }))
+    .filter((o) => o.minutes > 0);
+  return ovens.filter((o, i) => ovens.findIndex((x) => x.minutes === o.minutes) === i);
+}
+
+/** Map: מזהה מוצר ← זמני אפייה, רק למוצרים עם עגלת אפייה */
+export async function bakeTimesForProducts(products) {
+  const list = (products || []).filter((p) => productTrolleyKinds(p).some((k) => k.id === 'bake'));
+  return new Map(await Promise.all(list.map(async (p) => [String(p.id), await productBakeTimes(p.id)])));
+}
+
+function cleanBakeMinutes(raw) {
+  if (raw == null || raw === '') return null;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > 1440) throw new ValidationError('זמן אפייה חייב להיות מספר דקות שלם');
+  return n;
 }
 
 function cleanUnits(raw) {
@@ -138,7 +180,8 @@ async function assertManualCovers(runId, product, date, units, exceptId) {
   if (units > free) throw new ValidationError(`בתיעוד הייצור רשומות רק ${free} יח׳ שלא שויכו לעגלה`);
 }
 
-export function addTrolley(runId, { productId, kind, units, date = todayISO(), remember = false, fromManual = false }) {
+/** @param {number|null} [bakeMinutes] — בלי ערך: לפי «אפיות» של המוצר */
+export function addTrolley(runId, { productId, kind, units, date = todayISO(), remember = false, fromManual = false, bakeMinutes }) {
   return inOrder(async () => {
     const product = await db.products.get(sanitizeProductId(productId));
     if (!product) throw new ValidationError('בחר מוצר');
@@ -150,6 +193,10 @@ export function addTrolley(runId, { productId, kind, units, date = todayISO(), r
     const run = await getProductionRun(runId);
     if (!run?.steps.some((s) => s.tracksProduction)) throw new ValidationError('לאצווה הזו אי אפשר לרשום ייצור');
     if (fromManual) await assertManualCovers(run.id, product, date, amount);
+    // יום שעבר — האפייה כבר נגמרה, אין מה לתזמן
+    const toOven = type.id === 'bake' && date === todayISO();
+    const minutes = !toOven ? null
+      : cleanBakeMinutes(bakeMinutes === undefined ? (await productBakeTimes(product.id))[0]?.minutes : bakeMinutes);
     const now = localDateTimeISO();
     const trolley = {
       id: `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
@@ -159,8 +206,9 @@ export function addTrolley(runId, { productId, kind, units, date = todayISO(), r
       units: amount,
       date,
       at: now,
-      stage: 'made',
-      log: [{ stage: 'made', at: now }],
+      stage: toOven ? 'baking' : 'made',
+      log: [{ stage: 'made', at: now }, ...(toOven ? [{ stage: 'baking', at: now }] : [])],
+      ...(minutes ? { bakeMinutes: minutes } : {}),
       ...(fromManual ? { fromManual: true } : {}),
     };
     await changeTrolleys(run.id, (list) => [...list, trolley]);
@@ -174,11 +222,19 @@ export function addTrolley(runId, { productId, kind, units, date = todayISO(), r
 export function moveTrolley(runId, trolleyId, from, to) {
   return inOrder(async () => {
     let moved = false;
+    const run = await db.productionRuns.get(sanitizeProductId(runId));
+    const before = liveTrolleys(run).find((t) => t.id === trolleyId);
+    // עגלה שנרשמה בלי זמן — לוקחים את הזמן כשמכניסים אותה לתנור
+    const minutes = to === 'baking' && before?.kind === 'bake' && !before.bakeMinutes
+      ? (await productBakeTimes(await resolveProductId(before)))[0]?.minutes : null;
     await changeOne(runId, trolleyId, (t) => {
-      if (t.stage !== from) return false;
+      const now = withAutoStages(t);
+      if (now.stage !== from) return false;
       if (!TROLLEY_STAGES[to] || to === from) return false;
       t.stage = to;
-      t.log = [...(t.log || []), { stage: to, at: localDateTimeISO() }];
+      t.log = [...(now.log || []), { stage: to, at: localDateTimeISO() }];
+      if (minutes) t.bakeMinutes = minutes;
+      delete t.autoOff;
       moved = true;
       return true;
     });
@@ -186,26 +242,62 @@ export function moveTrolley(runId, trolleyId, from, to) {
   });
 }
 
+/** מעבר אוטומטי שנמחק — העגלה נשארת במקום עד שמעבירים ביד, אחרת השעון היה מחזיר אותו מיד */
 export function undoTrolleyStage(runId, trolleyId) {
   return inOrder(() => changeOne(runId, trolleyId, (t) => {
-    if ((t.log || []).length < 2) return false;
-    t.log = t.log.slice(0, -1);
+    const log = withAutoStages(t).log || [];
+    if (log.length < 2) return false;
+    if (log[log.length - 1].auto) t.autoOff = true;
+    t.log = log.slice(0, -1);
     t.stage = t.log[t.log.length - 1].stage;
     return true;
   }));
 }
 
-export function setTrolleyUnits(runId, trolleyId, units) {
+/** אפשר לתקן זמן אפייה ושעת כניסה כל עוד לא העבירו את העגלה ביד אחרי התנור. מחזיר את מקום הכניסה ביומן, או ‎-1 */
+export function editableBakeIndex(trolley) {
+  if (trolley?.kind !== 'bake') return -1;
+  const log = trolley.log || [];
+  const index = log.map((l) => l.stage).lastIndexOf('baking');
+  return index >= 0 && log.slice(index + 1).every((l) => l.auto) ? index : -1;
+}
+
+/** עריכת עגלה: כמות, דקות אפייה ושעת כניסה לתנור (רק מה שנשלח משתנה) */
+export function editTrolley(runId, trolleyId, { units, bakeMinutes, bakeStart } = {}) {
   return inOrder(async () => {
-    const amount = cleanUnits(units);
+    const amount = units === undefined ? null : cleanUnits(units);
+    const minutes = bakeMinutes === undefined ? undefined : cleanBakeMinutes(bakeMinutes);
+    if (bakeStart !== undefined && Number.isNaN(new Date(bakeStart || '').getTime())) throw new ValidationError('שעת כניסה לתנור לא תקינה');
+    const start = bakeStart === undefined ? null : localDateTimeISO(new Date(bakeStart));
+    if (start && start > localDateTimeISO()) throw new ValidationError('שעת הכניסה לתנור עוד לא הגיעה');
     const run = await db.productionRuns.get(sanitizeProductId(runId));
     const trolley = liveTrolleys(run).find((t) => t.id === trolleyId);
-    if (trolley?.fromManual) {
+    if (amount && trolley?.fromManual) {
       const product = await db.products.get(await resolveProductId(trolley));
       await assertManualCovers(runId, product, trolley.date, amount, trolley.id);
     }
-    await changeOne(runId, trolleyId, (t) => { t.units = amount; return true; });
-    await reconcile(runId);
+    await changeOne(runId, trolleyId, (t) => {
+      if (amount) t.units = amount;
+      if (minutes === undefined && !start) return true;
+      const index = editableBakeIndex(t);
+      if (index < 0) throw new ValidationError('העגלה כבר הועברה — אי אפשר לשנות את האפייה');
+      const log = t.log.slice(0, index + 1).map((l) => ({ ...l }));
+      if (start) {
+        // נרשמה באיחור: הרישום עצמו לא מאוחר מהכניסה לתנור
+        if (index === 1 && log[0].stage === 'made' && log[0].at > start) log[0].at = start;
+        if (index > 0 && log[index - 1].at > start) throw new ValidationError('השעה מוקדמת מהמעבר הקודם של העגלה');
+        log[index].at = start;
+      }
+      if (minutes !== undefined) {
+        if (minutes) t.bakeMinutes = minutes;
+        else delete t.bakeMinutes;
+      }
+      t.log = log;
+      t.stage = 'baking';
+      delete t.autoOff;
+      return true;
+    });
+    if (amount) await reconcile(runId);
   });
 }
 

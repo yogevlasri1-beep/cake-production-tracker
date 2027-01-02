@@ -1621,14 +1621,17 @@
   :where(html.look-on[data-look="night"]) .baking-table .baking-group-row th { background: var(--surface-alt, #22344e); color: #dab13e; }
   :where(html.look-on[data-look="night"]) .trolley-panel { border: 1px solid #4374b1; background: #1d2d44; }
   :where(html.look-on[data-look="night"]) select.trolley-product { border: 1px solid #4a6485; background: #1d2d44; color: inherit; }
+  :where(html.look-on[data-look="night"]) .trolley-group-head { border: 1px solid #4a6485; background: #1d2d44; color: inherit; }
   :where(html.look-on[data-look="night"]) .trolley-stage { background: #22344e; color: #ffffff; }
   :where(html.look-on[data-look="night"]) .trolley-stage--baking { background: #2b405e; color: #e1bf60; }
   :where(html.look-on[data-look="night"]) .trolley-stage--freezer { background: #224067; color: #b5c3f2; }
+  :where(html.look-on[data-look="night"]) .trolley-stage--rest { background: #2b405e; color: #e1bf60; }
   :where(html.look-on[data-look="night"]) .trolley-stage--fridge { background: #236a5e; color: #e0faf7; }
   :where(html.look-on[data-look="night"]) .trolley-stage--packed { background: #22673a; color: #d1f5df; }
-  :where(html.look-on[data-look="night"]) .trolley-row { border-top: 1px solid #4a6485; }
-  :where(html.look-on[data-look="night"]) .trolley-meta { color: #dce6f1; }
-  :where(html.look-on[data-look="night"]) .trolley-place { border: 0; }
+  :where(html.look-on[data-look="night"]) .trolley-views button { border: 1px solid #4a6485; background: #1d2d44; color: inherit; }
+  :where(html.look-on[data-look="night"]) .trolley-views button[aria-pressed="true"] { background: #224067; color: #b5c3f2; }
+  :where(html.look-on[data-look="night"]) .trolley-tile { border: 1px solid transparent; }
+  :where(html.look-on[data-look="night"]) .trolley-auto { background: #22344e; color: #ffffff; }
   :where(html.look-on[data-look="night"]) .trolley-pick { border: 2px solid transparent; }
   :where(html.look-on[data-look="night"]) .trolley-pick[aria-current] { border-color: currentColor; }
   :where(html.look-on[data-look="night"]) .trolley-log td { border-top: 1px solid #4a6485; }
