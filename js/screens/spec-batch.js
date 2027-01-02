@@ -3,12 +3,12 @@
  * שום דבר לא נשמר לחומר בלי אישור. מה שנסרק ועוד לא אושר נשמר במכשיר הזה (localStorage),
  * כדי שאפשר יהיה לסגור ולהמשיך אחר כך בלי לסרוק שוב.
  */
-import { getRawMaterials, getSuppliers, saveMaterialSkuSpec } from '../kitchen-db.js?v=821';
-import { SPEC_FILE_ACCEPT, parseSpecFile, matchSpecTarget, specTargets } from '../spec-scan.js?v=821';
-import { requestAutoBackupNow } from '../backup-service.js?v=821';
-import { openModal, closeModal } from '../modal.js?v=821';
-import { escapeHtml, showToast, formatDate } from '../utils.js?v=821';
-import { specReviewHTML, readSpecReview, bindSpecReview } from './spec-ui.js?v=821';
+import { getRawMaterials, getSuppliers, saveMaterialSkuSpec } from '../kitchen-db.js?v=822';
+import { SPEC_FILE_ACCEPT, parseSpecFile, matchSpecTarget, specTargets } from '../spec-scan.js?v=822';
+import { requestAutoBackupNow } from '../backup-service.js?v=822';
+import { openModal, closeModal } from '../modal.js?v=822';
+import { escapeHtml, showToast, formatDate } from '../utils.js?v=822';
+import { specReviewHTML, readSpecReview, bindSpecReview } from './spec-ui.js?v=822';
 
 export const SPEC_DRAFTS_KEY = 'yitzurSpecDrafts';
 const PARALLEL = 2;

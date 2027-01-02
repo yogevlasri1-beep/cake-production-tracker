@@ -6,8 +6,8 @@
  */
 import {
   computeProductProfitability, mapGetById, productCountsForProfit, productHasCost,
-} from './calc.js?v=821';
-import { compareProductsByCatalog } from './catalog-order.js?v=821';
+} from './calc.js?v=822';
+import { compareProductsByCatalog } from './catalog-order.js?v=822';
 
 const HE_MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 

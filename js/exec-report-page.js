@@ -2,8 +2,8 @@
  * הדוח למנכ״ל כעמוד A4: ציור לקנבס, ומשם ל-PDF או להדפסה. בלי ספרייה חיצונית.
  * הכול סינכרוני, כדי שהשיתוף באייפון יקרה בתוך הלחיצה.
  */
-import { formatMoney } from './utils.js?v=821';
-import { numText } from './exec-report.js?v=821';
+import { formatMoney } from './utils.js?v=822';
+import { numText } from './exec-report.js?v=822';
 
 const RATIO = 297 / 210;
 const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif';

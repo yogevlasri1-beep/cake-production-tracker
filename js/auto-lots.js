@@ -6,14 +6,14 @@
  * - מה שנרשם לבד מסומן `auto`. רישום ידני גובר ולא נדרס.
  * - מנה שפג תוקפה נרשמת (התוקף הישן ביותר) ומסומנת באדום.
  */
-import { db, ValidationError, deleteProductionRun, getRunPortionLogs, getStepPortionBatches } from './db.js?v=821';
-import { getRawMaterials, getPortionPresetIngredientsFormData, resolvePortionEntry, getRecipe, getRecipeCostingIngredients } from './kitchen-db.js?v=821';
-import { listProcessFlows, looseName, processRecipePulls, processRecipeScale, pullProcessMaterial, processStockNeeds, refreshFlowMaterials, saveProcessRecipeMultiplier, startProcessRun, syncRecipePulls } from './process-materials.js?v=821';
-import { planStockTake, recipeIssuedInFlow, stockUnitFactor, writeStockIssue, writeStockReturn } from './process-stock.js?v=821';
-import { currentUserStamp } from './inventory-db.js?v=821';
-import { isProcessRun, processRemainingKg, sanitizeRecipeMultiplier } from './process-materials-math.js?v=821';
-import { localDateTimeISO, stockLotRef } from './utils.js?v=821';
-import { logAuditEvent } from './audit.js?v=821';
+import { db, ValidationError, deleteProductionRun, getRunPortionLogs, getStepPortionBatches } from './db.js?v=822';
+import { getRawMaterials, getPortionPresetIngredientsFormData, resolvePortionEntry, getRecipe, getRecipeCostingIngredients } from './kitchen-db.js?v=822';
+import { listProcessFlows, looseName, processRecipePulls, processRecipeScale, pullProcessMaterial, processStockNeeds, refreshFlowMaterials, saveProcessRecipeMultiplier, startProcessRun, syncRecipePulls } from './process-materials.js?v=822';
+import { planStockTake, recipeIssuedInFlow, stockUnitFactor, writeStockIssue, writeStockReturn } from './process-stock.js?v=822';
+import { currentUserStamp } from './inventory-db.js?v=822';
+import { isProcessRun, processRemainingKg, sanitizeRecipeMultiplier } from './process-materials-math.js?v=822';
+import { localDateTimeISO, stockLotRef } from './utils.js?v=822';
+import { logAuditEvent } from './audit.js?v=822';
 
 const KG = 'ק"ג';
 const HOLD_DAYS = 7;

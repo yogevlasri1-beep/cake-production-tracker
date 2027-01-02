@@ -6,9 +6,9 @@ import {
   addManagerPlanFlowSteps, resolveFlowsForProduct, getFlowPreparations, getFlowCleaningTasks,
   getFlowStepsForFlow, updateManagerPlanItem, deleteManagerPlanItemsByKind, getFlow,
   addManagerPlanItem, getManagerPlan, deleteManagerPlanItem,
-} from './db.js?v=821';
-import { listProcessFlows } from './process-materials.js?v=821';
-import { escapeHtml, addDaysISO } from './utils.js?v=821';
+} from './db.js?v=822';
+import { listProcessFlows } from './process-materials.js?v=822';
+import { escapeHtml, addDaysISO } from './utils.js?v=822';
 
 const WORK_KINDS = ['flow_preparation', 'flow_step', 'flow_cleaning'];
 const FLOW_KINDS = [...WORK_KINDS, 'flow_ref'];

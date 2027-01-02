@@ -33,6 +33,7 @@
   :where(html.look-on[data-look="night"]) :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) { background-color: #0f1b2b; color: var(--lk-text); border-color: #6d8bb0; }
   html.look-on, html.look-on body, html.look-on #app { background: var(--lk-bg) !important; color: var(--lk-text); }
 
+  html.look-on[data-look="night"] .trolley-stage--rest { background: #3b3560; color: #ddd2ff; }
   html.look-on[data-look="night"] ::placeholder { color: #a9bdd2; opacity: 1; }
   html.look-on[data-look="night"] .edit-more { background: #2b405e; border: 1px solid var(--lk-line); color: var(--lk-text); }
   /* כהה: כתב משני גדול יותר, ושורות טבלה לסירוגין */

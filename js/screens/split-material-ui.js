@@ -1,8 +1,8 @@
 /** «כמה לכל מילוי?» — חומר שהסתיים מתחלק בין התזרימים שמשתמשים בו, והם נפתחים לבד. */
-import { splitAmounts, splitMaterial, splitPlan } from '../auto-lots.js?v=821';
-import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=821';
-import { openModal, closeModal } from '../modal.js?v=821';
-import { showStartedMaterials } from './process-flow-workspace.js?v=821';
+import { splitAmounts, splitMaterial, splitPlan } from '../auto-lots.js?v=822';
+import { escapeHtml, formatDecimal, showToast } from '../utils.js?v=822';
+import { openModal, closeModal } from '../modal.js?v=822';
+import { showStartedMaterials } from './process-flow-workspace.js?v=822';
 
 const show = (n) => formatDecimal(Math.round(n * 100) / 100);
 

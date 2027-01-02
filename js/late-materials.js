@@ -4,12 +4,12 @@
  * מחשבים רק את ההפרש (מה שנוסף או ירד × הרכב המוצר), כך שמה שנרשם ביד בסיום לא נדרס.
  * הרישום הוא הרישום הרגיל: שיוך מאצוות החומר (assignProcessUse), וחומר בלי מתכון (addReadyMaterial).
  */
-import { db, getRunPortionLogs, getRunProductionEntries } from './db.js?v=821';
-import { clusterMaterialRows } from './kitchen-db.js?v=821';
-import { assignProcessUse, looseName } from './process-materials.js?v=821';
-import { percentFromKg, processRemainingKg } from './process-materials-math.js?v=821';
-import { madeKg, madeProducts, materialByProducts, splitAcross } from './finish-materials.js?v=821';
-import { addReadyMaterial, isReadyLog, removeReadyMaterial, updateReadyMaterial } from './ready-materials.js?v=821';
+import { db, getRunPortionLogs, getRunProductionEntries } from './db.js?v=822';
+import { clusterMaterialRows } from './kitchen-db.js?v=822';
+import { assignProcessUse, looseName } from './process-materials.js?v=822';
+import { percentFromKg, processRemainingKg } from './process-materials-math.js?v=822';
+import { madeKg, madeProducts, materialByProducts, splitAcross } from './finish-materials.js?v=822';
+import { addReadyMaterial, isReadyLog, removeReadyMaterial, updateReadyMaterial } from './ready-materials.js?v=822';
 
 const EPS = 0.0005;
 const round3 = (n) => Math.round(Number(n) * 1000) / 1000;
